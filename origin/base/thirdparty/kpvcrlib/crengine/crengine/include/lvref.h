@@ -19,8 +19,6 @@
 #ifndef __LVREF_H_INCLUDED__
 #define __LVREF_H_INCLUDED__
 
-#include "crsetup.h"
-
 #include <cassert>
 #include "lvtypes.h"
 #include "lvmemman.h"
@@ -368,21 +366,16 @@ public:
     Separate counter object is used, so no counter support is required for T.
     \param T class of stored object
 */
-#if defined(__GNUC__ ) && !defined(__clang__)
-# pragma GCC diagnostic push
-# pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
-#endif
-// NOLINTBEGIN(clang-analyzer-cplusplus.NewDelete)
 template <class T> class LVRef
 {
 private:
     ref_count_rec_t * _ptr;
     //========================================
-    ref_count_rec_t * AddRef() const { ++_ptr->_refcount; return _ptr; }
+    ref_count_rec_t * AddRef() const { ++_ptr->_refcount; return _ptr; } // NOLINT(clang-analyzer-cplusplus.NewDelete)
     //========================================
     void Release()
     { 
-        if (--_ptr->_refcount == 0)
+        if (--_ptr->_refcount == 0) // NOLINT(clang-analyzer-cplusplus.NewDelete)
         {
             if (_ptr != &ref_count_rec_t::null_ref)
             {
@@ -474,7 +467,7 @@ public:
         }
         else
         {
-            if (_ptr->_obj!=obj)
+            if (_ptr->_obj!=obj) // NOLINT(clang-analyzer-cplusplus.NewDelete)
             {
                 Release();
                 _ptr = new ref_count_rec_t(obj);
@@ -487,7 +480,7 @@ public:
     /** Imitates usual pointer behavior. 
         Usual way to access object fields. 
     */
-    T * operator -> () const { return reinterpret_cast<T*>(_ptr->_obj); }
+    T * operator -> () const { return reinterpret_cast<T*>(_ptr->_obj); } // NOLINT(clang-analyzer-cplusplus.NewDelete)
 
     /// Dereferences pointer to object.
     /** Imitates usual pointer behavior. */
@@ -508,18 +501,14 @@ public:
     /// Checks whether pointer is NULL or not.
     /** \return true if pointer is NULL.
         \sa isNull() */
-    bool operator ! () const { return !_ptr->_obj; }
+    bool operator ! () const { return !_ptr->_obj; } // NOLINT(clang-analyzer-cplusplus.NewDelete)
 
     /// Checks whether pointer is NULL or not.
     /** \return true if pointer is NULL. 
         \sa operator !()
     */
-    bool isNull() const { return _ptr->_obj == NULL; }
+    bool isNull() const { return _ptr->_obj == NULL; } // NOLINT(clang-analyzer-cplusplus.NewDelete)
 };
-// NOLINTEND(clang-analyzer-cplusplus.NewDelete)
-#if defined(__GNUC__ ) && !defined(__clang__)
-# pragma GCC diagnostic pop
-#endif
 
 template <typename T >
 class LVRefVec
@@ -583,7 +572,7 @@ public:
     /// sets item by index (extends vector if necessary)
     void set( int index, LVRef<T> item )
     {
-        reserve( index + 1 );
+        reserve( index );
         _array[index] = item;
     }
     /// returns size of buffer

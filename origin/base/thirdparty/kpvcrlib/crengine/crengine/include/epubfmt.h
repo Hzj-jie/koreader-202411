@@ -1,8 +1,7 @@
 #ifndef EPUBFMT_H
 #define EPUBFMT_H
 
-#include "crsetup.h"
-
+#include "../include/crsetup.h"
 #include "../include/lvtinydom.h"
 
 bool DetectEpubFormat( LVStreamRef stream );

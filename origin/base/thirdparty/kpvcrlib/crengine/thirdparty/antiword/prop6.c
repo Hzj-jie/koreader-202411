@@ -1050,7 +1050,7 @@ vGet6ChrInfo(FILE *pFile, ULONG ulStartBlock,
 	fail(aulBBD == NULL);
 
 	ulBeginCharInfo = ulGetLong(0xb8, aucHeader); /* fcPlcfbteChpx */
-	NO_DBG_HEX(ulBeginCharInfo);
+	NO_DBG_HEX(lBeginCharInfo);
 	tCharInfoLen = (size_t)ulGetLong(0xbc, aucHeader); /* lcbPlcfbteChpx */
 	NO_DBG_DEC(tCharInfoLen);
 	if (tCharInfoLen < 4) {

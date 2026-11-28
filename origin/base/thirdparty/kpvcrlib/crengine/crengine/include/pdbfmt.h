@@ -1,8 +1,7 @@
 #ifndef PDBFMT_H
 #define PDBFMT_H
 
-#include "crsetup.h"
-
+#include "../include/crsetup.h"
 #include "../include/lvtypes.h"
 #include "../include/lvplatform.h"
 #include "../include/lvtinydom.h"

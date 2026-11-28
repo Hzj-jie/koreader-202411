@@ -10,9 +10,8 @@
 #ifndef LVTYPES_H_INCLUDED
 #define LVTYPES_H_INCLUDED
 
-#include "crsetup.h"
-
 #include <stdlib.h>
+#include "crsetup.h"
 
 #ifdef _WIN32
 #include <windows.h>

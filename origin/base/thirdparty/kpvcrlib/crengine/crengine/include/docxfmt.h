@@ -1,8 +1,7 @@
 #ifndef DOCXFMT_H
 #define DOCXFMT_H
 
-#include "crsetup.h"
-
+#include "../include/crsetup.h"
 #include "../include/lvtinydom.h"
 
 

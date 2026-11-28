@@ -1,27 +1,20 @@
-#ifndef XTEXTELEMENT_H
-#define XTEXTELEMENT_H
+#ifndef TEXTELEMENT_H
+#define TEXTELEMENT_H
 
-#include "xtspanelement.h"
+#include "graphicselement.h"
 
 namespace lunasvg {
 
-class SVGTextElement final : public SVGGraphicsElement
+class TextElement : public GraphicsElement
 {
 public:
-    SVGTextElement(Document* document);
+    TextElement();
 
-    void clip(SVGRenderState& state) const;
-    Rect fillBoundingBox() const override { return m_fillBoundingBox; }
-    Rect strokeBoundingBox() const override { return m_strokeBoundingBox; }
-    void layout(SVGLayoutState& state) override;
-    void render(SVGRenderState& state) const override;
+    void layout(LayoutContext* context, LayoutContainer* current) const override;
 
-private:
-    std::vector<std::unique_ptr<XTxtGlyphGroup>> m_groups;
-    Rect m_fillBoundingBox = Rect::Empty;
-    Rect m_strokeBoundingBox = Rect::Empty;
+    std::unique_ptr<Node> clone() const override;
 };
 
 } // namespace lunasvg
 
-#endif // XTEXTELEMENT_H
+#endif // TEXTELEMENT_H

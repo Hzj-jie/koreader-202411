@@ -1,8 +1,7 @@
 #ifndef FB3FMT_H
 #define FB3FMT_H
 
-#include "crsetup.h"
-
+#include "../include/crsetup.h"
 #include "../include/lvtinydom.h"
 #include "../include/lvopc.h"
 

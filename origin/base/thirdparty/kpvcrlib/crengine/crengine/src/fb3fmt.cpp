@@ -1,5 +1,3 @@
-#include "crsetup.h"
-
 #include "../include/fb3fmt.h"
 #include "../include/lvtinydom.h"
 #include "../include/fb2def.h"

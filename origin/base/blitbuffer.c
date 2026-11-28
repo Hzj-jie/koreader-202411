@@ -17,7 +17,6 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
@@ -291,17 +290,6 @@ static inline void BBRGB32_BLEND_PIXEL_CLAMPED(BlitBuffer * restrict bb, int rot
         pixel->b = (uint8_t) DIV_255(alpha * color->b + ainv * pixel->b);
         pixel->alpha = (uint8_t) 0xff;
     }
-}
-
-static inline uint8_t saturate_channel(uint8_t channel, uint8_t gray, double saturation) {
-    double value = (double)gray + (((double)channel - (double)gray) * saturation);
-    if (value <= 0.0) {
-        return 0;
-    }
-    if (value >= 255.0) {
-        return 255;
-    }
-    return (uint8_t)(value + 0.5);
 }
 
 static inline unsigned int BB_GET_WIDTH(BlitBuffer * restrict bb) {
@@ -657,7 +645,6 @@ void BB_blend_rect(BlitBuffer * restrict bb, unsigned int x, unsigned int y, uns
                     Color8A * restrict dstptr;
                     BB_GET_PIXEL(bb, bb_rotation, Color8A, i, j, &dstptr);
                     dstptr->a = (uint8_t) DIV_255(dstptr->a * ainv + color->a * alpha);
-                    dstptr->alpha = 0xff;
                 }
             }
             break;
@@ -869,8 +856,8 @@ void BB_blend_RGB32_multiply_rect(BlitBuffer * restrict bb, unsigned int x, unsi
                     ColorRGB16 * restrict dstptr;
                     BB_GET_PIXEL(bb, bb_rotation, ColorRGB16, i, j, &dstptr);
                     const uint8_t dr = ColorRGB16_GetR(dstptr->v);
-                    const uint8_t dg = ColorRGB16_GetG(dstptr->v);
-                    const uint8_t db = ColorRGB16_GetB(dstptr->v);
+                    const uint8_t dg = ColorRGB16_GetR(dstptr->v);
+                    const uint8_t db = ColorRGB16_GetR(dstptr->v);
                     const uint8_t r = (uint8_t) DIV_255(dr * ainv + DIV_255(dr * color->r) * alpha);
                     const uint8_t g = (uint8_t) DIV_255(dg * ainv + DIV_255(dg * color->g) * alpha);
                     const uint8_t b = (uint8_t) DIV_255(db * ainv + DIV_255(db * color->b) * alpha);
@@ -897,63 +884,6 @@ void BB_blend_RGB32_multiply_rect(BlitBuffer * restrict bb, unsigned int x, unsi
                     dstptr->r = (uint8_t) DIV_255(dstptr->r * ainv + DIV_255(dstptr->r * color->r) * alpha);
                     dstptr->g = (uint8_t) DIV_255(dstptr->g * ainv + DIV_255(dstptr->g * color->g) * alpha);
                     dstptr->b = (uint8_t) DIV_255(dstptr->b * ainv + DIV_255(dstptr->b * color->b) * alpha);
-                }
-            }
-            break;
-    }
-}
-
-void BB_saturate_rect(BlitBuffer * restrict bb, unsigned int x, unsigned int y, unsigned int w, unsigned int h, double saturation) {
-    const int bb_type = GET_BB_TYPE(bb);
-    const int bb_rotation = GET_BB_ROTATION(bb);
-
-    if (saturation == 1.0 || w == 0 || h == 0) {
-        return;
-    }
-
-    saturation = MAX(0.0, MIN(saturation, 2.0));
-
-    switch (bb_type) {
-        case TYPE_BB8:
-        case TYPE_BB8A:
-            return;
-        case TYPE_BBRGB16:
-            for (unsigned int j = y; j < y + h; j++) {
-                for (unsigned int i = x; i < x + w; i++) {
-                    ColorRGB16 * restrict dstptr;
-                    BB_GET_PIXEL(bb, bb_rotation, ColorRGB16, i, j, &dstptr);
-                    const uint8_t r = ColorRGB16_GetR(dstptr->v);
-                    const uint8_t g = ColorRGB16_GetG(dstptr->v);
-                    const uint8_t b = ColorRGB16_GetB(dstptr->v);
-                    const uint8_t gray = (uint8_t) RGB_To_A(r, g, b);
-                    const uint8_t sr = saturate_channel(r, gray, saturation);
-                    const uint8_t sg = saturate_channel(g, gray, saturation);
-                    const uint8_t sb = saturate_channel(b, gray, saturation);
-                    dstptr->v = (uint16_t) RGB_To_RGB16(sr, sg, sb);
-                }
-            }
-            break;
-        case TYPE_BBRGB24:
-            for (unsigned int j = y; j < y + h; j++) {
-                for (unsigned int i = x; i < x + w; i++) {
-                    ColorRGB24 * restrict dstptr;
-                    BB_GET_PIXEL(bb, bb_rotation, ColorRGB24, i, j, &dstptr);
-                    const uint8_t gray = (uint8_t) RGB_To_A(dstptr->r, dstptr->g, dstptr->b);
-                    dstptr->r = saturate_channel(dstptr->r, gray, saturation);
-                    dstptr->g = saturate_channel(dstptr->g, gray, saturation);
-                    dstptr->b = saturate_channel(dstptr->b, gray, saturation);
-                }
-            }
-            break;
-        case TYPE_BBRGB32:
-            for (unsigned int j = y; j < y + h; j++) {
-                for (unsigned int i = x; i < x + w; i++) {
-                    ColorRGB32 * restrict dstptr;
-                    BB_GET_PIXEL(bb, bb_rotation, ColorRGB32, i, j, &dstptr);
-                    const uint8_t gray = (uint8_t) RGB_To_A(dstptr->r, dstptr->g, dstptr->b);
-                    dstptr->r = saturate_channel(dstptr->r, gray, saturation);
-                    dstptr->g = saturate_channel(dstptr->g, gray, saturation);
-                    dstptr->b = saturate_channel(dstptr->b, gray, saturation);
                 }
             }
             break;
@@ -1107,7 +1037,7 @@ void BB_invert_rect(BlitBuffer * restrict bb, unsigned int x, unsigned int y, un
 }
 
 void BB_hatch_rect(BlitBuffer * restrict bb, unsigned int x, unsigned int y, unsigned int w, unsigned int h, unsigned int stripe_width, const Color8 * restrict color, uint8_t alpha) {
-    if (alpha == 0 || stripe_width == 0) { // NOP
+    if (alpha == 0) { // NOP
         return;
     }
     const uint8_t ainv = alpha ^ 0xFF;
@@ -1257,7 +1187,7 @@ void BB_blit_to_BB8(const BlitBuffer * restrict src, BlitBuffer * restrict dst,
             // (i.e., setPixel, no rota, no invert).
             // The cbb codepath ensures setPixel & no invert, so we only check for rotation.
             if (sbb_rotation == 0 && dbb_rotation == 0) {
-                if (offs_x == 0 && dest_x == 0 && w == src->w && w == dst->w && src->stride == dst->stride && src->stride == w) {
+                if (offs_x == 0 && dest_x == 0 && w == src->w && w == dst->w && src->stride == dst->stride) {
                     // Single step for contiguous scanlines (on both sides)
                     //fprintf(stdout, "%s: full copy blit from BB8 to BB8\n", __FUNCTION__);
                     // BB8 is 1 byte per pixel
@@ -1710,13 +1640,13 @@ void BB_blit_to_BB32(const BlitBuffer * restrict src, BlitBuffer * restrict dst,
             // (i.e., setPixel, no rota, no invert).
             // The cbb codepath ensures setPixel & no invert, so we only check for rotation.
             if (sbb_rotation == 0 && dbb_rotation == 0) {
-                if (offs_x == 0 && dest_x == 0 && w == src->w && w == dst->w && src->stride == dst->stride && src->stride == (w << 2U)) {
+                if (offs_x == 0 && dest_x == 0 && w == src->w && w == dst->w && src->stride == dst->stride) {
                     // Single step for contiguous scanlines (on both sides)
                     //fprintf(stdout, "%s: full copy blit from BBRGB32 to BBRGB32\n", __FUNCTION__);
                     // BBRGB32 is 4 bytes per pixel
                     const uint8_t * restrict srcp = src->data + src->stride*offs_y;
                     uint8_t * restrict dstp = dst->data + dst->stride*dest_y;
-                    memcpy(dstp, srcp, src->stride*h);
+                    memcpy(dstp, srcp, (w << 2U)*h);
                 } else {
                     // Scanline per scanline copy
                     //fprintf(stdout, "%s: scanline copy blit from BBRGB32 to BBRGB32\n", __FUNCTION__);
@@ -1787,7 +1717,7 @@ void BB_add_blit_from(BlitBuffer * restrict dst, const BlitBuffer * restrict src
         // NOP
         return;
     } else if (alpha == 0xFF) {
-        return BB_blit_to(src, dst, dest_x, dest_y, offs_x, offs_y, w, h);
+        return BB_blit_to(src, dst, dest_x, dest_y, offs_x, offs_x, w, h);
     }
 
     const int dbb_type = GET_BB_TYPE(dst);
@@ -3130,6 +3060,7 @@ void BB_paint_rounded_corner_noAA(BlitBuffer * restrict bb, unsigned int off_x, 
     // r2 ... radius of inner circle; might be zero
     const unsigned int r2 = r - bw;
 
+    int x2 = 0;
     int y2 = r2;
 
     int f2 = 1 - r2;
@@ -3154,6 +3085,7 @@ void BB_paint_rounded_corner_noAA(BlitBuffer * restrict bb, unsigned int off_x, 
                 ddF2_y += 2;
                 f2 += ddF2_y;
             }
+            ++x2;
             ddF2_x += 2;
             f2 += ddF2_x + 1;
         }
@@ -3365,13 +3297,12 @@ void BB_paint_rounded_corner_AA(BlitBuffer * restrict bb, unsigned int off_x, un
 
     int o_diam = 2*r; // outer diameter
     int odd_diam = o_diam&1; // odd diameter
-    long long a2 = 2LL*r-2LL*bw;
-    long long dx = 4LL*(o_diam-1)*o_diam*o_diam;
-    long long dy = 4LL*(odd_diam-1)*o_diam*o_diam;          // error increment
-    int i = (int)(o_diam+a2);
-    long long err = (long long)odd_diam*o_diam*o_diam;
-    long long dx2, dy2, e2;
-    double ed;
+    int a2 = 2*r-2*bw;
+    int dx = 4*(o_diam-1)*o_diam*o_diam;
+    int dy = 4*(odd_diam-1)*o_diam*o_diam;                // error increment
+    int i = o_diam+a2;
+    int err = odd_diam*o_diam*o_diam;
+    int dx2, dy2, e2, ed;
 
     if ((bw-1)*(2*o_diam-bw) > o_diam*o_diam) {
         a2 = 0;
@@ -3387,14 +3318,15 @@ void BB_paint_rounded_corner_AA(BlitBuffer * restrict bb, unsigned int off_x, un
     if (a2 <= 0)
         bw = o_diam;                                     // filled ellipse
     e2 = bw;
-    bw = x0+bw-(int)e2;
+    bw = x0+bw-e2;
     dx2 = 4*(a2+2*e2-1)*a2*a2;
     dy2 = 4*(odd_diam-1)*a2*a2;
     e2 = dx2*e2;
     y0 += (o_diam+1)>>1;
     y1 = y0-odd_diam;                              // starting pixel
-    long long a1 = 8LL*o_diam*o_diam;
-    a2 = 8LL*a2*a2;
+    int a1;
+    a1 = 8*o_diam*o_diam;
+    a2 = 8*a2*a2;
 
     do {
         for (;;) {
@@ -3402,26 +3334,26 @@ void BB_paint_rounded_corner_AA(BlitBuffer * restrict bb, unsigned int off_x, un
                 i = x0;
                 break;
             }
-            double di = MIN(dx,dy);
+            i = MIN(dx,dy);
             ed = MAX(dx,dy);
 
-            ed += 2.0*ed*di*di/(4.0*ed*ed+di*di+1.0)+1.0; // approx ed=sqrt(dx*dx+dy*dy)
+            ed += 2*ed*i*i/(4*ed*ed+i*i+1)+1;// approx ed=sqrt(dx*dx+dy*dy)
 
-            di = 255.0*(double)err/ed;                    // outside anti-aliasing
+            i = 255*err/ed;                             // outside anti-aliasing
             if (bb_type == TYPE_BB8) {
-                const Color8A color = { .a = c, .alpha = (uint8_t)(255-di) };
+                const Color8A color = { .a = c, .alpha = 255-i };
                 BB8_SET_ALL_QUADRANTS(x0, y0, x1, y1);
             } else if (bb_type == TYPE_BB8A) {
-                const Color8A color = { .a = c, .alpha = (uint8_t)(255-di) };
+                const Color8A color = { .a = c, .alpha = 255-i };
                 BB8A_SET_ALL_QUADRANTS(x0, y0, x1, y1);
             } else if (bb_type == TYPE_BBRGB16) {
-                const Color8A color = { .a = c, .alpha = (uint8_t)(255-di) };
+                const Color8A color = { .a = c, .alpha = 255-i };
                 BBRGB16_SET_ALL_QUADRANTS(x0, y0, x1, y1);
             } else if (bb_type == TYPE_BBRGB24) {
-                const ColorRGB32 color = { .r = c, .g = c, .b = c, .alpha = (uint8_t)(255-di) };
+                const ColorRGB32 color = { .r = c, .g = c, .b = c, .alpha = 255-i };
                 BBRGB24_SET_ALL_QUADRANTS(x0, y0, x1, y1);
             } else if (bb_type == TYPE_BBRGB32) {
-                const ColorRGB32 color = { .r = c, .g = c, .b = c, .alpha = (uint8_t)(255-di) };
+                const ColorRGB32 color = { .r = c, .g = c, .b = c, .alpha = 255-i };
                 BBRGB32_SET_ALL_QUADRANTS(x0, y0, x1, y1);
             }
 
@@ -3453,26 +3385,26 @@ void BB_paint_rounded_corner_AA(BlitBuffer * restrict bb, unsigned int off_x, un
             }
         }
         while (e2 > 0 && x0+x1 >= 2*bw) {               // inside anti-aliasing
-            double di = MIN(dx2,dy2);
+            i = MIN(dx2,dy2);
             ed = MAX(dx2,dy2);
 
-            ed += 2.0*ed*di*di/(4.0*ed*ed+di*di); // approximation
+            ed += 2*ed*i*i/(4*ed*ed+i*i);                 // approximation
 
-            di = 255.0-255.0*(double)e2/ed;     // get intensity value by pixel error
+            i = 255-255*e2/ed;             // get intensity value by pixel error
             if (bb_type == TYPE_BB8) {
-                const Color8A color = { .a = c, .alpha = (uint8_t)(255-di) };
+                const Color8A color = { .a = c, .alpha = 255-i };
                 BB8_SET_ALL_QUADRANTS(bw, y0, x0+x1-bw, y1);
             } else if (bb_type == TYPE_BB8A) {
-                const Color8A color = { .a = c, .alpha = (uint8_t)(255-di) };
+                const Color8A color = { .a = c, .alpha = 255-i };
                 BB8A_SET_ALL_QUADRANTS(bw, y0, x0+x1-bw, y1);
             } else if (bb_type == TYPE_BBRGB16) {
-                const Color8A color = { .a = c, .alpha = (uint8_t)(255-di) };
+                const Color8A color = { .a = c, .alpha = 255-i };
                 BBRGB16_SET_ALL_QUADRANTS(bw, y0, x0+x1-bw, y1);
             } else if (bb_type == TYPE_BBRGB24) {
-                const ColorRGB32 color = { .r = c, .g = c, .b = c, .alpha = (uint8_t)(255-di) };
+                const ColorRGB32 color = { .r = c, .g = c, .b = c, .alpha = 255-i };
                 BBRGB24_SET_ALL_QUADRANTS(bw, y0, x0+x1-bw, y1);
             } else if (bb_type == TYPE_BBRGB32) {
-                const ColorRGB32 color = { .r = c, .g = c, .b = c, .alpha = (uint8_t)(255-di) };
+                const ColorRGB32 color = { .r = c, .g = c, .b = c, .alpha = 255-i };
                 BBRGB32_SET_ALL_QUADRANTS(bw, y0, x0+x1-bw, y1);
             }
             if (e2+dy2+a2 < dx2)
@@ -3498,7 +3430,7 @@ void BB_paint_rounded_corner_AA(BlitBuffer * restrict bb, unsigned int off_x, un
             err -= dy;
         }
         for (; y0-y1 <= o_diam; err += dy += a1) { // too early stop of flat ellipses
-            i = (int)(255.0*4.0*(double)err/(double)a1);  // -> finish tip of ellipse
+            i = 255*4*err/a1;  // -> finish tip of ellipse
             if (bb_type == TYPE_BB8) {
                 const Color8A color = { .a = c, .alpha = 255-i };
                 BB8_SET_ALL_QUADRANTS(x0, y0, x1, y1);
@@ -3517,42 +3449,6 @@ void BB_paint_rounded_corner_AA(BlitBuffer * restrict bb, unsigned int off_x, un
             }
             ++y0;
             --y1;
-        }
-    }
-}
-
-void BB_blit_to_4bpp(const BlitBuffer * restrict src,
-        uint8_t * restrict dst, size_t dst_stride,
-        unsigned int x, unsigned int y, unsigned int w, unsigned int h, int invert) {
-    // TODO: Release builds compile with -DNDEBUG (stripping assert), so return
-    // bool (false on null/type/stride/empty/out-of-bounds inputs, dropping the
-    // silent early return and MIN clipping) and assert(...) in Lua to expose
-    // unexpected inputs cleanly.
-    assert(src != NULL && src->data != NULL && dst != NULL);
-    assert(GET_BB_TYPE(src) == TYPE_BB8);
-    assert(dst_stride >= ((size_t) src->w + 1U) / 2U);
-
-    if (x >= src->w || y >= src->h || w == 0 || h == 0) {
-        return;
-    }
-    const unsigned int x_end = x + MIN(w, src->w - x);
-    const unsigned int y_end = y + MIN(h, src->h - y);
-    const uint8_t inv = invert ? 0xFFU : 0x00U;
-
-    for (unsigned int j = y; j < y_end; j++) {
-        const uint8_t * restrict srcp = src->data + (size_t) src->stride * j;
-        uint8_t * restrict dstp = dst + dst_stride * j;
-        unsigned int i = x;
-        if (i & 1U) {
-            dstp[i >> 1U] = (uint8_t) ((dstp[i >> 1U] & 0xF0U) | ((srcp[i] ^ inv) >> 4U));
-            i++;
-        }
-        while (i + 1U < x_end) {
-            dstp[i >> 1U] = (uint8_t) (((srcp[i] ^ inv) & 0xF0U) | ((srcp[i + 1U] ^ inv) >> 4U));
-            i += 2U;
-        }
-        if (i < x_end) {
-            dstp[i >> 1U] = (uint8_t) (((srcp[i] ^ inv) & 0xF0U) | (dstp[i >> 1U] & 0x0FU));
         }
     }
 }
