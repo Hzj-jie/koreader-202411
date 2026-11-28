@@ -46,6 +46,7 @@ verify_blitbuffer() {
     local target="$1"
     local so="$2"
     local max_glibc="$3"
+    local header="$4"
 
     if ! readelf -h "$so" | grep -qE 'Type:[[:space:]]+DYN'; then
         echo "Error: Expected ET_DYN shared library for $so" >&2
@@ -86,17 +87,27 @@ verify_blitbuffer() {
     fi
 
     local declared exported
-    declared="$(grep -oE 'DLL_PUBLIC[[:space:]]+[^;(]+[[:space:]]+BB_[A-Za-z0-9_]+\(' "$SCRIPT_DIR/blitbuffer.h" | sed -E 's/.*[[:space:]](BB_[A-Za-z0-9_]+)\(/\1/' | sort -u)"
+    declared="$(grep -oE 'DLL_PUBLIC[[:space:]]+[^;(]+[[:space:]]+BB_[A-Za-z0-9_]+\(' "$header" | sed -E 's/.*[[:space:]](BB_[A-Za-z0-9_]+)\(/\1/' | sort -u)"
     exported="$(nm -D --defined-only "$so" | awk '$2 == "T" && $3 !~ /^_(init|fini)$/ {print $3}' | sort -u)"
     if [ "$declared" != "$exported" ]; then
-        echo "Error: Exported symbols in $so do not match native/base/blitbuffer.h:" >&2
+        echo "Error: Exported symbols in $so do not match $header:" >&2
         diff -u <(printf '%s\n' "$declared") <(printf '%s\n' "$exported") >&2 || true
         exit 1
     fi
 }
 
+prepare_blitbuffer() {
+    local src_dir="$1"
+    local bb_work="$2"
+    rm -rf "$bb_work"
+    mkdir -p "$bb_work"
+    cp "$src_dir/blitbuffer.c" "$src_dir/blitbuffer.h" "$bb_work/"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$bb_work" -p1 < "$SCRIPT_DIR/blitbuffer.patch"
+}
+
 build_blitbuffer() {
     local target="$1"
+    local bb_work="$2"
     local cc strip_bin max_glibc
     local target_cflags=()
     local target_ldflags=()
@@ -154,24 +165,18 @@ build_blitbuffer() {
     )
 
     local tmp_so="$TMP_DIR/libblitbuffer_${target}.so"
-    (
-        cd "$REPO_ROOT"
-        "$cc" "${common_cflags[@]}" "${target_cflags[@]}" \
-            native/base/blitbuffer.c \
-            "${common_ldflags[@]}" "${target_ldflags[@]}" \
-            -o "$tmp_so"
-    )
+    "$cc" "${common_cflags[@]}" "${target_cflags[@]}" \
+        "-fmacro-prefix-map=${bb_work}=origin/base" \
+        "$bb_work/blitbuffer.c" \
+        "${common_ldflags[@]}" "${target_ldflags[@]}" \
+        -o "$tmp_so"
     "$strip_bin" --strip-unneeded "$tmp_so"
 
+    verify_blitbuffer "$target" "$tmp_so" "$max_glibc" "$bb_work/blitbuffer.h"
     local out_so="$REPO_ROOT/$target/libs/libblitbuffer.so"
     install -m 755 "$tmp_so" "$out_so"
-    verify_blitbuffer "$target" "$out_so" "$max_glibc"
     echo "Target $target libblitbuffer.so built and verified successfully."
 }
-
-for TARGET in "${TARGETS[@]}"; do
-    build_blitbuffer "$TARGET"
-done
 
 # =========================================================================
 # Stage 2 libraries (new-libs): libunibreak.so.8, liblunasvg.so,
@@ -376,8 +381,8 @@ prepare_stage2_sources() {
     tar -xzf "$SRC_CACHE_DIR/md4c-0.5.3.tar.gz" -C "$work"
     tar -xzf "$SRC_CACHE_DIR/xxHash-0.8.4.tar.gz" -C "$work"
 
-    cp "$work"/koreader-base/{cre.h,drawcontext.h,xtext.cpp,xtext.h} "$work/src/"
-    cp "$SCRIPT_DIR/cre.cpp" "$SCRIPT_DIR/blitbuffer.h" "$work/src/"
+    cp "$work"/koreader-base/{cre.cpp,cre.h,drawcontext.h,xtext.cpp,xtext.h} "$work/src/"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/src" -p1 < "$SCRIPT_DIR/cre.patch"
 
     generate_crsetup_h "$work/crengine/crengine/include/crsetup.h.cmake" "$work/cre_gen/crsetup.h"
     stage_3p_headers "$work/3p_headers"
@@ -822,6 +827,10 @@ build_stage2_target() {
 STAGE2_WORK="$TMP_DIR/stage2"
 prepare_stage2_sources "$STAGE2_WORK"
 write_stage2_compile_script "$STAGE2_WORK/compile_stage2.sh"
+BB_WORK="$TMP_DIR/blitbuffer"
+prepare_blitbuffer "$STAGE2_WORK/koreader-base" "$BB_WORK"
+cp "$BB_WORK/blitbuffer.h" "$STAGE2_WORK/src/blitbuffer.h"
 for TARGET in "${TARGETS[@]}"; do
+    build_blitbuffer "$TARGET" "$BB_WORK"
     build_stage2_target "$TARGET" "$STAGE2_WORK"
 done
