@@ -1,8 +1,7 @@
 #ifndef ODTFMT_H
 #define ODTFMT_H
 
-#include "crsetup.h"
-
+#include "../include/crsetup.h"
 #include "../include/lvtinydom.h"
 
 

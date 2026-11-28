@@ -1,8 +1,7 @@
 #ifndef CHMFMT_H
 #define CHMFMT_H
 
-#include "crsetup.h"
-
+#include "../include/crsetup.h"
 #include "../include/lvtypes.h"
 #include "../include/lvtinydom.h"
 

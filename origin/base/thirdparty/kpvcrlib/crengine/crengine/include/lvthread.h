@@ -16,7 +16,7 @@
 #ifndef __LVTHREAD_H_INCLUDED__
 #define __LVTHREAD_H_INCLUDED__
 
-#include "crsetup.h"
+#include <stdlib.h>
 
 #if (CR_USE_THREADS==1)
 

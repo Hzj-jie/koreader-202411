@@ -16,8 +16,6 @@
 #ifndef __LVARRAY_H_INCLUDED__
 #define __LVARRAY_H_INCLUDED__
 
-#include "crsetup.h"
-
 #include <stdlib.h>
 #include <assert.h>
 #include "lvref.h"
@@ -104,7 +102,7 @@ public:
     /// sets item by index (extends vector if necessary)
     void set( int index, T item )
     {
-        reserve( index + 1 );
+        reserve( index );
         _array[index] = item;
     }
     /// returns size of buffer
@@ -133,7 +131,8 @@ public:
     void trim( int pos, int count, int reserved )
     {
 #if defined(_DEBUG) && !defined(ANDROID)
-        assert(pos >= 0 && count > 0 && pos + count <= _count);
+        if ( pos<0 || count<=0 || pos+count > _count )
+            throw;
 #endif
         int i;
         int new_sz = count;
@@ -156,7 +155,8 @@ public:
     void erase( int pos, int count )
     {
 #if defined(_DEBUG) && !defined(ANDROID)
-        assert(pos >= 0 && count > 0 && pos + count <= _count);
+        if ( pos<0 || count<=0 || pos+count > _count )
+            throw;
 #endif
         int i;
         for (i=pos+count; i<_count; i++)
