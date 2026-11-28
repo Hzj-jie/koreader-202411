@@ -4,6 +4,7 @@ set -euo pipefail
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly WRAP_C="$(realpath "$SCRIPT_DIR/../arm_glibc_wrap.c")"
 readonly COMPAT_H="$(realpath "$SCRIPT_DIR/../arm_glibc_compat.h")"
+cd "$SCRIPT_DIR"
 
 TARGETS=("$@")
 if [ ${#TARGETS[@]} -eq 0 ]; then
