@@ -46,6 +46,7 @@ verify_blitbuffer() {
     local target="$1"
     local so="$2"
     local max_glibc="$3"
+    local header="$4"
 
     if ! readelf -h "$so" | grep -qE 'Type:[[:space:]]+DYN'; then
         echo "Error: Expected ET_DYN shared library for $so" >&2
@@ -86,17 +87,27 @@ verify_blitbuffer() {
     fi
 
     local declared exported
-    declared="$(grep -oE 'DLL_PUBLIC[[:space:]]+[^;(]+[[:space:]]+BB_[A-Za-z0-9_]+\(' "$SCRIPT_DIR/blitbuffer.h" | sed -E 's/.*[[:space:]](BB_[A-Za-z0-9_]+)\(/\1/' | sort -u)"
+    declared="$(grep -oE 'DLL_PUBLIC[[:space:]]+[^;(]+[[:space:]]+BB_[A-Za-z0-9_]+\(' "$header" | sed -E 's/.*[[:space:]](BB_[A-Za-z0-9_]+)\(/\1/' | sort -u)"
     exported="$(nm -D --defined-only "$so" | awk '$2 == "T" && $3 !~ /^_(init|fini)$/ {print $3}' | sort -u)"
     if [ "$declared" != "$exported" ]; then
-        echo "Error: Exported symbols in $so do not match native/base/blitbuffer.h:" >&2
+        echo "Error: Exported symbols in $so do not match $header:" >&2
         diff -u <(printf '%s\n' "$declared") <(printf '%s\n' "$exported") >&2 || true
         exit 1
     fi
 }
 
+prepare_blitbuffer() {
+    local src_dir="$1"
+    local bb_work="$2"
+    rm -rf "$bb_work"
+    mkdir -p "$bb_work"
+    cp "$src_dir/blitbuffer.c" "$src_dir/blitbuffer.h" "$bb_work/"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$bb_work" -p1 < "$SCRIPT_DIR/blitbuffer.patch"
+}
+
 build_blitbuffer() {
     local target="$1"
+    local bb_work="$2"
     local cc strip_bin max_glibc
     local target_cflags=()
     local target_ldflags=()
@@ -154,21 +165,21 @@ build_blitbuffer() {
     )
 
     local tmp_so="$TMP_DIR/libblitbuffer_${target}.so"
-    (
-        cd "$REPO_ROOT"
-        "$cc" "${common_cflags[@]}" "${target_cflags[@]}" \
-            native/base/blitbuffer.c \
-            "${common_ldflags[@]}" "${target_ldflags[@]}" \
-            -o "$tmp_so"
-    )
+    "$cc" "${common_cflags[@]}" "${target_cflags[@]}" \
+        "-fmacro-prefix-map=${bb_work}=origin/base" \
+        "$bb_work/blitbuffer.c" \
+        "${common_ldflags[@]}" "${target_ldflags[@]}" \
+        -o "$tmp_so"
     "$strip_bin" --strip-unneeded "$tmp_so"
 
+    verify_blitbuffer "$target" "$tmp_so" "$max_glibc" "$bb_work/blitbuffer.h"
     local out_so="$REPO_ROOT/$target/libs/libblitbuffer.so"
     install -m 755 "$tmp_so" "$out_so"
-    verify_blitbuffer "$target" "$out_so" "$max_glibc"
     echo "Target $target libblitbuffer.so built and verified successfully."
 }
 
+BB_WORK="$TMP_DIR/blitbuffer"
+prepare_blitbuffer "$REPO_ROOT/origin/base" "$BB_WORK"
 for TARGET in "${TARGETS[@]}"; do
-    build_blitbuffer "$TARGET"
+    build_blitbuffer "$TARGET" "$BB_WORK"
 done
