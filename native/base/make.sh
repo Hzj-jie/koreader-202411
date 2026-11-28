@@ -381,8 +381,8 @@ prepare_stage2_sources() {
     tar -xzf "$SRC_CACHE_DIR/md4c-0.5.3.tar.gz" -C "$work"
     tar -xzf "$SRC_CACHE_DIR/xxHash-0.8.4.tar.gz" -C "$work"
 
-    cp "$work"/koreader-base/{cre.h,drawcontext.h,xtext.cpp,xtext.h} "$work/src/"
-    cp "$SCRIPT_DIR/cre.cpp" "$work/src/"
+    cp "$work"/koreader-base/{cre.cpp,cre.h,drawcontext.h,xtext.cpp,xtext.h} "$work/src/"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/src" -p1 < "$SCRIPT_DIR/cre.patch"
 
     generate_crsetup_h "$work/crengine/crengine/include/crsetup.h.cmake" "$work/cre_gen/crsetup.h"
     stage_3p_headers "$work/3p_headers"
