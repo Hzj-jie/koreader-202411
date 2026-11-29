@@ -236,13 +236,9 @@ function ResultViewer:updateContent(html_body, target_page)
   self.scroll_html:free()
   self.scroll_html = self:buildScrollHtml(html_body)
   self.body_frame[1] = self.scroll_html
-  if target_page == "bottom" then
-    self.scroll_html:scrollToRatio(1)
-  elseif type(target_page) == "number" then
-    self.scroll_html:scrollToRatio(
-      (target_page - 0.5) / self.scroll_html.htmlbox_widget.page_count
-    )
-  end
+  self.scroll_html:scrollToRatio(
+    (target_page - 0.5) / self.scroll_html.htmlbox_widget.page_count
+  )
   UIManager:setDirty(self, function()
     return "partial", self.frame.dimen
   end)
@@ -272,7 +268,10 @@ function ResultViewer:openAskDialog()
   assert(not self.in_flight, "cannot open Ask dialog while request is in flight")
   if self._queued_token then
     self._queued_token = nil
-    self:updateContent(self.conversation:renderHtml())
+    self:updateContent(
+      self.conversation:renderHtml(),
+      self.scroll_html.htmlbox_widget.page_number
+    )
   end
   local dialog
   dialog = InputDialog:new({
@@ -334,7 +333,7 @@ function ResultViewer:runRequest(prompt, display_label, on_reply)
         label = display_label or prompt,
         status = gettext("Thinking…"),
       }),
-      "bottom"
+      math.huge
     )
     local thinking_page = self.scroll_html.htmlbox_widget.page_number
 
@@ -364,7 +363,7 @@ function ResultViewer:runRequest(prompt, display_label, on_reply)
         label = display_label or prompt,
         status = gettext("Waiting for network…"),
       }),
-      "bottom"
+      math.huge
     )
   end
 end

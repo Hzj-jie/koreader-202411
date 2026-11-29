@@ -90,10 +90,12 @@ describe("assistant.koplugin conversation", function()
 
       local thinking = conv:renderHtml({
         label = "Explain <1> & 2",
-        status = gettext("Thinking…"),
+        status = gettext("Thinking…") .. " <wait> &",
       })
       assert.is_truthy(thinking:find("Explain &lt;1&gt; &amp; 2", 1, true))
-      assert.is_truthy(thinking:find(gettext("Thinking…"), 1, true))
+      assert.is_truthy(
+        thinking:find(gettext("Thinking…") .. " &lt;wait&gt; &amp;", 1, true)
+      )
       assert.is_nil(
         thinking:find(gettext("Choose a quick prompt below or tap Ask…"), 1, true)
       )

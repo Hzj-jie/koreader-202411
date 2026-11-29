@@ -1,6 +1,6 @@
 describe("assistant.koplugin FileManager long-press integration", function()
   local Assistant, ButtonDialog, DataStorage, FileManager, FileManagerCollection, FileManagerHistory, FileSearcher, NetworkMgr, Request, Settings, T, UIManager, WidgetContainer, ffiUtil, gettext, lfs
-  local settings_file, tmp_dir, sub_dir, book_path, missing_book_path, other_file_path
+  local settings_file, tmp_dir, sub_dir, book_path, titleless_pdf_path, missing_book_path, other_file_path
 
   local function close_all_widgets()
     local top = UIManager:getTopmostVisibleWidget()
@@ -54,11 +54,13 @@ describe("assistant.koplugin FileManager long-press integration", function()
     os.remove(tmp_dir)
     sub_dir = tmp_dir .. "/folder"
     book_path = tmp_dir .. "/pg1513-images.epub"
+    titleless_pdf_path = tmp_dir .. "/scan-notes.pdf"
     missing_book_path = tmp_dir .. "/Deleted Book.epub"
     other_file_path = tmp_dir .. "/notes.bin"
     assert(lfs.mkdir(tmp_dir))
     assert(lfs.mkdir(sub_dir))
     ffiUtil.copyFile("spec/front/unit/data/juliet.epub", book_path)
+    ffiUtil.copyFile("spec/front/unit/data/sample.pdf", titleless_pdf_path)
     local f = assert(io.open(other_file_path, "wb"))
     f:write("binary")
     f:close()
@@ -68,6 +70,7 @@ describe("assistant.koplugin FileManager long-press integration", function()
     close_all_widgets()
     os.remove(settings_file)
     os.remove(book_path)
+    os.remove(titleless_pdf_path)
     os.remove(other_file_path)
     lfs.rmdir(sub_dir)
     lfs.rmdir(tmp_dir)
@@ -223,6 +226,21 @@ describe("assistant.koplugin FileManager long-press integration", function()
         )
         UIManager:close(viewer)
 
+        -- 6. Titleless PDF uses BookInfo display_title (filename stem) in book mode.
+        fm.file_chooser:showFileDialog({
+          path = titleless_pdf_path,
+          is_file = true,
+        })
+        find_button(
+          fm.file_chooser.file_dialog,
+          T(gettext("Ask %1"), "OpenAI")
+        ).callback()
+        local pdf_viewer = UIManager:getTopmostVisibleWidget()
+        assert.is_truthy(
+          pdf_viewer.scroll_html.html_body:find("scan-notes", 1, true)
+        )
+        UIManager:close(pdf_viewer)
+
         fm.bookinfo.getDocProps = orig_get_doc_props
         UIManager:close(fm)
       end)
@@ -253,20 +271,20 @@ describe("assistant.koplugin FileManager long-press integration", function()
       fm.coverbrowser = {
         getBookInfo = function()
           return {
-            title = "Romeo and Juliet",
-            authors = "William Shakespeare",
+            title = "Custom Indexed Title",
+            authors = "Custom Author",
           }
         end,
       }
       fm:registerModule("assistant", Assistant:new({ ui = fm }))
       local ask_label = T(gettext("Ask %1"), "Gemini")
 
-      -- 1. History
+      -- 1. History (uses distinct book_props from CoverBrowser rather than re-reading raw EPUB metadata)
       local hist_menu = WidgetContainer:new({ ui = fm, _manager = fm.history })
       fm.history.hist_menu = { close_callback = function() end }
       FileManagerHistory.onMenuHold(hist_menu, {
         file = book_path,
-        text = "My Sample Book.epub",
+        text = "pg1513-images.epub",
         idx = 1,
       })
       local hist_btn = find_button(hist_menu.histfile_dialog, ask_label)
@@ -275,10 +293,10 @@ describe("assistant.koplugin FileManager long-press integration", function()
       local viewer = UIManager:getTopmostVisibleWidget()
       assert.are.equal("Gemini (gemini-2.5-flash)", viewer.title)
       assert.is_truthy(
-        viewer.scroll_html.html_body:find("Romeo and Juliet", 1, true)
+        viewer.scroll_html.html_body:find("Custom Indexed Title", 1, true)
       )
       assert.is_truthy(
-        viewer.scroll_html.html_body:find("William Shakespeare", 1, true)
+        viewer.scroll_html.html_body:find("Custom Author", 1, true)
       )
       UIManager:close(viewer)
 

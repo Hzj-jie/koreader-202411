@@ -242,12 +242,19 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
           viewer.scroll_html.htmlbox_widget.page_number
         )
 
-        -- Failed follow-up renders error, re-enables buttons, and keeps prior history untouched.
+        -- Failed follow-up renders error at its Thinking page, re-enables buttons, and keeps prior history untouched.
         quick2.callback()
+        assert.is_nil(viewer._queued_token)
+        local err_thinking_page = viewer.scroll_html.htmlbox_widget.page_number
+        assert.is_true(err_thinking_page > 1)
         finish_cb(429, json.encode({ error = { message = "Rate limited" } }))
         assert.is_false(viewer.in_flight)
         assert.is_true(ask_btn.enabled)
         assert.are.equal(4, #conv.turns)
+        assert.are.equal(
+          err_thinking_page,
+          viewer.scroll_html.htmlbox_widget.page_number
+        )
         assert.is_truthy(
           viewer.scroll_html.html_body:find(
             T(gettext("Error: %1"), "[429] Rate limited"),
@@ -362,9 +369,24 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         queued_cbs[1]()
         assert.are.equal(1, #sent_reqs)
 
-        -- 3. Offline tap -> Ask… -> Cancel drops queued prompt and clears "Waiting for network…".
+        -- 3. Offline tap on a multi-page conversation scrolls to bottom for "Waiting for network…",
+        --    and Ask… -> Cancel drops the queued prompt without jumping back to page 1.
         queued_cbs = {}
         local cancel_ask_viewer = make_book_viewer()
+        local many_lines = {}
+        for i = 1, 40 do
+          table.insert(
+            many_lines,
+            string.format(
+              "Existing paragraph %d with enough text to span multiple pages in the viewer.",
+              i
+            )
+          )
+        end
+        cancel_ask_viewer.conversation:addExchange(
+          "Earlier question",
+          table.concat(many_lines, "\n\n")
+        )
         UIManager:show(cancel_ask_viewer)
         cancel_ask_viewer.button_table:getButtonById("quick_1").callback()
         assert.is_truthy(
@@ -373,6 +395,13 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
             1,
             true
           )
+        )
+        local waiting_page =
+          cancel_ask_viewer.scroll_html.htmlbox_widget.page_number
+        assert.is_true(waiting_page > 1)
+        assert.are.equal(
+          cancel_ask_viewer.scroll_html.htmlbox_widget.page_count,
+          waiting_page
         )
         cancel_ask_viewer.button_table:getButtonById("ask").callback()
         local ask_dialog = top_titled_widget()
@@ -384,6 +413,13 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
           )
         )
         find_button(ask_dialog, gettext("Cancel")).callback()
+        assert.are.equal(
+          cancel_ask_viewer.scroll_html.htmlbox_widget.page_count,
+          cancel_ask_viewer.scroll_html.htmlbox_widget.page_number
+        )
+        assert.is_true(
+          cancel_ask_viewer.scroll_html.htmlbox_widget.page_number > 1
+        )
         queued_cbs[1]()
         assert.are.equal(1, #sent_reqs)
         UIManager:close(cancel_ask_viewer)
@@ -529,6 +565,17 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
           viewer.scroll_html.html_body:find("Two   households", 1, true)
         )
         UIManager:close(viewer)
+
+        -- Titleless document uses doc_props.display_title in highlight mode.
+        local orig_props = readerui.doc_props
+        readerui.doc_props = { display_title = "untitled-scan" }
+        ask_btn.callback()
+        local titleless_viewer = top_titled_widget()
+        assert.is_truthy(
+          titleless_viewer.scroll_html.html_body:find("untitled-scan", 1, true)
+        )
+        UIManager:close(titleless_viewer)
+        readerui.doc_props = orig_props
         readerui.highlight:onExit()
       end)
 
