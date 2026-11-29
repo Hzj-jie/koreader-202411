@@ -447,6 +447,7 @@ function util.runInSubProcess(func, with_pipe, label_func)
     end
     return false, "fork failed: " .. ffi.string(C.strerror(ffi.errno()))
   end
+  C.setpgid(pid, pid)
   C.close(out_write_fd)
   local info = debug.getinfo(label_func or func, "S")
   util.subprocesses[pid] = {
