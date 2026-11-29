@@ -234,7 +234,13 @@ describe("assistant.koplugin settings", function()
       assert.are.equal("assistant_keys/café-ai.txt", accent_rel)
 
       -- Invalid/untrusted names return nil, err rather than raising.
-      for _, bad in ipairs({ nil, "", "   " }) do
+      local nil_p, nil_e = Settings.getKeyFilePath(nil)
+      assert.is_nil(nil_p)
+      assert.are.equal(gettext("Provider name is required."), nil_e)
+      local num_p, num_e = Settings.getKeyFilePath(123)
+      assert.is_nil(num_p)
+      assert.are.equal(gettext("Provider name is required."), num_e)
+      for _, bad in ipairs({ "", "   " }) do
         local p, e = Settings.getKeyFilePath(bad)
         assert.is_nil(p)
         assert.are.equal(gettext("Provider name is required."), e)
@@ -303,6 +309,15 @@ describe("assistant.koplugin settings", function()
       end)
       assert.has_error(function()
         Settings.writeKeyFile("!!!", "sk-1")
+      end)
+      assert.has_error(function()
+        Settings.writeKeyFile("OpenAI", "   ")
+      end)
+      assert.has_error(function()
+        Settings.writeKeyFile("OpenAI", "sk bad")
+      end)
+      assert.has_error(function()
+        Settings.readKeyFile(nil)
       end)
 
       local typed_resolved, typed_err =
@@ -552,6 +567,13 @@ describe("assistant.koplugin settings", function()
       local raw_after = assert(util.readFromFile(settings_file, "rb"))
       assert.is_nil(raw_after:find("sk-legacy-1", 1, true))
       assert.is_nil(raw_after:find("api_key", 1, true))
+
+      -- getProvider returns nil when a stored entry is not a table.
+      local bad_store = LuaSettings:open(settings_file)
+      bad_store:save("providers", { bad_entry = "not-a-table" })
+      bad_store:flush()
+      local bad_settings = Settings:new()
+      assert.is_nil(bad_settings:getProvider("bad_entry"))
     end)
   end)
 

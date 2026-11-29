@@ -229,6 +229,7 @@ describe("assistant.koplugin FileManager long-press integration", function()
 
         local viewer = UIManager:getTopmostVisibleWidget()
         assert.are.equal("OpenAI (gpt-5-mini)", viewer.title)
+        assert.is_nil(viewer.provider.api_key)
         assert.are.equal(
           gettext("About"),
           viewer.button_table:getButtonById("quick_1").text

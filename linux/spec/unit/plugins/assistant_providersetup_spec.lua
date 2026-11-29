@@ -317,19 +317,21 @@ describe("assistant.koplugin provider setup", function()
             table.insert(saved_records, rec)
           end
         )
-        find_button(editor, gettext("Fetch models")).callback()
-        assert.are.equal(0, send_count)
         local expected_missing = T(
           gettext(
             "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
           ),
           Settings.getKeyFilePath("OpenAI")
         )
-        assert.are.equal(
-          expected_missing,
-          UIManager:getTopmostVisibleWidget().text
-        )
-        UIManager:close(UIManager:getTopmostVisibleWidget())
+        for _, label in ipairs({ gettext("Fetch models"), gettext("Test") }) do
+          find_button(editor, label).callback()
+          assert.are.equal(0, send_count)
+          assert.are.equal(
+            expected_missing,
+            UIManager:getTopmostVisibleWidget().text
+          )
+          UIManager:close(UIManager:getTopmostVisibleWidget())
+        end
 
         find_button(editor, gettext("Save")).callback()
         assert.are.equal(1, #saved_records)

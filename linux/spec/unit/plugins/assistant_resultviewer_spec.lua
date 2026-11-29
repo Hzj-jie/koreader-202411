@@ -586,6 +586,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         ask_btn.callback()
         local viewer = top_titled_widget()
         assert.are.equal("Claude (claude-sonnet-4-5)", viewer.title)
+        assert.is_nil(viewer.provider.api_key)
         assert.is_not_nil(readerui.highlight.selected_text)
         assert.is_truthy(
           viewer.scroll_html.html_body:find(
