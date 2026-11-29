@@ -4,6 +4,7 @@ local ConfirmBox = require("ui/widget/confirmbox")
 local Device = require("device")
 local DocSettings = require("docsettings")
 local DocumentRegistry = require("document/documentregistry")
+local Event = require("ui/event")
 local FileChooser = require("ui/widget/filechooser")
 local InfoMessage = require("ui/widget/infomessage")
 local InputContainer = require("ui/widget/container/inputcontainer")
@@ -454,6 +455,16 @@ function FileSearcher:showFileDialog(item)
         .. T(gettext("Authors: %1"), bookinfo.authors:gsub("[\n\t]", "|"))
     end
   end
+  self.ui:broadcastEvent(
+    Event:new(
+      "FileDialogButtonsReady",
+      buttons,
+      file,
+      item.is_file,
+      bookinfo,
+      close_dialog_callback
+    )
+  )
   dialog = ButtonDialog:new({
     title = title .. "\n",
     buttons = buttons,

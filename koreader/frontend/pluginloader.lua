@@ -22,6 +22,7 @@ local INVISIBLE_PLUGINS = {
 
 local DEFAULT_DISABLED_PLUGINS = {
   AnnotationSync = true,
+  assistant = true,
   checkers = true,
   game2048 = true,
   mathpuzzle = true,
