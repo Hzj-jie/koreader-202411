@@ -1,6 +1,17 @@
 describe("assistant.koplugin FileManager long-press integration", function()
   local Assistant, ButtonDialog, DataStorage, FileManager, FileManagerCollection, FileManagerHistory, FileSearcher, NetworkMgr, Request, Settings, T, UIManager, WidgetContainer, ffiUtil, gettext, lfs
-  local settings_file, tmp_dir, sub_dir, book_path, titleless_pdf_path, missing_book_path, other_file_path
+  local keys_dir, settings_file, tmp_dir, sub_dir, book_path, titleless_pdf_path, missing_book_path, other_file_path
+
+  local function clean_keys_dir()
+    if lfs.attributes(keys_dir, "mode") == "directory" then
+      for entry in lfs.dir(keys_dir) do
+        if entry ~= "." and entry ~= ".." then
+          os.remove(keys_dir .. "/" .. entry)
+        end
+      end
+      lfs.rmdir(keys_dir)
+    end
+  end
 
   local function close_all_widgets()
     local top = UIManager:getTopmostVisibleWidget()
@@ -50,6 +61,7 @@ describe("assistant.koplugin FileManager long-press integration", function()
     lfs = require("libs/libkoreader-lfs")
 
     settings_file = DataStorage:getSettingsDir() .. "/assistant.lua"
+    keys_dir = DataStorage:getDataDir() .. "/assistant_keys"
     tmp_dir = os.tmpname()
     os.remove(tmp_dir)
     sub_dir = tmp_dir .. "/folder"
@@ -69,6 +81,7 @@ describe("assistant.koplugin FileManager long-press integration", function()
   teardown(function()
     close_all_widgets()
     os.remove(settings_file)
+    clean_keys_dir()
     os.remove(book_path)
     os.remove(titleless_pdf_path)
     os.remove(other_file_path)
@@ -81,11 +94,13 @@ describe("assistant.koplugin FileManager long-press integration", function()
   before_each(function()
     close_all_widgets()
     os.remove(settings_file)
+    clean_keys_dir()
   end)
 
   after_each(function()
     close_all_widgets()
     os.remove(settings_file)
+    clean_keys_dir()
   end)
 
   it(
@@ -128,17 +143,37 @@ describe("assistant.koplugin FileManager long-press integration", function()
         )
         UIManager:close(fm.file_chooser.file_dialog)
 
-        -- Configure an active provider.
+        -- Configure an active provider (without a key file yet).
         local s = Settings:new()
         assert(s:saveProvider({
           name = "OpenAI",
           protocol = "openai",
           base_url = "https://api.openai.com/v1",
-          api_key = "sk-1",
           model = "gpt-5-mini",
         }))
         s:flush()
         plugin._settings = nil
+
+        -- Without a key file, tapping Ask <Provider> closes the file dialog and shows InfoMessage instead of ResultViewer.
+        fm.file_chooser:showFileDialog({ path = book_path, is_file = true })
+        find_button(
+          fm.file_chooser.file_dialog,
+          T(gettext("Ask %1"), "OpenAI")
+        ).callback()
+        local missing_msg = UIManager:getTopmostVisibleWidget()
+        assert.is_nil(missing_msg.title)
+        assert.are.equal(
+          T(
+            gettext(
+              "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
+            ),
+            "assistant_keys/openai.txt"
+          ),
+          missing_msg.text
+        )
+        UIManager:close(missing_msg)
+
+        assert.is_true(Settings.writeKeyFile("OpenAI", "sk-1"))
 
         -- 2. Folder -> button hidden.
         fm.file_chooser:showFileDialog({ path = sub_dir, is_file = false })
@@ -209,9 +244,10 @@ describe("assistant.koplugin FileManager long-press integration", function()
           viewer.scroll_html.html_body:find("William Shakespeare", 1, true)
         )
 
-        -- Tapping a book quick prompt sends the prompt body (not button label) with resolved metadata.
+        -- Tapping a book quick prompt sends the prompt body (not button label) with resolved metadata and key.
         viewer.button_table:getButtonById("quick_1").callback()
         assert.are.equal(1, #sent_reqs)
+        assert.are.equal("Bearer sk-1", sent_reqs[1].headers["Authorization"])
         local body = require("rapidjson").decode(sent_reqs[1].body)
         assert.is_truthy(
           body.messages[1].content:find(
@@ -254,12 +290,12 @@ describe("assistant.koplugin FileManager long-press integration", function()
   it(
     "attaches Ask <Provider> with book metadata in History, Collections, and FileSearcher dialogs",
     function()
+      assert.is_true(Settings.writeKeyFile("Gemini", "AIza-1"))
       local s = Settings:new()
       assert(s:saveProvider({
         name = "Gemini",
         protocol = "gemini",
         base_url = "https://generativelanguage.googleapis.com/v1beta/models",
-        api_key = "AIza-1",
         model = "gemini-2.5-flash",
       }))
       s:flush()

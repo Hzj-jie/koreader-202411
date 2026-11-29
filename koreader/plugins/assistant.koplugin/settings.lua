@@ -1,5 +1,7 @@
 local DataStorage = require("datastorage")
 local LuaSettings = require("luasettings")
+local T = require("ffi/util").template
+local Utf8Proc = require("ffi/utf8proc")
 local gettext = require("gettext")
 local util = require("util")
 
@@ -137,6 +139,98 @@ local function normalizeBaseUrl(url, protocol)
   return normalizeUrl(url):gsub(ENDPOINT_SUFFIXES[protocol], ""):gsub("/+$", "")
 end
 
+function Settings.sanitizeKeyFileName(name)
+  if type(name) ~= "string" then
+    return nil
+  end
+  local sanitized = Utf8Proc.lowercase(util.fixUtf8(util.trim(name), ""))
+    :gsub("[^%w%-\128-\255]+", "_")
+    :gsub("^[_-]+", "")
+    :gsub("[_-]+$", "")
+  if sanitized == "" then
+    return nil
+  end
+  return sanitized
+end
+
+function Settings.getKeyFileRelativePath(name)
+  return "assistant_keys/"
+    .. assert(
+      Settings.sanitizeKeyFileName(name),
+      "provider name cannot form a valid key filename"
+    )
+    .. ".txt"
+end
+
+function Settings.getKeyFilePath(name)
+  return DataStorage:getDataDir() .. "/" .. Settings.getKeyFileRelativePath(name)
+end
+
+local function readTrimmedKeyFile(name)
+  local raw = util.readFromFile(Settings.getKeyFilePath(name), "rb")
+  if type(raw) ~= "string" then
+    return nil
+  end
+  return util.trim((raw:gsub("^\239\187\191", "")))
+end
+
+function Settings.hasKeyFile(name)
+  local key = readTrimmedKeyFile(name)
+  return key ~= nil and key ~= ""
+end
+
+function Settings.writeKeyFile(name, api_key)
+  local trimmed = util.trim(api_key)
+  assert(trimmed ~= "" and not trimmed:find("%s"), "invalid API key to write")
+  local ok, dir_err = util.makePath(DataStorage:getDataDir() .. "/assistant_keys")
+  if not ok then
+    return false, dir_err
+  end
+  return util.writeToFile(trimmed .. "\n", Settings.getKeyFilePath(name))
+end
+
+function Settings.resolveApiKey(provider, override_key)
+  assert(type(provider) == "table", "provider must be a table")
+  local typed = type(override_key) == "string" and util.trim(override_key) or ""
+  if typed ~= "" then
+    if typed:find("%s") then
+      return nil, gettext("API key must not contain spaces.")
+    end
+    return typed
+  end
+
+  local rel_path = Settings.getKeyFileRelativePath(provider.name)
+  local key = readTrimmedKeyFile(provider.name) or ""
+  if key:find("%s") then
+    return nil, T(gettext("API key in %1 must not contain spaces."), rel_path)
+  end
+  if key == "" then
+    if provider.base_url:match("^http://") then
+      return ""
+    end
+    return nil,
+      T(
+        gettext(
+          "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
+        ),
+        rel_path
+      )
+  end
+  return key
+end
+
+function Settings.withResolvedKey(provider, api_key)
+  return {
+    id = provider.id,
+    name = provider.name,
+    protocol = provider.protocol,
+    base_url = provider.base_url,
+    model = provider.model,
+    models_url = provider.models_url,
+    api_key = api_key,
+  }
+end
+
 function Settings.validateProvider(record, opts)
   assert(type(record) == "table", "provider record must be a table")
   local require_model = not opts or opts.require_model ~= false
@@ -151,6 +245,9 @@ function Settings.validateProvider(record, opts)
   if name == "" then
     return nil, gettext("Provider name is required.")
   end
+  if not Settings.sanitizeKeyFileName(name) then
+    return nil, gettext("Provider name must contain letters or digits.")
+  end
 
   local base_url = type(record.base_url) == "string"
       and normalizeBaseUrl(record.base_url, protocol)
@@ -161,15 +258,6 @@ function Settings.validateProvider(record, opts)
     or not base_url:match("^https?://[^/]+")
   then
     return nil, gettext("Base URL must start with http:// or https://.")
-  end
-
-  local api_key = type(record.api_key) == "string" and util.trim(record.api_key)
-    or ""
-  if api_key:find("%s") then
-    return nil, gettext("API key must not contain spaces.")
-  end
-  if api_key == "" and not base_url:match("^http://") then
-    return nil, gettext("API key is required for HTTPS endpoints.")
   end
 
   local model = type(record.model) == "string" and util.trim(record.model) or ""
@@ -193,7 +281,6 @@ function Settings.validateProvider(record, opts)
     name = name,
     protocol = protocol,
     base_url = base_url,
-    api_key = api_key,
     model = model,
     models_url = models_url,
   }
@@ -201,7 +288,9 @@ end
 
 function Settings:new()
   return setmetatable({
-    store = LuaSettings:open(DataStorage:getSettingsDir() .. "/assistant.lua"),
+    store = LuaSettings:open(
+      DataStorage:getSettingsDir() .. "/assistant.lua"
+    ),
   }, Settings)
 end
 
@@ -214,7 +303,11 @@ function Settings:getProviders()
   if type(raw) ~= "table" then
     return {}
   end
-  return util.tableDeepCopy(raw)
+  local copy = util.tableDeepCopy(raw)
+  for _, provider in pairs(copy) do
+    provider.api_key = nil
+  end
+  return copy
 end
 
 function Settings:getProvider(id)
@@ -225,7 +318,9 @@ function Settings:getProvider(id)
   if type(providers) ~= "table" or type(providers[id]) ~= "table" then
     return nil
   end
-  return util.tableDeepCopy(providers[id])
+  local copy = util.tableDeepCopy(providers[id])
+  copy.api_key = nil
+  return copy
 end
 
 function Settings:getActiveProviderId()
@@ -245,10 +340,33 @@ function Settings:setActiveProvider(id)
   self.store:save("active_provider", id)
 end
 
+function Settings:checkKeyFileConflict(normalized)
+  local rel_path = Settings.getKeyFileRelativePath(normalized.name)
+  for other_id, other in pairs(self:getProviders()) do
+    if
+      other_id ~= normalized.id
+      and Settings.getKeyFileRelativePath(other.name) == rel_path
+    then
+      return nil,
+        T(
+          gettext(
+            "Another provider already uses key file %1. Choose a distinct name."
+          ),
+          rel_path
+        )
+    end
+  end
+  return true
+end
+
 function Settings:saveProvider(record)
   local normalized, err = Settings.validateProvider(record)
   if not normalized then
     return nil, err
+  end
+  local ok, conflict_err = self:checkKeyFileConflict(normalized)
+  if not ok then
+    return nil, conflict_err
   end
 
   local providers = self:getProviders()

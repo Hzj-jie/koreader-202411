@@ -186,7 +186,7 @@ function Conversation:renderHtml(pending)
       table.insert(
         chunks,
         '<div class="turn error"><p>'
-          .. util.htmlEscape(T(gettext("Error: %1"), pending.error))
+          .. escapeParagraphs(T(gettext("Error: %1"), pending.error))
           .. "</p></div>"
       )
     end

@@ -12,6 +12,7 @@ local NetworkMgr = require("ui/network/manager")
 local Notification = require("ui/widget/notification")
 local Request = require("plugins/assistant.koplugin/request")
 local ScrollHtmlWidget = require("ui/widget/scrollhtmlwidget")
+local Settings = require("plugins/assistant.koplugin/settings")
 local Size = require("ui/size")
 local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
@@ -321,9 +322,21 @@ function ResultViewer:runRequest(prompt, display_label, on_reply)
     assert(not self.closed, "queued callback fired after ResultViewer closed")
     assert(not self.in_flight, "queued callback fired while request in flight")
 
+    local api_key, key_err = Settings.resolveApiKey(self.provider)
+    if not api_key then
+      self:updateContent(
+        self.conversation:renderHtml({
+          label = display_label or prompt,
+          error = key_err,
+        }),
+        math.huge
+      )
+      return
+    end
+
     local proto = protocols.get(self.provider.protocol)
     local req = proto.buildRequest(
-      self.provider,
+      Settings.withResolvedKey(self.provider, api_key),
       self.conversation:buildMessages(prompt)
     )
     self.in_flight = true

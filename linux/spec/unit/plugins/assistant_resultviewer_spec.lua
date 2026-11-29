@@ -1,6 +1,17 @@
 describe("assistant.koplugin ResultViewer and highlight integration", function()
-  local Assistant, Conversation, DataStorage, DocumentRegistry, NetworkMgr, Notification, ReaderUI, Request, ResultViewer, Screen, Settings, T, UIManager, ffiUtil, gettext, json, logger
-  local settings_file, sample_epub
+  local Assistant, Conversation, DataStorage, DocumentRegistry, NetworkMgr, Notification, ReaderUI, Request, ResultViewer, Screen, Settings, T, UIManager, ffiUtil, gettext, json, lfs, logger
+  local keys_dir, settings_file, sample_epub
+
+  local function clean_keys_dir()
+    if lfs.attributes(keys_dir, "mode") == "directory" then
+      for entry in lfs.dir(keys_dir) do
+        if entry ~= "." and entry ~= ".." then
+          os.remove(keys_dir .. "/" .. entry)
+        end
+      end
+      lfs.rmdir(keys_dir)
+    end
+  end
 
   local function close_all_widgets()
     local top = UIManager:getTopmostVisibleWidget()
@@ -66,9 +77,11 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
     ffiUtil = require("ffi/util")
     gettext = require("gettext")
     json = require("rapidjson")
+    lfs = require("libs/libkoreader-lfs")
     logger = require("logger")
 
     settings_file = DataStorage:getSettingsDir() .. "/assistant.lua"
+    keys_dir = DataStorage:getDataDir() .. "/assistant_keys"
     local base = os.tmpname()
     os.remove(base)
     sample_epub = base .. ".epub"
@@ -78,6 +91,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
   teardown(function()
     close_all_widgets()
     os.remove(settings_file)
+    clean_keys_dir()
     if sample_epub then
       require("docsettings"):open(sample_epub):purge()
       os.remove(sample_epub)
@@ -89,11 +103,13 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
   before_each(function()
     close_all_widgets()
     os.remove(settings_file)
+    clean_keys_dir()
   end)
 
   after_each(function()
     close_all_widgets()
     os.remove(settings_file)
+    clean_keys_dir()
   end)
 
   it(
@@ -131,12 +147,12 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
           })
         end)
 
+        assert.is_true(Settings.writeKeyFile("OpenAI", "sk-1"))
         local viewer = ResultViewer:new({
           provider = {
             name = "OpenAI",
             protocol = "openai",
             base_url = "https://api.openai.com/v1",
-            api_key = "sk-1",
             model = "gpt-5-mini",
           },
           conversation = conv,
@@ -156,9 +172,10 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         assert.is_true(ask_btn.enabled)
         assert.is_true(close_btn.enabled)
 
-        -- Tap quick button -> sends entry.prompt (not entry.text), disables send buttons, keeps Close enabled.
+        -- Tap quick button -> sends entry.prompt (not entry.text), resolves key from file, disables send buttons, keeps Close enabled.
         quick1.callback()
         assert.are.equal(1, #sent_reqs)
+        assert.are.equal("Bearer sk-1", sent_reqs[1].headers["Authorization"])
         local body1 = json.decode(sent_reqs[1].body)
         assert.are.equal("Explain the quote in full.", body1.messages[2].content)
         assert.is_true(viewer.in_flight)
@@ -309,11 +326,11 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         }
       end
 
+      assert.is_true(Settings.writeKeyFile("Anthropic", "sk-ant"))
       local provider = {
         name = "Anthropic",
         protocol = "anthropic",
         base_url = "https://api.anthropic.com/v1",
-        api_key = "sk-ant",
         model = "claude-sonnet-4-5",
       }
       local function make_book_viewer()
@@ -520,13 +537,12 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         )
         readerui.highlight:onExit()
 
-        -- Configure an active provider and reopen highlight menu.
+        -- Configure an active provider without a key file first and reopen highlight menu.
         local s = Settings:new()
         assert(s:saveProvider({
           name = "Claude",
           protocol = "anthropic",
           base_url = "https://api.anthropic.com/v1",
-          api_key = "sk-ant",
           model = "claude-sonnet-4-5",
         }))
         s:flush()
@@ -549,7 +565,24 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         )
         assert.is_not_nil(ask_btn)
 
-        -- Tapping Ask <Provider> opens ResultViewer with cleaned passage (distinct from book title) and keeps selection.
+        -- Without a key file, tapping Ask <Provider> shows InfoMessage naming the file and preserves selection.
+        ask_btn.callback()
+        local missing_msg = UIManager:getTopmostVisibleWidget()
+        assert.is_nil(missing_msg.title)
+        assert.are.equal(
+          T(
+            gettext(
+              "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
+            ),
+            "assistant_keys/claude.txt"
+          ),
+          missing_msg.text
+        )
+        assert.is_not_nil(readerui.highlight.selected_text)
+        UIManager:close(missing_msg)
+
+        -- Once the key file exists, tapping Ask <Provider> opens ResultViewer with cleaned passage and keeps selection.
+        assert.is_true(Settings.writeKeyFile("Claude", "sk-ant"))
         ask_btn.callback()
         local viewer = top_titled_widget()
         assert.are.equal("Claude (claude-sonnet-4-5)", viewer.title)
@@ -620,12 +653,12 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         return orig_broadcast(self_u, ev)
       end
 
+      assert.is_true(Settings.writeKeyFile("OpenAI", "sk-1"))
       local s = Settings:new()
       assert(s:saveProvider({
         name = "OpenAI",
         protocol = "openai",
         base_url = "https://api.openai.com/v1",
-        api_key = "sk-1",
         model = "gpt-5-mini",
       }))
       s:flush()
@@ -786,6 +819,89 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       readerui:onExit()
       notify_spy:revert()
       UIManager.broadcastEvent = orig_broadcast
+      NetworkMgr.runWhenOnline = orig_run
+      Request.send = orig_send
+      assert.is_true(ok, err)
+    end
+  )
+
+  it(
+    "resolves API key lazily inside runWhenOnline for both removed and newly created key files",
+    function()
+      local orig_run = NetworkMgr.runWhenOnline
+      local orig_send = Request.send
+      local sent_reqs = {}
+      local queued_cb
+
+      NetworkMgr.runWhenOnline = function(_, cb)
+        cb()
+        return true
+      end
+      Request.send = function(req)
+        table.insert(sent_reqs, req)
+        return { cancel = function() end }
+      end
+
+      local ok, err = pcall(function()
+        local provider = {
+          name = "OpenAI",
+          protocol = "openai",
+          base_url = "https://api.openai.com/v1",
+          model = "gpt-5-mini",
+        }
+        assert.is_true(Settings.writeKeyFile("OpenAI", "sk-initial"))
+        local conv = Conversation:new({
+          mode = "book",
+          system_prompt = "Brief.",
+          title = "Dune",
+        })
+        local viewer = ResultViewer:new({
+          provider = provider,
+          conversation = conv,
+          quick_prompts = {
+            { text = gettext("About"), prompt = "About Dune." },
+          },
+        })
+        UIManager:show(viewer)
+
+        -- 1. Key file removed while viewer is open: renders error in-place without sending or mutating history.
+        os.remove(Settings.getKeyFilePath("OpenAI"))
+        viewer.button_table:getButtonById("quick_1").callback()
+        assert.are.equal(0, #sent_reqs)
+        assert.is_false(viewer.in_flight)
+        assert.is_true(viewer.button_table:getButtonById("quick_1").enabled)
+        assert.are.equal(0, #conv.turns)
+        assert.is_truthy(
+          viewer.scroll_html.html_body:find("assistant_keys&#47;openai.txt", 1, true)
+        )
+        assert.is_truthy(
+          viewer.scroll_html.html_body:find("<br/><br/>", 1, true)
+        )
+
+        -- 2. Queued offline without key file, then key file created before NetworkOnline fires: sends new key.
+        NetworkMgr.runWhenOnline = function(_, cb)
+          queued_cb = cb
+          return false
+        end
+        viewer.button_table:getButtonById("quick_1").callback()
+        assert.are.equal(0, #sent_reqs)
+        assert.is_truthy(
+          viewer.scroll_html.html_body:find(
+            gettext("Waiting for network…"),
+            1,
+            true
+          )
+        )
+        assert.is_true(Settings.writeKeyFile("OpenAI", "sk-late-key"))
+        queued_cb()
+        assert.are.equal(1, #sent_reqs)
+        assert.are.equal(
+          "Bearer sk-late-key",
+          sent_reqs[1].headers["Authorization"]
+        )
+        UIManager:close(viewer)
+      end)
+
       NetworkMgr.runWhenOnline = orig_run
       Request.send = orig_send
       assert.is_true(ok, err)

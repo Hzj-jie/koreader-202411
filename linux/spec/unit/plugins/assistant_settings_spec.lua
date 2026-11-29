@@ -1,6 +1,17 @@
 describe("assistant.koplugin settings", function()
-  local DataStorage, Settings, gettext, logger
-  local settings_file
+  local DataStorage, LuaSettings, Settings, T, gettext, lfs, logger, util
+  local keys_dir, settings_file
+
+  local function clean_keys_dir()
+    if lfs.attributes(keys_dir, "mode") == "directory" then
+      for entry in lfs.dir(keys_dir) do
+        if entry ~= "." and entry ~= ".." then
+          os.remove(keys_dir .. "/" .. entry)
+        end
+      end
+      lfs.rmdir(keys_dir)
+    end
+  end
 
   setup(function()
     require("commonrequire")
@@ -8,33 +19,41 @@ describe("assistant.koplugin settings", function()
     require("document/canvascontext"):init(require("device"))
 
     DataStorage = require("datastorage")
+    LuaSettings = require("luasettings")
     Settings = require("plugins/assistant.koplugin/settings")
+    T = require("ffi/util").template
     gettext = require("gettext")
+    lfs = require("libs/libkoreader-lfs")
     logger = require("logger")
+    util = require("util")
     settings_file = DataStorage:getSettingsDir() .. "/assistant.lua"
+    keys_dir = DataStorage:getDataDir() .. "/assistant_keys"
   end)
 
   teardown(function()
     os.remove(settings_file)
+    clean_keys_dir()
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
   end)
 
   before_each(function()
     os.remove(settings_file)
+    clean_keys_dir()
   end)
 
   after_each(function()
     os.remove(settings_file)
+    clean_keys_dir()
   end)
 
   describe("validateProvider", function()
-    it("normalizes HTTPS, local HTTP, and full endpoint URLs for all four protocols", function()
+    it("normalizes HTTPS, local HTTP, and full endpoint URLs and omits api_key", function()
       local rec, err = Settings.validateProvider({
         name = "  My OpenAI  ",
         protocol = "openai",
         base_url = " https://api.openai.com/v1/chat/completions/// ",
-        api_key = "  sk-test-123  ",
+        api_key = "  sk-should-not-persist  ",
         model = " gpt-5-mini ",
         models_url = " https://api.openai.com/v1/models/ ",
       })
@@ -42,7 +61,7 @@ describe("assistant.koplugin settings", function()
       assert.are.equal("My OpenAI", rec.name)
       assert.are.equal("openai", rec.protocol)
       assert.are.equal("https://api.openai.com/v1", rec.base_url)
-      assert.are.equal("sk-test-123", rec.api_key)
+      assert.is_nil(rec.api_key)
       assert.are.equal("gpt-5-mini", rec.model)
       assert.are.equal("https://api.openai.com/v1/models", rec.models_url)
 
@@ -50,7 +69,6 @@ describe("assistant.koplugin settings", function()
         name = "Responses",
         protocol = "responses",
         base_url = "https://api.openai.com/v1/responses/",
-        api_key = "sk-r",
         model = "gpt-5-mini",
       })
       assert.is_nil(resp_err)
@@ -60,7 +78,6 @@ describe("assistant.koplugin settings", function()
         name = "Anthropic",
         protocol = "anthropic",
         base_url = "https://api.anthropic.com/v1/messages",
-        api_key = "sk-ant",
         model = "claude-sonnet-4-5",
       })
       assert.is_nil(ant_err)
@@ -70,7 +87,6 @@ describe("assistant.koplugin settings", function()
         name = "Gemini",
         protocol = "gemini",
         base_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-        api_key = "AIza-1",
         model = "gemini-2.5-flash",
       })
       assert.is_nil(gem_err)
@@ -83,30 +99,27 @@ describe("assistant.koplugin settings", function()
         name = "Ollama",
         protocol = "openai",
         base_url = "http://localhost:11434/v1/",
-        api_key = "",
         model = "llama3.2",
       })
       assert.is_nil(local_err)
-      assert.are.equal("", local_rec.api_key)
+      assert.is_nil(local_rec.api_key)
       assert.are.equal("http://localhost:11434/v1", local_rec.base_url)
 
       local fetch_rec, fetch_err = Settings.validateProvider({
         name = "Custom",
         protocol = "openai",
         base_url = "https://example.com/v1",
-        api_key = "sk-1",
         model = "",
       }, { require_model = false })
       assert.is_nil(fetch_err)
       assert.are.equal("", fetch_rec.model)
     end)
 
-    it("rejects invalid protocols, URLs, keys, and missing fields", function()
+    it("rejects invalid protocols, URLs, unsanitizable names, and missing fields", function()
       local ok, err = Settings.validateProvider({
         name = "Bad",
         protocol = "gigachat",
         base_url = "https://example.com",
-        api_key = "k",
         model = "m",
       })
       assert.is_nil(ok)
@@ -116,17 +129,29 @@ describe("assistant.koplugin settings", function()
         name = "",
         protocol = "openai",
         base_url = "https://example.com",
-        api_key = "k",
         model = "m",
       })
       assert.is_nil(ok)
       assert.are.equal(gettext("Provider name is required."), err)
 
+      for _, bad_name in ipairs({ "...", "///", "---", " _ - _ " }) do
+        ok, err = Settings.validateProvider({
+          name = bad_name,
+          protocol = "openai",
+          base_url = "https://example.com",
+          model = "m",
+        })
+        assert.is_nil(ok)
+        assert.are.equal(
+          gettext("Provider name must contain letters or digits."),
+          err
+        )
+      end
+
       ok, err = Settings.validateProvider({
         name = "BadURL",
         protocol = "openai",
         base_url = "ftp://example.com",
-        api_key = "k",
         model = "m",
       })
       assert.is_nil(ok)
@@ -136,30 +161,22 @@ describe("assistant.koplugin settings", function()
       )
 
       ok, err = Settings.validateProvider({
-        name = "BadKey",
-        protocol = "anthropic",
-        base_url = "https://api.anthropic.com/v1",
-        api_key = "sk with space",
-        model = "claude",
+        name = "BadModelsURL",
+        protocol = "openai",
+        base_url = "https://example.com/v1",
+        models_url = "ftp://example.com/models",
+        model = "m",
       })
       assert.is_nil(ok)
-      assert.are.equal(gettext("API key must not contain spaces."), err)
-
-      ok, err = Settings.validateProvider({
-        name = "NoKey",
-        protocol = "gemini",
-        base_url = "https://generativelanguage.googleapis.com/v1beta/models",
-        api_key = "",
-        model = "gemini-2.5-flash",
-      })
-      assert.is_nil(ok)
-      assert.are.equal(gettext("API key is required for HTTPS endpoints."), err)
+      assert.are.equal(
+        gettext("Models URL must start with http:// or https://."),
+        err
+      )
 
       ok, err = Settings.validateProvider({
         name = "NoModel",
         protocol = "responses",
         base_url = "https://api.openai.com/v1",
-        api_key = "sk-1",
         model = "   ",
       })
       assert.is_nil(ok)
@@ -167,27 +184,179 @@ describe("assistant.koplugin settings", function()
     end)
   end)
 
+  describe("key files and resolution", function()
+    it("sanitizes provider names deterministically including UTF-8 and rejects empty results", function()
+      assert.are.equal("openai", Settings.sanitizeKeyFileName("OpenAI"))
+      assert.are.equal(
+        "assistant_keys/openai_responses.txt",
+        Settings.getKeyFileRelativePath("OpenAI Responses")
+      )
+      assert.are.equal(
+        "assistant_keys/custom_openai.txt",
+        Settings.getKeyFileRelativePath("Custom (OpenAI)")
+      )
+      assert.are.equal(
+        "my_provider_v2",
+        Settings.sanitizeKeyFileName("  My / Provider: v2?  ")
+      )
+      assert.are.equal(
+        "我的_openai",
+        Settings.sanitizeKeyFileName("我的 OpenAI")
+      )
+      assert.are.equal("café-ai", Settings.sanitizeKeyFileName("Café-AI"))
+      assert.is_nil(Settings.sanitizeKeyFileName(nil))
+      assert.is_nil(Settings.sanitizeKeyFileName(""))
+      assert.is_nil(Settings.sanitizeKeyFileName("..."))
+      assert.is_nil(Settings.sanitizeKeyFileName("---"))
+      assert.is_nil(Settings.sanitizeKeyFileName("///"))
+      for _, preset in ipairs(Settings.PRESETS) do
+        assert.is_string(Settings.sanitizeKeyFileName(preset.name))
+      end
+    end)
+
+    it("writes, reads with BOM stripping, validates spaces, and handles HTTPS vs HTTP providers", function()
+      local https_provider = {
+        name = "OpenAI",
+        protocol = "openai",
+        base_url = "https://api.openai.com/v1",
+        model = "gpt-5-mini",
+      }
+      local http_provider = {
+        name = "Ollama",
+        protocol = "openai",
+        base_url = "http://localhost:11434/v1",
+        model = "llama3.2",
+      }
+
+      -- Missing key file: HTTPS rejects with instructions naming path; HTTP succeeds with "".
+      assert.is_false(Settings.hasKeyFile("OpenAI"))
+      local key, err = Settings.resolveApiKey(https_provider)
+      assert.is_nil(key)
+      assert.are.equal(
+        T(
+          gettext(
+            "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
+          ),
+          "assistant_keys/openai.txt"
+        ),
+        err
+      )
+
+      local http_key, http_err = Settings.resolveApiKey(http_provider)
+      assert.is_nil(http_err)
+      assert.are.equal("", http_key)
+
+      -- Typed override takes precedence and rejects internal spaces without touching disk.
+      local typed_key, typed_err =
+        Settings.resolveApiKey(https_provider, "  sk-typed-1  ")
+      assert.is_nil(typed_err)
+      assert.are.equal("sk-typed-1", typed_key)
+      assert.is_false(Settings.hasKeyFile("OpenAI"))
+
+      local bad_typed, bad_typed_err =
+        Settings.resolveApiKey(https_provider, "sk with space")
+      assert.is_nil(bad_typed)
+      assert.are.equal(gettext("API key must not contain spaces."), bad_typed_err)
+
+      -- writeKeyFile persists trimmed key atomically and resolveApiKey reads it.
+      assert.is_true(Settings.writeKeyFile("OpenAI", "  sk-file-123  "))
+      assert.is_true(Settings.hasKeyFile("OpenAI"))
+      assert.are.equal(
+        "sk-file-123\n",
+        util.readFromFile(Settings.getKeyFilePath("OpenAI"), "rb")
+      )
+      local resolved, res_err = Settings.resolveApiKey(https_provider)
+      assert.is_nil(res_err)
+      assert.are.equal("sk-file-123", resolved)
+
+      -- withResolvedKey returns a copy without mutating the source provider.
+      local copy = Settings.withResolvedKey(https_provider, resolved)
+      assert.are.equal("sk-file-123", copy.api_key)
+      assert.is_nil(https_provider.api_key)
+
+      -- UTF-8 BOM and CRLF are stripped cleanly.
+      assert.is_true(
+        util.writeToFile(
+          "\239\187\191  sk-bom-456 \r\n",
+          Settings.getKeyFilePath("OpenAI")
+        )
+      )
+      assert.is_true(Settings.hasKeyFile("OpenAI"))
+      assert.are.equal("sk-bom-456", Settings.resolveApiKey(https_provider))
+
+      -- BOM + whitespace only counts as empty/missing.
+      assert.is_true(
+        util.writeToFile(
+          "\239\187\191   \r\n",
+          Settings.getKeyFilePath("OpenAI")
+        )
+      )
+      assert.is_false(Settings.hasKeyFile("OpenAI"))
+      assert.is_nil(Settings.resolveApiKey(https_provider))
+
+      -- Internal whitespace/newlines in a key file are rejected for both HTTPS and HTTP.
+      assert.is_true(
+        util.writeToFile(
+          "sk-line1\nsk-line2\n",
+          Settings.getKeyFilePath("OpenAI")
+        )
+      )
+      local bad_file, bad_file_err = Settings.resolveApiKey(https_provider)
+      assert.is_nil(bad_file)
+      assert.are.equal(
+        T(
+          gettext("API key in %1 must not contain spaces."),
+          "assistant_keys/openai.txt"
+        ),
+        bad_file_err
+      )
+
+      -- HTTP provider with a valid key file still sends that key.
+      assert.is_true(Settings.writeKeyFile("Ollama", "local-token"))
+      assert.are.equal("local-token", Settings.resolveApiKey(http_provider))
+    end)
+  end)
+
   describe("provider CRUD and persistence", function()
-    it("saves, updates, switches, deletes, and reloads providers without LuaSettings FixMe logs", function()
+    it("saves, updates, switches, deletes without touching key files, checks conflicts, and never writes api_key", function()
       local info_spy = spy.on(logger, "info")
       local ok, err = pcall(function()
         local s = Settings:new()
         assert.is_nil(s:getActiveProvider())
 
+        assert.is_true(Settings.writeKeyFile("OpenAI", "sk-secret-1"))
         local p1 = assert(s:saveProvider({
           name = "OpenAI",
           protocol = "openai",
           base_url = "https://api.openai.com/v1",
-          api_key = "sk-1",
+          api_key = "sk-should-be-dropped",
           model = "gpt-5-mini",
         }))
         assert.are.equal(p1.id, s:getActiveProviderId())
+        assert.is_nil(p1.api_key)
+
+        -- Reject another provider whose name maps to the same key file.
+        local dup, dup_err = s:saveProvider({
+          name = "openai",
+          protocol = "openai",
+          base_url = "https://other.example/v1",
+          model = "gpt-5-mini",
+        })
+        assert.is_nil(dup)
+        assert.are.equal(
+          T(
+            gettext(
+              "Another provider already uses key file %1. Choose a distinct name."
+            ),
+            "assistant_keys/openai.txt"
+          ),
+          dup_err
+        )
 
         local p2 = assert(s:saveProvider({
           name = "Claude",
           protocol = "anthropic",
           base_url = "https://api.anthropic.com/v1",
-          api_key = "sk-ant-2",
           model = "claude-sonnet-4-5",
         }))
         assert.are.equal(p1.id, s:getActiveProviderId())
@@ -198,6 +367,11 @@ describe("assistant.koplugin settings", function()
         p2.model = "claude-opus-4-5"
         assert(s:saveProvider(p2))
         s:flush()
+
+        local raw_settings = assert(util.readFromFile(settings_file, "rb"))
+        assert.is_nil(raw_settings:find("api_key", 1, true))
+        assert.is_nil(raw_settings:find("sk-should-be-dropped", 1, true))
+        assert.is_nil(raw_settings:find("sk-secret-1", 1, true))
 
         local reloaded = Settings:new()
         assert.are.equal(p2.id, reloaded:getActiveProviderId())
@@ -210,6 +384,8 @@ describe("assistant.koplugin settings", function()
         assert.is_nil(reloaded:getActiveProviderId())
         assert.is_nil(reloaded:getActiveProvider())
         assert.is_false(reloaded:deleteProvider("missing"))
+        -- Deleting a provider leaves its key file intact on disk.
+        assert.is_true(Settings.hasKeyFile("OpenAI"))
       end)
       local logged_fixme = false
       for _, call in ipairs(info_spy.calls) do
@@ -220,6 +396,55 @@ describe("assistant.koplugin settings", function()
       info_spy:revert()
       assert.is_true(ok, err)
       assert.is_false(logged_fixme)
+    end)
+
+    it("keeps Settings:new side-effect-free on legacy inline api_key records and strips them on next save", function()
+      local legacy_store = LuaSettings:open(settings_file)
+      legacy_store:save("active_provider", "provider_1")
+      legacy_store:save("next_provider_id", 2)
+      legacy_store:save("providers", {
+        provider_1 = {
+          id = "provider_1",
+          name = "OpenAI",
+          protocol = "openai",
+          base_url = "https://api.openai.com/v1",
+          api_key = "sk-legacy-1",
+          model = "gpt-5-mini",
+        },
+        provider_2 = {
+          id = "provider_2",
+          name = "Claude",
+          protocol = "anthropic",
+          base_url = "https://api.anthropic.com/v1",
+          api_key = "sk-legacy-2",
+          model = "claude-sonnet-4-5",
+        },
+      })
+      legacy_store:flush()
+      local raw_before = assert(util.readFromFile(settings_file, "rb"))
+      assert.is_truthy(raw_before:find("sk-legacy-1", 1, true))
+
+      -- Opening Settings does not migrate, create key files, or rewrite settings.
+      local s = Settings:new()
+      assert.is_false(Settings.hasKeyFile("OpenAI"))
+      assert.is_false(Settings.hasKeyFile("Claude"))
+      assert.are.equal(raw_before, util.readFromFile(settings_file, "rb"))
+
+      -- Accessors never expose legacy inline api_key.
+      assert.is_nil(s:getProvider("provider_1").api_key)
+      assert.is_nil(s:getActiveProvider().api_key)
+      assert.is_nil(s:getProviders().provider_2.api_key)
+
+      -- Next saveProvider strips api_key from ALL records in settings/assistant.lua.
+      local p1 = s:getProvider("provider_1")
+      p1.model = "gpt-5"
+      assert(s:saveProvider(p1))
+      s:flush()
+
+      local raw_after = assert(util.readFromFile(settings_file, "rb"))
+      assert.is_nil(raw_after:find("api_key", 1, true))
+      assert.is_nil(raw_after:find("sk-legacy-1", 1, true))
+      assert.is_nil(raw_after:find("sk-legacy-2", 1, true))
     end)
   end)
 

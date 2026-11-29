@@ -46,10 +46,23 @@ function ProviderSetup.runProbe(req, wait_text, on_result)
   end)
 end
 
-function ProviderSetup.fetchModels(provider, on_select)
-  local proto = protocols.get(provider.protocol)
+local function resolveProviderForRequest(provider, override_key)
+  local key, err = Settings.resolveApiKey(provider, override_key)
+  if not key then
+    UIManager:show(InfoMessage:new({ text = err }))
+    return nil
+  end
+  return Settings.withResolvedKey(provider, key)
+end
+
+function ProviderSetup.fetchModels(provider, on_select, override_key)
+  local req_provider = resolveProviderForRequest(provider, override_key)
+  if not req_provider then
+    return
+  end
+  local proto = protocols.get(req_provider.protocol)
   ProviderSetup.runProbe(
-    proto.buildModelsRequest(provider),
+    proto.buildModelsRequest(req_provider),
     gettext("Fetching models…"),
     function(code, body)
       local models, err = proto.parseModels(code, body)
@@ -62,7 +75,7 @@ function ProviderSetup.fetchModels(provider, on_select)
       for _, id in ipairs(models) do
         table.insert(items, {
           text = id,
-          mandatory = id == provider.model and gettext("Current") or nil,
+          mandatory = id == req_provider.model and gettext("Current") or nil,
           keep_menu_open = true,
           callback = function()
             UIManager:close(picker)
@@ -79,10 +92,14 @@ function ProviderSetup.fetchModels(provider, on_select)
   )
 end
 
-function ProviderSetup.testConnection(provider)
-  local proto = protocols.get(provider.protocol)
+function ProviderSetup.testConnection(provider, override_key)
+  local req_provider = resolveProviderForRequest(provider, override_key)
+  if not req_provider then
+    return
+  end
+  local proto = protocols.get(req_provider.protocol)
   ProviderSetup.runProbe(
-    proto.buildRequest(provider, {
+    proto.buildRequest(req_provider, {
       { role = "user", content = "Reply with exactly one word: OK" },
     }),
     gettext("Testing connection…"),
@@ -112,10 +129,10 @@ local function readFormRecord(dialog, base_record)
     name = fields[1],
     protocol = fields[2],
     base_url = fields[3],
-    api_key = fields[4],
     model = fields[5],
     models_url = models_url,
-  }
+  },
+    util.trim(fields[4])
 end
 
 function ProviderSetup.showEditor(assistant, base_record, on_saved)
@@ -123,16 +140,17 @@ function ProviderSetup.showEditor(assistant, base_record, on_saved)
   local dialog
 
   local function validateCurrent(require_model)
-    local normalized, err = Settings.validateProvider(
-      readFormRecord(dialog, base_record),
-      { require_model = require_model }
-    )
+    local rec, typed_key = readFormRecord(dialog, base_record)
+    local normalized, err =
+      Settings.validateProvider(rec, { require_model = require_model })
     if not normalized then
       UIManager:show(InfoMessage:new({ text = err }))
       return nil
     end
-    return normalized
+    return normalized, typed_key
   end
+
+  local key_rel_path = Settings.getKeyFileRelativePath(base_record.name)
 
   dialog = MultiInputDialog:new({
     title = base_record.id and gettext("Edit provider")
@@ -151,8 +169,13 @@ function ProviderSetup.showEditor(assistant, base_record, on_saved)
         text = base_record.base_url,
       },
       {
-        description = gettext("API key"),
-        text = base_record.api_key or "",
+        description = Settings.hasKeyFile(base_record.name)
+            and T(
+              gettext("API key (%1 — found; leave blank to keep)"),
+              key_rel_path
+            )
+          or T(gettext("API key (%1 — missing)"), key_rel_path),
+        text = "",
       },
       {
         description = gettext("Model"),
@@ -164,23 +187,23 @@ function ProviderSetup.showEditor(assistant, base_record, on_saved)
         {
           text = gettext("Fetch models"),
           callback = function()
-            local normalized = validateCurrent(false)
+            local normalized, typed_key = validateCurrent(false)
             if not normalized then
               return
             end
             ProviderSetup.fetchModels(normalized, function(model_id)
               dialog.input_fields[5]:setText(model_id)
-            end)
+            end, typed_key)
           end,
         },
         {
           text = gettext("Test"),
           callback = function()
-            local normalized = validateCurrent(true)
+            local normalized, typed_key = validateCurrent(true)
             if not normalized then
               return
             end
-            ProviderSetup.testConnection(normalized)
+            ProviderSetup.testConnection(normalized, typed_key)
           end,
         },
       },
@@ -196,16 +219,47 @@ function ProviderSetup.showEditor(assistant, base_record, on_saved)
           text = gettext("Save"),
           is_enter_default = true,
           callback = function()
-            local saved, err =
-              settings:saveProvider(readFormRecord(dialog, base_record))
-            if not saved then
+            local rec, typed_key = readFormRecord(dialog, base_record)
+            local normalized, err = Settings.validateProvider(rec)
+            if not normalized then
               UIManager:show(InfoMessage:new({ text = err }))
               return
             end
+            local ok_unique, conflict_err =
+              settings:checkKeyFileConflict(normalized)
+            if not ok_unique then
+              UIManager:show(InfoMessage:new({ text = conflict_err }))
+              return
+            end
+            if typed_key ~= "" then
+              local key, key_err = Settings.resolveApiKey(normalized, typed_key)
+              if not key then
+                UIManager:show(InfoMessage:new({ text = key_err }))
+                return
+              end
+              local wrote, write_err =
+                Settings.writeKeyFile(normalized.name, key)
+              if not wrote then
+                Notification:notify(
+                  T(
+                    gettext("Failed to write API key file: %1"),
+                    write_err or gettext("I/O error")
+                  )
+                )
+                return
+              end
+            end
+
+            local saved = assert(settings:saveProvider(normalized))
             assistant:onFlushSettings()
             UIManager:close(dialog)
-            Notification:notify(T(gettext("Saved provider: %1"), saved.name))
             on_saved(saved)
+            local _, key_err = Settings.resolveApiKey(saved)
+            if key_err then
+              UIManager:show(InfoMessage:new({ text = key_err }))
+            else
+              Notification:notify(T(gettext("Saved provider: %1"), saved.name))
+            end
           end,
         },
       },
