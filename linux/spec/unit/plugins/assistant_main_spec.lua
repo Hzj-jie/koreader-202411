@@ -74,6 +74,8 @@ describe("assistant.koplugin main and registration", function()
       package.loaded["plugins/assistant.koplugin/settings"] = nil
       package.loaded["plugins/assistant.koplugin/request"] = nil
       package.loaded["plugins/assistant.koplugin/providersetup"] = nil
+      package.loaded["plugins/assistant.koplugin/conversation"] = nil
+      package.loaded["plugins/assistant.koplugin/resultviewer"] = nil
       package.loaded["socket.http"] = nil
       package.loaded["ssl.https"] = nil
       package.loaded["rapidjson"] = nil
@@ -88,6 +90,8 @@ describe("assistant.koplugin main and registration", function()
       assert.is_nil(package.loaded["plugins/assistant.koplugin/settings"])
       assert.is_nil(package.loaded["plugins/assistant.koplugin/request"])
       assert.is_nil(package.loaded["plugins/assistant.koplugin/providersetup"])
+      assert.is_nil(package.loaded["plugins/assistant.koplugin/conversation"])
+      assert.is_nil(package.loaded["plugins/assistant.koplugin/resultviewer"])
       assert.is_nil(package.loaded["socket.http"])
       assert.is_nil(package.loaded["ssl.https"])
       assert.is_nil(package.loaded["rapidjson"])

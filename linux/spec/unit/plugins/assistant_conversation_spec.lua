@@ -1,0 +1,114 @@
+describe("assistant.koplugin conversation", function()
+  local Conversation, T, gettext
+
+  setup(function()
+    require("commonrequire")
+    package.unloadAll()
+    require("document/canvascontext"):init(require("device"))
+
+    Conversation = require("plugins/assistant.koplugin/conversation")
+    T = require("ffi/util").template
+    gettext = require("gettext")
+  end)
+
+  teardown(function()
+    package.unloadAll()
+    require("document/canvascontext"):init(require("device"))
+  end)
+
+  it(
+    "builds highlight and book context messages without mutating turns until exchange commits",
+    function()
+      assert.has_error(function()
+        Conversation:new({ mode = "invalid", system_prompt = "ok" })
+      end)
+      assert.has_error(function()
+        Conversation:new({ mode = "book", system_prompt = "" })
+      end)
+
+      local conv = Conversation:new({
+        mode = "highlight",
+        system_prompt = "Be concise.",
+        title = "Dune",
+        authors = "Frank Herbert",
+        highlighted_text = "Fear is the mind-killer.",
+      })
+      assert.is_false(conv:hasAnswer())
+
+      local msgs = conv:buildMessages("Explain this.")
+      assert.are.equal(2, #msgs)
+      assert.are.equal("system", msgs[1].role)
+      assert.is_truthy(msgs[1].content:find('Book: "Dune" by Frank Herbert', 1, true))
+      assert.is_truthy(msgs[1].content:find("Fear is the mind-killer.", 1, true))
+      assert.are.equal("user", msgs[2].role)
+      assert.are.equal("Explain this.", msgs[2].content)
+      -- Failed/pending calls must not leave uncommitted turns behind.
+      assert.are.equal(0, #conv.turns)
+
+      conv:addExchange("Explain this.", "It is the Bene Gesserit litany.", "Explain")
+      assert.is_true(conv:hasAnswer())
+
+      local follow_up = conv:buildMessages("Who says it?")
+      assert.are.equal(4, #follow_up)
+      assert.are.equal("user", follow_up[2].role)
+      assert.are.equal("Explain this.", follow_up[2].content)
+      assert.are.equal("assistant", follow_up[3].role)
+      assert.are.equal("It is the Bene Gesserit litany.", follow_up[3].content)
+      assert.are.equal("user", follow_up[4].role)
+      assert.are.equal("Who says it?", follow_up[4].content)
+
+      local book_conv = Conversation:new({
+        mode = "book",
+        system_prompt = "Be concise.",
+        title = "Solaris",
+        highlighted_text = "ignored in book mode",
+      })
+      local book_ctx = book_conv:buildContextText()
+      assert.are.equal('Book: "Solaris"', book_ctx)
+      assert.is_nil(book_ctx:find("ignored", 1, true))
+    end
+  )
+
+  it(
+    "renders escaped context, hint, Thinking status, errors, and Markdown replies",
+    function()
+      local conv = Conversation:new({
+        mode = "highlight",
+        system_prompt = "Be concise.",
+        title = "A <B> & C",
+        authors = "Author",
+        highlighted_text = "Line 1\n<tag>",
+      })
+
+      local initial = conv:renderHtml()
+      assert.is_truthy(initial:find("A &lt;B&gt; &amp; C", 1, true))
+      assert.is_truthy(initial:find("Line 1<br/>&lt;tag&gt;", 1, true))
+      assert.is_truthy(
+        initial:find(gettext("Choose a quick prompt below or tap Ask…"), 1, true)
+      )
+
+      local thinking = conv:renderHtml({
+        label = "Explain",
+        status = gettext("Thinking…"),
+      })
+      assert.is_truthy(thinking:find("Explain", 1, true))
+      assert.is_truthy(thinking:find(gettext("Thinking…"), 1, true))
+      assert.is_nil(
+        thinking:find(gettext("Choose a quick prompt below or tap Ask…"), 1, true)
+      )
+
+      local errored = conv:renderHtml({
+        label = "Explain",
+        error = "[401] Bad key",
+      })
+      assert.is_truthy(
+        errored:find(T(gettext("Error: %1"), "[401] Bad key"), 1, true)
+      )
+
+      conv:addExchange("Full prompt", "This has **bold** text.", "Explain")
+      local answered = conv:renderHtml()
+      assert.is_truthy(answered:find("Explain", 1, true))
+      assert.is_truthy(answered:find("<strong>bold</strong>", 1, true))
+    end
+  )
+end)

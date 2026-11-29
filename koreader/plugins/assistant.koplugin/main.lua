@@ -8,6 +8,51 @@ local Assistant = WidgetContainer:extend({
 
 function Assistant:init()
   self.ui.menu:registerToMainMenu(self)
+  if self.ui.highlight then
+    self.ui.highlight:addToHighlightDialog("14_assistant", function(this)
+      local provider = self:getSettings():getActiveProvider()
+      return {
+        text = provider
+            and require("ffi/util").template(
+              gettext("Ask %1"),
+              provider.name
+            )
+          or "",
+        show_in_highlight_dialog_func = function()
+          return provider ~= nil
+        end,
+        callback = function()
+          self:openHighlightViewer(this)
+        end,
+      }
+    end)
+  end
+end
+
+function Assistant:openHighlightViewer(highlight)
+  local Conversation = require("plugins/assistant.koplugin/conversation")
+  local ResultViewer = require("plugins/assistant.koplugin/resultviewer")
+  local UIManager = require("ui/uimanager")
+  local util = require("util")
+  local settings = self:getSettings()
+  local provider = assert(
+    settings:getActiveProvider(),
+    "active provider required to open Assistant"
+  )
+  local props = self.ui.doc_props
+  local viewer = ResultViewer:new({
+    provider = provider,
+    conversation = Conversation:new({
+      mode = "highlight",
+      system_prompt = settings:getSystemPrompt(),
+      title = props and props.title or nil,
+      authors = props and props.authors or nil,
+      highlighted_text = util.cleanupSelectedText(highlight.selected_text.text),
+    }),
+    quick_prompts = settings:getHighlightPrompts(),
+  })
+  UIManager:show(viewer)
+  return viewer
 end
 
 function Assistant:getSettings()
