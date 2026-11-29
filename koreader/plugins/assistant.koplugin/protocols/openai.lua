@@ -5,16 +5,6 @@ local util = require("util")
 
 local OpenAI = {}
 
-local function buildHeaders(provider)
-  local headers = {
-    ["Content-Type"] = "application/json",
-  }
-  if type(provider.api_key) == "string" and provider.api_key ~= "" then
-    headers["Authorization"] = "Bearer " .. provider.api_key
-  end
-  return headers
-end
-
 function OpenAI.buildRequest(provider, messages)
   local wire_messages = {}
   for _, msg in ipairs(messages) do
@@ -25,8 +15,8 @@ function OpenAI.buildRequest(provider, messages)
   end
   return {
     method = "POST",
-    url = common.normalizeBaseUrl(provider.base_url) .. "/chat/completions",
-    headers = buildHeaders(provider),
+    url = provider.base_url .. "/chat/completions",
+    headers = common.buildBearerHeaders(provider),
     body = json.encode({
       model = provider.model,
       messages = wire_messages,
@@ -34,19 +24,12 @@ function OpenAI.buildRequest(provider, messages)
   }
 end
 
-function OpenAI.buildTestRequest(provider)
-  return OpenAI.buildRequest(provider, {
-    { role = "user", content = common.TEST_PROMPT },
-  })
-end
-
 function OpenAI.buildModelsRequest(provider)
-  return {
-    method = "GET",
-    url = provider.models_url
-      or (common.normalizeBaseUrl(provider.base_url) .. "/models"),
-    headers = buildHeaders(provider),
-  }
+  return common.buildModelsRequest(
+    provider,
+    "/models",
+    common.buildBearerHeaders(provider)
+  )
 end
 
 function OpenAI.parseReply(code, raw_body)

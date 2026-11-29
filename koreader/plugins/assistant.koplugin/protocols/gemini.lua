@@ -6,10 +6,13 @@ local util = require("util")
 local Gemini = {}
 
 local function buildHeaders(provider)
-  return {
+  local headers = {
     ["Content-Type"] = "application/json",
-    ["x-goog-api-key"] = provider.api_key,
   }
+  if type(provider.api_key) == "string" and provider.api_key ~= "" then
+    headers["x-goog-api-key"] = provider.api_key
+  end
+  return headers
 end
 
 function Gemini.buildRequest(provider, messages)
@@ -35,28 +38,18 @@ function Gemini.buildRequest(provider, messages)
   end
   return {
     method = "POST",
-    url = string.format(
-      "%s/%s:generateContent",
-      common.normalizeBaseUrl(provider.base_url),
-      provider.model
-    ),
+    url = string.format("%s/%s:generateContent", provider.base_url, provider.model),
     headers = buildHeaders(provider),
     body = json.encode(body),
   }
 end
 
-function Gemini.buildTestRequest(provider)
-  return Gemini.buildRequest(provider, {
-    { role = "user", content = common.TEST_PROMPT },
-  })
-end
-
 function Gemini.buildModelsRequest(provider)
-  return {
-    method = "GET",
-    url = provider.models_url or common.normalizeBaseUrl(provider.base_url),
-    headers = buildHeaders(provider),
-  }
+  return common.buildModelsRequest(
+    provider,
+    "?pageSize=1000",
+    buildHeaders(provider)
+  )
 end
 
 function Gemini.parseReply(code, raw_body)

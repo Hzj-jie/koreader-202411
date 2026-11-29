@@ -1,6 +1,14 @@
 describe("assistant.koplugin async request runner", function()
-  local Request, UIManager, WidgetContainer, ffiUtil, gettext, http, https, socketutil
+  local MockTime, Request, UIManager, WidgetContainer, ffiUtil, gettext, http, socketutil, time
   local host_widget
+
+  local function count_subprocesses()
+    local n = 0
+    for _ in pairs(ffiUtil.subprocesses) do
+      n = n + 1
+    end
+    return n
+  end
 
   local function drive_until(cond, max_seconds)
     local deadline = os.time() + (max_seconds or 5)
@@ -15,14 +23,15 @@ describe("assistant.koplugin async request runner", function()
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
 
+    MockTime = require("spec/unit/mock_time")
     Request = require("plugins/assistant.koplugin/request")
     UIManager = require("ui/uimanager")
     WidgetContainer = require("ui/widget/container/widgetcontainer")
     ffiUtil = require("ffi/util")
     gettext = require("gettext")
     http = require("socket.http")
-    https = require("ssl.https")
     socketutil = require("socketutil")
+    time = require("ui/time")
   end)
 
   teardown(function()
@@ -52,85 +61,145 @@ describe("assistant.koplugin async request runner", function()
     function()
       local prevent_spy = spy.on(UIManager, "preventStandby")
       local allow_spy = spy.on(UIManager, "allowStandby")
+      local orig_execute = Request.execute
       local large_body = string.rep("x", 80 * 1024)
-      local got_code, got_body, got_err
-      local done = false
+      local before_procs = count_subprocesses()
 
-      local handle = Request.runSubProcess(function()
+      Request.execute = function()
         return { code = 200, body = large_body }
-      end, function(code, body, err)
-        got_code, got_body, got_err = code, body, err
-        done = true
-      end, { poll_interval = 0.02 })
+      end
 
-      drive_until(function()
-        return done
-      end, 5)
+      local ok, err = pcall(function()
+        local got_code, got_body
+        local done = false
+        local handle = Request.send(
+          { url = "https://example.test/v1" },
+          function(code, body)
+            got_code, got_body = code, body
+            done = true
+          end
+        )
 
-      assert.is_true(done)
-      assert.are.equal(200, got_code)
-      assert.are.equal(large_body, got_body)
-      assert.is_nil(got_err)
-      assert.is_nil(ffiUtil.subprocesses[handle.pid])
-      assert.spy(prevent_spy).was.called(1)
-      assert.spy(allow_spy).was.called(1)
-      assert.has_error(function()
-        handle.cancel()
+        drive_until(function()
+          return done
+        end, 5)
+
+        assert.is_true(done)
+        assert.are.equal(200, got_code)
+        assert.are.equal(large_body, got_body)
+        assert.are.equal(before_procs, count_subprocesses())
+        assert.spy(prevent_spy).was.called(1)
+        assert.spy(allow_spy).was.called(1)
+        assert.has_error(function()
+          handle.cancel()
+        end, "request handle already finished or cancelled")
       end)
 
+      Request.execute = orig_execute
       prevent_spy:revert()
       allow_spy:revert()
+      assert.is_true(ok, err)
     end
   )
 
   it(
-    "cancels a running real fork, leaves no subprocess entry, never fires callback, and rejects double cancel",
+    "cancels immediately after send without racing setpgid and rejects double cancel",
     function()
       local prevent_spy = spy.on(UIManager, "preventStandby")
       local allow_spy = spy.on(UIManager, "allowStandby")
-      local ready_file = string.format(
-        "/tmp/ko_assistant_ready_%d_%d",
-        os.time(),
-        math.random(100000)
-      )
+      local orig_execute = Request.execute
+      local before_procs = count_subprocesses()
+
+      Request.execute = function()
+        ffiUtil.sleep(30)
+        return { code = 200, body = "too late" }
+      end
+
+      local ok, err = pcall(function()
+        local called = false
+        local start = time.monotonic()
+        local handle = Request.send(
+          { url = "https://example.test/v1" },
+          function()
+            called = true
+          end
+        )
+        handle.cancel()
+        assert.is_true(time.to_s(time.since(start)) < 1)
+        assert.are.equal(before_procs, count_subprocesses())
+        assert.spy(prevent_spy).was.called(1)
+        assert.spy(allow_spy).was.called(1)
+        assert.has_error(function()
+          handle.cancel()
+        end, "request handle already finished or cancelled")
+
+        UIManager:handleInput()
+        assert.is_false(called)
+      end)
+
+      Request.execute = orig_execute
+      prevent_spy:revert()
+      allow_spy:revert()
+      assert.is_true(ok, err)
+    end
+  )
+
+  it(
+    "cancels a steady-state running fork quickly without leaving a zombie or firing callback",
+    function()
+      local prevent_spy = spy.on(UIManager, "preventStandby")
+      local allow_spy = spy.on(UIManager, "allowStandby")
+      local orig_execute = Request.execute
+      local before_procs = count_subprocesses()
+      local ready_file = os.tmpname()
       os.remove(ready_file)
 
-      local called = false
-      local handle = Request.runSubProcess(function()
+      Request.execute = function()
         local f = assert(io.open(ready_file, "wb"))
         f:write("ready")
         f:close()
         ffiUtil.sleep(30)
         return { code = 200, body = "too late" }
-      end, function()
-        called = true
-      end, { poll_interval = 0.05 })
-
-      -- Wait until the child is running (past setpgid) before cancelling.
-      local wait_deadline = os.time() + 5
-      while os.time() <= wait_deadline do
-        local f = io.open(ready_file, "rb")
-        if f then
-          f:close()
-          break
-        end
-        ffiUtil.usleep(10000)
       end
-      os.remove(ready_file)
 
-      handle.cancel()
-      assert.is_nil(ffiUtil.subprocesses[handle.pid])
-      assert.spy(prevent_spy).was.called(1)
-      assert.spy(allow_spy).was.called(1)
-      assert.has_error(function()
+      local ok, err = pcall(function()
+        local called = false
+        local handle = Request.send(
+          { url = "https://example.test/v1" },
+          function()
+            called = true
+          end
+        )
+
+        local wait_deadline = os.time() + 5
+        while os.time() <= wait_deadline do
+          local f = io.open(ready_file, "rb")
+          if f then
+            f:close()
+            break
+          end
+          ffiUtil.usleep(10000)
+        end
+
+        local start = time.monotonic()
         handle.cancel()
+        assert.is_true(time.to_s(time.since(start)) < 3)
+        assert.are.equal(before_procs, count_subprocesses())
+        assert.spy(prevent_spy).was.called(1)
+        assert.spy(allow_spy).was.called(1)
+        assert.has_error(function()
+          handle.cancel()
+        end, "request handle already finished or cancelled")
+
+        UIManager:handleInput()
+        assert.is_false(called)
       end)
 
-      UIManager:handleInput()
-      assert.is_false(called)
-
+      os.remove(ready_file)
+      Request.execute = orig_execute
       prevent_spy:revert()
       allow_spy:revert()
+      assert.is_true(ok, err)
     end
   )
 
@@ -139,87 +208,102 @@ describe("assistant.koplugin async request runner", function()
     function()
       local prevent_spy = spy.on(UIManager, "preventStandby")
       local allow_spy = spy.on(UIManager, "allowStandby")
-      local got_code, got_body, got_err
-      local done = false
+      local orig_execute = Request.execute
+      local before_procs = count_subprocesses()
 
-      local handle = Request.runSubProcess(function()
+      Request.execute = function()
         error("simulated child failure")
-      end, function(code, body, err)
-        got_code, got_body, got_err = code, body, err
-        done = true
-      end, { poll_interval = 0.02 })
+      end
 
-      drive_until(function()
-        return done
-      end, 5)
+      local ok, err = pcall(function()
+        local got_code, got_body
+        local done = false
+        Request.send({ url = "https://example.test/v1" }, function(code, body)
+          got_code, got_body = code, body
+          done = true
+        end)
 
-      assert.is_true(done)
-      assert.is_nil(got_code)
-      assert.are.equal("", got_body)
-      assert.are.equal(gettext("Background request failed unexpectedly."), got_err)
-      assert.is_nil(ffiUtil.subprocesses[handle.pid])
-      assert.spy(prevent_spy).was.called(1)
-      assert.spy(allow_spy).was.called(1)
+        drive_until(function()
+          return done
+        end, 5)
 
+        assert.is_true(done)
+        assert.are.equal(
+          gettext("Background request failed unexpectedly."),
+          got_code
+        )
+        assert.are.equal("", got_body)
+        assert.are.equal(before_procs, count_subprocesses())
+        assert.spy(prevent_spy).was.called(1)
+        assert.spy(allow_spy).was.called(1)
+      end)
+
+      Request.execute = orig_execute
       prevent_spy:revert()
       allow_spy:revert()
+      assert.is_true(ok, err)
     end
   )
 
-  it("enforces the parent-side wall-clock deadline and reaps the child", function()
-    local prevent_spy = spy.on(UIManager, "preventStandby")
-    local allow_spy = spy.on(UIManager, "allowStandby")
-    local ready_file = string.format(
-      "/tmp/ko_assistant_deadline_%d_%d",
-      os.time(),
-      math.random(100000)
-    )
-    os.remove(ready_file)
+  it(
+    "enforces the parent-side wall-clock deadline and terminates the child quickly",
+    function()
+      local prevent_spy = spy.on(UIManager, "preventStandby")
+      local allow_spy = spy.on(UIManager, "allowStandby")
+      local orig_execute = Request.execute
+      local orig_monotonic = time.monotonic
+      local before_procs = count_subprocesses()
 
-    local got_code, got_err
-    local done = false
-    local handle = Request.runSubProcess(function()
-      local f = assert(io.open(ready_file, "wb"))
-      f:write("ready")
-      f:close()
-      ffiUtil.sleep(30)
-      return { code = 200, body = "late" }
-    end, function(code, _, err)
-      got_code, got_err = code, err
-      done = true
-    end, { poll_interval = 0.05, deadline_sec = 0.25 })
+      Request.execute = function()
+        ffiUtil.sleep(30)
+        return { code = 200, body = "late" }
+      end
 
-    drive_until(function()
-      return done
-    end, 5)
-    os.remove(ready_file)
+      MockTime:install()
+      local ok, err = pcall(function()
+        local got_code, got_body
+        local done = false
+        local wall_start = orig_monotonic()
 
-    assert.is_true(done)
-    assert.is_nil(got_code)
-    assert.are.equal(gettext("Request timed out."), got_err)
-    assert.is_nil(ffiUtil.subprocesses[handle.pid])
-    assert.spy(prevent_spy).was.called(1)
-    assert.spy(allow_spy).was.called(1)
+        Request.send({ url = "https://example.test/v1" }, function(code, body)
+          got_code, got_body = code, body
+          done = true
+        end)
 
-    prevent_spy:revert()
-    allow_spy:revert()
-  end)
+        MockTime:increase(130)
+        UIManager:handleInput()
+
+        assert.is_true(done)
+        assert.is_true(time.to_s(orig_monotonic() - wall_start) < 3)
+        assert.are.equal(gettext("Request timed out."), got_code)
+        assert.are.equal("", got_body)
+        assert.are.equal(before_procs, count_subprocesses())
+        assert.spy(prevent_spy).was.called(1)
+        assert.spy(allow_spy).was.called(1)
+      end)
+
+      MockTime:uninstall()
+      Request.execute = orig_execute
+      prevent_spy:revert()
+      allow_spy:revert()
+      assert.is_true(ok, err)
+    end
+  )
 
   it(
-    "executes HTTP and HTTPS requests with configured timeouts and Content-Length",
+    "executes HTTP and HTTPS requests via socket.http with timeouts and Content-Length",
     function()
       local set_timeout_spy = spy.on(socketutil, "set_timeout")
       local reset_timeout_spy = spy.on(socketutil, "reset_timeout")
       local captured
-      local orig_https = https.request
       local orig_http = http.request
 
-      https.request = function(reqt)
+      http.request = function(reqt)
         captured = reqt
-        reqt.sink('{"ok":true}')
-        return 1, 200, {}
-      end
-      http.request = function()
+        if reqt.url:sub(1, 8) == "https://" then
+          reqt.sink('{"ok":true}')
+          return 1, 200, {}
+        end
         return nil, "connection refused"
       end
 
@@ -235,23 +319,17 @@ describe("assistant.koplugin async request runner", function()
         assert.are.equal('{"ok":true}', res.body)
         assert.are.equal("7", captured.headers["Content-Length"])
         assert.is_nil(orig_headers["Content-Length"])
-        assert
-          .spy(set_timeout_spy)
-          .was.called_with(socketutil, 60, 120)
+        assert.spy(set_timeout_spy).was.called_with(socketutil, 60, 120)
 
         local err_res = Request.execute({
           url = "http://localhost:11434/v1/models",
           method = "GET",
-        }, 15, 30)
+        })
         assert.are.equal("connection refused", err_res.code)
         assert.are.equal("", err_res.body)
-        assert
-          .spy(set_timeout_spy)
-          .was.called_with(socketutil, 15, 30)
         assert.spy(reset_timeout_spy).was.called(2)
       end)
 
-      https.request = orig_https
       http.request = orig_http
       set_timeout_spy:revert()
       reset_timeout_spy:revert()

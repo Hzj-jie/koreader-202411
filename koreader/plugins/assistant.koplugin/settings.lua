@@ -3,11 +3,11 @@ local LuaSettings = require("luasettings")
 local gettext = require("gettext")
 local util = require("util")
 
-local VALID_PROTOCOLS = {
-  openai = true,
-  responses = true,
-  anthropic = true,
-  gemini = true,
+local ENDPOINT_SUFFIXES = {
+  openai = "/chat/completions$",
+  responses = "/responses$",
+  anthropic = "/messages$",
+  gemini = "/[^/]+:generateContent$",
 }
 
 local DEFAULT_SYSTEM_PROMPT =
@@ -20,31 +20,35 @@ local DEFAULT_ANNOTATE_PROMPT =
   .. "three concise plain-text sentences suitable as a book annotation. "
   .. "Output plain text only, without markdown, headings, bullet points, or lists."
 
-local DEFAULT_HIGHLIGHT_PROMPTS = {
-  {
-    text = "Explain",
-    prompt = "Explain the highlighted passage clearly in the context of the book.",
-  },
-  {
-    text = "Translate",
-    prompt = "Translate the highlighted passage naturally and concisely.",
-  },
-  {
-    text = "Summarize",
-    prompt = "Summarize the key meaning of the highlighted passage.",
-  },
-}
+local function defaultHighlightPrompts()
+  return {
+    {
+      text = gettext("Explain"),
+      prompt = "Explain the highlighted passage clearly in the context of the book.",
+    },
+    {
+      text = gettext("Translate"),
+      prompt = "Translate the highlighted passage naturally and concisely.",
+    },
+    {
+      text = gettext("Summarize"),
+      prompt = "Summarize the key meaning of the highlighted passage.",
+    },
+  }
+end
 
-local DEFAULT_BOOK_PROMPTS = {
-  {
-    text = "About",
-    prompt = "Give a brief spoiler-free overview of this book and its author.",
-  },
-  {
-    text = "Themes",
-    prompt = "Describe the main themes and style of this book without spoilers.",
-  },
-}
+local function defaultBookPrompts()
+  return {
+    {
+      text = gettext("About"),
+      prompt = "Give a brief spoiler-free overview of this book and its author.",
+    },
+    {
+      text = gettext("Themes"),
+      prompt = "Describe the main themes and style of this book without spoilers.",
+    },
+  }
+end
 
 local PRESETS = {
   {
@@ -111,11 +115,8 @@ local PRESETS = {
 }
 
 local Settings = {
-  VALID_PROTOCOLS = VALID_PROTOCOLS,
   DEFAULT_SYSTEM_PROMPT = DEFAULT_SYSTEM_PROMPT,
   DEFAULT_ANNOTATE_PROMPT = DEFAULT_ANNOTATE_PROMPT,
-  DEFAULT_HIGHLIGHT_PROMPTS = DEFAULT_HIGHLIGHT_PROMPTS,
-  DEFAULT_BOOK_PROMPTS = DEFAULT_BOOK_PROMPTS,
   PRESETS = PRESETS,
 }
 Settings.__index = Settings
@@ -132,12 +133,17 @@ local function normalizeUrl(url)
   return util.trim(url):gsub("/+$", "")
 end
 
-function Settings.validateProvider(record)
+local function normalizeBaseUrl(url, protocol)
+  return normalizeUrl(url):gsub(ENDPOINT_SUFFIXES[protocol], ""):gsub("/+$", "")
+end
+
+function Settings.validateProvider(record, opts)
   assert(type(record) == "table", "provider record must be a table")
+  local require_model = not opts or opts.require_model ~= false
   local protocol = type(record.protocol) == "string"
       and util.trim(record.protocol)
     or ""
-  if not VALID_PROTOCOLS[protocol] then
+  if not ENDPOINT_SUFFIXES[protocol] then
     return nil, gettext("Unsupported provider protocol.")
   end
 
@@ -147,7 +153,7 @@ function Settings.validateProvider(record)
   end
 
   local base_url = type(record.base_url) == "string"
-      and normalizeUrl(record.base_url)
+      and normalizeBaseUrl(record.base_url, protocol)
     or ""
   if
     base_url == ""
@@ -167,7 +173,7 @@ function Settings.validateProvider(record)
   end
 
   local model = type(record.model) == "string" and util.trim(record.model) or ""
-  if model == "" then
+  if require_model and model == "" then
     return nil, gettext("Model is required.")
   end
 
@@ -193,10 +199,9 @@ function Settings.validateProvider(record)
   }
 end
 
-function Settings:new(file_path)
-  local path = file_path or (DataStorage:getSettingsDir() .. "/assistant.lua")
+function Settings:new()
   return setmetatable({
-    store = LuaSettings:open(path),
+    store = LuaSettings:open(DataStorage:getSettingsDir() .. "/assistant.lua"),
   }, Settings)
 end
 
@@ -205,7 +210,7 @@ function Settings:flush()
 end
 
 function Settings:getProviders()
-  local raw = self.store:read("providers")
+  local raw = self.store:readTable("providers")
   if type(raw) ~= "table" then
     return {}
   end
@@ -216,7 +221,7 @@ function Settings:getProvider(id)
   if type(id) ~= "string" or id == "" then
     return nil
   end
-  local providers = self.store:read("providers")
+  local providers = self.store:readTable("providers")
   if type(providers) ~= "table" or type(providers[id]) ~= "table" then
     return nil
   end
@@ -321,12 +326,12 @@ function Settings:setAnnotatePrompt(text)
   end
 end
 
-local function readPrompts(store, key, defaults)
-  local saved = store:read(key)
-  if type(saved) == "table" and #saved > 0 then
+local function readPrompts(store, key, defaults_fn)
+  local saved = store:readTable(key)
+  if type(saved) == "table" then
     return clonePromptList(saved)
   end
-  return clonePromptList(defaults)
+  return defaults_fn()
 end
 
 local function savePrompts(store, key, list)
@@ -344,15 +349,11 @@ local function savePrompts(store, key, list)
       table.insert(cleaned, { text = text, prompt = prompt })
     end
   end
-  if #cleaned == 0 then
-    store:delete(key)
-  else
-    store:save(key, cleaned)
-  end
+  store:save(key, cleaned)
 end
 
 function Settings:getHighlightPrompts()
-  return readPrompts(self.store, "highlight_prompts", DEFAULT_HIGHLIGHT_PROMPTS)
+  return readPrompts(self.store, "highlight_prompts", defaultHighlightPrompts)
 end
 
 function Settings:setHighlightPrompts(list)
@@ -360,7 +361,7 @@ function Settings:setHighlightPrompts(list)
 end
 
 function Settings:getBookPrompts()
-  return readPrompts(self.store, "book_prompts", DEFAULT_BOOK_PROMPTS)
+  return readPrompts(self.store, "book_prompts", defaultBookPrompts)
 end
 
 function Settings:setBookPrompts(list)

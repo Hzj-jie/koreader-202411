@@ -4,17 +4,22 @@ local util = require("util")
 
 local M = {}
 
-M.TEST_PROMPT = "Reply with exactly one word: OK"
+function M.buildBearerHeaders(provider)
+  local headers = {
+    ["Content-Type"] = "application/json",
+  }
+  if type(provider.api_key) == "string" and provider.api_key ~= "" then
+    headers["Authorization"] = "Bearer " .. provider.api_key
+  end
+  return headers
+end
 
-function M.normalizeBaseUrl(url)
-  return util
-    .trim(url)
-    :gsub("/+$", "")
-    :gsub("/chat/completions$", "")
-    :gsub("/messages$", "")
-    :gsub("/responses$", "")
-    :gsub("/models/[^/]+:generateContent$", "")
-    :gsub("/+$", "")
+function M.buildModelsRequest(provider, default_path, headers)
+  return {
+    method = "GET",
+    url = provider.models_url or (provider.base_url .. default_path),
+    headers = headers,
+  }
 end
 
 function M.jsonValue(value)
@@ -28,8 +33,8 @@ function M.decodeJson(raw_body)
   if type(raw_body) ~= "string" or raw_body == "" then
     return nil
   end
-  local ok, decoded = pcall(json.decode, raw_body)
-  if ok and type(decoded) == "table" then
+  local decoded = json.decode(raw_body)
+  if type(decoded) == "table" then
     return decoded
   end
   return nil
@@ -103,13 +108,6 @@ function M.parseOpenAIModels(code, raw_body)
 end
 
 function M.get(protocol_name)
-  assert(
-    protocol_name == "openai"
-      or protocol_name == "responses"
-      or protocol_name == "anthropic"
-      or protocol_name == "gemini",
-    "unsupported protocol: " .. tostring(protocol_name)
-  )
   return require("plugins/assistant.koplugin/protocols/" .. protocol_name)
 end
 

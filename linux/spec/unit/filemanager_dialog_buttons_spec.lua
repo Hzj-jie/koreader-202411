@@ -53,11 +53,12 @@ describe("FileDialogButtonsReady event across FileManager dialogs", function()
     WidgetContainer = require("ui/widget/container/widgetcontainer")
     lfs = require("libs/libkoreader-lfs")
 
-    tmp_dir = string.format("/tmp/ko_fdbr_%d", os.time())
+    tmp_dir = os.tmpname()
+    os.remove(tmp_dir)
     sub_dir = tmp_dir .. "/folder"
     book_path = tmp_dir .. "/sample.epub"
-    lfs.mkdir(tmp_dir)
-    lfs.mkdir(sub_dir)
+    assert(lfs.mkdir(tmp_dir))
+    assert(lfs.mkdir(sub_dir))
     local f = assert(io.open(book_path, "wb"))
     f:write("stub")
     f:close()

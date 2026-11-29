@@ -11,82 +11,52 @@ local T = require("ffi/util").template
 local UIManager = require("ui/uimanager")
 local gettext = require("gettext")
 local protocols = require("plugins/assistant.koplugin/protocols/common")
+local util = require("util")
 
 local ProviderSetup = {}
 
 function ProviderSetup.runProbe(req, wait_text, on_result)
-  local cancelled = false
-  local active_request
+  local closed = false
+  local request
   local wait_dialog
-
-  local function cancel()
-    if cancelled then
-      return
-    end
-    cancelled = true
-    if active_request then
-      local handle = active_request
-      active_request = nil
-      handle.cancel()
-    end
-    if wait_dialog then
-      local dialog = wait_dialog
-      wait_dialog = nil
-      UIManager:close(dialog)
-    end
-  end
 
   wait_dialog = InfoMessage:new({
     text = wait_text,
     dismiss_callback = function()
-      wait_dialog = nil
-      cancel()
+      closed = true
+      if request then
+        local handle = request
+        request = nil
+        handle.cancel()
+      end
     end,
   })
   UIManager:show(wait_dialog)
 
   NetworkMgr:runWhenOnline(function()
-    if cancelled then
+    if closed then
       return
     end
-    local done = false
-    local handle = Request.send(req, function(code, body, err)
-      done = true
-      active_request = nil
-      if cancelled then
+    request = Request.send(req, function(code, body)
+      request = nil
+      if closed then
         return
       end
-      if wait_dialog then
-        local dialog = wait_dialog
-        wait_dialog = nil
-        UIManager:close(dialog)
-      end
-      on_result(code, body, err)
+      UIManager:close(wait_dialog)
+      on_result(code, body)
     end)
-    if not done and not cancelled then
-      active_request = handle
-    end
   end)
-
-  return {
-    cancel = cancel,
-    wait_dialog = wait_dialog,
-  }
 end
 
 function ProviderSetup.fetchModels(provider, on_select)
   local proto = protocols.get(provider.protocol)
-  return ProviderSetup.runProbe(
+  ProviderSetup.runProbe(
     proto.buildModelsRequest(provider),
     gettext("Fetching models…"),
-    function(code, body, err)
-      if err then
-        UIManager:show(InfoMessage:new({ text = err }))
-        return
-      end
-      local models, parse_err = proto.parseModels(code, body)
+    function(code, body)
+      local models, err = proto.parseModels(code, body)
       if not models then
-        UIManager:show(InfoMessage:new({ text = parse_err }))
+        UIManager:show(InfoMessage:new({ text = err }))
         return
       end
       local picker
@@ -95,6 +65,7 @@ function ProviderSetup.fetchModels(provider, on_select)
         table.insert(items, {
           text = id,
           mandatory = id == provider.model and gettext("Current") or nil,
+          keep_menu_open = true,
           callback = function()
             UIManager:close(picker)
             on_select(id)
@@ -112,20 +83,16 @@ end
 
 function ProviderSetup.testConnection(provider)
   local proto = protocols.get(provider.protocol)
-  return ProviderSetup.runProbe(
-    proto.buildTestRequest(provider),
+  ProviderSetup.runProbe(
+    proto.buildRequest(provider, {
+      { role = "user", content = "Reply with exactly one word: OK" },
+    }),
     gettext("Testing connection…"),
-    function(code, body, err)
-      if err then
-        UIManager:show(InfoMessage:new({
-          text = T(gettext("Connection failed:\n%1"), err),
-        }))
-        return
-      end
-      local reply, parse_err = proto.parseReply(code, body)
+    function(code, body)
+      local reply, err = proto.parseReply(code, body)
       if not reply then
         UIManager:show(InfoMessage:new({
-          text = T(gettext("Connection failed:\n%1"), parse_err),
+          text = T(gettext("Connection failed:\n%1"), err),
         }))
         return
       end
@@ -138,69 +105,60 @@ end
 
 local function readFormRecord(dialog, base_record)
   local fields = dialog:getFields()
+  local models_url
+  if util.trim(fields[3]):gsub("/+$", "") == base_record.base_url then
+    models_url = base_record.models_url
+  end
   return {
-    id = base_record and base_record.id or nil,
+    id = base_record.id,
     name = fields[1],
     protocol = fields[2],
     base_url = fields[3],
     api_key = fields[4],
     model = fields[5],
-    models_url = base_record and base_record.models_url or nil,
+    models_url = models_url,
   }
 end
 
 function ProviderSetup.showEditor(assistant, base_record, on_saved)
   local settings = assistant:getSettings()
-  local active_probe
   local dialog
 
-  local function cancelProbe()
-    if active_probe then
-      local probe = active_probe
-      active_probe = nil
-      probe.cancel()
-    end
-  end
-
   local function validateCurrent(require_model)
-    local rec = readFormRecord(dialog, base_record)
-    if not require_model and (rec.model == nil or rec.model:match("^%s*$")) then
-      rec.model = "placeholder"
-    end
-    local normalized, err = Settings.validateProvider(rec)
+    local normalized, err = Settings.validateProvider(
+      readFormRecord(dialog, base_record),
+      { require_model = require_model }
+    )
     if not normalized then
       UIManager:show(InfoMessage:new({ text = err }))
       return nil
-    end
-    if not require_model and rec.model == "placeholder" then
-      normalized.model = ""
     end
     return normalized
   end
 
   dialog = MultiInputDialog:new({
-    title = base_record and base_record.id and gettext("Edit provider")
+    title = base_record.id and gettext("Edit provider")
       or gettext("Add provider"),
     fields = {
       {
         description = gettext("Name"),
-        text = base_record and base_record.name or "",
+        text = base_record.name,
       },
       {
         description = gettext("Protocol (openai, responses, anthropic, gemini)"),
-        text = base_record and base_record.protocol or "openai",
+        text = base_record.protocol,
       },
       {
         description = gettext("Base URL"),
-        text = base_record and base_record.base_url or "https://",
+        text = base_record.base_url,
       },
       {
         description = gettext("API key"),
-        text = base_record and base_record.api_key or "",
+        text = base_record.api_key or "",
       },
       {
         description = gettext("Model"),
-        text = base_record and base_record.model or "",
+        text = base_record.model,
       },
     },
     buttons = {
@@ -212,12 +170,8 @@ function ProviderSetup.showEditor(assistant, base_record, on_saved)
             if not normalized then
               return
             end
-            cancelProbe()
-            active_probe = ProviderSetup.fetchModels(normalized, function(model_id)
-              active_probe = nil
-              if dialog.input_fields and dialog.input_fields[5] then
-                dialog.input_fields[5]:setText(model_id)
-              end
+            ProviderSetup.fetchModels(normalized, function(model_id)
+              dialog.input_fields[5]:setText(model_id)
             end)
           end,
         },
@@ -228,8 +182,7 @@ function ProviderSetup.showEditor(assistant, base_record, on_saved)
             if not normalized then
               return
             end
-            cancelProbe()
-            active_probe = ProviderSetup.testConnection(normalized)
+            ProviderSetup.testConnection(normalized)
           end,
         },
       },
@@ -238,7 +191,6 @@ function ProviderSetup.showEditor(assistant, base_record, on_saved)
           text = gettext("Cancel"),
           id = "close",
           callback = function()
-            cancelProbe()
             UIManager:close(dialog)
           end,
         },
@@ -252,29 +204,17 @@ function ProviderSetup.showEditor(assistant, base_record, on_saved)
               UIManager:show(InfoMessage:new({ text = err }))
               return
             end
-            cancelProbe()
             assistant:onFlushSettings()
             UIManager:close(dialog)
             Notification:notify(T(gettext("Saved provider: %1"), saved.name))
-            if on_saved then
-              on_saved(saved)
-            end
+            on_saved(saved)
           end,
         },
       },
     },
   })
 
-  local orig_on_close = dialog.onClose
-  dialog.onClose = function(self_d)
-    cancelProbe()
-    if orig_on_close then
-      return orig_on_close(self_d)
-    end
-  end
-
   UIManager:show(dialog)
-  dialog:showKeyboard()
   return dialog
 end
 
@@ -285,6 +225,7 @@ function ProviderSetup.showPresetMenu(assistant, on_saved)
     table.insert(items, {
       text = preset.name,
       mandatory = preset.protocol,
+      keep_menu_open = true,
       callback = function()
         UIManager:close(menu)
         ProviderSetup.showEditor(assistant, preset, on_saved)
@@ -302,15 +243,6 @@ end
 function ProviderSetup.showMenu(assistant)
   local settings = assistant:getSettings()
   local menu
-  local active_probe
-
-  local function cancelProbe()
-    if active_probe then
-      local probe = active_probe
-      active_probe = nil
-      probe.cancel()
-    end
-  end
 
   local function rebuild()
     local providers = settings:getProviders()
@@ -364,9 +296,7 @@ function ProviderSetup.showMenu(assistant)
               text = gettext("Fetch models"),
               callback = function()
                 UIManager:close(actions_dialog)
-                cancelProbe()
-                active_probe = ProviderSetup.fetchModels(provider, function(id)
-                  active_probe = nil
+                ProviderSetup.fetchModels(provider, function(id)
                   provider.model = id
                   assert(settings:saveProvider(provider))
                   assistant:onFlushSettings()
@@ -381,8 +311,7 @@ function ProviderSetup.showMenu(assistant)
               text = gettext("Test connection"),
               callback = function()
                 UIManager:close(actions_dialog)
-                cancelProbe()
-                active_probe = ProviderSetup.testConnection(provider)
+                ProviderSetup.testConnection(provider)
               end,
             },
             {
@@ -425,14 +354,6 @@ function ProviderSetup.showMenu(assistant)
     title = gettext("Providers"),
     item_table = {},
   })
-  local orig_on_close = menu.onClose
-  menu.onClose = function(self_m)
-    cancelProbe()
-    if orig_on_close then
-      return orig_on_close(self_m)
-    end
-  end
-
   rebuild()
   UIManager:show(menu)
   return menu

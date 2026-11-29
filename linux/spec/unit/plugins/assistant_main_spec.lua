@@ -1,21 +1,70 @@
 describe("assistant.koplugin main and registration", function()
-  local PluginLoader, filemanager_menu_order, reader_menu_order, ffiUtil, gettext
+  local DataStorage, Notification, PluginLoader, UIManager, filemanager_menu_order, reader_menu_order, ffiUtil, gettext
+  local settings_file
+
+  local function close_all_widgets()
+    local top = UIManager:getTopmostVisibleWidget()
+    while top do
+      UIManager:close(top)
+      local next_top = UIManager:getTopmostVisibleWidget()
+      if next_top == top then
+        break
+      end
+      top = next_top
+    end
+    UIManager:quit()
+  end
+
+  local function find_button(dialog, label)
+    for _, row in ipairs(dialog.buttons) do
+      for _, btn in ipairs(row) do
+        if btn.text == label then
+          return btn
+        end
+      end
+    end
+  end
+
+  local function top_titled_widget()
+    for i = #UIManager._window_stack, 1, -1 do
+      local w = UIManager._window_stack[i].widget
+      if w.title ~= nil then
+        return w
+      end
+    end
+  end
 
   setup(function()
     require("commonrequire")
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
 
+    DataStorage = require("datastorage")
+    Notification = require("ui/widget/notification")
     PluginLoader = require("pluginloader")
+    UIManager = require("ui/uimanager")
     filemanager_menu_order = require("ui/elements/filemanager_menu_order")
     reader_menu_order = require("ui/elements/reader_menu_order")
     ffiUtil = require("ffi/util")
     gettext = require("gettext")
+    settings_file = DataStorage:getSettingsDir() .. "/assistant.lua"
   end)
 
   teardown(function()
+    close_all_widgets()
+    os.remove(settings_file)
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
+  end)
+
+  before_each(function()
+    close_all_widgets()
+    os.remove(settings_file)
+  end)
+
+  after_each(function()
+    close_all_widgets()
+    os.remove(settings_file)
   end)
 
   it(
@@ -84,7 +133,7 @@ describe("assistant.koplugin main and registration", function()
   end)
 
   it(
-    "registers AI Assistant menu lazily and exposes prompt configuration entries",
+    "registers AI Assistant menu lazily and opens, edits, validates, and resets prompt editors",
     function()
       package.loaded["plugins/assistant.koplugin/settings"] = nil
       local Assistant = require("plugins/assistant.koplugin/main")
@@ -114,6 +163,108 @@ describe("assistant.koplugin main and registration", function()
       assert.are.equal(gettext("Annotation summary prompt"), sub[3].text)
       assert.are.equal(gettext("Highlight quick prompts"), sub[4].text)
       assert.are.equal(gettext("Book quick prompts"), sub[5].text)
+
+      -- 1. System prompt editor: open, save, reopen, reset.
+      sub[2].callback()
+      local sys_dialog = top_titled_widget()
+      assert.are.equal(gettext("System prompt"), sys_dialog.title)
+      assert.is_true(sys_dialog:isKeyboardVisible())
+      sys_dialog:setInputText("Short plain prose.")
+      find_button(sys_dialog, gettext("Save")).callback()
+      assert.are.equal("Short plain prose.", plugin:getSettings():getSystemPrompt())
+      assert.is_nil(UIManager:getTopmostVisibleWidget())
+
+      sub[2].callback()
+      sys_dialog = top_titled_widget()
+      find_button(sys_dialog, gettext("Reset")).callback()
+      assert.are_not.equal(
+        "Short plain prose.",
+        plugin:getSettings():getSystemPrompt()
+      )
+
+      -- 2. Annotation summary prompt editor: open and save.
+      sub[3].callback()
+      local ann_dialog = top_titled_widget()
+      assert.are.equal(gettext("Annotation summary prompt"), ann_dialog.title)
+      ann_dialog:setInputText("One sentence.")
+      find_button(ann_dialog, gettext("Save")).callback()
+      assert.are.equal("One sentence.", plugin:getSettings():getAnnotatePrompt())
+
+      -- 3. Highlight quick prompts menu: keep_menu_open across edit, blank-save guard, add, delete, reset.
+      local notify_spy = spy.on(Notification, "notify")
+      local ok, err = pcall(function()
+        sub[4].callback()
+        local qmenu = UIManager:getTopmostVisibleWidget()
+        assert.are.equal(gettext("Highlight quick prompts"), qmenu.title)
+        local initial_count = #plugin:getSettings():getHighlightPrompts()
+
+        -- Edit first entry via Menu:onMenuSelect: menu must stay open underneath.
+        qmenu:onMenuSelect(qmenu.item_table[1])
+        local edit_dialog = top_titled_widget()
+        assert.are.equal(gettext("Edit quick prompt"), edit_dialog.title)
+
+        -- Blank label rejects Save and keeps dialog open.
+        edit_dialog.input_fields[1]:setText("   ")
+        find_button(edit_dialog, gettext("Save")).callback()
+        assert.are.equal(edit_dialog, top_titled_widget())
+        assert.spy(notify_spy).was.called(1)
+        assert.are.equal(
+          gettext("Label and prompt are required."),
+          notify_spy.calls[1].vals[2]
+        )
+
+        -- Valid edit saves and returns to the still-open menu.
+        edit_dialog.input_fields[1]:setText("Clarify")
+        edit_dialog.input_fields[2]:setText("Clarify this passage.")
+        find_button(edit_dialog, gettext("Save")).callback()
+        assert.are.equal(qmenu, top_titled_widget())
+        assert.are.equal(
+          "Clarify",
+          plugin:getSettings():getHighlightPrompts()[1].text
+        )
+        assert.are.equal("Clarify", qmenu.item_table[1].text)
+
+        -- Add quick prompt via Menu:onMenuSelect.
+        qmenu:onMenuSelect(qmenu.item_table[#qmenu.item_table - 1])
+        local add_dialog = top_titled_widget()
+        assert.are.equal(gettext("Add quick prompt"), add_dialog.title)
+        add_dialog.input_fields[1]:setText("Context")
+        add_dialog.input_fields[2]:setText("Historical context.")
+        find_button(add_dialog, gettext("Save")).callback()
+        assert.are.equal(qmenu, top_titled_widget())
+        assert.are.equal(
+          initial_count + 1,
+          #plugin:getSettings():getHighlightPrompts()
+        )
+
+        -- Delete added entry.
+        qmenu:onMenuSelect(qmenu.item_table[initial_count + 1])
+        local del_dialog = top_titled_widget()
+        find_button(del_dialog, gettext("Delete")).callback()
+        assert.are.equal(qmenu, top_titled_widget())
+        assert.are.equal(
+          initial_count,
+          #plugin:getSettings():getHighlightPrompts()
+        )
+
+        -- Reset to defaults keeps menu open and restores localized defaults.
+        qmenu:onMenuSelect(qmenu.item_table[#qmenu.item_table])
+        assert.are.equal(qmenu, top_titled_widget())
+        assert.are.equal(
+          gettext("Explain"),
+          plugin:getSettings():getHighlightPrompts()[1].text
+        )
+        UIManager:close(qmenu)
+
+        -- 4. Book quick prompts menu opens cleanly too.
+        sub[5].callback()
+        local bmenu = top_titled_widget()
+        assert.are.equal(gettext("Book quick prompts"), bmenu.title)
+        assert.are.equal(gettext("About"), bmenu.item_table[1].text)
+        UIManager:close(bmenu)
+      end)
+      notify_spy:revert()
+      assert.is_true(ok, err)
     end
   )
 end)

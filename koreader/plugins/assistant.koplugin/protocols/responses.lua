@@ -4,16 +4,6 @@ local json = require("rapidjson")
 
 local Responses = {}
 
-local function buildHeaders(provider)
-  local headers = {
-    ["Content-Type"] = "application/json",
-  }
-  if type(provider.api_key) == "string" and provider.api_key ~= "" then
-    headers["Authorization"] = "Bearer " .. provider.api_key
-  end
-  return headers
-end
-
 function Responses.buildRequest(provider, messages)
   local instructions = {}
   local input_items = {}
@@ -36,25 +26,18 @@ function Responses.buildRequest(provider, messages)
   end
   return {
     method = "POST",
-    url = common.normalizeBaseUrl(provider.base_url) .. "/responses",
-    headers = buildHeaders(provider),
+    url = provider.base_url .. "/responses",
+    headers = common.buildBearerHeaders(provider),
     body = json.encode(body),
   }
 end
 
-function Responses.buildTestRequest(provider)
-  return Responses.buildRequest(provider, {
-    { role = "user", content = common.TEST_PROMPT },
-  })
-end
-
 function Responses.buildModelsRequest(provider)
-  return {
-    method = "GET",
-    url = provider.models_url
-      or (common.normalizeBaseUrl(provider.base_url) .. "/models"),
-    headers = buildHeaders(provider),
-  }
+  return common.buildModelsRequest(
+    provider,
+    "/models",
+    common.buildBearerHeaders(provider)
+  )
 end
 
 function Responses.parseReply(code, raw_body)

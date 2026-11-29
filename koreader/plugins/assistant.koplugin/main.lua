@@ -64,117 +64,104 @@ function Assistant:editPromptDialog(title, current, on_save, on_reset)
     },
   })
   UIManager:show(dialog)
-  dialog:onShowKeyboard()
 end
 
 function Assistant:editQuickPromptsMenu(title, getter, setter)
   local Menu = require("ui/widget/menu")
   local MultiInputDialog = require("ui/widget/multiinputdialog")
+  local Notification = require("ui/widget/notification")
   local UIManager = require("ui/uimanager")
+  local util = require("util")
   local menu
+  local rebuild
 
-  local function rebuild()
+  local function openPromptEditor(prompts, index)
+    local entry = index and prompts[index] or nil
+    local dialog
+    local row = {
+      {
+        text = gettext("Cancel"),
+        id = "close",
+        callback = function()
+          UIManager:close(dialog)
+        end,
+      },
+    }
+    if index then
+      table.insert(row, {
+        text = gettext("Delete"),
+        callback = function()
+          table.remove(prompts, index)
+          setter(prompts)
+          self:onFlushSettings()
+          UIManager:close(dialog)
+          rebuild()
+        end,
+      })
+    end
+    table.insert(row, {
+      text = gettext("Save"),
+      is_enter_default = true,
+      callback = function()
+        local fields = dialog:getFields()
+        local label = util.trim(fields[1])
+        local prompt = util.trim(fields[2])
+        if label == "" or prompt == "" then
+          Notification:notify(gettext("Label and prompt are required."))
+          return
+        end
+        if index then
+          prompts[index] = { text = label, prompt = prompt }
+        else
+          table.insert(prompts, { text = label, prompt = prompt })
+        end
+        setter(prompts)
+        self:onFlushSettings()
+        UIManager:close(dialog)
+        rebuild()
+      end,
+    })
+
+    dialog = MultiInputDialog:new({
+      title = index and gettext("Edit quick prompt")
+        or gettext("Add quick prompt"),
+      fields = {
+        {
+          description = gettext("Label"),
+          text = entry and entry.text or "",
+        },
+        {
+          description = gettext("Prompt"),
+          text = entry and entry.prompt or "",
+        },
+      },
+      buttons = { row },
+    })
+    UIManager:show(dialog)
+  end
+
+  rebuild = function()
     local prompts = getter()
     local items = {}
     for i, entry in ipairs(prompts) do
       table.insert(items, {
         text = entry.text,
+        keep_menu_open = true,
         callback = function()
-          local dialog
-          dialog = MultiInputDialog:new({
-            title = gettext("Edit quick prompt"),
-            fields = {
-              {
-                description = gettext("Label"),
-                text = entry.text,
-              },
-              {
-                description = gettext("Prompt"),
-                text = entry.prompt,
-              },
-            },
-            buttons = {
-              {
-                {
-                  text = gettext("Cancel"),
-                  id = "close",
-                  callback = function()
-                    UIManager:close(dialog)
-                  end,
-                },
-                {
-                  text = gettext("Delete"),
-                  callback = function()
-                    table.remove(prompts, i)
-                    setter(prompts)
-                    self:onFlushSettings()
-                    UIManager:close(dialog)
-                    rebuild()
-                  end,
-                },
-                {
-                  text = gettext("Save"),
-                  is_enter_default = true,
-                  callback = function()
-                    local fields = dialog:getFields()
-                    prompts[i] = { text = fields[1], prompt = fields[2] }
-                    setter(prompts)
-                    self:onFlushSettings()
-                    UIManager:close(dialog)
-                    rebuild()
-                  end,
-                },
-              },
-            },
-          })
-          UIManager:show(dialog)
-          dialog:onShowKeyboard()
+          openPromptEditor(prompts, i)
         end,
       })
     end
     table.insert(items, {
       text = gettext("Add quick prompt"),
+      keep_menu_open = true,
       callback = function()
-        local dialog
-        dialog = MultiInputDialog:new({
-          title = gettext("Add quick prompt"),
-          fields = {
-            { description = gettext("Label"), text = "" },
-            { description = gettext("Prompt"), text = "" },
-          },
-          buttons = {
-            {
-              {
-                text = gettext("Cancel"),
-                id = "close",
-                callback = function()
-                  UIManager:close(dialog)
-                end,
-              },
-              {
-                text = gettext("Save"),
-                is_enter_default = true,
-                callback = function()
-                  local fields = dialog:getFields()
-                  table.insert(
-                    prompts,
-                    { text = fields[1], prompt = fields[2] }
-                  )
-                  setter(prompts)
-                  self:onFlushSettings()
-                  UIManager:close(dialog)
-                  rebuild()
-                end,
-              },
-            },
-          },
-        })
-        UIManager:show(dialog)
-        dialog:onShowKeyboard()
+        openPromptEditor(prompts, nil)
       end,
     })
     table.insert(items, {
       text = gettext("Reset to defaults"),
+      keep_menu_open = true,
       callback = function()
         setter(nil)
         self:onFlushSettings()

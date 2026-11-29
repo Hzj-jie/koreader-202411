@@ -3,7 +3,6 @@ local ffi = require("ffi")
 local ffiUtil = require("ffi/util")
 local gettext = require("gettext")
 local http = require("socket.http")
-local https = require("ssl.https")
 local json = require("rapidjson")
 local ltn12 = require("ltn12")
 local socket = require("socket")
@@ -11,13 +10,12 @@ local socketutil = require("socketutil")
 local time = require("ui/time")
 require("ffi/posix_h")
 
-local Request = {
-  DEFAULT_BLOCK_TIMEOUT = 60,
-  DEFAULT_TOTAL_TIMEOUT = 120,
-  POLL_INTERVAL = 0.15,
-}
+local TOTAL_TIMEOUT = 120
+local POLL_INTERVAL = 0.15
 
-function Request.execute(req, block_timeout, total_timeout)
+local Request = {}
+
+function Request.execute(req)
   assert(type(req) == "table" and type(req.url) == "string")
   local headers = {}
   if type(req.headers) == "table" then
@@ -33,15 +31,11 @@ function Request.execute(req, block_timeout, total_timeout)
     source = ltn12.source.string(req.body)
   end
 
-  socketutil:set_timeout(
-    block_timeout or Request.DEFAULT_BLOCK_TIMEOUT,
-    total_timeout or Request.DEFAULT_TOTAL_TIMEOUT
-  )
+  socketutil:set_timeout(60, TOTAL_TIMEOUT)
   local chunks = {}
-  local transport = req.url:sub(1, 8) == "https://" and https or http
   local code = socket.skip(
     1,
-    transport.request({
+    http.request({
       url = req.url,
       method = req.method or (req.body and "POST" or "GET"),
       headers = headers,
@@ -56,14 +50,13 @@ function Request.execute(req, block_timeout, total_timeout)
   }
 end
 
-function Request.runSubProcess(action_fn, on_done, opts)
-  assert(type(action_fn) == "function")
+function Request.send(req, on_done)
+  assert(type(req) == "table" and type(req.url) == "string")
   assert(type(on_done) == "function")
-  opts = opts or {}
 
   local pid, parent_read_fd = assert(
-    ffiUtil.runInSubProcess(function(_pid, child_write_fd)
-      local res = action_fn()
+    ffiUtil.runInSubProcess(function(_, child_write_fd)
+      local res = Request.execute(req)
       assert(type(res) == "table", "subprocess action must return a table")
       ffiUtil.writeToFD(child_write_fd, json.encode(res), true)
     end, true)
@@ -72,11 +65,7 @@ function Request.runSubProcess(action_fn, on_done, opts)
   UIManager:preventStandby()
 
   local finished = false
-  local poll_interval = opts.poll_interval or Request.POLL_INTERVAL
-  local deadline = time.s(
-    opts.deadline_sec
-      or ((opts.total_timeout or Request.DEFAULT_TOTAL_TIMEOUT) + 5)
-  )
+  local deadline = time.s(TOTAL_TIMEOUT + 5)
   local start_time = time.monotonic()
   local poll_fn
 
@@ -101,40 +90,30 @@ function Request.runSubProcess(action_fn, on_done, opts)
       parent_read_fd = nil
       cleanup()
 
-      local ok, decoded = pcall(json.decode, raw)
-      if ok and type(decoded) == "table" then
+      local decoded = raw ~= "" and json.decode(raw) or nil
+      if type(decoded) == "table" then
         on_done(decoded.code, decoded.body or "")
       else
-        on_done(nil, "", gettext("Background request failed unexpectedly."))
+        on_done(gettext("Background request failed unexpectedly."), "")
       end
     elseif time.since(start_time) >= deadline then
       finished = true
       cleanup()
-      on_done(nil, "", gettext("Request timed out."))
+      on_done(gettext("Request timed out."), "")
     else
-      UIManager:scheduleIn(poll_interval, poll_fn)
+      UIManager:scheduleIn(POLL_INTERVAL, poll_fn)
     end
   end
 
-  UIManager:scheduleIn(poll_interval, poll_fn)
+  UIManager:scheduleIn(POLL_INTERVAL, poll_fn)
 
   return {
-    pid = pid,
     cancel = function()
       assert(not finished, "request handle already finished or cancelled")
       finished = true
       cleanup()
     end,
   }
-end
-
-function Request.send(req, on_done, opts)
-  opts = opts or {}
-  local block_timeout = opts.block_timeout or Request.DEFAULT_BLOCK_TIMEOUT
-  local total_timeout = opts.total_timeout or Request.DEFAULT_TOTAL_TIMEOUT
-  return Request.runSubProcess(function()
-    return Request.execute(req, block_timeout, total_timeout)
-  end, on_done, opts)
 end
 
 return Request

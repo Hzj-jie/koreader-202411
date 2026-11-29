@@ -5,11 +5,14 @@ local json = require("rapidjson")
 local Anthropic = {}
 
 local function buildHeaders(provider)
-  return {
+  local headers = {
     ["Content-Type"] = "application/json",
-    ["x-api-key"] = provider.api_key,
     ["anthropic-version"] = "2023-06-01",
   }
+  if type(provider.api_key) == "string" and provider.api_key ~= "" then
+    headers["x-api-key"] = provider.api_key
+  end
+  return headers
 end
 
 function Anthropic.buildRequest(provider, messages)
@@ -35,25 +38,18 @@ function Anthropic.buildRequest(provider, messages)
   end
   return {
     method = "POST",
-    url = common.normalizeBaseUrl(provider.base_url) .. "/messages",
+    url = provider.base_url .. "/messages",
     headers = buildHeaders(provider),
     body = json.encode(body),
   }
 end
 
-function Anthropic.buildTestRequest(provider)
-  return Anthropic.buildRequest(provider, {
-    { role = "user", content = common.TEST_PROMPT },
-  })
-end
-
 function Anthropic.buildModelsRequest(provider)
-  return {
-    method = "GET",
-    url = provider.models_url
-      or (common.normalizeBaseUrl(provider.base_url) .. "/models"),
-    headers = buildHeaders(provider),
-  }
+  return common.buildModelsRequest(
+    provider,
+    "/models?limit=1000",
+    buildHeaders(provider)
+  )
 end
 
 function Anthropic.parseReply(code, raw_body)

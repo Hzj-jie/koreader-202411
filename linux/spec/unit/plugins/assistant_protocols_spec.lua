@@ -1,11 +1,12 @@
 describe("assistant.koplugin protocols", function()
-  local common, openai, responses, anthropic, gemini, gettext, json
+  local Settings, common, openai, responses, anthropic, gemini, gettext, json
 
   setup(function()
     require("commonrequire")
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
 
+    Settings = require("plugins/assistant.koplugin/settings")
     common = require("plugins/assistant.koplugin/protocols/common")
     openai = common.get("openai")
     responses = common.get("responses")
@@ -23,12 +24,12 @@ describe("assistant.koplugin protocols", function()
   describe("openai protocol", function()
     local provider = {
       protocol = "openai",
-      base_url = "https://api.openai.com/v1/chat/completions",
+      base_url = "https://api.openai.com/v1",
       api_key = "sk-test",
       model = "gpt-5-mini",
     }
 
-    it("builds chat completion, test, and models requests", function()
+    it("builds chat completion and models requests", function()
       local req = openai.buildRequest(provider, {
         { role = "system", content = "Be brief.", extra = "drop" },
         { role = "user", content = "Explain this." },
@@ -43,17 +44,11 @@ describe("assistant.koplugin protocols", function()
       assert.is_nil(body.messages[1].extra)
 
       local local_req = openai.buildRequest({
-        base_url = "http://localhost:11434/v1/",
+        base_url = "http://localhost:11434/v1",
         api_key = "",
         model = "llama3.2",
       }, { { role = "user", content = "Hi" } })
       assert.is_nil(local_req.headers["Authorization"])
-
-      local test_req = openai.buildTestRequest(provider)
-      assert.are.equal(
-        common.TEST_PROMPT,
-        json.decode(test_req.body).messages[1].content
-      )
 
       local models_req = openai.buildModelsRequest(provider)
       assert.are.equal("GET", models_req.method)
@@ -104,6 +99,10 @@ describe("assistant.koplugin protocols", function()
       assert.is_nil(text)
       assert.are.equal("timeout", err)
 
+      text, err = openai.parseReply(200, "not json")
+      assert.is_nil(text)
+      assert.are.equal(gettext("Failed to parse API response."), err)
+
       local models, m_err = openai.parseModels(
         200,
         json.encode({ data = { { id = "z-model" }, { id = "a-model" } } })
@@ -120,7 +119,7 @@ describe("assistant.koplugin protocols", function()
   describe("responses protocol", function()
     local provider = {
       protocol = "responses",
-      base_url = "https://api.openai.com/v1/responses",
+      base_url = "https://api.openai.com/v1",
       api_key = "sk-resp",
       model = "gpt-5-mini",
     }
@@ -187,12 +186,12 @@ describe("assistant.koplugin protocols", function()
   describe("anthropic protocol", function()
     local provider = {
       protocol = "anthropic",
-      base_url = "https://api.anthropic.com/v1/messages",
+      base_url = "https://api.anthropic.com/v1",
       api_key = "sk-ant",
       model = "claude-sonnet-4-5",
     }
 
-    it("builds requests with x-api-key, version header, and system field", function()
+    it("builds requests with x-api-key, version header, pagination, and omits empty keys", function()
       local req = anthropic.buildRequest(provider, {
         { role = "system", content = "Concise prose." },
         { role = "user", content = "Hello" },
@@ -205,8 +204,18 @@ describe("assistant.koplugin protocols", function()
       assert.are.equal(2048, body.max_tokens)
       assert.are.equal(1, #body.messages)
 
+      local local_req = anthropic.buildRequest({
+        base_url = "http://localhost:8080/v1",
+        api_key = "",
+        model = "claude-sonnet-4-5",
+      }, { { role = "user", content = "Hello" } })
+      assert.is_nil(local_req.headers["x-api-key"])
+
       local models_req = anthropic.buildModelsRequest(provider)
-      assert.are.equal("https://api.anthropic.com/v1/models", models_req.url)
+      assert.are.equal(
+        "https://api.anthropic.com/v1/models?limit=1000",
+        models_req.url
+      )
     end)
 
     it("parses text blocks while skipping thinking blocks, errors, and models", function()
@@ -240,14 +249,14 @@ describe("assistant.koplugin protocols", function()
   end)
 
   describe("gemini protocol", function()
-    local provider = {
-      protocol = "gemini",
-      base_url = "https://generativelanguage.googleapis.com/v1beta/models/",
-      api_key = "AIza-test",
-      model = "gemini-2.5-flash",
-    }
-
-    it("builds generateContent and models requests with role mapping", function()
+    it("builds generateContent and paginated models requests from normalized full endpoint URLs", function()
+      local provider = assert(Settings.validateProvider({
+        name = "Gemini",
+        protocol = "gemini",
+        base_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        api_key = "AIza-test",
+        model = "gemini-2.5-flash",
+      }))
       local req = gemini.buildRequest(provider, {
         { role = "system", content = "Stay concise." },
         { role = "user", content = "Q1" },
@@ -263,9 +272,16 @@ describe("assistant.koplugin protocols", function()
       assert.are.equal("user", body.contents[1].role)
       assert.are.equal("model", body.contents[2].role)
 
+      local local_req = gemini.buildRequest({
+        base_url = "http://localhost:8080/v1beta/models",
+        api_key = "",
+        model = "gemini-2.5-flash",
+      }, { { role = "user", content = "Q1" } })
+      assert.is_nil(local_req.headers["x-goog-api-key"])
+
       local models_req = gemini.buildModelsRequest(provider)
       assert.are.equal(
-        "https://generativelanguage.googleapis.com/v1beta/models",
+        "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
         models_req.url
       )
     end)
