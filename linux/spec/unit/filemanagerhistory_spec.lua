@@ -465,6 +465,7 @@ describe("FileManagerHistory", function()
         menu = mock_menu,
         collections = mock_collections,
         document = { file = "/path/to/different_book.epub" },
+        broadcastEvent = function() end,
       }
       local fmh = FileManagerHistory:new({ ui = ui_mock })
       fmh.filter = "all"

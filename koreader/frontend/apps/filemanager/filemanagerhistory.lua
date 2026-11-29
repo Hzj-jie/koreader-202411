@@ -3,6 +3,7 @@ local ButtonDialog = require("ui/widget/buttondialog")
 local CheckButton = require("ui/widget/checkbutton")
 local ConfirmBox = require("ui/widget/confirmbox")
 local DocSettings = require("docsettings")
+local Event = require("ui/event")
 local InputDialog = require("ui/widget/inputdialog")
 local Menu = require("ui/widget/menu")
 local ReadCollection = require("readcollection")
@@ -279,6 +280,17 @@ function FileManagerHistory:onMenuHold(item)
       item.dim
     ),
   })
+
+  self.ui:broadcastEvent(
+    Event:new(
+      "FileDialogButtonsReady",
+      buttons,
+      file,
+      true,
+      self.book_props,
+      close_dialog_callback
+    )
+  )
 
   self.histfile_dialog = ButtonDialog:new({
     title = BD.filename(item.text),

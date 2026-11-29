@@ -313,6 +313,7 @@ describe("filemanagercollection", function()
     }
 
     mock_ui = {
+      broadcastEvent = function() end,
       menu = {
         registerToMainMenu = spy.new(function() end),
       },
