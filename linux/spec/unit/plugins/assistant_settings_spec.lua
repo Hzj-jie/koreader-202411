@@ -203,46 +203,62 @@ describe("assistant.koplugin settings", function()
   end)
 
   describe("key files and resolution", function()
-    it("sanitizes provider names deterministically including UTF-8 and rejects empty results", function()
-      assert.are.equal("openai", Settings.sanitizeKeyFileName("OpenAI"))
-      assert.are.equal(
-        "assistant_keys/openai_responses.txt",
-        Settings.getKeyFileRelativePath("OpenAI Responses")
-      )
-      assert.are.equal(
-        "assistant_keys/custom_openai.txt",
-        Settings.getKeyFileRelativePath("Custom (OpenAI)")
-      )
-      assert.are.equal(
-        "my_provider_v2",
-        Settings.sanitizeKeyFileName("  My / Provider: v2?  ")
-      )
-      assert.are.equal(
-        "我的_openai",
-        Settings.sanitizeKeyFileName("我的 OpenAI")
-      )
-      assert.are.equal("café-ai", Settings.sanitizeKeyFileName("Café-AI"))
-      assert.has_error(function()
-        Settings.sanitizeKeyFileName(nil)
-      end)
-      assert.is_nil(Settings.sanitizeKeyFileName(""))
-      assert.is_nil(Settings.sanitizeKeyFileName("..."))
-      assert.is_nil(Settings.sanitizeKeyFileName("---"))
-      assert.is_nil(Settings.sanitizeKeyFileName("///"))
-      assert.has_error(function()
-        Settings.getKeyFileRelativePath(string.rep("a", 241))
-      end)
+    it("resolves provider key file paths deterministically including UTF-8, uses getFullDataDir, and never crashes on bad names", function()
+      local full_path, rel_path = Settings.getKeyFilePath("OpenAI")
+      assert.are.equal("assistant_keys/openai.txt", rel_path)
       assert.are.equal(
         DataStorage:getFullDataDir() .. "/assistant_keys/openai.txt",
-        Settings.getKeyFilePath("OpenAI")
+        full_path
       )
-      assert.are.equal("/", Settings.getKeyFilePath("OpenAI"):sub(1, 1))
+      assert.are.equal("/", full_path:sub(1, 1))
+
+      -- Pin getFullDataDir usage even when getDataDir is relative (".").
+      local orig_full = DataStorage.getFullDataDir
+      DataStorage.getFullDataDir = function()
+        return "/mnt/us/koreader"
+      end
+      local pinned_full, pinned_rel = Settings.getKeyFilePath("OpenAI")
+      DataStorage.getFullDataDir = orig_full
+      assert.are.equal("/mnt/us/koreader/assistant_keys/openai.txt", pinned_full)
+      assert.are.equal("assistant_keys/openai.txt", pinned_rel)
+
+      local _, resp_rel = Settings.getKeyFilePath("OpenAI Responses")
+      assert.are.equal("assistant_keys/openai_responses.txt", resp_rel)
+      local _, custom_rel = Settings.getKeyFilePath("Custom (OpenAI)")
+      assert.are.equal("assistant_keys/custom_openai.txt", custom_rel)
+      local _, punct_rel = Settings.getKeyFilePath("  My / Provider: v2?  ")
+      assert.are.equal("assistant_keys/my_provider_v2.txt", punct_rel)
+      local _, utf8_rel = Settings.getKeyFilePath("我的 OpenAI")
+      assert.are.equal("assistant_keys/我的_openai.txt", utf8_rel)
+      local _, accent_rel = Settings.getKeyFilePath("Café-AI")
+      assert.are.equal("assistant_keys/café-ai.txt", accent_rel)
+
+      -- Invalid/untrusted names return nil, err rather than raising.
+      for _, bad in ipairs({ nil, "", "   " }) do
+        local p, e = Settings.getKeyFilePath(bad)
+        assert.is_nil(p)
+        assert.are.equal(gettext("Provider name is required."), e)
+      end
+      for _, bad in ipairs({ "...", "---", "///" }) do
+        local p, e = Settings.getKeyFilePath(bad)
+        assert.is_nil(p)
+        assert.are.equal(
+          gettext("Provider name must contain letters or digits."),
+          e
+        )
+      end
+      local long_p, long_e = Settings.getKeyFilePath(string.rep("a", 241))
+      assert.is_nil(long_p)
+      assert.are.equal(gettext("Provider name is too long."), long_e)
+
       for _, preset in ipairs(Settings.PRESETS) do
-        assert.is_string(Settings.sanitizeKeyFileName(preset.name))
+        local preset_full, preset_rel = Settings.getKeyFilePath(preset.name)
+        assert.is_string(preset_full)
+        assert.is_string(preset_rel)
       end
     end)
 
-    it("writes, reads with BOM stripping, validates spaces, and handles HTTPS vs HTTP providers", function()
+    it("writes, reads with BOM stripping, validates override and disk keys, and handles HTTPS vs HTTP and bad stored names", function()
       local https_provider = {
         name = "OpenAI",
         protocol = "openai",
@@ -254,105 +270,131 @@ describe("assistant.koplugin settings", function()
         name = "Ollama",
         protocol = "openai",
         base_url = "http://localhost:11434/v1",
+        api_key = "sk-stale-inline",
         model = "llama3.2",
       }
+      local openai_path = assert(Settings.getKeyFilePath("OpenAI"))
 
       -- Missing key file: HTTPS rejects with instructions naming full path; HTTP succeeds with "".
-      assert.is_false(Settings.hasKeyFile("OpenAI"))
-      local key, err = Settings.resolveApiKey(https_provider)
-      assert.is_nil(key)
+      assert.is_nil(Settings.readKeyFile(openai_path))
+      local resolved, err = Settings.resolveProvider(https_provider)
+      assert.is_nil(resolved)
       assert.are.equal(
         T(
           gettext(
             "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
           ),
-          Settings.getKeyFilePath("OpenAI")
+          openai_path
         ),
         err
       )
 
-      local http_key, http_err = Settings.resolveApiKey(http_provider)
+      -- HTTP provider with no key file succeeds with "" and overwrites any stale inline api_key.
+      local http_resolved, http_err = Settings.resolveProvider(http_provider)
       assert.is_nil(http_err)
-      assert.are.equal("", http_key)
+      assert.are.equal("", http_resolved.api_key)
 
-      -- Typed override takes precedence and rejects internal spaces without touching disk.
-      local typed_key, typed_err =
-        Settings.resolveApiKey(https_provider, "  sk-typed-1  ")
+      -- Strict override_key: asserts non-empty string, validates spaces, never falls back to disk, never touches disk.
+      assert.has_error(function()
+        Settings.resolveProvider(https_provider, "")
+      end)
+      assert.has_error(function()
+        Settings.resolveProvider(https_provider, "   ")
+      end)
+      assert.has_error(function()
+        Settings.writeKeyFile("!!!", "sk-1")
+      end)
+
+      local typed_resolved, typed_err =
+        Settings.resolveProvider(https_provider, "  sk-typed-1  ")
       assert.is_nil(typed_err)
-      assert.are.equal("sk-typed-1", typed_key)
-      assert.is_false(Settings.hasKeyFile("OpenAI"))
+      assert.are.equal("sk-typed-1", typed_resolved.api_key)
+      assert.are.equal("keep-me", typed_resolved.custom_field)
+      assert.is_nil(https_provider.api_key)
+      assert.is_nil(Settings.readKeyFile(openai_path))
 
       local bad_typed, bad_typed_err =
-        Settings.resolveApiKey(https_provider, "sk with space")
+        Settings.resolveProvider(https_provider, "sk with space")
       assert.is_nil(bad_typed)
       assert.are.equal(gettext("API key must not contain spaces."), bad_typed_err)
 
-      -- writeKeyFile persists trimmed key atomically and resolveApiKey reads it.
+      -- writeKeyFile persists trimmed key atomically and resolveProvider reads it into a copy.
       assert.is_true(Settings.writeKeyFile("OpenAI", "  sk-file-123  "))
-      assert.is_true(Settings.hasKeyFile("OpenAI"))
-      assert.are.equal(
-        "sk-file-123\n",
-        util.readFromFile(Settings.getKeyFilePath("OpenAI"), "rb")
-      )
-      local resolved, res_err = Settings.resolveApiKey(https_provider)
+      assert.are.equal("sk-file-123", Settings.readKeyFile(openai_path))
+      assert.are.equal("sk-file-123\n", util.readFromFile(openai_path, "rb"))
+      local file_resolved, res_err = Settings.resolveProvider(https_provider)
       assert.is_nil(res_err)
-      assert.are.equal("sk-file-123", resolved)
-
-      -- withResolvedKey shallow-copies all fields without mutating the source provider.
-      local copy = Settings.withResolvedKey(https_provider, resolved)
-      assert.are.equal("sk-file-123", copy.api_key)
-      assert.are.equal("keep-me", copy.custom_field)
+      assert.are.equal("sk-file-123", file_resolved.api_key)
+      assert.are.equal("keep-me", file_resolved.custom_field)
       assert.is_nil(https_provider.api_key)
+
+      -- Even with a key file on disk, an empty override_key errors out instead of falling back.
+      assert.has_error(function()
+        Settings.resolveProvider(https_provider, "   ")
+      end)
 
       -- UTF-8 BOM and CRLF are stripped cleanly.
       assert.is_true(
-        util.writeToFile(
-          "\239\187\191  sk-bom-456 \r\n",
-          Settings.getKeyFilePath("OpenAI")
-        )
+        util.writeToFile("\239\187\191  sk-bom-456 \r\n", openai_path)
       )
-      assert.is_true(Settings.hasKeyFile("OpenAI"))
-      assert.are.equal("sk-bom-456", Settings.resolveApiKey(https_provider))
+      assert.are.equal("sk-bom-456", Settings.readKeyFile(openai_path))
+      assert.are.equal(
+        "sk-bom-456",
+        assert(Settings.resolveProvider(https_provider)).api_key
+      )
 
       -- BOM + whitespace only counts as empty/missing.
-      assert.is_true(
-        util.writeToFile(
-          "\239\187\191   \r\n",
-          Settings.getKeyFilePath("OpenAI")
-        )
-      )
-      assert.is_false(Settings.hasKeyFile("OpenAI"))
-      assert.is_nil(Settings.resolveApiKey(https_provider))
+      assert.is_true(util.writeToFile("\239\187\191   \r\n", openai_path))
+      assert.is_nil(Settings.readKeyFile(openai_path))
+      assert.is_nil(Settings.resolveProvider(https_provider))
 
       -- Internal whitespace/newlines in a key file are rejected for both HTTPS and HTTP.
-      assert.is_true(
-        util.writeToFile(
-          "sk-line1\nsk-line2\n",
-          Settings.getKeyFilePath("OpenAI")
-        )
-      )
-      local bad_file, bad_file_err = Settings.resolveApiKey(https_provider)
+      assert.is_true(util.writeToFile("sk-line1\nsk-line2\n", openai_path))
+      local bad_file, bad_file_err = Settings.resolveProvider(https_provider)
       assert.is_nil(bad_file)
       assert.are.equal(
-        T(
-          gettext("API key in %1 must not contain spaces."),
-          Settings.getKeyFilePath("OpenAI")
-        ),
+        T(gettext("API key in %1 must not contain spaces."), openai_path),
         bad_file_err
       )
 
-      -- HTTP provider with a valid key file still sends that key.
+      -- HTTP provider with a valid key file sends that key instead of any inline api_key.
       assert.is_true(Settings.writeKeyFile("Ollama", "local-token"))
-      assert.are.equal("local-token", Settings.resolveApiKey(http_provider))
+      assert.are.equal(
+        "local-token",
+        assert(Settings.resolveProvider(http_provider)).api_key
+      )
+
+      -- Corrupted stored provider names return nil, err instead of crashing.
+      local bad_name_res, bad_name_err = Settings.resolveProvider({
+        name = "!!!",
+        protocol = "openai",
+        base_url = "https://api.openai.com/v1",
+        model = "gpt-5-mini",
+      })
+      assert.is_nil(bad_name_res)
+      assert.are.equal(
+        gettext("Provider name must contain letters or digits."),
+        bad_name_err
+      )
+
+      local long_name_res, long_name_err = Settings.resolveProvider({
+        name = string.rep("a", 241),
+        protocol = "openai",
+        base_url = "https://api.openai.com/v1",
+        model = "gpt-5-mini",
+      })
+      assert.is_nil(long_name_res)
+      assert.are.equal(gettext("Provider name is too long."), long_name_err)
     end)
   end)
 
   describe("provider CRUD and persistence", function()
-    it("saves, updates, switches, deletes without touching key files, checks conflicts, and never writes api_key", function()
+    it("saves, updates, switches, deletes without touching key files, checks exact and key-file conflicts, and never writes api_key", function()
       local info_spy = spy.on(logger, "info")
       local ok, err = pcall(function()
         local s = Settings:new()
         assert.is_nil(s:getActiveProvider())
+        assert.is_nil(s:getProvider(nil))
 
         assert.is_true(Settings.writeKeyFile("OpenAI", "sk-secret-1"))
         local p1 = assert(s:saveProvider({
@@ -365,7 +407,25 @@ describe("assistant.koplugin settings", function()
         assert.are.equal(p1.id, s:getActiveProviderId())
         assert.is_nil(p1.api_key)
 
-        -- Reject another provider whose name maps to the same key file.
+        -- Exact duplicate name gives the exact-match message.
+        local exact_dup, exact_dup_err = s:saveProvider({
+          name = "OpenAI",
+          protocol = "openai",
+          base_url = "https://other.example/v1",
+          model = "gpt-5-mini",
+        })
+        assert.is_nil(exact_dup)
+        assert.are.equal(
+          T(
+            gettext(
+              'A provider named "%1" already exists. Choose a different name.'
+            ),
+            "OpenAI"
+          ),
+          exact_dup_err
+        )
+
+        -- Different spelling mapping to the same key file names both the existing provider and relative key file.
         local dup, dup_err = s:saveProvider({
           name = "openai",
           protocol = "openai",
@@ -376,9 +436,10 @@ describe("assistant.koplugin settings", function()
         assert.are.equal(
           T(
             gettext(
-              "Another provider already uses key file %1. Choose a distinct name."
+              'Provider name conflicts with "%1" (both use %2). Choose a different name.'
             ),
-            Settings.getKeyFilePath("OpenAI")
+            "OpenAI",
+            "assistant_keys/openai.txt"
           ),
           dup_err
         )
@@ -415,7 +476,10 @@ describe("assistant.koplugin settings", function()
         assert.is_nil(reloaded:getActiveProvider())
         assert.is_false(reloaded:deleteProvider("missing"))
         -- Deleting a provider leaves its key file intact on disk.
-        assert.is_true(Settings.hasKeyFile("OpenAI"))
+        assert.are.equal(
+          "sk-secret-1",
+          Settings.readKeyFile(assert(Settings.getKeyFilePath("OpenAI")))
+        )
       end)
       local logged_fixme = false
       for _, call in ipairs(info_spy.calls) do
@@ -428,10 +492,10 @@ describe("assistant.koplugin settings", function()
       assert.is_false(logged_fixme)
     end)
 
-    it("keeps Settings:new side-effect-free on legacy inline api_key records and strips them on next save", function()
+    it("keeps Settings:new side-effect-free, ignores legacy inline api_key, and tolerates corrupted stored names in checkNameConflict", function()
       local legacy_store = LuaSettings:open(settings_file)
       legacy_store:save("active_provider", "provider_1")
-      legacy_store:save("next_provider_id", 2)
+      legacy_store:save("next_provider_id", 3)
       legacy_store:save("providers", {
         provider_1 = {
           id = "provider_1",
@@ -443,11 +507,17 @@ describe("assistant.koplugin settings", function()
         },
         provider_2 = {
           id = "provider_2",
-          name = "Claude",
-          protocol = "anthropic",
-          base_url = "https://api.anthropic.com/v1",
-          api_key = "sk-legacy-2",
-          model = "claude-sonnet-4-5",
+          name = "!!!",
+          protocol = "openai",
+          base_url = "https://bad.example/v1",
+          model = "m",
+        },
+        provider_3 = {
+          id = "provider_3",
+          name = string.rep("x", 241),
+          protocol = "openai",
+          base_url = "https://long.example/v1",
+          model = "m",
         },
       })
       legacy_store:flush()
@@ -456,25 +526,32 @@ describe("assistant.koplugin settings", function()
 
       -- Opening Settings does not migrate, create key files, or rewrite settings.
       local s = Settings:new()
-      assert.is_false(Settings.hasKeyFile("OpenAI"))
-      assert.is_false(Settings.hasKeyFile("Claude"))
+      assert.is_nil(
+        Settings.readKeyFile(assert(Settings.getKeyFilePath("OpenAI")))
+      )
       assert.are.equal(raw_before, util.readFromFile(settings_file, "rb"))
 
-      -- Accessors never expose legacy inline api_key.
-      assert.is_nil(s:getProvider("provider_1").api_key)
-      assert.is_nil(s:getActiveProvider().api_key)
-      assert.is_nil(s:getProviders().provider_2.api_key)
+      -- resolveProvider ignores legacy inline api_key when no key file exists.
+      assert.is_nil(Settings.resolveProvider(s:getProvider("provider_1")))
 
-      -- Next saveProvider strips api_key from ALL records in settings/assistant.lua.
-      local p1 = s:getProvider("provider_1")
+      -- Corrupted sibling names do not crash saving another valid provider.
+      local added = assert(s:saveProvider({
+        name = "Claude",
+        protocol = "anthropic",
+        base_url = "https://api.anthropic.com/v1",
+        model = "claude-sonnet-4-5",
+      }))
+      assert.are.equal("Claude", added.name)
+
+      -- Re-saving provider_1 drops its inline api_key from settings/assistant.lua.
+      local p1 = util.tableDeepCopy(s:getProvider("provider_1"))
       p1.model = "gpt-5"
       assert(s:saveProvider(p1))
       s:flush()
 
       local raw_after = assert(util.readFromFile(settings_file, "rb"))
-      assert.is_nil(raw_after:find("api_key", 1, true))
       assert.is_nil(raw_after:find("sk-legacy-1", 1, true))
-      assert.is_nil(raw_after:find("sk-legacy-2", 1, true))
+      assert.is_nil(raw_after:find("api_key", 1, true))
     end)
   end)
 

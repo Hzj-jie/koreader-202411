@@ -322,8 +322,8 @@ function ResultViewer:runRequest(prompt, display_label, on_reply)
     assert(not self.closed, "queued callback fired after ResultViewer closed")
     assert(not self.in_flight, "queued callback fired while request in flight")
 
-    local api_key, key_err = Settings.resolveApiKey(self.provider)
-    if not api_key then
+    local req_provider, key_err = Settings.resolveProvider(self.provider)
+    if not req_provider then
       self:updateContent(
         self.conversation:renderHtml({
           label = display_label or prompt,
@@ -334,9 +334,9 @@ function ResultViewer:runRequest(prompt, display_label, on_reply)
       return
     end
 
-    local proto = protocols.get(self.provider.protocol)
+    local proto = protocols.get(req_provider.protocol)
     local req = proto.buildRequest(
-      Settings.withResolvedKey(self.provider, api_key),
+      req_provider,
       self.conversation:buildMessages(prompt)
     )
     self.in_flight = true

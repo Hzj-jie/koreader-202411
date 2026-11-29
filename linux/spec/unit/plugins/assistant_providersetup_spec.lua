@@ -106,6 +106,7 @@ describe("assistant.koplugin provider setup", function()
       local orig_run = NetworkMgr.runWhenOnline
       local orig_send = Request.send
       local warn_spy = spy.on(logger, "warn")
+      local info_spy = spy.on(logger, "info")
       local sent_req, finish_cb
 
       NetworkMgr.runWhenOnline = function(_, cb)
@@ -140,6 +141,7 @@ describe("assistant.koplugin provider setup", function()
         assert.is_not_nil(openrouter_item)
         preset_menu:onMenuSelect(openrouter_item)
 
+        local openrouter_key_path = assert(Settings.getKeyFilePath("OpenRouter"))
         local editor = top_titled_widget()
         assert.are.equal(gettext("Add provider"), editor.title)
         assert.is_true(editor:isKeyboardVisible())
@@ -155,7 +157,7 @@ describe("assistant.koplugin provider setup", function()
         find_button(editor, gettext("Fetch models")).callback()
         assert.are.equal("https://openrouter.ai/api/v1/models/user", sent_req.url)
         assert.are.equal("Bearer sk-or-1", sent_req.headers["Authorization"])
-        assert.is_false(Settings.hasKeyFile("OpenRouter"))
+        assert.is_nil(Settings.readKeyFile(openrouter_key_path))
         assert.are.equal(
           gettext("Fetching models…"),
           UIManager:getTopmostVisibleWidget().text
@@ -175,7 +177,7 @@ describe("assistant.koplugin provider setup", function()
         sent_req = nil
         find_button(editor, gettext("Test")).callback()
         assert.are.equal("Bearer sk-or-1", sent_req.headers["Authorization"])
-        assert.is_false(Settings.hasKeyFile("OpenRouter"))
+        assert.is_nil(Settings.readKeyFile(openrouter_key_path))
         finish_cb(
           200,
           json.encode({ choices = { { message = { content = "OK" } } } })
@@ -194,16 +196,34 @@ describe("assistant.koplugin provider setup", function()
         assert.are.equal("openai/gpt-5", active.model)
         assert.is_nil(active.models_url)
         assert.is_nil(active.api_key)
-        assert.is_true(Settings.hasKeyFile("OpenRouter"))
-        assert.are.equal("sk-or-1", Settings.resolveApiKey(active))
+        assert.are.equal("sk-or-1", Settings.readKeyFile(openrouter_key_path))
+        assert.are.equal(
+          "sk-or-1",
+          assert(Settings.resolveProvider(active)).api_key
+        )
         local raw_settings = assert(util.readFromFile(settings_file, "rb"))
         assert.is_nil(raw_settings:find("sk-or-1", 1, true))
         assert.is_nil(raw_settings:find("api_key", 1, true))
 
-        -- Reopening Edit shows found status, starts blank, and Cancel does not overwrite the key file.
+        -- Menu action Fetch models deep-copies provider before saving (no LuaSettings FixMe logs).
         menu:onMenuSelect(menu.item_table[1])
         local actions_dialog = top_titled_widget()
         assert.are.equal("OpenRouter", actions_dialog.title)
+        find_button(actions_dialog, gettext("Fetch models")).callback()
+        finish_cb(
+          200,
+          json.encode({ data = { { id = "openai/gpt-5-mini" } } })
+        )
+        local menu_picker = UIManager:getTopmostVisibleWidget()
+        menu_picker:onMenuSelect(menu_picker.item_table[1])
+        assert.are.equal(
+          "openai/gpt-5-mini",
+          assistant:getSettings():getActiveProvider().model
+        )
+
+        -- Reopening Edit shows found status, starts blank, whitespace-only field reads disk key, and Cancel preserves key file.
+        menu:onMenuSelect(menu.item_table[1])
+        actions_dialog = top_titled_widget()
         find_button(actions_dialog, gettext("Edit")).callback()
         local edit_dialog = top_titled_widget()
         assert.are.equal(gettext("Edit provider"), edit_dialog.title)
@@ -215,10 +235,20 @@ describe("assistant.koplugin provider setup", function()
           ),
           edit_dialog.fields[4].description
         )
+        sent_req = nil
+        edit_dialog.input_fields[4]:setText("   ")
+        find_button(edit_dialog, gettext("Test")).callback()
+        assert.are.equal("Bearer sk-or-1", sent_req.headers["Authorization"])
+        finish_cb(
+          200,
+          json.encode({ choices = { { message = { content = "OK" } } } })
+        )
+        UIManager:close(UIManager:getTopmostVisibleWidget())
+
         edit_dialog.input_fields[4]:setText("sk-cancelled")
         find_button(edit_dialog, gettext("Cancel")).callback()
         assert.are.equal(menu, top_titled_widget())
-        assert.are.equal("sk-or-1", Settings.resolveApiKey(active))
+        assert.are.equal("sk-or-1", Settings.readKeyFile(openrouter_key_path))
 
         -- Deleting the provider removes it from settings but leaves its key file on disk.
         menu:onMenuSelect(menu.item_table[1])
@@ -228,7 +258,7 @@ describe("assistant.koplugin provider setup", function()
         confirm.ok_callback()
         UIManager:close(confirm)
         assert.is_nil(assistant:getSettings():getActiveProvider())
-        assert.is_true(Settings.hasKeyFile("OpenRouter"))
+        assert.are.equal("sk-or-1", Settings.readKeyFile(openrouter_key_path))
       end)
 
       local logged_double_close = false
@@ -240,11 +270,19 @@ describe("assistant.koplugin provider setup", function()
           logged_double_close = true
         end
       end
+      local logged_fixme = false
+      for _, call in ipairs(info_spy.calls) do
+        if type(call.vals[1]) == "string" and call.vals[1]:find("FixMe:") then
+          logged_fixme = true
+        end
+      end
+      info_spy:revert()
       warn_spy:revert()
       NetworkMgr.runWhenOnline = orig_run
       Request.send = orig_send
       assert.is_true(ok, err)
       assert.is_false(logged_double_close)
+      assert.is_false(logged_fixme)
     end
   )
 
@@ -327,13 +365,21 @@ describe("assistant.koplugin provider setup", function()
           notify_spy.calls[#notify_spy.calls].vals[2]
         )
 
-        -- 3. A conflicting provider name is rejected by Fetch models, Test, and Save without sending or overwriting the existing key.
+        -- 3. Exact duplicate and colliding spellings are rejected by Fetch models, Test, and Save without sending or overwriting the existing key.
         assert.is_true(Settings.writeKeyFile("OpenAI", "sk-original"))
+        local openai_key_path = assert(Settings.getKeyFilePath("OpenAI"))
+        local expected_exact = T(
+          gettext(
+            'A provider named "%1" already exists. Choose a different name.'
+          ),
+          "OpenAI"
+        )
         local expected_conflict = T(
           gettext(
-            "Another provider already uses key file %1. Choose a distinct name."
+            'Provider name conflicts with "%1" (both use %2). Choose a different name.'
           ),
-          Settings.getKeyFilePath("OpenAI")
+          "OpenAI",
+          "assistant_keys/openai.txt"
         )
         local conflict_editor = ProviderSetup.showEditor(
           assistant,
@@ -342,8 +388,15 @@ describe("assistant.koplugin provider setup", function()
             table.insert(saved_records, rec)
           end
         )
-        conflict_editor.input_fields[1]:setText("openai")
         conflict_editor.input_fields[3]:setText("https://other.example/v1")
+        find_button(conflict_editor, gettext("Save")).callback()
+        assert.are.equal(
+          expected_exact,
+          UIManager:getTopmostVisibleWidget().text
+        )
+        UIManager:close(UIManager:getTopmostVisibleWidget())
+
+        conflict_editor.input_fields[1]:setText("openai")
         for _, label in ipairs({ gettext("Fetch models"), gettext("Test") }) do
           find_button(conflict_editor, label).callback()
           assert.are.equal(0, send_count)
@@ -364,10 +417,7 @@ describe("assistant.koplugin provider setup", function()
         UIManager:close(UIManager:getTopmostVisibleWidget())
         assert.are.equal(conflict_editor, top_titled_widget())
         assert.are.equal(2, #saved_records)
-        assert.are.equal(
-          "sk-original",
-          Settings.resolveApiKey(saved_records[1])
-        )
+        assert.are.equal("sk-original", Settings.readKeyFile(openai_key_path))
         UIManager:close(conflict_editor)
 
         -- 4. Typing a key with spaces rejects Save cleanly without overwriting disk.
@@ -386,10 +436,7 @@ describe("assistant.koplugin provider setup", function()
         )
         UIManager:close(UIManager:getTopmostVisibleWidget())
         assert.are.equal(edit_openai, top_titled_widget())
-        assert.are.equal(
-          "sk-original",
-          Settings.resolveApiKey(saved_records[1])
-        )
+        assert.are.equal("sk-original", Settings.readKeyFile(openai_key_path))
 
         -- 5. Disk write failure notifies, preserves existing key file, keeps editor open, and does not save.
         util.writeToFile = function()
@@ -405,15 +452,32 @@ describe("assistant.koplugin provider setup", function()
           T(gettext("Failed to write API key file: %1"), "disk full"),
           notify_spy.calls[#notify_spy.calls].vals[2]
         )
-        assert.are.equal(
-          "sk-original",
-          Settings.resolveApiKey(saved_records[1])
-        )
+        assert.are.equal("sk-original", Settings.readKeyFile(openai_key_path))
         assert.are.equal(
           "gpt-5-mini",
           assistant:getSettings():getProvider(saved_records[1].id).model
         )
         UIManager:close(edit_openai)
+
+        -- 6. Opening the editor on a corrupted stored name ("!!!") falls back to plain "API key" label and allows renaming.
+        local corrupt_editor = ProviderSetup.showEditor(
+          assistant,
+          {
+            id = "provider_corrupt",
+            name = "!!!",
+            protocol = "openai",
+            base_url = "http://localhost:11434/v1",
+            model = "llama3.2",
+          },
+          function(rec)
+            table.insert(saved_records, rec)
+          end
+        )
+        assert.are.equal(gettext("API key"), corrupt_editor.fields[4].description)
+        corrupt_editor.input_fields[1]:setText("Recovered")
+        find_button(corrupt_editor, gettext("Save")).callback()
+        assert.are.equal(3, #saved_records)
+        assert.are.equal("Recovered", saved_records[3].name)
       end)
 
       util.writeToFile = orig_write

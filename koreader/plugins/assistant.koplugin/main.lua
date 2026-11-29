@@ -52,9 +52,9 @@ function Assistant:resolveActiveProvider()
     self:getSettings():getActiveProvider(),
     "active provider required to open Assistant"
   )
-  local key, err =
-    require("plugins/assistant.koplugin/settings").resolveApiKey(provider)
-  if not key then
+  local resolved, err =
+    require("plugins/assistant.koplugin/settings").resolveProvider(provider)
+  if not resolved then
     require("ui/uimanager"):show(
       require("ui/widget/infomessage"):new({ text = err })
     )

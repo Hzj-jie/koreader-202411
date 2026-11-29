@@ -139,47 +139,40 @@ local function normalizeBaseUrl(url, protocol)
   return normalizeUrl(url):gsub(ENDPOINT_SUFFIXES[protocol], ""):gsub("/+$", "")
 end
 
-function Settings.sanitizeKeyFileName(name)
-  assert(type(name) == "string", "provider name must be a string")
-  local sanitized = Utf8Proc.lowercase(util.fixUtf8(util.trim(name), ""))
+function Settings.getKeyFilePath(name)
+  local trimmed = type(name) == "string" and util.trim(name) or ""
+  if trimmed == "" then
+    return nil, gettext("Provider name is required.")
+  end
+  local sanitized = Utf8Proc.lowercase(util.fixUtf8(trimmed, ""))
     :gsub("[^a-z0-9%-\128-\255]+", "_")
     :gsub("^[_-]+", "")
     :gsub("[_-]+$", "")
   if sanitized == "" then
-    return nil
+    return nil, gettext("Provider name must contain letters or digits.")
   end
-  return sanitized
+  if #sanitized > 240 then
+    return nil, gettext("Provider name is too long.")
+  end
+  local rel_path = "assistant_keys/" .. sanitized .. ".txt"
+  return DataStorage:getFullDataDir() .. "/" .. rel_path, rel_path
 end
 
-function Settings.getKeyFileRelativePath(name)
-  local sanitized = Settings.sanitizeKeyFileName(name)
-  assert(
-    sanitized and #sanitized <= 240,
-    "provider name cannot form a valid key filename"
-  )
-  return "assistant_keys/" .. sanitized .. ".txt"
-end
-
-function Settings.getKeyFilePath(name)
-  return DataStorage:getFullDataDir()
-    .. "/"
-    .. Settings.getKeyFileRelativePath(name)
-end
-
-local function readTrimmedKeyFile(name)
-  local raw = util.readFromFile(Settings.getKeyFilePath(name), "rb")
+function Settings.readKeyFile(key_path)
+  assert(type(key_path) == "string", "key_path must be a string")
+  local raw = util.readFromFile(key_path, "rb")
   if type(raw) ~= "string" then
     return nil
   end
-  return util.trim((raw:gsub("^\239\187\191", "")))
-end
-
-function Settings.hasKeyFile(name)
-  local key = readTrimmedKeyFile(name)
-  return key ~= nil and key ~= ""
+  local key = util.trim((raw:gsub("^\239\187\191", "")))
+  if key == "" then
+    return nil
+  end
+  return key
 end
 
 function Settings.writeKeyFile(name, api_key)
+  local key_path = assert(Settings.getKeyFilePath(name))
   local trimmed = util.trim(api_key)
   assert(trimmed ~= "" and not trimmed:find("%s"), "invalid API key to write")
   local ok, dir_err =
@@ -187,45 +180,44 @@ function Settings.writeKeyFile(name, api_key)
   if not ok then
     return false, dir_err
   end
-  return util.writeToFile(trimmed .. "\n", Settings.getKeyFilePath(name))
+  return util.writeToFile(trimmed .. "\n", key_path)
 end
 
-function Settings.resolveApiKey(provider, override_key)
+function Settings.resolveProvider(provider, override_key)
   assert(type(provider) == "table", "provider must be a table")
-  local typed = type(override_key) == "string" and util.trim(override_key) or ""
-  if typed ~= "" then
-    if typed:find("%s") then
+  local key
+  if override_key ~= nil then
+    assert(type(override_key) == "string", "override_key must be a string")
+    key = util.trim(override_key)
+    assert(key ~= "", "override_key must not be empty")
+    if key:find("%s") then
       return nil, gettext("API key must not contain spaces.")
     end
-    return typed
-  end
-
-  local key_path = Settings.getKeyFilePath(provider.name)
-  local key = readTrimmedKeyFile(provider.name) or ""
-  if key:find("%s") then
-    return nil, T(gettext("API key in %1 must not contain spaces."), key_path)
-  end
-  if key == "" then
-    if provider.base_url:match("^http://") then
-      return ""
+  else
+    local key_path, path_err = Settings.getKeyFilePath(provider.name)
+    if not key_path then
+      return nil, path_err
     end
-    return nil,
-      T(
-        gettext(
-          "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
-        ),
-        key_path
-      )
+    key = Settings.readKeyFile(key_path)
+    if key and key:find("%s") then
+      return nil, T(gettext("API key in %1 must not contain spaces."), key_path)
+    end
+    if not key then
+      if provider.base_url:match("^http://") then
+        key = ""
+      else
+        return nil,
+          T(
+            gettext(
+              "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
+            ),
+            key_path
+          )
+      end
+    end
   end
-  return key
-end
-
-function Settings.withResolvedKey(provider, api_key)
-  local copy = {}
-  for k, v in pairs(provider) do
-    copy[k] = v
-  end
-  copy.api_key = api_key
+  local copy = util.tableDeepCopy(provider)
+  copy.api_key = key
   return copy
 end
 
@@ -240,15 +232,9 @@ function Settings.validateProvider(record, opts)
   end
 
   local name = type(record.name) == "string" and util.trim(record.name) or ""
-  if name == "" then
-    return nil, gettext("Provider name is required.")
-  end
-  local key_name = Settings.sanitizeKeyFileName(name)
-  if not key_name then
-    return nil, gettext("Provider name must contain letters or digits.")
-  end
-  if #key_name > 240 then
-    return nil, gettext("Provider name is too long.")
+  local key_path, name_err = Settings.getKeyFilePath(name)
+  if not key_path then
+    return nil, name_err
   end
 
   local base_url = type(record.base_url) == "string"
@@ -301,28 +287,12 @@ function Settings:flush()
 end
 
 function Settings:getProviders()
-  local raw = self.store:readTable("providers")
-  if type(raw) ~= "table" then
-    return {}
-  end
-  local copy = util.tableDeepCopy(raw)
-  for _, provider in pairs(copy) do
-    provider.api_key = nil
-  end
-  return copy
+  return self.store:readTable("providers") or {}
 end
 
 function Settings:getProvider(id)
-  if type(id) ~= "string" or id == "" then
-    return nil
-  end
-  local providers = self.store:readTable("providers")
-  if type(providers) ~= "table" or type(providers[id]) ~= "table" then
-    return nil
-  end
-  local copy = util.tableDeepCopy(providers[id])
-  copy.api_key = nil
-  return copy
+  local p = self:getProviders()[id]
+  return type(p) == "table" and p or nil
 end
 
 function Settings:getActiveProviderId()
@@ -342,19 +312,29 @@ function Settings:setActiveProvider(id)
   self.store:save("active_provider", id)
 end
 
-function Settings:checkKeyFileConflict(normalized)
-  local key_path = Settings.getKeyFilePath(normalized.name)
+function Settings:checkNameConflict(normalized)
+  local key_path, rel_path = assert(Settings.getKeyFilePath(normalized.name))
   for other_id, other in pairs(self:getProviders()) do
     if
       other_id ~= normalized.id
       and Settings.getKeyFilePath(other.name) == key_path
     then
+      if other.name == normalized.name then
+        return nil,
+          T(
+            gettext(
+              'A provider named "%1" already exists. Choose a different name.'
+            ),
+            other.name
+          )
+      end
       return nil,
         T(
           gettext(
-            "Another provider already uses key file %1. Choose a distinct name."
+            'Provider name conflicts with "%1" (both use %2). Choose a different name.'
           ),
-          key_path
+          other.name,
+          rel_path
         )
     end
   end
@@ -366,12 +346,12 @@ function Settings:saveProvider(record)
   if not normalized then
     return nil, err
   end
-  local ok, conflict_err = self:checkKeyFileConflict(normalized)
+  local ok, conflict_err = self:checkNameConflict(normalized)
   if not ok then
     return nil, conflict_err
   end
 
-  local providers = self:getProviders()
+  local providers = util.tableDeepCopy(self:getProviders())
   local id = normalized.id
   if type(id) ~= "string" or id == "" then
     local next_id = (self.store:read("next_provider_id") or 0) + 1
@@ -392,7 +372,7 @@ function Settings:saveProvider(record)
 end
 
 function Settings:deleteProvider(id)
-  local providers = self:getProviders()
+  local providers = util.tableDeepCopy(self:getProviders())
   if not providers[id] then
     return false
   end

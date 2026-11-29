@@ -865,7 +865,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         UIManager:show(viewer)
 
         -- 1. Key file removed while viewer is open: renders error in-place without sending or mutating history.
-        os.remove(Settings.getKeyFilePath("OpenAI"))
+        os.remove((Settings.getKeyFilePath("OpenAI")))
         viewer.button_table:getButtonById("quick_1").callback()
         assert.are.equal(0, #sent_reqs)
         assert.is_false(viewer.in_flight)
