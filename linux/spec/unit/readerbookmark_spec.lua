@@ -1710,6 +1710,14 @@ describe("ReaderBookmark module", function()
           assert.has_error(function()
             bookmark_mod:saveBookmarkNote(99, "bad")
           end)
+
+          -- 6. combineNote formatting rule
+          assert.are.equal("New note", bookmark_mod.combineNote(nil, "New note"))
+          assert.are.equal("New note", bookmark_mod.combineNote("", "New note"))
+          assert.are.equal(
+            "Old note\n\nNew note",
+            bookmark_mod.combineNote("Old note", "New note")
+          )
         end)
 
         UIManager.broadcastEvent = orig_broadcast

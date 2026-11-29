@@ -9,7 +9,7 @@ local Assistant = WidgetContainer:extend({
 function Assistant:init()
   self.ui.menu:registerToMainMenu(self)
   if self.ui.highlight then
-    self.ui.highlight:addToHighlightDialog("14_assistant", function(this)
+    self.ui.highlight:addToHighlightDialog("14_assistant", function(this, index)
       local provider = self:getSettings():getActiveProvider()
       return {
         text = provider
@@ -22,14 +22,32 @@ function Assistant:init()
           return provider ~= nil
         end,
         callback = function()
-          self:openHighlightViewer(this)
+          self:openHighlightViewer(this, index)
         end,
       }
     end)
   end
 end
 
-function Assistant:openHighlightViewer(highlight)
+function Assistant:saveSummaryAnnotation(highlight, index, summary)
+  local Notification = require("ui/widget/notification")
+  local UIManager = require("ui/uimanager")
+  local target_index = index or highlight:saveHighlight(true)
+  assert(target_index ~= nil, "failed to resolve annotation index")
+  local annotation = self.ui.annotation.annotations[target_index]
+  assert(annotation ~= nil, "annotation index out of range")
+  self.ui.bookmark:saveBookmarkNote(
+    target_index,
+    self.ui.bookmark.combineNote(annotation.note, summary)
+  )
+  if self.ui.view.highlight.note_mark then
+    UIManager:setDirty(self.ui, "ui")
+  end
+  highlight:onExit()
+  Notification:notify(gettext("Annotation saved."))
+end
+
+function Assistant:openHighlightViewer(highlight, index)
   local Conversation = require("plugins/assistant.koplugin/conversation")
   local ResultViewer = require("plugins/assistant.koplugin/resultviewer")
   local UIManager = require("ui/uimanager")
@@ -50,7 +68,14 @@ function Assistant:openHighlightViewer(highlight)
       highlighted_text = util.cleanupSelectedText(highlight.selected_text.text),
     }),
     quick_prompts = settings:getHighlightPrompts(),
+    annotate_prompt = settings:getAnnotatePrompt(),
+    on_annotate = function(summary)
+      self:saveSummaryAnnotation(highlight, index, summary)
+    end,
   })
+  if index then
+    self.ui.annotation:trackChangingWidget(viewer)
+  end
   UIManager:show(viewer)
   return viewer
 end

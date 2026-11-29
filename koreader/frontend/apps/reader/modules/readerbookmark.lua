@@ -1346,6 +1346,13 @@ function ReaderBookmark:showBookmarkDetails(item_or_index)
   return true
 end
 
+function ReaderBookmark.combineNote(existing_note, new_note)
+  if existing_note and existing_note ~= "" then
+    return existing_note .. "\n\n" .. new_note
+  end
+  return new_note
+end
+
 function ReaderBookmark:saveBookmarkNote(index, value, item)
   local annotation = self.ui.annotation.annotations[index]
   assert(annotation ~= nil, "annotation index out of range")
@@ -1402,11 +1409,7 @@ function ReaderBookmark:setBookmarkNote(
   local annotation = self.ui.annotation.annotations[index]
   local input_text = annotation.note
   if new_note then
-    if input_text then
-      input_text = input_text .. "\n\n" .. new_note
-    else
-      input_text = new_note
-    end
+    input_text = self.combineNote(input_text, new_note)
   end
   local input_dialog
   input_dialog = InputDialog:new({

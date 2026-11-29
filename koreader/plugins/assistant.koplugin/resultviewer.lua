@@ -64,6 +64,8 @@ local ResultViewer = InputContainer:extend({
   provider = nil,
   conversation = nil,
   quick_prompts = nil,
+  annotate_prompt = nil,
+  on_annotate = nil,
   width = nil,
   height = nil,
 })
@@ -71,6 +73,13 @@ local ResultViewer = InputContainer:extend({
 function ResultViewer:init()
   assert(type(self.provider) == "table", "provider is required")
   assert(type(self.conversation) == "table", "conversation is required")
+  if self.on_annotate then
+    assert(type(self.on_annotate) == "function")
+    assert(
+      type(self.annotate_prompt) == "string" and self.annotate_prompt ~= "",
+      "annotate_prompt is required when on_annotate is provided"
+    )
+  end
   self.quick_prompts = self.quick_prompts or {}
   self.closed = false
   self.in_flight = false
@@ -125,6 +134,19 @@ function ResultViewer:init()
       table.insert(rows, quick_row)
       quick_row = {}
     end
+  end
+
+  if self.on_annotate then
+    table.insert(rows, {
+      {
+        id = "annotate",
+        text = gettext("Summarize and annotate"),
+        enabled = self.conversation:hasAnswer(),
+        callback = function()
+          self:summarizeAndAnnotate()
+        end,
+      },
+    })
   end
 
   table.insert(rows, {
@@ -242,6 +264,7 @@ function ResultViewer:updateButtons()
     set_state("quick_" .. i, idle)
   end
   set_state("ask", idle)
+  set_state("annotate", idle and self.conversation:hasAnswer())
 end
 
 function ResultViewer:openAskDialog()
@@ -282,7 +305,7 @@ function ResultViewer:openAskDialog()
   UIManager:show(dialog)
 end
 
-function ResultViewer:send(prompt, display_label)
+function ResultViewer:runRequest(prompt, display_label, on_reply)
   assert(not self.closed, "cannot send on a closed ResultViewer")
   if self.in_flight then
     return
@@ -314,8 +337,7 @@ function ResultViewer:send(prompt, display_label)
       assert(not self.closed, "reply callback fired after ResultViewer closed")
       local reply, err = proto.parseReply(code, body)
       if reply then
-        self.conversation:addExchange(prompt, reply, display_label)
-        self:updateContent(self.conversation:renderHtml(), true)
+        on_reply(reply)
       else
         self:updateContent(
           self.conversation:renderHtml({
@@ -324,10 +346,33 @@ function ResultViewer:send(prompt, display_label)
           }),
           true
         )
+        self:updateButtons()
       end
-      self:updateButtons()
     end)
   end)
+end
+
+function ResultViewer:send(prompt, display_label)
+  self:runRequest(prompt, display_label, function(reply)
+    self.conversation:addExchange(prompt, reply, display_label)
+    self:updateContent(self.conversation:renderHtml(), true)
+    self:updateButtons()
+  end)
+end
+
+function ResultViewer:summarizeAndAnnotate()
+  assert(type(self.on_annotate) == "function")
+  if not self.conversation:hasAnswer() then
+    return
+  end
+  self:runRequest(
+    self.annotate_prompt,
+    gettext("Summarize and annotate"),
+    function(summary)
+      self.on_annotate(summary)
+      self:onExit()
+    end
+  )
 end
 
 function ResultViewer:onShow()

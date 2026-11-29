@@ -265,6 +265,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
           quick_prompts = { { text = gettext("About"), prompt = "Overview." } },
         })
         UIManager:show(viewer)
+        assert.is_nil(viewer.button_table:getButtonById("annotate"))
         viewer.button_table:getButtonById("quick_1").callback()
         assert.are.equal(1, send_count)
         assert.is_true(viewer:isBusy())
@@ -390,6 +391,212 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       end)
 
       readerui:onExit()
+      assert.is_true(ok, err)
+    end
+  )
+
+  it(
+    "summarizes and annotates new selections and existing notes, and keeps state clean on error or early close",
+    function()
+      local orig_run = NetworkMgr.runWhenOnline
+      local orig_send = Request.send
+      local orig_broadcast = UIManager.broadcastEvent
+      local notify_spy = spy.on(Notification, "notify")
+      local sent_reqs = {}
+      local finish_cb
+      local cancel_count = 0
+      local mod_events = {}
+
+      NetworkMgr.runWhenOnline = function(_, cb)
+        cb()
+        return true
+      end
+      Request.send = function(req, cb)
+        table.insert(sent_reqs, req)
+        finish_cb = cb
+        return {
+          cancel = function()
+            cancel_count = cancel_count + 1
+          end,
+        }
+      end
+      UIManager.broadcastEvent = function(self_u, ev)
+        if
+          type(ev) == "table"
+          and ev.handler == "onAnnotationsModified"
+          and ev.args
+        then
+          table.insert(mod_events, ev.args[1])
+        end
+        return orig_broadcast(self_u, ev)
+      end
+
+      local s = Settings:new()
+      assert(s:saveProvider({
+        name = "OpenAI",
+        protocol = "openai",
+        base_url = "https://api.openai.com/v1",
+        api_key = "sk-1",
+        model = "gpt-5-mini",
+      }))
+      s:flush()
+
+      local readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(sample_epub),
+      })
+      readerui.status.enabled = false
+
+      local ok, err = pcall(function()
+        Assistant:new({ ui = readerui })
+        local Geom = require("ui/geometry")
+        readerui.rolling:onGotoPage(10)
+
+        -- 1. Fresh real selection via onHold/onHoldPan/onHoldRelease: Summarize and annotate creates highlight + note and closes.
+        readerui.highlight:onHold(nil, { pos = Geom:new({ x = 260, y = 60 }) })
+        readerui.highlight:onHoldPan(
+          nil,
+          { pos = Geom:new({ x = 260, y = 90 }) }
+        )
+        readerui.highlight:onHoldRelease()
+        assert.is_not_nil(readerui.highlight.highlight_dialog)
+        find_button(
+          readerui.highlight.highlight_dialog,
+          T(gettext("Ask %1"), "OpenAI")
+        ).callback()
+
+        local viewer = top_titled_widget()
+        local annotate_btn = viewer.button_table:getButtonById("annotate")
+        assert.is_not_nil(annotate_btn)
+        assert.are.equal(gettext("Summarize and annotate"), annotate_btn.text)
+        assert.is_false(annotate_btn.enabled)
+
+        viewer.button_table:getButtonById("quick_1").callback()
+        finish_cb(
+          200,
+          json.encode({
+            choices = {
+              { message = { content = "Opens the play by introducing the feud." } },
+            },
+          })
+        )
+        assert.is_true(annotate_btn.enabled)
+
+        -- Error during summarize leaves viewer open, writes nothing, and keeps conversation clean.
+        local count_before_err = #readerui.annotation.annotations
+        annotate_btn.callback()
+        assert.is_true(viewer:isBusy())
+        assert.is_false(annotate_btn.enabled)
+        local body_ann = json.decode(sent_reqs[#sent_reqs].body)
+        assert.are.equal(
+          s:getAnnotatePrompt(),
+          body_ann.messages[#body_ann.messages].content
+        )
+
+        finish_cb(500, json.encode({ error = { message = "Server error" } }))
+        assert.is_false(viewer.closed)
+        assert.is_true(annotate_btn.enabled)
+        assert.are.equal(count_before_err, #readerui.annotation.annotations)
+        assert.are.equal(2, #viewer.conversation.turns)
+        assert.is_truthy(
+          viewer.scroll_html.html_body:find(
+            T(gettext("Error: %1"), "[500] Server error"),
+            1,
+            true
+          )
+        )
+
+        -- Retry summarize succeeds: saves highlight + note, closes viewer, exits highlight, notifies.
+        mod_events = {}
+        annotate_btn.callback()
+        finish_cb(
+          200,
+          json.encode({
+            choices = { { message = { content = "Introduces the Montague-Capulet feud." } } },
+          })
+        )
+        assert.is_true(viewer.closed)
+        assert.is_nil(readerui.highlight.highlight_dialog)
+        assert.is_nil(readerui.highlight.selected_text)
+        assert.are.equal(count_before_err + 1, #readerui.annotation.annotations)
+        local created =
+          readerui.annotation.annotations[#readerui.annotation.annotations]
+        assert.are.equal("Introduces the Montague-Capulet feud.", created.note)
+        assert.is_not_nil(created.datetime_updated)
+        -- saveHighlight (+1 highlight) then saveBookmarkNote (-1 highlight, +1 note)
+        assert.are.equal(2, #mod_events)
+        assert.are.equal(1, mod_events[1].nb_highlights_added)
+        assert.are.equal(-1, mod_events[2].nb_highlights_added)
+        assert.are.equal(1, mod_events[2].nb_notes_added)
+        assert.are.equal(
+          gettext("Annotation saved."),
+          notify_spy.calls[#notify_spy.calls].vals[2]
+        )
+
+        -- 2. Existing highlight with an existing note: appends after blank line, note->note counters.
+        local existing_idx = #readerui.annotation.annotations
+        created.note = "Existing note."
+        readerui.highlight.selected_text = require("util").tableDeepCopy(created)
+        readerui.highlight:onShowHighlightMenu(existing_idx)
+        find_button(
+          readerui.highlight.highlight_dialog,
+          T(gettext("Ask %1"), "OpenAI")
+        ).callback()
+
+        local viewer2 = top_titled_widget()
+        assert.is_true(readerui.annotation._changing_widgets >= 2)
+        viewer2.button_table:getButtonById("quick_1").callback()
+        finish_cb(
+          200,
+          json.encode({
+            choices = { { message = { content = "Detailed reply." } } },
+          })
+        )
+
+        mod_events = {}
+        viewer2.button_table:getButtonById("annotate").callback()
+        finish_cb(
+          200,
+          json.encode({
+            choices = { { message = { content = "Concise AI summary." } } },
+          })
+        )
+        assert.is_true(viewer2.closed)
+        assert.is_nil(readerui.highlight.highlight_dialog)
+        assert.are.equal("Existing note.\n\nConcise AI summary.", created.note)
+        assert.are.equal(1, #mod_events)
+        assert.is_nil(mod_events[1].nb_highlights_added)
+        assert.is_nil(mod_events[1].nb_notes_added)
+        assert.are.equal(0, readerui.annotation._changing_widgets)
+
+        -- 3. Early close during summarize cancels request and writes nothing.
+        local note_before_cancel = created.note
+        readerui.highlight.selected_text = require("util").tableDeepCopy(created)
+        readerui.highlight:onShowHighlightMenu(existing_idx)
+        find_button(
+          readerui.highlight.highlight_dialog,
+          T(gettext("Ask %1"), "OpenAI")
+        ).callback()
+        local viewer3 = top_titled_widget()
+        viewer3.button_table:getButtonById("quick_1").callback()
+        finish_cb(
+          200,
+          json.encode({
+            choices = { { message = { content = "Another reply." } } },
+          })
+        )
+        viewer3.button_table:getButtonById("annotate").callback()
+        viewer3.button_table:getButtonById("close").callback()
+        assert.are.equal(1, cancel_count)
+        assert.are.equal(note_before_cancel, created.note)
+        readerui.highlight:onExit()
+      end)
+
+      readerui:onExit()
+      notify_spy:revert()
+      UIManager.broadcastEvent = orig_broadcast
+      NetworkMgr.runWhenOnline = orig_run
+      Request.send = orig_send
       assert.is_true(ok, err)
     end
   )
