@@ -196,6 +196,12 @@ function Assistant:buildMenuItems()
   local settings = self:getSettings()
   return {
     {
+      text = gettext("Providers"),
+      callback = function()
+        require("plugins/assistant.koplugin/providersetup").showMenu(self)
+      end,
+    },
+    {
       text = gettext("System prompt"),
       callback = function()
         self:editPromptDialog(

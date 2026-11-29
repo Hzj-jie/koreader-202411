@@ -23,6 +23,8 @@ describe("assistant.koplugin main and registration", function()
     function()
       package.loaded["plugins/assistant.koplugin/main"] = nil
       package.loaded["plugins/assistant.koplugin/settings"] = nil
+      package.loaded["plugins/assistant.koplugin/request"] = nil
+      package.loaded["plugins/assistant.koplugin/providersetup"] = nil
       package.loaded["socket.http"] = nil
       package.loaded["ssl.https"] = nil
       package.loaded["rapidjson"] = nil
@@ -35,6 +37,8 @@ describe("assistant.koplugin main and registration", function()
       local Assistant = require("plugins/assistant.koplugin/main")
       assert.is_table(Assistant)
       assert.is_nil(package.loaded["plugins/assistant.koplugin/settings"])
+      assert.is_nil(package.loaded["plugins/assistant.koplugin/request"])
+      assert.is_nil(package.loaded["plugins/assistant.koplugin/providersetup"])
       assert.is_nil(package.loaded["socket.http"])
       assert.is_nil(package.loaded["ssl.https"])
       assert.is_nil(package.loaded["rapidjson"])
@@ -104,10 +108,12 @@ describe("assistant.koplugin main and registration", function()
 
       local sub = menu_items.ai_assistant.sub_item_table_func()
       assert.is_not_nil(package.loaded["plugins/assistant.koplugin/settings"])
-      assert.are.equal(gettext("System prompt"), sub[1].text)
-      assert.are.equal(gettext("Annotation summary prompt"), sub[2].text)
-      assert.are.equal(gettext("Highlight quick prompts"), sub[3].text)
-      assert.are.equal(gettext("Book quick prompts"), sub[4].text)
+      assert.is_nil(package.loaded["plugins/assistant.koplugin/providersetup"])
+      assert.are.equal(gettext("Providers"), sub[1].text)
+      assert.are.equal(gettext("System prompt"), sub[2].text)
+      assert.are.equal(gettext("Annotation summary prompt"), sub[3].text)
+      assert.are.equal(gettext("Highlight quick prompts"), sub[4].text)
+      assert.are.equal(gettext("Book quick prompts"), sub[5].text)
     end
   )
 end)
