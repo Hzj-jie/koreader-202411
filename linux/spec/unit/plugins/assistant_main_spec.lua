@@ -104,6 +104,22 @@ describe("assistant.koplugin main and registration", function()
     end
   )
 
+  it("returns disabled when Device:hasNetwork() is false", function()
+    local Device = require("device")
+    local orig_has_network = Device.hasNetwork
+    finally(function()
+      Device.hasNetwork = orig_has_network
+      package.loaded["plugins/assistant.koplugin/main"] = nil
+    end)
+
+    Device.hasNetwork = function()
+      return false
+    end
+    package.loaded["plugins/assistant.koplugin/main"] = nil
+    local mod = require("plugins/assistant.koplugin/main")
+    assert.are.same({ disabled = true }, mod)
+  end)
+
   it("is disabled by default in PluginLoader and ordered in Tools menu", function()
     PluginLoader.enabled_plugins = nil
     PluginLoader.disabled_plugins = nil
