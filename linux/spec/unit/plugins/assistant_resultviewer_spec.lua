@@ -81,7 +81,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
     logger = require("logger")
 
     settings_file = DataStorage:getSettingsDir() .. "/assistant.lua"
-    keys_dir = DataStorage:getDataDir() .. "/assistant_keys"
+    keys_dir = DataStorage:getFullDataDir() .. "/assistant_keys"
     local base = os.tmpname()
     os.remove(base)
     sample_epub = base .. ".epub"
@@ -574,7 +574,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
             gettext(
               "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
             ),
-            "assistant_keys/claude.txt"
+            Settings.getKeyFilePath("Claude")
           ),
           missing_msg.text
         )
@@ -872,7 +872,11 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         assert.is_true(viewer.button_table:getButtonById("quick_1").enabled)
         assert.are.equal(0, #conv.turns)
         assert.is_truthy(
-          viewer.scroll_html.html_body:find("assistant_keys&#47;openai.txt", 1, true)
+          viewer.scroll_html.html_body:find(
+            (require("util").htmlEscape(Settings.getKeyFilePath("OpenAI"))),
+            1,
+            true
+          )
         )
         assert.is_truthy(
           viewer.scroll_html.html_body:find("<br/><br/>", 1, true)

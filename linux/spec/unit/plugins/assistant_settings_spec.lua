@@ -27,7 +27,7 @@ describe("assistant.koplugin settings", function()
     logger = require("logger")
     util = require("util")
     settings_file = DataStorage:getSettingsDir() .. "/assistant.lua"
-    keys_dir = DataStorage:getDataDir() .. "/assistant_keys"
+    keys_dir = DataStorage:getFullDataDir() .. "/assistant_keys"
   end)
 
   teardown(function()
@@ -149,6 +149,24 @@ describe("assistant.koplugin settings", function()
       end
 
       ok, err = Settings.validateProvider({
+        name = string.rep("a", 240),
+        protocol = "openai",
+        base_url = "https://example.com",
+        model = "m",
+      })
+      assert.is_nil(err)
+      assert.are.equal(240, #ok.name)
+
+      ok, err = Settings.validateProvider({
+        name = string.rep("a", 241),
+        protocol = "openai",
+        base_url = "https://example.com",
+        model = "m",
+      })
+      assert.is_nil(ok)
+      assert.are.equal(gettext("Provider name is too long."), err)
+
+      ok, err = Settings.validateProvider({
         name = "BadURL",
         protocol = "openai",
         base_url = "ftp://example.com",
@@ -204,11 +222,21 @@ describe("assistant.koplugin settings", function()
         Settings.sanitizeKeyFileName("我的 OpenAI")
       )
       assert.are.equal("café-ai", Settings.sanitizeKeyFileName("Café-AI"))
-      assert.is_nil(Settings.sanitizeKeyFileName(nil))
+      assert.has_error(function()
+        Settings.sanitizeKeyFileName(nil)
+      end)
       assert.is_nil(Settings.sanitizeKeyFileName(""))
       assert.is_nil(Settings.sanitizeKeyFileName("..."))
       assert.is_nil(Settings.sanitizeKeyFileName("---"))
       assert.is_nil(Settings.sanitizeKeyFileName("///"))
+      assert.has_error(function()
+        Settings.getKeyFileRelativePath(string.rep("a", 241))
+      end)
+      assert.are.equal(
+        DataStorage:getFullDataDir() .. "/assistant_keys/openai.txt",
+        Settings.getKeyFilePath("OpenAI")
+      )
+      assert.are.equal("/", Settings.getKeyFilePath("OpenAI"):sub(1, 1))
       for _, preset in ipairs(Settings.PRESETS) do
         assert.is_string(Settings.sanitizeKeyFileName(preset.name))
       end
@@ -220,6 +248,7 @@ describe("assistant.koplugin settings", function()
         protocol = "openai",
         base_url = "https://api.openai.com/v1",
         model = "gpt-5-mini",
+        custom_field = "keep-me",
       }
       local http_provider = {
         name = "Ollama",
@@ -228,7 +257,7 @@ describe("assistant.koplugin settings", function()
         model = "llama3.2",
       }
 
-      -- Missing key file: HTTPS rejects with instructions naming path; HTTP succeeds with "".
+      -- Missing key file: HTTPS rejects with instructions naming full path; HTTP succeeds with "".
       assert.is_false(Settings.hasKeyFile("OpenAI"))
       local key, err = Settings.resolveApiKey(https_provider)
       assert.is_nil(key)
@@ -237,7 +266,7 @@ describe("assistant.koplugin settings", function()
           gettext(
             "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
           ),
-          "assistant_keys/openai.txt"
+          Settings.getKeyFilePath("OpenAI")
         ),
         err
       )
@@ -269,9 +298,10 @@ describe("assistant.koplugin settings", function()
       assert.is_nil(res_err)
       assert.are.equal("sk-file-123", resolved)
 
-      -- withResolvedKey returns a copy without mutating the source provider.
+      -- withResolvedKey shallow-copies all fields without mutating the source provider.
       local copy = Settings.withResolvedKey(https_provider, resolved)
       assert.are.equal("sk-file-123", copy.api_key)
+      assert.are.equal("keep-me", copy.custom_field)
       assert.is_nil(https_provider.api_key)
 
       -- UTF-8 BOM and CRLF are stripped cleanly.
@@ -306,7 +336,7 @@ describe("assistant.koplugin settings", function()
       assert.are.equal(
         T(
           gettext("API key in %1 must not contain spaces."),
-          "assistant_keys/openai.txt"
+          Settings.getKeyFilePath("OpenAI")
         ),
         bad_file_err
       )
@@ -348,7 +378,7 @@ describe("assistant.koplugin settings", function()
             gettext(
               "Another provider already uses key file %1. Choose a distinct name."
             ),
-            "assistant_keys/openai.txt"
+            Settings.getKeyFilePath("OpenAI")
           ),
           dup_err
         )

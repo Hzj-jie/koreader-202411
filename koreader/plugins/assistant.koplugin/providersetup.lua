@@ -147,6 +147,11 @@ function ProviderSetup.showEditor(assistant, base_record, on_saved)
       UIManager:show(InfoMessage:new({ text = err }))
       return nil
     end
+    local ok_unique, conflict_err = settings:checkKeyFileConflict(normalized)
+    if not ok_unique then
+      UIManager:show(InfoMessage:new({ text = conflict_err }))
+      return nil
+    end
     return normalized, typed_key
   end
 
@@ -219,16 +224,8 @@ function ProviderSetup.showEditor(assistant, base_record, on_saved)
           text = gettext("Save"),
           is_enter_default = true,
           callback = function()
-            local rec, typed_key = readFormRecord(dialog, base_record)
-            local normalized, err = Settings.validateProvider(rec)
+            local normalized, typed_key = validateCurrent(true)
             if not normalized then
-              UIManager:show(InfoMessage:new({ text = err }))
-              return
-            end
-            local ok_unique, conflict_err =
-              settings:checkKeyFileConflict(normalized)
-            if not ok_unique then
-              UIManager:show(InfoMessage:new({ text = conflict_err }))
               return
             end
             if typed_key ~= "" then
@@ -241,10 +238,7 @@ function ProviderSetup.showEditor(assistant, base_record, on_saved)
                 Settings.writeKeyFile(normalized.name, key)
               if not wrote then
                 Notification:notify(
-                  T(
-                    gettext("Failed to write API key file: %1"),
-                    write_err or gettext("I/O error")
-                  )
+                  T(gettext("Failed to write API key file: %1"), write_err)
                 )
                 return
               end
@@ -256,7 +250,11 @@ function ProviderSetup.showEditor(assistant, base_record, on_saved)
             on_saved(saved)
             local _, key_err = Settings.resolveApiKey(saved)
             if key_err then
-              UIManager:show(InfoMessage:new({ text = key_err }))
+              UIManager:show(InfoMessage:new({
+                text = T(gettext("Saved provider: %1"), saved.name)
+                  .. "\n\n"
+                  .. key_err,
+              }))
             else
               Notification:notify(T(gettext("Saved provider: %1"), saved.name))
             end

@@ -77,7 +77,7 @@ describe("assistant.koplugin provider setup", function()
     logger = require("logger")
     util = require("util")
     settings_file = DataStorage:getSettingsDir() .. "/assistant.lua"
-    keys_dir = DataStorage:getDataDir() .. "/assistant_keys"
+    keys_dir = DataStorage:getFullDataDir() .. "/assistant_keys"
   end)
 
   teardown(function()
@@ -170,6 +170,18 @@ describe("assistant.koplugin provider setup", function()
         picker:onMenuSelect(picker.item_table[1])
         assert.are.equal(editor, top_titled_widget())
         assert.are.equal("openai/gpt-5", editor:getFields()[5])
+
+        -- Test button inside editor also sends the typed key in memory without touching disk.
+        sent_req = nil
+        find_button(editor, gettext("Test")).callback()
+        assert.are.equal("Bearer sk-or-1", sent_req.headers["Authorization"])
+        assert.is_false(Settings.hasKeyFile("OpenRouter"))
+        finish_cb(
+          200,
+          json.encode({ choices = { { message = { content = "OK" } } } })
+        )
+        UIManager:close(UIManager:getTopmostVisibleWidget())
+        assert.are.equal(editor, top_titled_widget())
 
         -- Changing Base URL drops OpenRouter models_url; Save writes the key file and keeps settings free of secrets.
         editor.input_fields[3]:setText("https://my-proxy.example/v1")
@@ -273,7 +285,7 @@ describe("assistant.koplugin provider setup", function()
           gettext(
             "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
           ),
-          "assistant_keys/openai.txt"
+          Settings.getKeyFilePath("OpenAI")
         )
         assert.are.equal(
           expected_missing,
@@ -285,7 +297,9 @@ describe("assistant.koplugin provider setup", function()
         assert.are.equal(1, #saved_records)
         assert.are.equal("OpenAI", saved_records[1].name)
         assert.are.equal(
-          expected_missing,
+          T(gettext("Saved provider: %1"), "OpenAI")
+            .. "\n\n"
+            .. expected_missing,
           UIManager:getTopmostVisibleWidget().text
         )
         UIManager:close(UIManager:getTopmostVisibleWidget())
@@ -313,8 +327,14 @@ describe("assistant.koplugin provider setup", function()
           notify_spy.calls[#notify_spy.calls].vals[2]
         )
 
-        -- 3. Saving a conflicting provider name rejects before writing so the existing key file is untouched.
+        -- 3. A conflicting provider name is rejected by Fetch models, Test, and Save without sending or overwriting the existing key.
         assert.is_true(Settings.writeKeyFile("OpenAI", "sk-original"))
+        local expected_conflict = T(
+          gettext(
+            "Another provider already uses key file %1. Choose a distinct name."
+          ),
+          Settings.getKeyFilePath("OpenAI")
+        )
         local conflict_editor = ProviderSetup.showEditor(
           assistant,
           Settings.PRESETS[1],
@@ -323,15 +343,22 @@ describe("assistant.koplugin provider setup", function()
           end
         )
         conflict_editor.input_fields[1]:setText("openai")
+        conflict_editor.input_fields[3]:setText("https://other.example/v1")
+        for _, label in ipairs({ gettext("Fetch models"), gettext("Test") }) do
+          find_button(conflict_editor, label).callback()
+          assert.are.equal(0, send_count)
+          assert.are.equal(
+            expected_conflict,
+            UIManager:getTopmostVisibleWidget().text
+          )
+          UIManager:close(UIManager:getTopmostVisibleWidget())
+          assert.are.equal(conflict_editor, top_titled_widget())
+        end
+
         conflict_editor.input_fields[4]:setText("sk-overwrite-attempt")
         find_button(conflict_editor, gettext("Save")).callback()
         assert.are.equal(
-          T(
-            gettext(
-              "Another provider already uses key file %1. Choose a distinct name."
-            ),
-            "assistant_keys/openai.txt"
-          ),
+          expected_conflict,
           UIManager:getTopmostVisibleWidget().text
         )
         UIManager:close(UIManager:getTopmostVisibleWidget())

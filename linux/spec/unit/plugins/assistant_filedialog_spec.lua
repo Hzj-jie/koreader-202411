@@ -61,7 +61,7 @@ describe("assistant.koplugin FileManager long-press integration", function()
     lfs = require("libs/libkoreader-lfs")
 
     settings_file = DataStorage:getSettingsDir() .. "/assistant.lua"
-    keys_dir = DataStorage:getDataDir() .. "/assistant_keys"
+    keys_dir = DataStorage:getFullDataDir() .. "/assistant_keys"
     tmp_dir = os.tmpname()
     os.remove(tmp_dir)
     sub_dir = tmp_dir .. "/folder"
@@ -167,7 +167,7 @@ describe("assistant.koplugin FileManager long-press integration", function()
             gettext(
               "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
             ),
-            "assistant_keys/openai.txt"
+            Settings.getKeyFilePath("OpenAI")
           ),
           missing_msg.text
         )

@@ -140,11 +140,9 @@ local function normalizeBaseUrl(url, protocol)
 end
 
 function Settings.sanitizeKeyFileName(name)
-  if type(name) ~= "string" then
-    return nil
-  end
+  assert(type(name) == "string", "provider name must be a string")
   local sanitized = Utf8Proc.lowercase(util.fixUtf8(util.trim(name), ""))
-    :gsub("[^%w%-\128-\255]+", "_")
+    :gsub("[^a-z0-9%-\128-\255]+", "_")
     :gsub("^[_-]+", "")
     :gsub("[_-]+$", "")
   if sanitized == "" then
@@ -154,16 +152,18 @@ function Settings.sanitizeKeyFileName(name)
 end
 
 function Settings.getKeyFileRelativePath(name)
-  return "assistant_keys/"
-    .. assert(
-      Settings.sanitizeKeyFileName(name),
-      "provider name cannot form a valid key filename"
-    )
-    .. ".txt"
+  local sanitized = Settings.sanitizeKeyFileName(name)
+  assert(
+    sanitized and #sanitized <= 240,
+    "provider name cannot form a valid key filename"
+  )
+  return "assistant_keys/" .. sanitized .. ".txt"
 end
 
 function Settings.getKeyFilePath(name)
-  return DataStorage:getDataDir() .. "/" .. Settings.getKeyFileRelativePath(name)
+  return DataStorage:getFullDataDir()
+    .. "/"
+    .. Settings.getKeyFileRelativePath(name)
 end
 
 local function readTrimmedKeyFile(name)
@@ -182,7 +182,8 @@ end
 function Settings.writeKeyFile(name, api_key)
   local trimmed = util.trim(api_key)
   assert(trimmed ~= "" and not trimmed:find("%s"), "invalid API key to write")
-  local ok, dir_err = util.makePath(DataStorage:getDataDir() .. "/assistant_keys")
+  local ok, dir_err =
+    util.makePath(DataStorage:getFullDataDir() .. "/assistant_keys")
   if not ok then
     return false, dir_err
   end
@@ -199,10 +200,10 @@ function Settings.resolveApiKey(provider, override_key)
     return typed
   end
 
-  local rel_path = Settings.getKeyFileRelativePath(provider.name)
+  local key_path = Settings.getKeyFilePath(provider.name)
   local key = readTrimmedKeyFile(provider.name) or ""
   if key:find("%s") then
-    return nil, T(gettext("API key in %1 must not contain spaces."), rel_path)
+    return nil, T(gettext("API key in %1 must not contain spaces."), key_path)
   end
   if key == "" then
     if provider.base_url:match("^http://") then
@@ -213,22 +214,19 @@ function Settings.resolveApiKey(provider, override_key)
         gettext(
           "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
         ),
-        rel_path
+        key_path
       )
   end
   return key
 end
 
 function Settings.withResolvedKey(provider, api_key)
-  return {
-    id = provider.id,
-    name = provider.name,
-    protocol = provider.protocol,
-    base_url = provider.base_url,
-    model = provider.model,
-    models_url = provider.models_url,
-    api_key = api_key,
-  }
+  local copy = {}
+  for k, v in pairs(provider) do
+    copy[k] = v
+  end
+  copy.api_key = api_key
+  return copy
 end
 
 function Settings.validateProvider(record, opts)
@@ -245,8 +243,12 @@ function Settings.validateProvider(record, opts)
   if name == "" then
     return nil, gettext("Provider name is required.")
   end
-  if not Settings.sanitizeKeyFileName(name) then
+  local key_name = Settings.sanitizeKeyFileName(name)
+  if not key_name then
     return nil, gettext("Provider name must contain letters or digits.")
+  end
+  if #key_name > 240 then
+    return nil, gettext("Provider name is too long.")
   end
 
   local base_url = type(record.base_url) == "string"
@@ -341,18 +343,18 @@ function Settings:setActiveProvider(id)
 end
 
 function Settings:checkKeyFileConflict(normalized)
-  local rel_path = Settings.getKeyFileRelativePath(normalized.name)
+  local key_path = Settings.getKeyFilePath(normalized.name)
   for other_id, other in pairs(self:getProviders()) do
     if
       other_id ~= normalized.id
-      and Settings.getKeyFileRelativePath(other.name) == rel_path
+      and Settings.getKeyFilePath(other.name) == key_path
     then
       return nil,
         T(
           gettext(
             "Another provider already uses key file %1. Choose a distinct name."
           ),
-          rel_path
+          key_path
         )
     end
   end
