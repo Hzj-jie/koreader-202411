@@ -146,6 +146,7 @@ local function mergeWith(b)
       "clock",
       "weather",
       "calculator",
+      "ai_assistant",
       "games",
       "----------------------------",
       "plugin_management",
