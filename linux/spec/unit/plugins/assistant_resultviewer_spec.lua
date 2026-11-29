@@ -34,6 +34,17 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
     end
   end
 
+  local function count_buttons(dialog)
+    local n = 0
+    for _, row in ipairs(dialog.buttons) do
+      for _, btn in ipairs(row) do
+        assert.is_true(type(btn.text) == "string" and btn.text ~= "")
+        n = n + 1
+      end
+    end
+    return n
+  end
+
   setup(function()
     require("commonrequire")
     package.unloadAll()
@@ -86,7 +97,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
   end)
 
   it(
-    "streams Thinking -> Markdown answer -> Ask follow-up -> error recovery and toggles button states cleanly",
+    "sends quick prompt body, stays on Thinking page for multi-page answers, handles Ask follow-ups and errors cleanly",
     function()
       local orig_run = NetworkMgr.runWhenOnline
       local orig_send = Request.send
@@ -113,6 +124,13 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
           authors = "Author",
           highlighted_text = "Sample quote",
         })
+        assert.has_error(function()
+          ResultViewer:new({
+            provider = { name = "OpenAI", model = "gpt-5-mini" },
+            conversation = conv,
+          })
+        end)
+
         local viewer = ResultViewer:new({
           provider = {
             name = "OpenAI",
@@ -123,7 +141,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
           },
           conversation = conv,
           quick_prompts = {
-            { text = gettext("Explain"), prompt = "Explain the quote." },
+            { text = gettext("Explain"), prompt = "Explain the quote in full." },
             { text = gettext("Summarize"), prompt = "Summarize it." },
           },
         })
@@ -138,10 +156,12 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         assert.is_true(ask_btn.enabled)
         assert.is_true(close_btn.enabled)
 
-        -- Tap quick button -> Thinking… in place, send buttons disabled, Close stays enabled.
+        -- Tap quick button -> sends entry.prompt (not entry.text), disables send buttons, keeps Close enabled.
         quick1.callback()
         assert.are.equal(1, #sent_reqs)
-        assert.is_true(viewer:isBusy())
+        local body1 = json.decode(sent_reqs[1].body)
+        assert.are.equal("Explain the quote in full.", body1.messages[2].content)
+        assert.is_true(viewer.in_flight)
         assert.is_false(quick1.enabled)
         assert.is_false(quick2.enabled)
         assert.is_false(ask_btn.enabled)
@@ -149,20 +169,35 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         assert.is_truthy(
           viewer.scroll_html.html_body:find(gettext("Thinking…"), 1, true)
         )
+        assert.are.equal(1, viewer.scroll_html.htmlbox_widget.page_number)
 
-        -- Reply updates viewer in place and re-enables buttons.
+        -- Multi-page reply stays on page 1 (where Thinking… was shown) instead of jumping to the last page.
+        local long_paragraphs = {}
+        for i = 1, 40 do
+          table.insert(
+            long_paragraphs,
+            string.format(
+              "Paragraph %d with **bold** detail and enough prose to span multiple pages on a 600x800 reader screen.",
+              i
+            )
+          )
+        end
         finish_cb(
           200,
           json.encode({
-            choices = { { message = { content = "Clear **explanation**." } } },
+            choices = {
+              { message = { content = table.concat(long_paragraphs, "\n\n") } },
+            },
           })
         )
-        assert.is_false(viewer:isBusy())
+        assert.is_false(viewer.in_flight)
         assert.is_true(quick1.enabled)
         assert.is_true(ask_btn.enabled)
         assert.is_true(conv:hasAnswer())
+        assert.is_true(viewer.scroll_html.htmlbox_widget.page_count >= 3)
+        assert.are.equal(1, viewer.scroll_html.htmlbox_widget.page_number)
         assert.is_truthy(
-          viewer.scroll_html.html_body:find("<strong>explanation</strong>", 1, true)
+          viewer.scroll_html.html_body:find("<strong>bold</strong>", 1, true)
         )
 
         -- Open Ask… dialog, verify blank Send notifies and keeps dialog, then send follow-up.
@@ -187,12 +222,32 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         local body2 = json.decode(sent_reqs[2].body)
         assert.are.equal(4, #body2.messages)
         assert.are.equal("Give one example.", body2.messages[4].content)
+        local round2_thinking_page = viewer.scroll_html.htmlbox_widget.page_number
+        assert.is_true(round2_thinking_page > 1)
+
+        -- Multi-page Round 2 reply stays at round2_thinking_page rather than jumping to the very end.
+        finish_cb(
+          200,
+          json.encode({
+            choices = {
+              { message = { content = table.concat(long_paragraphs, "\n\n") } },
+            },
+          })
+        )
+        assert.is_true(
+          viewer.scroll_html.htmlbox_widget.page_count > round2_thinking_page
+        )
+        assert.are.equal(
+          round2_thinking_page,
+          viewer.scroll_html.htmlbox_widget.page_number
+        )
 
         -- Failed follow-up renders error, re-enables buttons, and keeps prior history untouched.
+        quick2.callback()
         finish_cb(429, json.encode({ error = { message = "Rate limited" } }))
-        assert.is_false(viewer:isBusy())
+        assert.is_false(viewer.in_flight)
         assert.is_true(ask_btn.enabled)
-        assert.are.equal(2, #conv.turns)
+        assert.are.equal(4, #conv.turns)
         assert.is_truthy(
           viewer.scroll_html.html_body:find(
             T(gettext("Error: %1"), "[429] Rate limited"),
@@ -226,20 +281,20 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
   )
 
   it(
-    "cancels in-flight request on early close and handles offline runWhenOnline cleanly",
+    "cancels in-flight request on early close and handles offline queuing, superseding, and Ask preemption in any callback order",
     function()
       local orig_run = NetworkMgr.runWhenOnline
       local orig_send = Request.send
-      local send_count = 0
+      local sent_reqs = {}
       local cancel_count = 0
-      local pending_online_cb
+      local queued_cbs = {}
 
       NetworkMgr.runWhenOnline = function(_, cb)
         cb()
         return true
       end
-      Request.send = function()
-        send_count = send_count + 1
+      Request.send = function(req)
+        table.insert(sent_reqs, req)
         return {
           cancel = function()
             cancel_count = cancel_count + 1
@@ -247,81 +302,147 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         }
       end
 
-      local ok, err = pcall(function()
-        local provider = {
-          name = "Anthropic",
-          protocol = "anthropic",
-          base_url = "https://api.anthropic.com/v1",
-          api_key = "sk-ant",
-          model = "claude-sonnet-4-5",
-        }
-        local viewer = ResultViewer:new({
+      local provider = {
+        name = "Anthropic",
+        protocol = "anthropic",
+        base_url = "https://api.anthropic.com/v1",
+        api_key = "sk-ant",
+        model = "claude-sonnet-4-5",
+      }
+      local function make_book_viewer()
+        return ResultViewer:new({
           provider = provider,
           conversation = Conversation:new({
             mode = "book",
             system_prompt = "Brief.",
             title = "Dune",
           }),
-          quick_prompts = { { text = gettext("About"), prompt = "Overview." } },
+          quick_prompts = {
+            { text = gettext("About"), prompt = "Prompt about Dune." },
+            { text = gettext("Themes"), prompt = "Prompt themes of Dune." },
+          },
         })
+      end
+
+      local ok, err = pcall(function()
+        -- 1. Close during in-flight request cancels once and hides annotate button in book mode.
+        local viewer = make_book_viewer()
         UIManager:show(viewer)
         assert.is_nil(viewer.button_table:getButtonById("annotate"))
         viewer.button_table:getButtonById("quick_1").callback()
-        assert.are.equal(1, send_count)
-        assert.is_true(viewer:isBusy())
+        assert.are.equal(1, #sent_reqs)
+        assert.is_true(viewer.in_flight)
 
         viewer.button_table:getButtonById("close").callback()
         assert.are.equal(1, cancel_count)
         assert.is_true(viewer.closed)
         assert.is_nil(UIManager:getTopmostVisibleWidget())
 
-        -- Offline: viewer stays usable if user declines Wi-Fi, and early close skips NetworkOnline.
+        -- 2. Offline: shows "Waiting for network…", keeps buttons enabled, and early close skips callback.
         NetworkMgr.runWhenOnline = function(_, cb)
-          pending_online_cb = cb
+          table.insert(queued_cbs, cb)
           return false
         end
-        local offline_viewer = ResultViewer:new({
-          provider = provider,
-          conversation = Conversation:new({
-            mode = "book",
-            system_prompt = "Brief.",
-            title = "Dune",
-          }),
-          quick_prompts = { { text = gettext("About"), prompt = "Overview." } },
-        })
+        local offline_viewer = make_book_viewer()
         UIManager:show(offline_viewer)
         offline_viewer.button_table:getButtonById("quick_1").callback()
-        assert.are.equal(1, send_count)
-        assert.is_false(offline_viewer:isBusy())
+        assert.are.equal(1, #sent_reqs)
+        assert.is_false(offline_viewer.in_flight)
         assert.is_true(
           offline_viewer.button_table:getButtonById("quick_1").enabled
         )
-
-        offline_viewer.button_table:getButtonById("close").callback()
-        pending_online_cb()
-        assert.are.equal(1, send_count)
-
-        -- Offline -> stays open -> NetworkOnline starts Request.send and shows Thinking….
-        local online_later = ResultViewer:new({
-          provider = provider,
-          conversation = Conversation:new({
-            mode = "book",
-            system_prompt = "Brief.",
-            title = "Dune",
-          }),
-          quick_prompts = { { text = gettext("About"), prompt = "Overview." } },
-        })
-        UIManager:show(online_later)
-        online_later.button_table:getButtonById("quick_1").callback()
-        assert.are.equal(1, send_count)
-        pending_online_cb()
-        assert.are.equal(2, send_count)
-        assert.is_true(online_later:isBusy())
         assert.is_truthy(
-          online_later.scroll_html.html_body:find(gettext("Thinking…"), 1, true)
+          offline_viewer.scroll_html.html_body:find(
+            gettext("Waiting for network…"),
+            1,
+            true
+          )
         )
-        UIManager:close(online_later)
-        assert.are.equal(2, cancel_count)
+        offline_viewer.button_table:getButtonById("close").callback()
+        queued_cbs[1]()
+        assert.are.equal(1, #sent_reqs)
+
+        -- 3. Offline tap -> Ask… -> Cancel drops queued prompt and clears "Waiting for network…".
+        queued_cbs = {}
+        local cancel_ask_viewer = make_book_viewer()
+        UIManager:show(cancel_ask_viewer)
+        cancel_ask_viewer.button_table:getButtonById("quick_1").callback()
+        assert.is_truthy(
+          cancel_ask_viewer.scroll_html.html_body:find(
+            gettext("Waiting for network…"),
+            1,
+            true
+          )
+        )
+        cancel_ask_viewer.button_table:getButtonById("ask").callback()
+        local ask_dialog = top_titled_widget()
+        assert.is_nil(
+          cancel_ask_viewer.scroll_html.html_body:find(
+            gettext("Waiting for network…"),
+            1,
+            true
+          )
+        )
+        find_button(ask_dialog, gettext("Cancel")).callback()
+        queued_cbs[1]()
+        assert.are.equal(1, #sent_reqs)
+        UIManager:close(cancel_ask_viewer)
+
+        -- 4. Offline quick tap -> Ask… -> offline typed Send: fire both callbacks in BOTH orders;
+        --    unique table tokens ensure ONLY the typed question is sent.
+        for _, reverse_order in ipairs({ false, true }) do
+          queued_cbs = {}
+          local count_before = #sent_reqs
+          local v = make_book_viewer()
+          UIManager:show(v)
+          v.button_table:getButtonById("quick_1").callback()
+          v.button_table:getButtonById("ask").callback()
+          local d = top_titled_widget()
+          d:setInputText("Typed question")
+          find_button(d, gettext("Send")).callback()
+          assert.are.equal(2, #queued_cbs)
+          assert.are.equal(count_before, #sent_reqs)
+
+          if reverse_order then
+            queued_cbs[2]()
+            queued_cbs[1]()
+          else
+            queued_cbs[1]()
+            queued_cbs[2]()
+          end
+          assert.are.equal(count_before + 1, #sent_reqs)
+          local sent_body = json.decode(sent_reqs[#sent_reqs].body)
+          assert.are.equal("Typed question", sent_body.messages[1].content)
+          assert.is_truthy(
+            v.scroll_html.html_body:find(gettext("Thinking…"), 1, true)
+          )
+          UIManager:close(v)
+        end
+
+        -- 5. Two offline quick taps (quick_1 then quick_2): fire in both orders; only quick_2 sends.
+        for _, reverse_order in ipairs({ false, true }) do
+          queued_cbs = {}
+          local count_before = #sent_reqs
+          local v = make_book_viewer()
+          UIManager:show(v)
+          v.button_table:getButtonById("quick_1").callback()
+          v.button_table:getButtonById("quick_2").callback()
+          assert.are.equal(2, #queued_cbs)
+          if reverse_order then
+            queued_cbs[2]()
+            queued_cbs[1]()
+          else
+            queued_cbs[1]()
+            queued_cbs[2]()
+          end
+          assert.are.equal(count_before + 1, #sent_reqs)
+          local sent_body = json.decode(sent_reqs[#sent_reqs].body)
+          assert.are.equal(
+            "Prompt themes of Dune.",
+            sent_body.messages[1].content
+          )
+          UIManager:close(v)
+        end
       end)
 
       NetworkMgr.runWhenOnline = orig_run
@@ -331,7 +452,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
   )
 
   it(
-    "shows Ask <Provider> in ReaderHighlight only when configured and preserves selection",
+    "shows Ask <Provider> in ReaderHighlight only when configured, cleans passage text, and preserves selection",
     function()
       local readerui = ReaderUI:new({
         dimen = Screen:getSize(),
@@ -341,16 +462,26 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
 
       local ok, err = pcall(function()
         local plugin = Assistant:new({ ui = readerui })
-        readerui.highlight.selected_text = {
-          text = "  Romeo and\nJuliet  ",
-          pos0 = readerui.document:getPageXPointer(1),
-          pos1 = readerui.document:getPageXPointer(1),
-          sboxes = { require("ui/geometry"):new({ x = 10, y = 10, w = 50, h = 20 }) },
-        }
+        local Geom = require("ui/geometry")
+        local xp = readerui.document:getPageXPointer(10)
+        local raw_passage = "  Two   households,  \n  both alike in dignity  "
 
-        -- Without a configured provider, no Ask button appears.
+        -- Without a configured provider, 14_assistant must be hidden (no empty-label button).
+        readerui.highlight.selected_text = {
+          text = raw_passage,
+          pos0 = xp,
+          pos1 = xp,
+          sboxes = { Geom:new({ x = 10, y = 10, w = 50, h = 20 }) },
+        }
         readerui.highlight:onShowHighlightMenu()
-        assert.is_nil(find_button(readerui.highlight.highlight_dialog, T(gettext("Ask %1"), "Claude")))
+        local count_without_provider =
+          count_buttons(readerui.highlight.highlight_dialog)
+        assert.is_nil(
+          find_button(
+            readerui.highlight.highlight_dialog,
+            T(gettext("Ask %1"), "Claude")
+          )
+        )
         readerui.highlight:onExit()
 
         -- Configure an active provider and reopen highlight menu.
@@ -366,25 +497,36 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         plugin._settings = nil
 
         readerui.highlight.selected_text = {
-          text = "  Romeo and\nJuliet  ",
-          pos0 = readerui.document:getPageXPointer(1),
-          pos1 = readerui.document:getPageXPointer(1),
-          sboxes = { require("ui/geometry"):new({ x = 10, y = 10, w = 50, h = 20 }) },
+          text = raw_passage,
+          pos0 = xp,
+          pos1 = xp,
+          sboxes = { Geom:new({ x = 10, y = 10, w = 50, h = 20 }) },
         }
         readerui.highlight:onShowHighlightMenu()
+        assert.are.equal(
+          count_without_provider + 1,
+          count_buttons(readerui.highlight.highlight_dialog)
+        )
         local ask_btn = find_button(
           readerui.highlight.highlight_dialog,
           T(gettext("Ask %1"), "Claude")
         )
         assert.is_not_nil(ask_btn)
 
-        -- Tapping Ask <Provider> opens ResultViewer and keeps selected_text alive underneath.
+        -- Tapping Ask <Provider> opens ResultViewer with cleaned passage (distinct from book title) and keeps selection.
         ask_btn.callback()
         local viewer = top_titled_widget()
         assert.are.equal("Claude (claude-sonnet-4-5)", viewer.title)
         assert.is_not_nil(readerui.highlight.selected_text)
         assert.is_truthy(
-          viewer.scroll_html.html_body:find("Romeo and Juliet", 1, true)
+          viewer.scroll_html.html_body:find(
+            "Two households,<br/>both alike in dignity",
+            1,
+            true
+          )
+        )
+        assert.is_nil(
+          viewer.scroll_html.html_body:find("Two   households", 1, true)
         )
         UIManager:close(viewer)
         readerui.highlight:onExit()
@@ -485,7 +627,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         -- Error during summarize leaves viewer open, writes nothing, and keeps conversation clean.
         local count_before_err = #readerui.annotation.annotations
         annotate_btn.callback()
-        assert.is_true(viewer:isBusy())
+        assert.is_true(viewer.in_flight)
         assert.is_false(annotate_btn.enabled)
         local body_ann = json.decode(sent_reqs[#sent_reqs].body)
         assert.are.equal(
@@ -512,7 +654,9 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         finish_cb(
           200,
           json.encode({
-            choices = { { message = { content = "Introduces the Montague-Capulet feud." } } },
+            choices = {
+              { message = { content = "Introduces the Montague-Capulet feud." } },
+            },
           })
         )
         assert.is_true(viewer.closed)

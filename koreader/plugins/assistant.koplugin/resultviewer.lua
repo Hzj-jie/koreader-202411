@@ -73,6 +73,7 @@ local ResultViewer = InputContainer:extend({
 function ResultViewer:init()
   assert(type(self.provider) == "table", "provider is required")
   assert(type(self.conversation) == "table", "conversation is required")
+  assert(type(self.quick_prompts) == "table", "quick_prompts is required")
   if self.on_annotate then
     assert(type(self.on_annotate) == "function")
     assert(
@@ -80,9 +81,9 @@ function ResultViewer:init()
       "annotate_prompt is required when on_annotate is provided"
     )
   end
-  self.quick_prompts = self.quick_prompts or {}
   self.closed = false
   self.in_flight = false
+  self._queued_token = nil
   self.request = nil
 
   local screen_w = Screen:getWidth()
@@ -231,51 +232,52 @@ function ResultViewer:buildScrollHtml(html_body)
   })
 end
 
-function ResultViewer:updateContent(html_body, scroll_to_bottom)
+function ResultViewer:updateContent(html_body, target_page)
   self.scroll_html:free()
   self.scroll_html = self:buildScrollHtml(html_body)
   self.body_frame[1] = self.scroll_html
-  if scroll_to_bottom then
+  if target_page == "bottom" then
     self.scroll_html:scrollToRatio(1)
+  elseif type(target_page) == "number" then
+    self.scroll_html:scrollToRatio(
+      (target_page - 0.5) / self.scroll_html.htmlbox_widget.page_count
+    )
   end
   UIManager:setDirty(self, function()
     return "partial", self.frame.dimen
   end)
 end
 
-function ResultViewer:isBusy()
-  return self.in_flight
-end
-
 function ResultViewer:updateButtons()
-  local idle = not self:isBusy()
+  local idle = not self.in_flight
   local function set_state(id, enabled)
-    local btn = self.button_table:getButtonById(id)
-    if btn then
-      if enabled then
-        btn:enable()
-      else
-        btn:disable()
-      end
-      btn:refresh()
+    local btn = assert(self.button_table:getButtonById(id))
+    if enabled then
+      btn:enable()
+    else
+      btn:disable()
     end
+    btn:refresh()
   end
   for i = 1, #self.quick_prompts do
     set_state("quick_" .. i, idle)
   end
   set_state("ask", idle)
-  set_state("annotate", idle and self.conversation:hasAnswer())
+  if self.on_annotate then
+    set_state("annotate", idle and self.conversation:hasAnswer())
+  end
 end
 
 function ResultViewer:openAskDialog()
-  if self:isBusy() then
-    return
+  assert(not self.in_flight, "cannot open Ask dialog while request is in flight")
+  if self._queued_token then
+    self._queued_token = nil
+    self:updateContent(self.conversation:renderHtml())
   end
   local dialog
   dialog = InputDialog:new({
     title = gettext("Ask"),
     input = "",
-    input_multiline = true,
     allow_newline = true,
     buttons = {
       {
@@ -307,20 +309,24 @@ end
 
 function ResultViewer:runRequest(prompt, display_label, on_reply)
   assert(not self.closed, "cannot send on a closed ResultViewer")
-  if self.in_flight then
-    return
-  end
+  assert(not self.in_flight, "request already in flight")
 
-  local proto = protocols.get(self.provider.protocol)
-  local req = proto.buildRequest(
-    self.provider,
-    self.conversation:buildMessages(prompt)
-  )
+  local token = {}
+  self._queued_token = token
 
-  NetworkMgr:runWhenOnline(function()
-    if self.closed or self.in_flight then
+  local ran = NetworkMgr:runWhenOnline(function()
+    if self._queued_token ~= token then
       return
     end
+    self._queued_token = nil
+    assert(not self.closed, "queued callback fired after ResultViewer closed")
+    assert(not self.in_flight, "queued callback fired while request in flight")
+
+    local proto = protocols.get(self.provider.protocol)
+    local req = proto.buildRequest(
+      self.provider,
+      self.conversation:buildMessages(prompt)
+    )
     self.in_flight = true
     self:updateButtons()
     self:updateContent(
@@ -328,8 +334,9 @@ function ResultViewer:runRequest(prompt, display_label, on_reply)
         label = display_label or prompt,
         status = gettext("Thinking…"),
       }),
-      true
+      "bottom"
     )
+    local thinking_page = self.scroll_html.htmlbox_widget.page_number
 
     self.request = Request.send(req, function(code, body)
       self.request = nil
@@ -337,34 +344,42 @@ function ResultViewer:runRequest(prompt, display_label, on_reply)
       assert(not self.closed, "reply callback fired after ResultViewer closed")
       local reply, err = proto.parseReply(code, body)
       if reply then
-        on_reply(reply)
+        on_reply(reply, thinking_page)
       else
         self:updateContent(
           self.conversation:renderHtml({
             label = display_label or prompt,
             error = err,
           }),
-          true
+          thinking_page
         )
         self:updateButtons()
       end
     end)
   end)
+
+  if not ran then
+    self:updateContent(
+      self.conversation:renderHtml({
+        label = display_label or prompt,
+        status = gettext("Waiting for network…"),
+      }),
+      "bottom"
+    )
+  end
 end
 
 function ResultViewer:send(prompt, display_label)
-  self:runRequest(prompt, display_label, function(reply)
+  self:runRequest(prompt, display_label, function(reply, thinking_page)
     self.conversation:addExchange(prompt, reply, display_label)
-    self:updateContent(self.conversation:renderHtml(), true)
+    self:updateContent(self.conversation:renderHtml(), thinking_page)
     self:updateButtons()
   end)
 end
 
 function ResultViewer:summarizeAndAnnotate()
   assert(type(self.on_annotate) == "function")
-  if not self.conversation:hasAnswer() then
-    return
-  end
+  assert(self.conversation:hasAnswer(), "cannot annotate without an answer")
   self:runRequest(
     self.annotate_prompt,
     gettext("Summarize and annotate"),
@@ -401,13 +416,11 @@ end
 
 function ResultViewer:onClose()
   self.closed = true
+  self._queued_token = nil
   if self.request then
     local handle = self.request
     self.request = nil
     handle.cancel()
-  end
-  if self.scroll_html then
-    self.scroll_html:free()
   end
   UIManager:setDirty(nil, function()
     return "partial", self.frame.dimen

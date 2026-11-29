@@ -57,14 +57,13 @@ function Assistant:openHighlightViewer(highlight, index)
     settings:getActiveProvider(),
     "active provider required to open Assistant"
   )
-  local props = self.ui.doc_props
   local viewer = ResultViewer:new({
     provider = provider,
     conversation = Conversation:new({
       mode = "highlight",
       system_prompt = settings:getSystemPrompt(),
-      title = props and props.title or nil,
-      authors = props and props.authors or nil,
+      title = self.ui.doc_props.display_title,
+      authors = self.ui.doc_props.authors,
       highlighted_text = util.cleanupSelectedText(highlight.selected_text.text),
     }),
     quick_prompts = settings:getHighlightPrompts(),
@@ -89,21 +88,14 @@ function Assistant:openBookViewer(file, book_props)
     settings:getActiveProvider(),
     "active provider required to open Assistant"
   )
-  local props = book_props
-  if not props and self.ui.bookinfo then
-    props = self.ui.bookinfo.getDocProps(file, nil, true)
-  end
-  local title = props and (props.title or props.display_title) or nil
-  if not title or title == "" then
-    title = require("apps/filemanager/filemanagerutil").splitFileNameType(file)
-  end
+  local props = self.ui.bookinfo.getDocProps(file, book_props)
   local viewer = ResultViewer:new({
     provider = provider,
     conversation = Conversation:new({
       mode = "book",
       system_prompt = settings:getSystemPrompt(),
-      title = title,
-      authors = props and props.authors or nil,
+      title = props.display_title,
+      authors = props.authors,
     }),
     quick_prompts = settings:getBookPrompts(),
   })
@@ -114,13 +106,10 @@ end
 function Assistant:onFileDialogButtonsReady(
   buttons,
   file,
-  is_file,
+  _,
   book_props,
   close_dialog_callback
 )
-  if not is_file then
-    return
-  end
   if require("libs/libkoreader-lfs").attributes(file, "mode") ~= "file" then
     return
   end
@@ -163,7 +152,6 @@ function Assistant:editPromptDialog(title, current, on_save, on_reset)
   dialog = InputDialog:new({
     title = title,
     input = current,
-    input_multiline = true,
     allow_newline = true,
     use_available_height = true,
     buttons = {

@@ -53,7 +53,7 @@ describe("assistant.koplugin FileManager long-press integration", function()
     tmp_dir = os.tmpname()
     os.remove(tmp_dir)
     sub_dir = tmp_dir .. "/folder"
-    book_path = tmp_dir .. "/My Sample Book.epub"
+    book_path = tmp_dir .. "/pg1513-images.epub"
     missing_book_path = tmp_dir .. "/Deleted Book.epub"
     other_file_path = tmp_dir .. "/notes.bin"
     assert(lfs.mkdir(tmp_dir))
@@ -165,7 +165,8 @@ describe("assistant.koplugin FileManager long-press integration", function()
         )
         UIManager:close(hist_menu.histfile_dialog)
 
-        -- 5. Existing book with nil book_props: BookInfo.getDocProps called lazily with dot syntax on tap.
+        -- 5. Unopened book with nil book_props: BookInfo.getDocProps called lazily with dot syntax (no no_open_document flag)
+        --    and resolves real EPUB title & author metadata rather than the opaque filename.
         local get_doc_props_calls = {}
         local orig_get_doc_props = fm.bookinfo.getDocProps
         fm.bookinfo.getDocProps = function(a, b, c)
@@ -186,7 +187,7 @@ describe("assistant.koplugin FileManager long-press integration", function()
         assert.are.equal(1, #get_doc_props_calls)
         assert.are.equal(book_path, get_doc_props_calls[1].a)
         assert.is_nil(get_doc_props_calls[1].b)
-        assert.is_true(get_doc_props_calls[1].c)
+        assert.is_nil(get_doc_props_calls[1].c)
 
         local viewer = UIManager:getTopmostVisibleWidget()
         assert.are.equal("OpenAI (gpt-5-mini)", viewer.title)
@@ -199,12 +200,27 @@ describe("assistant.koplugin FileManager long-press integration", function()
           viewer.button_table:getButtonById("quick_2").text
         )
         assert.is_truthy(
-          viewer.scroll_html.html_body:find("My Sample Book", 1, true)
+          viewer.scroll_html.html_body:find("Romeo and Juliet", 1, true)
+        )
+        assert.is_truthy(
+          viewer.scroll_html.html_body:find("William Shakespeare", 1, true)
         )
 
-        -- Tapping a book quick prompt sends a request cleanly.
+        -- Tapping a book quick prompt sends the prompt body (not button label) with resolved metadata.
         viewer.button_table:getButtonById("quick_1").callback()
         assert.are.equal(1, #sent_reqs)
+        local body = require("rapidjson").decode(sent_reqs[1].body)
+        assert.is_truthy(
+          body.messages[1].content:find(
+            'Book: "Romeo and Juliet" by William Shakespeare',
+            1,
+            true
+          )
+        )
+        assert.are.equal(
+          s:getBookPrompts()[1].prompt,
+          body.messages[2].content
+        )
         UIManager:close(viewer)
 
         fm.bookinfo.getDocProps = orig_get_doc_props

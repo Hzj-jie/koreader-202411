@@ -70,44 +70,53 @@ describe("assistant.koplugin conversation", function()
   )
 
   it(
-    "renders escaped context, hint, Thinking status, errors, and Markdown replies",
+    "renders escaped context, authors, typed/pending questions, proxy HTML errors, and Markdown replies",
     function()
       local conv = Conversation:new({
         mode = "highlight",
         system_prompt = "Be concise.",
         title = "A <B> & C",
-        authors = "Author",
+        authors = "Jane <Doe> & Co",
         highlighted_text = "Line 1\n<tag>",
       })
 
       local initial = conv:renderHtml()
       assert.is_truthy(initial:find("A &lt;B&gt; &amp; C", 1, true))
+      assert.is_truthy(initial:find("Jane &lt;Doe&gt; &amp; Co", 1, true))
       assert.is_truthy(initial:find("Line 1<br/>&lt;tag&gt;", 1, true))
       assert.is_truthy(
         initial:find(gettext("Choose a quick prompt below or tap Ask…"), 1, true)
       )
 
       local thinking = conv:renderHtml({
-        label = "Explain",
+        label = "Explain <1> & 2",
         status = gettext("Thinking…"),
       })
-      assert.is_truthy(thinking:find("Explain", 1, true))
+      assert.is_truthy(thinking:find("Explain &lt;1&gt; &amp; 2", 1, true))
       assert.is_truthy(thinking:find(gettext("Thinking…"), 1, true))
       assert.is_nil(
         thinking:find(gettext("Choose a quick prompt below or tap Ask…"), 1, true)
       )
 
+      local proxy_err = "[502] <html>502 Bad Gateway &amp;</html>"
       local errored = conv:renderHtml({
         label = "Explain",
-        error = "[401] Bad key",
+        error = proxy_err,
       })
       assert.is_truthy(
-        errored:find(T(gettext("Error: %1"), "[401] Bad key"), 1, true)
+        errored:find(
+          T(
+            gettext("Error: %1"),
+            "[502] &lt;html&gt;502 Bad Gateway &amp;amp;&lt;&#47;html&gt;"
+          ),
+          1,
+          true
+        )
       )
 
-      conv:addExchange("Full prompt", "This has **bold** text.", "Explain")
+      conv:addExchange("Why <x> & y?", "This has **bold** text.")
       local answered = conv:renderHtml()
-      assert.is_truthy(answered:find("Explain", 1, true))
+      assert.is_truthy(answered:find("Why &lt;x&gt; &amp; y?", 1, true))
       assert.is_truthy(answered:find("<strong>bold</strong>", 1, true))
     end
   )
