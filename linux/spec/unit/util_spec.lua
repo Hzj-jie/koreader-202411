@@ -1976,6 +1976,24 @@ describe("util module", function()
       assert.are.equal(9, require("ffi").errno())
     end)
 
+    it(
+      "terminates and reaps a subprocess immediately after fork without racing setpgid",
+      function()
+        local time = require("ui/time")
+        local start = time.monotonic()
+        for _ = 1, 3 do
+          local pid = ffiUtil.runInSubProcess(function()
+            ffiUtil.sleep(3)
+          end)
+          assert.is_number(pid)
+          ffiUtil.terminateSubProcess(pid)
+          assert.is_true(ffiUtil.isSubProcessDone(pid, true))
+          assert.is_nil(ffiUtil.subprocesses[pid])
+        end
+        assert.is_true(time.to_s(time.since(start)) < 1)
+      end
+    )
+
     it("caps captured output to 64 KiB", function()
       local pid = ffiUtil.runInSubProcess(function()
         local chunk = string.rep("x", 1024) .. "\n"
