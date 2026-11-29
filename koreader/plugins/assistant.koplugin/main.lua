@@ -55,6 +55,68 @@ function Assistant:openHighlightViewer(highlight)
   return viewer
 end
 
+function Assistant:openBookViewer(file, book_props)
+  local Conversation = require("plugins/assistant.koplugin/conversation")
+  local ResultViewer = require("plugins/assistant.koplugin/resultviewer")
+  local UIManager = require("ui/uimanager")
+  local settings = self:getSettings()
+  local provider = assert(
+    settings:getActiveProvider(),
+    "active provider required to open Assistant"
+  )
+  local props = book_props
+  if not props and self.ui.bookinfo then
+    props = self.ui.bookinfo.getDocProps(file, nil, true)
+  end
+  local title = props and (props.title or props.display_title) or nil
+  if not title or title == "" then
+    title = require("apps/filemanager/filemanagerutil").splitFileNameType(file)
+  end
+  local viewer = ResultViewer:new({
+    provider = provider,
+    conversation = Conversation:new({
+      mode = "book",
+      system_prompt = settings:getSystemPrompt(),
+      title = title,
+      authors = props and props.authors or nil,
+    }),
+    quick_prompts = settings:getBookPrompts(),
+  })
+  UIManager:show(viewer)
+  return viewer
+end
+
+function Assistant:onFileDialogButtonsReady(
+  buttons,
+  file,
+  is_file,
+  book_props,
+  close_dialog_callback
+)
+  if not is_file then
+    return
+  end
+  if require("libs/libkoreader-lfs").attributes(file, "mode") ~= "file" then
+    return
+  end
+  if not require("document/documentregistry"):hasProvider(file) then
+    return
+  end
+  local provider = self:getSettings():getActiveProvider()
+  if not provider then
+    return
+  end
+  table.insert(buttons, {
+    {
+      text = require("ffi/util").template(gettext("Ask %1"), provider.name),
+      callback = function()
+        close_dialog_callback()
+        self:openBookViewer(file, book_props)
+      end,
+    },
+  })
+end
+
 function Assistant:getSettings()
   if not self._settings then
     local Settings = require("plugins/assistant.koplugin/settings")
