@@ -39,9 +39,7 @@ function ProviderSetup.runProbe(req, wait_text, on_result)
     end
     request = Request.send(req, function(code, body)
       request = nil
-      if closed then
-        return
-      end
+      assert(not closed, "probe callback fired after wait dialog closed")
       UIManager:close(wait_dialog)
       on_result(code, body)
     end)

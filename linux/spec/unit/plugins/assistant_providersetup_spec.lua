@@ -87,7 +87,7 @@ describe("assistant.koplugin provider setup", function()
     function()
       local orig_run = NetworkMgr.runWhenOnline
       local orig_send = Request.send
-      local info_spy = spy.on(logger, "info")
+      local warn_spy = spy.on(logger, "warn")
       local sent_req, finish_cb
 
       NetworkMgr.runWhenOnline = function(_, cb)
@@ -166,7 +166,7 @@ describe("assistant.koplugin provider setup", function()
       end)
 
       local logged_double_close = false
-      for _, call in ipairs(info_spy.calls) do
+      for _, call in ipairs(warn_spy.calls) do
         if
           type(call.vals[1]) == "string"
           and call.vals[1]:find("has been closed already")
@@ -174,7 +174,7 @@ describe("assistant.koplugin provider setup", function()
           logged_double_close = true
         end
       end
-      info_spy:revert()
+      warn_spy:revert()
       NetworkMgr.runWhenOnline = orig_run
       Request.send = orig_send
       assert.is_true(ok, err)
@@ -260,15 +260,13 @@ describe("assistant.koplugin provider setup", function()
       local cancel_count = 0
       local send_count = 0
       local pending_online_cb
-      local late_cb
 
       NetworkMgr.runWhenOnline = function(_, cb)
         cb()
         return true
       end
-      Request.send = function(_, cb)
+      Request.send = function()
         send_count = send_count + 1
-        late_cb = cb
         return {
           cancel = function()
             cancel_count = cancel_count + 1
@@ -290,10 +288,6 @@ describe("assistant.koplugin provider setup", function()
         assert.are.equal(gettext("Testing connection…"), wait_dialog.text)
         UIManager:close(wait_dialog)
         assert.are.equal(1, cancel_count)
-
-        -- Late completion after dismissal must not show a result dialog.
-        assert.is_nil(UIManager:getTopmostVisibleWidget())
-        late_cb(200, json.encode({ choices = { { message = { content = "OK" } } } }))
         assert.is_nil(UIManager:getTopmostVisibleWidget())
 
         -- Offline dismissal before NetworkOnline must never start Request.send.

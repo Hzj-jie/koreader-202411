@@ -111,27 +111,30 @@ describe("assistant.koplugin async request runner", function()
       local before_procs = count_subprocesses()
 
       Request.execute = function()
-        ffiUtil.sleep(30)
+        ffiUtil.sleep(5)
         return { code = 200, body = "too late" }
       end
 
       local ok, err = pcall(function()
         local called = false
+        local rounds = 15
         local start = time.monotonic()
-        local handle = Request.send(
-          { url = "https://example.test/v1" },
-          function()
-            called = true
-          end
-        )
-        handle.cancel()
-        assert.is_true(time.to_s(time.since(start)) < 1)
-        assert.are.equal(before_procs, count_subprocesses())
-        assert.spy(prevent_spy).was.called(1)
-        assert.spy(allow_spy).was.called(1)
-        assert.has_error(function()
+        for _ = 1, rounds do
+          local handle = Request.send(
+            { url = "https://example.test/v1" },
+            function()
+              called = true
+            end
+          )
           handle.cancel()
-        end, "request handle already finished or cancelled")
+          assert.has_error(function()
+            handle.cancel()
+          end, "request handle already finished or cancelled")
+        end
+        assert.is_true(time.to_s(time.since(start)) < 2)
+        assert.are.equal(before_procs, count_subprocesses())
+        assert.spy(prevent_spy).was.called(rounds)
+        assert.spy(allow_spy).was.called(rounds)
 
         UIManager:handleInput()
         assert.is_false(called)
