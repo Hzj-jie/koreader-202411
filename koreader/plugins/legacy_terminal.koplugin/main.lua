@@ -378,6 +378,8 @@ function Terminal:terminal()
           callback = function()
             local input = self.input:getInputText()
             if input:match("[A-Za-z]") then
+              local was_visible = self.input:isKeyboardVisible()
+              self.input:closeKeyboard()
               local function callback(name)
                 local new_shortcut = {
                   text = name,
@@ -388,6 +390,12 @@ function Terminal:terminal()
               end
 
               local prompt
+              local function closePrompt()
+                UIManager:close(prompt)
+                if was_visible then
+                  self.input:showKeyboard()
+                end
+              end
               prompt = InputDialog:new({
                 title = gettext("Name"),
                 input = "",
@@ -400,16 +408,15 @@ function Terminal:terminal()
                   {
                     {
                       text = gettext("Cancel"),
-                      callback = function()
-                        UIManager:close(prompt)
-                      end,
+                      id = "close",
+                      callback = closePrompt,
                     },
                     {
                       text = gettext("Save"),
                       is_enter_default = true,
                       callback = function()
                         local newval = prompt:getInputText()
-                        UIManager:close(prompt)
+                        closePrompt()
                         callback(newval)
                       end,
                     },

@@ -30,8 +30,29 @@ describe("PDF document module", function()
     { x = 48, y = 82, w = 185, h = 22 },
   }
   it("should clip page rect to PNG file", function()
-    doc:clipPagePNGFile(pos0, pos1, nil, nil, "/tmp/clip0.png")
-    doc:clipPagePNGFile(pos0, pos1, pboxes, "lighten", "/tmp/clip1.png")
+    local clip0_path = os.tmpname()
+    local clip1_path = os.tmpname()
+    finally(function()
+      os.remove(clip0_path)
+      os.remove(clip1_path)
+    end)
+
+    doc:clipPagePNGFile(pos0, pos1, nil, nil, clip0_path)
+    doc:clipPagePNGFile(pos0, pos1, pboxes, "lighten", clip1_path)
+
+    local f0 = assert(io.open(clip0_path, "rb"))
+    local data0 = f0:read("*a")
+    f0:close()
+    local f1 = assert(io.open(clip1_path, "rb"))
+    local data1 = f1:read("*a")
+    f1:close()
+
+    local png_sig = "\137PNG\r\n\26\n"
+    assert.is_true(#data0 > #png_sig)
+    assert.is_true(#data1 > #png_sig)
+    assert.are.equal(png_sig, data0:sub(1, #png_sig))
+    assert.are.equal(png_sig, data1:sub(1, #png_sig))
+    assert.are_not.equal(data0, data1)
   end)
   it("should clip page rect to PNG string", function()
     local clip0 = doc:clipPagePNGString(pos0, pos1, nil, nil)
