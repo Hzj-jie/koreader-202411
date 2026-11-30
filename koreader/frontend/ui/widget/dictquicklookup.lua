@@ -1495,14 +1495,16 @@ function DictQuickLookup:showResultsAltMenu()
     end
     local callback = function()
       local source_button = button_dialog:getButtonById(button_id)
+      self.menu_scrolled_offsets["alt"] = button_dialog:getScrolledOffset()
+      self.menu_opened[button_dialog] = nil
       if is_single_result and not source_button.label_widget:isTruncated() then
         -- Not truncated: jump directly to the result
-        self.menu_scrolled_offsets["alt"] = button_dialog:getScrolledOffset()
-        self.menu_opened[button_dialog] = nil
         UIManager:close(button_dialog)
         self:changeDictionary(results[1])
         return
       end
+      local anchor_dimen = source_button.dimen:copy()
+      UIManager:close(button_dialog)
       local button_dialog2
       local buttons2 = {}
       local lang2 = first_result.ifo_lang and first_result.ifo_lang.lang_in
@@ -1519,10 +1521,6 @@ function DictQuickLookup:showResultsAltMenu()
                 button_dialog2:getScrolledOffset()
               self.menu_opened[button_dialog2] = nil
               UIManager:close(button_dialog2)
-              self.menu_scrolled_offsets["alt"] =
-                button_dialog:getScrolledOffset()
-              self.menu_opened[button_dialog] = nil
-              UIManager:close(button_dialog)
               self:changeDictionary(results[res])
             end,
             hold_callback = function()
@@ -1538,7 +1536,7 @@ function DictQuickLookup:showResultsAltMenu()
         width = right_width * 2, -- larger, to have room for long words
         buttons = buttons2,
         anchor = function()
-          return source_button.dimen, true -- pop down
+          return anchor_dimen:copy(), true -- pop down
         end,
         tap_close_callback = function()
           self.menu_scrolled_offsets["alt_sub" .. dictnum] =

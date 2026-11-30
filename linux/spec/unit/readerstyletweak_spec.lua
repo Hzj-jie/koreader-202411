@@ -748,4 +748,105 @@ describe("ReaderStyleTweak module", function()
       walkMenu(tweak.tweaks_table)
     end)
   end)
+
+  it(
+    "closes CSS suggestions popup before opening each submenu and inserts sub-items cleanly",
+    function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local UIManager = require("ui/uimanager")
+      local gettext = require("gettext")
+      local logger = require("logger")
+
+      local base = os.tmpname()
+      os.remove(base)
+      local epub_copy = base .. ".epub"
+      require("ffi/util").copyFile("spec/front/unit/data/leaves.epub", epub_copy)
+
+      local readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(epub_copy),
+      })
+      local warn_spy = spy.on(logger, "warn")
+      local editor, popup, sub_popup
+      finally(function()
+        if sub_popup then
+          UIManager:closeIfShown(sub_popup)
+        end
+        if popup then
+          UIManager:closeIfShown(popup)
+        end
+        if editor then
+          UIManager:closeIfShown(editor)
+        end
+        if UIManager:isWindowWidget(readerui) then
+          readerui:onExit()
+        end
+        warn_spy:revert()
+        require("docsettings"):open(epub_copy):purge()
+        os.remove(epub_copy)
+      end)
+
+      local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
+      readerui.styletweak:editBookTweak({
+        closeMenu = function() end,
+        updateItems = function() end,
+      })
+      for i = #UIManager._window_stack, 1, -1 do
+        local w = UIManager._window_stack[i].widget
+        if w and w.button_table then
+          editor = w
+          break
+        end
+      end
+      assert.is_table(editor)
+      editor:paintTo(bb, 0, 0)
+
+      local css_btn = editor.button_table:getButtonById("css_suggestions_button_id")
+      assert.is_table(css_btn)
+
+      for _, submenu_id in ipairs({
+        gettext("Matching elements"),
+        gettext("Common classic properties"),
+        gettext("Private CSS properties"),
+        gettext("Useful 'content:' values"),
+      }) do
+        css_btn.callback()
+        popup = UIManager:getTopmostVisibleWidget()
+        assert.is_table(popup)
+        assert.are_not.equal(editor, popup)
+        popup:paintTo(bb, 0, 0)
+
+        local submenu_btn = popup:getButtonById(submenu_id)
+        assert.is_table(submenu_btn)
+        submenu_btn.callback()
+
+        assert.is_false(UIManager:isWindowWidget(popup))
+        sub_popup = UIManager:getTopmostVisibleWidget()
+        assert.is_table(sub_popup)
+        assert.are_not.equal(popup, sub_popup)
+        assert.are_not.equal(editor, sub_popup)
+        assert.is_table(sub_popup.buttons)
+        sub_popup:paintTo(bb, 0, 0)
+
+        if submenu_id == gettext("Private CSS properties") then
+          sub_popup.buttons[1][1].callback()
+          assert.is_false(UIManager:isWindowWidget(sub_popup))
+          assert.is_truthy(
+            editor:getInputText():find("-cr-hint: footnote-inpage;", 1, true)
+          )
+        else
+          UIManager:close(sub_popup)
+          assert.is_false(UIManager:isWindowWidget(sub_popup))
+        end
+      end
+
+      for _, call in ipairs(warn_spy.calls) do
+        for _, arg in ipairs(call.vals) do
+          if type(arg) == "string" then
+            assert.is_nil(arg:find("has been closed already", 1, true))
+          end
+        end
+      end
+    end
+  )
 end)
