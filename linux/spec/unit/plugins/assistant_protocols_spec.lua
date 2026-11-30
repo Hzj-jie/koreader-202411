@@ -250,13 +250,17 @@ describe("assistant.koplugin protocols", function()
 
   describe("gemini protocol", function()
     it("builds generateContent and paginated models requests from normalized full endpoint URLs", function()
-      local provider = assert(Settings.validateProvider({
-        name = "Gemini",
-        protocol = "gemini",
-        base_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-        api_key = "AIza-test",
-        model = "gemini-2.5-flash",
-      }))
+      local provider = assert(
+        Settings.resolveProvider(
+          assert(Settings.validateProvider({
+            name = "Gemini",
+            protocol = "gemini",
+            base_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+            model = "gemini-2.5-flash",
+          })),
+          "AIza-test"
+        )
+      )
       local req = gemini.buildRequest(provider, {
         { role = "system", content = "Stay concise." },
         { role = "user", content = "Q1" },

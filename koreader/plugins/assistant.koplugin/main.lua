@@ -52,16 +52,32 @@ function Assistant:saveSummaryAnnotation(highlight, index, summary)
   Notification:notify(gettext("Annotation saved."))
 end
 
+function Assistant:resolveActiveProvider()
+  local provider = assert(
+    self:getSettings():getActiveProvider(),
+    "active provider required to open Assistant"
+  )
+  local resolved, err =
+    require("plugins/assistant.koplugin/settings").resolveProvider(provider)
+  if not resolved then
+    require("ui/uimanager"):show(
+      require("ui/widget/infomessage"):new({ text = err })
+    )
+    return nil
+  end
+  return provider
+end
+
 function Assistant:openHighlightViewer(highlight, index)
+  local provider = self:resolveActiveProvider()
+  if not provider then
+    return nil
+  end
   local Conversation = require("plugins/assistant.koplugin/conversation")
   local ResultViewer = require("plugins/assistant.koplugin/resultviewer")
   local UIManager = require("ui/uimanager")
   local util = require("util")
   local settings = self:getSettings()
-  local provider = assert(
-    settings:getActiveProvider(),
-    "active provider required to open Assistant"
-  )
   local viewer = ResultViewer:new({
     provider = provider,
     conversation = Conversation:new({
@@ -85,14 +101,14 @@ function Assistant:openHighlightViewer(highlight, index)
 end
 
 function Assistant:openBookViewer(file, book_props)
+  local provider = self:resolveActiveProvider()
+  if not provider then
+    return nil
+  end
   local Conversation = require("plugins/assistant.koplugin/conversation")
   local ResultViewer = require("plugins/assistant.koplugin/resultviewer")
   local UIManager = require("ui/uimanager")
   local settings = self:getSettings()
-  local provider = assert(
-    settings:getActiveProvider(),
-    "active provider required to open Assistant"
-  )
   local props = self.ui.bookinfo.getDocProps(file, book_props)
   local viewer = ResultViewer:new({
     provider = provider,

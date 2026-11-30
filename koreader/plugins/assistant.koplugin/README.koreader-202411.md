@@ -17,5 +17,5 @@ This folder contains a reworked integration of `assistant.koplugin` tailored for
 - **Dropped upstream components:** Self-updater (`core/updater.lua`), runtime hooks (`core/hooks.lua`), private `core/gettext.lua` + `l10n/`, prebuilt `lib/`, external web-search tool loops, multi-notebook manager, AnkiDroid flashcards, dictionary/translator/book-description overrides, and `configuration.lua`.
 
 ## Security Notes
-- Provider API keys are stored in plain text inside `settings/assistant.lua`.
+- Provider API keys are stored in plain-text per-provider files under `assistant_keys/<provider>.txt` (outside `settings/assistant.lua`), so `settings/assistant.lua` stays free of secrets and can be safely shared or backed up across devices.
 - HTTPS requests do not verify TLS certificates, matching all HTTPS requests in this KOReader version (see `common/ssl/https.lua`).
