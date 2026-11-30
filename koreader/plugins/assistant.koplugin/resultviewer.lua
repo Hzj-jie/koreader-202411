@@ -279,6 +279,7 @@ function ResultViewer:openAskDialog()
     title = gettext("Ask"),
     input = "",
     allow_newline = true,
+    use_available_height = true,
     buttons = {
       {
         {
