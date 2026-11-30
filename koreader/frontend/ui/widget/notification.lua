@@ -95,7 +95,7 @@ end
 
 -- Display a notification popup
 function Notification:notify(arg)
-  self:showWidget(Notification:new({
+  UIManager:show(Notification:new({
     text = arg,
   }))
 end
