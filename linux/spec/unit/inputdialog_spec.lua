@@ -741,6 +741,18 @@ describe("InputDialog widget", function()
     assert.is_nil(findDialogByTitle(gettext("Enter text to search for")))
     assert.is_true(editor:isKeyboardVisible())
 
+    -- Trigger Go to line while editor keyboard is visible
+    editor:button("go").callback()
+    local goto_visible_dialog = findDialogByTitle(gettext("Enter line number"))
+    assert.is_table(goto_visible_dialog)
+    assert.is_true(UIManager:isWindowWidget(editor))
+    assert.is_falsy(editor:isKeyboardVisible())
+    assert.is_true(goto_visible_dialog:isKeyboardVisible())
+
+    assert.is_true(goto_visible_dialog:onCloseDialog())
+    assert.is_nil(findDialogByTitle(gettext("Enter line number")))
+    assert.is_true(editor:isKeyboardVisible())
+
     -- Trigger Go to line while editor keyboard is hidden
     editor:closeKeyboard()
     assert.is_falsy(editor:isKeyboardVisible())
