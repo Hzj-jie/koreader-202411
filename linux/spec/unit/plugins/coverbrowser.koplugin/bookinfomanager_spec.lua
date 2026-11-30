@@ -210,11 +210,9 @@ describe("Coverbrowser BookInfoManager module", function()
 
   describe("Cover scaling and Subprocess helpers", function()
     it("should calculate cached cover size and check validity", function()
-      if type(BookInfoManager.getCachedCoverSize) == "function" then
-        local w, h = BookInfoManager.getCachedCoverSize(800, 1200, 400, 600)
-        assert.is_number(w)
-        assert.is_number(h)
-      end
+      local w, h = BookInfoManager.getCachedCoverSize(800, 1200, 400, 600)
+      assert.are.equal(400, w)
+      assert.are.equal(600, h)
 
       local fake_info = {
         has_cover = "Y",
@@ -324,9 +322,13 @@ describe("Coverbrowser BookInfoManager module", function()
     it(
       "should handle subprocess tracking and extraction helpers safely",
       function()
-        lfs = require("libs/libkoreader-lfs")
-        local test_dir = "/tmp/test_koreader_cov_dir"
-        lfs.mkdir(test_dir)
+        local tmp_base = os.tmpname()
+        os.remove(tmp_base)
+        local test_dir = tmp_base .. "_koreader_cov_dir"
+        assert(lfs.mkdir(test_dir))
+        finally(function()
+          lfs.rmdir(test_dir)
+        end)
 
         assert.is_false(BookInfoManager:isExtractingInBackground())
         BookInfoManager:terminateBackgroundJobs()
@@ -351,29 +353,37 @@ describe("Coverbrowser BookInfoManager module", function()
         BookInfoManager:createDB()
         BookInfoManager:openDbConnection()
 
-        local sample_file = "origin/test/epub2-conform/Html401/10_2-BF-01.epub"
-        if not lfs.attributes(sample_file) then
-          sample_file = "/tmp/test_dummy_book.epub"
-          local f = io.open(sample_file, "w")
-          if f then
-            f:write("dummy")
-            f:close()
+        local tmp_base = os.tmpname()
+        os.remove(tmp_base)
+        local unreadable_file = tmp_base .. ".unknown_ext"
+        local DocumentRegistry = require("document/documentregistry")
+        local open_stub
+        finally(function()
+          if open_stub then
+            open_stub:revert()
           end
-        end
+          os.remove(unreadable_file)
+        end)
+
+        local sample_file = "spec/unit/data/epub2-conform/Html401/10_2-BF-01.epub"
+        assert.is_truthy(lfs.attributes(sample_file, "mode"))
 
         -- Extract book info with cover specs
         local ok = BookInfoManager:extractBookInfo(
           sample_file,
           { max_cover_w = 100, max_cover_h = 150 }
         )
-        assert.is_boolean(ok)
+        assert.is_true(ok)
 
         -- Query the extracted book info
         local info = BookInfoManager:getBookInfo(sample_file, false)
         assert.is_table(info)
+        assert.are.equal("Y", info.has_meta)
+        assert.is_string(info.title)
+        assert.is_true(info.filesize > 0)
+        assert.are.equal(0, info.in_progress)
 
         -- Test max_extract_tries exceeded
-        local dir, fn = util.splitFilePathName(sample_file)
         BookInfoManager:setBookInfoProperties(
           sample_file,
           { in_progress = BookInfoManager.max_extract_tries + 1 }
@@ -384,20 +394,14 @@ describe("Coverbrowser BookInfoManager module", function()
         assert.are.equal(0, tried_info.in_progress)
 
         -- Test unreadable document
-        local unreadable_file = "/tmp/unreadable_test.unknown_ext"
-        local uf = io.open(unreadable_file, "w")
-        if uf then
-          uf:write("corrupt header")
-          uf:close()
-        end
-        local DocumentRegistry = require("document/documentregistry")
-        local open_stub = stub(DocumentRegistry, "openDocument", function()
+        local uf = assert(io.open(unreadable_file, "w"))
+        uf:write("corrupt header")
+        uf:close()
+        open_stub = stub(DocumentRegistry, "openDocument", function()
           return nil
         end)
         local unread_ok = BookInfoManager:extractBookInfo(unreadable_file, nil)
         assert.is_false(unread_ok)
-        open_stub:revert()
-        os.remove(unreadable_file)
       end
     )
 
