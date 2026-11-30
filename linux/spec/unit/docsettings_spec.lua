@@ -1387,7 +1387,11 @@ describe("docsettings module", function()
     )
 
     it("populates candidates on instance when opened", function()
-      local d = docsettings:open("/tmp/test_candidate_instance.epub")
+      local tmp_dir = makeTempDir()
+      finally(function()
+        ffiutil.purgeDir(tmp_dir)
+      end)
+      local d = docsettings:open(tmp_dir .. "/test_candidate_instance.epub")
       assert.is_not_nil(d.candidates)
       assert.is_truthy(d.candidates[1].dir:find("test_candidate_instance"))
       d:close()
@@ -1410,7 +1414,11 @@ describe("docsettings module", function()
     it(
       "handles documents named metadata.<ext> without duplicate candidates",
       function()
-        local d = docsettings:open("/tmp/metadata.epub")
+        local tmp_dir = makeTempDir()
+        finally(function()
+          ffiutil.purgeDir(tmp_dir)
+        end)
+        local d = docsettings:open(tmp_dir .. "/metadata.epub")
         assert.is_not_nil(d.candidates)
         local seen = {}
         for _, cand in ipairs(d.candidates) do
@@ -1507,6 +1515,12 @@ describe("docsettings module", function()
         local f2 = io.open(dir_sdr .. "/metadata.epub.lua", "w")
         f2:write('return { ["page"] = 42, ["doc_path"] = "' .. file .. '" }\n')
         f2:close()
+
+        -- Pin corrupt candidate strictly newer than valid candidate so it is
+        -- always inspected and removed first regardless of clock ticks or order
+        local now = os.time()
+        assert(lfs.touch(dir_sdr .. "/metadata.epub.lua", now - 10, now - 10))
+        assert(lfs.touch(doc_sdr .. "/metadata.epub.lua", now, now))
 
         local d = docsettings:open(file)
         assert.are.equal(42, d:read("page"))
