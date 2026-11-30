@@ -12,6 +12,7 @@ This module translates text using Google Translate.
 local Device = require("device")
 local InfoMessage = require("ui/widget/infomessage")
 local JSON = require("json")
+local Language = require("ui/language")
 local TextViewer = require("ui/widget/textviewer")
 local UIManager = require("ui/uimanager")
 local Screen = require("device").screen
@@ -373,19 +374,10 @@ end
 
 function Translator:getTargetLanguage()
   local lang = G_reader_settings:read("translator_to_language")
-  if not lang then
-    -- Fallback to the UI language the user has selected
-    lang = G_reader_settings:read("language")
-  end
-  if lang then
-    -- convert "zh-CN" and "zh-TW" to "zh"
-    lang = lang:match("(.*)-") or lang
-    if lang == "C" then
-      lang = "en"
-    end
-    lang = lang:lower()
-  end
-  return lang or "en"
+    or Language:getCurrentLanguage()
+  -- convert "zh-CN" and "zh-TW" to "zh"
+  lang = lang:match("(.*)-") or lang
+  return lang:lower()
 end
 
 --[[--
