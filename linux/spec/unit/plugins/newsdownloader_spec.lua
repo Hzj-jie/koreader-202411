@@ -59,28 +59,16 @@ describe("NewsDownloader plugin", function()
   end)
 
   describe("Feed Config Loading & Saving", function()
-    it("should handle empty or default feed configuration", function()
-      local mock_ui = create_mock_ui()
-      local downloader = NewsDownloader:new({
-        ui = mock_ui,
-      })
-
-      if type(downloader.readFeedConfig) == "function" then
-        local feeds = downloader:readFeedConfig()
-        assert.is_table(feeds)
-      end
-    end)
-
-    it("should register dispatcher actions", function()
+    it("should initialize settings and feed config file", function()
       local downloader = NewsDownloader:new({
         ui = create_mock_ui(),
+        path = "plugins/newsdownloader.koplugin",
       })
-      if type(downloader.onDispatcherRegisterActions) == "function" then
-        downloader:onDispatcherRegisterActions()
-      end
-      if type(downloader.onShowNewsMenu) == "function" then
-        assert.is_function(downloader.onShowNewsMenu)
-      end
+
+      downloader:lazyInitialization()
+      assert.are.equal(NewsDownloader.getSettings(), downloader.settings)
+      assert.is_string(downloader.feed_config_path)
+      assert.is_table(dofile(downloader.feed_config_path))
     end)
   end)
 

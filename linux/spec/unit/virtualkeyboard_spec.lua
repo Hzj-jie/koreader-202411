@@ -493,18 +493,26 @@ describe("VirtualKeyboard component", function()
     UIManager:close(vk2)
   end)
 
-  it("should handle layout change and key repetition safely", function()
-    local mock_inputbox = createMockInputbox()
+  it("should switch keyboard layout via setKeyboardLayout", function()
     local vk = VirtualKeyboard:new({
-      inputbox = mock_inputbox,
+      inputbox = createMockInputbox(),
       width = 600,
       height = 300,
     })
+    local orig_layout = G_reader_settings:read("keyboard_layout")
+    finally(function()
+      vk:setVisibility(false)
+      if orig_layout == nil then
+        G_reader_settings:delete("keyboard_layout")
+      else
+        G_reader_settings:save("keyboard_layout", orig_layout)
+      end
+    end)
+
     vk:setVisibility(true)
-    if type(vk.changeLayout) == "function" then
-      vk:changeLayout("es")
-    end
-    vk:setVisibility(false)
+    vk:setKeyboardLayout("es")
+    assert.are.equal("es", vk:getKeyboardLayout())
+    assert.are.equal("es", G_reader_settings:read("keyboard_layout"))
   end)
 
   it(
