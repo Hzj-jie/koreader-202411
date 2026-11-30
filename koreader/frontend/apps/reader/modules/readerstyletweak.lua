@@ -1271,7 +1271,6 @@ function ReaderStyleTweak:editBookTweak(menu)
                                 return
                               end
                               UIManager:close(sub_suggestions_popup_widget)
-                              UIManager:close(suggestions_popup_widget)
                               editor:addTextToInput(sub_title)
                             end,
                             hold_callback = sub_description
@@ -1283,26 +1282,31 @@ function ReaderStyleTweak:editBookTweak(menu)
                           },
                         })
                       end
-                      local anchor_func = function()
-                        local d = suggestions_popup_widget
-                          :getButtonById(title).dimen
-                          :copy()
-                        if BD.mirroredUILayout() then
-                          d.x = d.x - d.w + Size.padding.default
-                        else
-                          d.x = d.x + d.w - Size.padding.default
-                        end
-                        -- As we don't know if we will pop up or down, anchor it on the middle of the item
-                        d.y = d.y + math.floor(d.h / 2)
-                        d.h = 1
-                        return d, true
+                      local anchor_rect = suggestions_popup_widget
+                        :getButtonById(title).dimen
+                        :copy()
+                      if BD.mirroredUILayout() then
+                        anchor_rect.x = anchor_rect.x
+                          - anchor_rect.w
+                          + Size.padding.default
+                      else
+                        anchor_rect.x = anchor_rect.x
+                          + anchor_rect.w
+                          - Size.padding.default
                       end
+                      -- As we don't know if we will pop up or down, anchor it on the middle of the item
+                      anchor_rect.y = anchor_rect.y
+                        + math.floor(anchor_rect.h / 2)
+                      anchor_rect.h = 1
+                      UIManager:close(suggestions_popup_widget)
                       sub_suggestions_popup_widget = ButtonDialog:new({
                         modal = true, -- needed when keyboard is shown
                         width = math.floor(Screen:getWidth() * 0.9), -- max width, will get smaller
                         shrink_unneeded_width = true,
                         buttons = sub_buttons,
-                        anchor = anchor_func,
+                        anchor = function()
+                          return anchor_rect:copy(), true
+                        end,
                       })
                       self:showWidget(sub_suggestions_popup_widget)
                     end

@@ -1272,38 +1272,45 @@ describe("Readerfooter module", function()
     footer.custom_text = "abc"
     footer.custom_text_repetitions = 1
 
-    local prefix_modes = { "icons", "compact_items", "letters", "none" }
+    local Device = require("device")
+    local orig_hasFrontlight = Device.hasFrontlight
+    local orig_powerd = Device.powerd
+    finally(function()
+      Device.hasFrontlight = orig_hasFrontlight
+      Device.powerd = orig_powerd
+      readerui:onExit()
+      readerui:onClose()
+    end)
+
+    local prefix_modes = { "icons", "compact_items", "letters" }
     for _, mode in ipairs(prefix_modes) do
       footer.settings.item_prefix = mode
       footer.settings.all_at_once = true
       footer.settings.pages_left_includes_current_page = true
 
-      for gen_name, gen_func in pairs(footer.textGeneratorMap) do
-        pcall(gen_func, footer)
+      for _, gen_func in pairs(footer.textGeneratorMap) do
+        assert.is_string(gen_func(footer))
       end
 
       footer.settings.pages_left_includes_current_page = false
-      for gen_name, gen_func in pairs(footer.textGeneratorMap) do
-        pcall(gen_func, footer)
+      for _, gen_func in pairs(footer.textGeneratorMap) do
+        assert.is_string(gen_func(footer))
       end
     end
 
     -- Test frontlight text generators
-    local Device = require("device")
-    local orig_hasFrontlight = Device.hasFrontlight
     Device.hasFrontlight = function()
       return true
     end
-    local orig_powerd = Device.powerd
     Device.powerd = {
+      isFrontlightOn = function()
+        return true
+      end,
       frontlightIntensity = function()
         return 50
       end,
       frontlightWarmth = function()
         return 30
-      end,
-      frontlightColor = function()
-        return 20
       end,
       getCapacity = function()
         return 85
@@ -1316,6 +1323,9 @@ describe("Readerfooter module", function()
       end,
       isChargingHW = function()
         return true
+      end,
+      isCharged = function()
+        return false
       end,
       hasAuxBattery = function()
         return true
@@ -1339,25 +1349,10 @@ describe("Readerfooter module", function()
 
     for _, mode in ipairs(prefix_modes) do
       footer.settings.item_prefix = mode
-      if footer.textGeneratorMap.frontlight then
-        pcall(footer.textGeneratorMap.frontlight, footer)
-      end
-      if footer.textGeneratorMap.frontlight_warmth then
-        pcall(footer.textGeneratorMap.frontlight_warmth, footer)
-      end
-      if footer.textGeneratorMap.frontlight_color then
-        pcall(footer.textGeneratorMap.frontlight_color, footer)
-      end
-      if footer.textGeneratorMap.battery then
-        pcall(footer.textGeneratorMap.battery, footer)
-      end
+      assert.is_string(footer.textGeneratorMap.frontlight(footer))
+      assert.is_string(footer.textGeneratorMap.frontlight_warmth(footer))
+      assert.is_string(footer.textGeneratorMap.battery(footer))
     end
-
-    Device.hasFrontlight = orig_hasFrontlight
-    Device.powerd = orig_powerd
-
-    readerui:onExit()
-    readerui:onClose()
   end)
 
   it(

@@ -92,6 +92,10 @@ describe("ReaderBack module", function()
       ui = mock_ui,
     })
     readerback:onReadSettings()
+    finally(function()
+      G_reader_settings:delete("back_in_reader")
+      G_reader_settings:delete("back_to_exit")
+    end)
 
     -- Test _addPreviousLocationToStack and stack capping
     readerback.cur_location = { xpointer = "/1/1" }
@@ -126,9 +130,6 @@ describe("ReaderBack module", function()
     -- Test back_to_exit == "always"
     G_reader_settings:save("back_to_exit", "always")
     assert.is_true(readerback:onBack())
-
-    G_reader_settings:delete("back_in_reader")
-    G_reader_settings:delete("back_to_exit")
   end)
 
   it(
@@ -138,6 +139,11 @@ describe("ReaderBack module", function()
       local broadcast_events = {}
       stub(UIManager, "broadcastEvent", function(self, event)
         table.insert(broadcast_events, event.handler)
+      end)
+      finally(function()
+        G_reader_settings:delete("back_in_reader")
+        G_reader_settings:delete("back_to_exit")
+        UIManager.broadcastEvent:revert()
       end)
 
       local shown_widget
@@ -174,10 +180,6 @@ describe("ReaderBack module", function()
       assert.is_function(shown_widget.ok_callback)
       shown_widget.ok_callback()
       assert.are.equal("onExit", broadcast_events[#broadcast_events])
-
-      G_reader_settings:delete("back_in_reader")
-      G_reader_settings:delete("back_to_exit")
-      UIManager.broadcastEvent:revert()
     end
   )
 

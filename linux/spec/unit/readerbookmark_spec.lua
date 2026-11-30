@@ -677,34 +677,44 @@ describe("ReaderBookmark module", function()
         local fake_menu = {}
         bookmark_mod:addToMainMenu(fake_menu)
 
+        local function closeAboveReaderUI()
+          while #UIManager._window_stack > 0 do
+            local w = UIManager._window_stack[#UIManager._window_stack].widget
+            if w == readerui then
+              break
+            end
+            UIManager:close(w)
+          end
+        end
+
         local function walk_menu(tbl)
           for _, item in ipairs(tbl) do
             if item.text_func then
-              pcall(item.text_func)
+              assert.is_string(item.text_func())
             end
             if item.checked_func then
-              pcall(item.checked_func)
+              item.checked_func()
             end
             if item.enabled_func then
-              pcall(item.enabled_func)
+              item.enabled_func()
             end
             if item.callback then
-              pcall(
-                item.callback,
-                { updateItems = function() end, closeMenu = function() end }
-              )
+              item.callback({
+                updateItems = function() end,
+                closeMenu = function() end,
+              })
               local top = UIManager._window_stack[#UIManager._window_stack]
               if top and top.widget and top.widget ~= readerui then
                 if top.widget.ok_callback then
-                  pcall(top.widget.ok_callback)
+                  top.widget.ok_callback()
                 end
                 if top.widget.callback then
-                  pcall(top.widget.callback, top.widget)
+                  top.widget.callback(top.widget)
                 end
                 if top.widget.extra_callback then
-                  pcall(top.widget.extra_callback)
+                  top.widget.extra_callback()
                 end
-                UIManager:close(top.widget)
+                closeAboveReaderUI()
               end
             end
             if item.sub_item_table then
@@ -721,7 +731,7 @@ describe("ReaderBookmark module", function()
         end
 
         if fake_menu.bookmarks and fake_menu.bookmarks.callback then
-          pcall(fake_menu.bookmarks.callback)
+          fake_menu.bookmarks.callback()
           if bookmark_mod.bookmark_menu then
             UIManager:close(bookmark_mod.bookmark_menu)
             bookmark_mod.bookmark_menu = nil
@@ -729,32 +739,28 @@ describe("ReaderBookmark module", function()
         end
 
         if fake_menu.toggle_bookmark and fake_menu.toggle_bookmark.callback then
-          pcall(fake_menu.toggle_bookmark.text_func)
-          pcall(fake_menu.toggle_bookmark.callback)
+          assert.is_string(fake_menu.toggle_bookmark.text_func())
+          fake_menu.toggle_bookmark.callback()
         end
 
         if fake_menu.bookmark_browsing_mode then
           if fake_menu.bookmark_browsing_mode.checked_func then
-            pcall(fake_menu.bookmark_browsing_mode.checked_func)
+            fake_menu.bookmark_browsing_mode.checked_func()
           end
           if fake_menu.bookmark_browsing_mode.callback then
-            pcall(
-              fake_menu.bookmark_browsing_mode.callback,
-              { closeMenu = function() end }
-            )
+            fake_menu.bookmark_browsing_mode.callback({
+              closeMenu = function() end,
+            })
           end
         end
 
         if fake_menu.bookmark_search then
           if fake_menu.bookmark_search.enabled_func then
-            pcall(fake_menu.bookmark_search.enabled_func)
+            fake_menu.bookmark_search.enabled_func()
           end
           if fake_menu.bookmark_search.callback then
-            pcall(fake_menu.bookmark_search.callback)
-            local top = UIManager._window_stack[#UIManager._window_stack]
-            if top and top.widget and top.widget ~= readerui then
-              UIManager:close(top.widget)
-            end
+            fake_menu.bookmark_search.callback()
+            closeAboveReaderUI()
           end
         end
       end
@@ -763,6 +769,27 @@ describe("ReaderBookmark module", function()
     it(
       "should exercise bookmark list dialog, selection mode, and batch operations",
       function()
+        local gettext = require("gettext")
+        local function closeAbove(target)
+          while #UIManager._window_stack > 0 do
+            local w = UIManager._window_stack[#UIManager._window_stack].widget
+            if w == readerui or w == target then
+              break
+            end
+            UIManager:close(w)
+          end
+        end
+        local function findButtonByText(buttons, label)
+          for _, row in ipairs(buttons) do
+            for _, btn in ipairs(row) do
+              if btn.text == label then
+                return btn
+              end
+            end
+          end
+          return nil
+        end
+
         -- Create real bookmarks in EPUB
         readerui.rolling:onGotoPage(2)
         bookmark_mod:toggleBookmark()
@@ -786,124 +813,171 @@ describe("ReaderBookmark module", function()
         bm_menu:onMenuSelect(item)
         assert.is_nil(item.dim)
 
-        -- Left button tap in select mode
+        -- Exercise select-mode left-button actions cleanly, reopening the menu for each
         bm_menu.select_count = 1
         bm_menu.item_table[1].dim = true
-        bm_menu:onLeftButtonTap()
-        local top = UIManager._window_stack[#UIManager._window_stack]
-        if top and top.widget and top.widget ~= readerui then
-          local btns = top.widget.buttons
-          for _, row in ipairs(btns) do
-            for _, btn in ipairs(row) do
-              if btn.callback and btn.enabled ~= false then
-                pcall(btn.callback)
-                local confirm =
-                  UIManager._window_stack[#UIManager._window_stack]
-                if
-                  confirm
-                  and confirm.widget
-                  and confirm.widget ~= readerui
-                  and confirm.widget.ok_callback
-                then
-                  pcall(confirm.widget.ok_callback)
-                end
-              end
-            end
-          end
-          UIManager:close(top.widget)
+        for _, label in ipairs({
+          gettext("Select all"),
+          gettext("Deselect all"),
+          gettext("Select page"),
+        }) do
+          bm_menu:onLeftButtonTap()
+          local dlg = UIManager:getTopmostVisibleWidget()
+          local btn = findButtonByText(dlg.buttons, label)
+          assert.is_table(btn)
+          assert.is_true(btn.enabled ~= false)
+          btn.callback()
+          assert.is_false(UIManager:isWindowWidget(dlg))
         end
 
-        -- Exit select mode
-        bm_menu:toggleSelectMode()
-
-        -- Left button tap in normal mode
+        -- Exercise Delete note confirmation
         bm_menu:onLeftButtonTap()
-        top = UIManager._window_stack[#UIManager._window_stack]
-        if top and top.widget and top.widget ~= readerui then
-          local btns = top.widget.buttons
-          for _, row in ipairs(btns) do
-            for _, btn in ipairs(row) do
-              if btn.callback and btn.enabled ~= false then
-                pcall(btn.callback)
-              end
-            end
-          end
-          UIManager:close(top.widget)
+        local dlg = UIManager:getTopmostVisibleWidget()
+        local del_note_btn =
+          findButtonByText(dlg.buttons, gettext("Delete note"))
+        assert.is_table(del_note_btn)
+        del_note_btn.callback()
+        local confirm = UIManager:getTopmostVisibleWidget()
+        assert.is_function(confirm.ok_callback)
+        confirm.ok_callback()
+        UIManager:closeIfShown(confirm)
+        bm_menu = bookmark_mod.bookmark_menu[1]
+
+        -- Re-enter select mode and exercise Remove confirmation on one item
+        local count_before = #bm_menu.item_table
+        bm_menu:onLeftButtonHold()
+        bm_menu:onMenuSelect(bm_menu.item_table[1])
+        bm_menu:onLeftButtonTap()
+        dlg = UIManager:getTopmostVisibleWidget()
+        local remove_btn = findButtonByText(dlg.buttons, gettext("Remove"))
+        assert.is_table(remove_btn)
+        remove_btn.callback()
+        confirm = UIManager:getTopmostVisibleWidget()
+        assert.is_function(confirm.ok_callback)
+        confirm.ok_callback()
+        UIManager:closeIfShown(confirm)
+        assert.are.equal(count_before - 1, #bm_menu.item_table)
+
+        -- Exercise normal-mode left-button actions cleanly
+        for _, label in ipairs({
+          gettext("All (reset filters)"),
+          gettext("Filter by edited highlighted text"),
+          gettext("Filter by highlight style"),
+        }) do
+          bm_menu = bookmark_mod.bookmark_menu[1]
+          bm_menu:onLeftButtonTap()
+          dlg = UIManager:getTopmostVisibleWidget()
+          local btn = findButtonByText(dlg.buttons, label)
+          assert.is_table(btn)
+          btn.callback()
+          closeAbove(bookmark_mod.bookmark_menu)
         end
 
         -- Close bookmark menu
-        if bm_menu.close_callback then
-          bm_menu.close_callback()
-        end
+        closeAbove(readerui)
       end
     )
 
     it(
       "should exercise bookmark details, text editing, notes, and pagination",
       function()
-        -- Ensure we have annotations
+        local gettext = require("gettext")
+        local function closeAbove(target)
+          while #UIManager._window_stack > 0 do
+            local w = UIManager._window_stack[#UIManager._window_stack].widget
+            if w == readerui or w == target then
+              break
+            end
+            UIManager:close(w)
+          end
+        end
+        local function findButtonByText(buttons_table, label)
+          for _, row in ipairs(buttons_table) do
+            for _, btn in ipairs(row) do
+              if btn.text == label then
+                return btn
+              end
+            end
+          end
+          return nil
+        end
+
+        -- Ensure we have at least two annotations for pagination and removal
         readerui.rolling:onGotoPage(3)
+        bookmark_mod:toggleBookmark()
+        readerui.rolling:onGotoPage(6)
         bookmark_mod:toggleBookmark()
 
         bookmark_mod:onShowBookmark()
         local bm_menu = bookmark_mod.bookmark_menu[1]
-        local item = bm_menu.item_table[1]
-        bm_menu:onMenuHold(item)
+        local initial_count = #bm_menu.item_table
+        assert.is_true(initial_count >= 2)
+        bm_menu:onMenuHold(bm_menu.item_table[1])
 
-        local top = UIManager._window_stack[#UIManager._window_stack]
-        if top and top.widget and top.widget ~= readerui then
-          local details_widget = top.widget
-          if details_widget.buttons_table then
-            for _, row in ipairs(details_widget.buttons_table) do
-              for _, btn in ipairs(row) do
-                if btn.callback and btn.enabled ~= false then
-                  pcall(btn.callback)
-                  local sub = UIManager._window_stack[#UIManager._window_stack]
-                  if
-                    sub
-                    and sub.widget
-                    and sub.widget ~= readerui
-                    and sub.widget ~= details_widget
-                  then
-                    if sub.widget.ok_callback then
-                      pcall(sub.widget.ok_callback)
-                    end
-                    if sub.widget.callback then
-                      pcall(sub.widget.callback, sub.widget)
-                    end
-                    UIManager:close(sub.widget)
-                  end
-                end
-              end
-            end
-          end
-          UIManager:close(details_widget)
-        end
+        local details_widget = UIManager:getTopmostVisibleWidget()
+        assert.is_table(details_widget)
+        assert.is_table(details_widget.buttons_table)
 
-        if bm_menu.close_callback then
-          bm_menu.close_callback()
-        end
+        -- Exercise Add note button and close the note editor cleanly
+        local add_note_btn =
+          findButtonByText(details_widget.buttons_table, gettext("Add note"))
+        assert.is_table(add_note_btn)
+        add_note_btn.callback()
+        closeAbove(details_widget)
+
+        -- Exercise forward pagination button (replaces details_widget)
+        local next_btn = findButtonByText(details_widget.buttons_table, "▷")
+        assert.is_table(next_btn)
+        assert.is_true(next_btn.enabled)
+        next_btn.callback()
+        details_widget = UIManager:getTopmostVisibleWidget()
+        assert.is_table(details_widget)
+
+        -- Exercise Remove bookmark button last and confirm deletion
+        local remove_btn = findButtonByText(
+          details_widget.buttons_table,
+          gettext("Remove bookmark")
+        )
+        assert.is_table(remove_btn)
+        remove_btn.callback()
+        local confirm = UIManager:getTopmostVisibleWidget()
+        assert.is_function(confirm.ok_callback)
+        confirm.ok_callback()
+        UIManager:closeIfShown(confirm)
+        assert.are.equal(initial_count - 1, #bm_menu.item_table)
+
+        closeAbove(readerui)
       end
     )
 
     it("should exercise search bookmark dialog and filter options", function()
+      local gettext = require("gettext")
       bookmark_mod:onSearchBookmark()
-      local top = UIManager._window_stack[#UIManager._window_stack]
-      if top and top.widget and top.widget ~= readerui then
-        local dlg = top.widget
-        if dlg.input_widget and dlg.input_widget.setText then
-          dlg.input_widget:setText("chapter")
+      local dlg
+      for i = #UIManager._window_stack, 1, -1 do
+        local w = UIManager._window_stack[i].widget
+        if w and w.buttons and w ~= readerui then
+          dlg = w
+          break
         end
-        if dlg.buttons then
-          for _, row in ipairs(dlg.buttons) do
-            for _, btn in ipairs(row) do
-              if btn.text == "Search" and btn.callback then
-                pcall(btn.callback)
-              end
-            end
+      end
+      assert.is_table(dlg)
+      if dlg.input_widget and dlg.input_widget.setText then
+        dlg.input_widget:setText("chapter")
+      end
+      for _, row in ipairs(dlg.buttons) do
+        for _, btn in ipairs(row) do
+          if btn.text == gettext("Search") and btn.callback then
+            btn.callback()
           end
         end
-        UIManager:close(dlg)
+      end
+      while #UIManager._window_stack > 0 do
+        local w = UIManager._window_stack[#UIManager._window_stack].widget
+        if w == readerui then
+          break
+        end
+        UIManager:close(w)
       end
 
       -- Open bookmark menu to test filterByEditedText and filterByHighlightStyle
@@ -911,7 +985,7 @@ describe("ReaderBookmark module", function()
       if bookmark_mod.bookmark_menu then
         bookmark_mod:filterByEditedText()
         bookmark_mod:filterByHighlightStyle()
-        top = UIManager._window_stack[#UIManager._window_stack]
+        local top = UIManager._window_stack[#UIManager._window_stack]
         if
           top
           and top.widget
@@ -953,6 +1027,9 @@ describe("ReaderBookmark module", function()
       function()
         local dirty_called, dirty_func
         local orig_setDirty = UIManager.setDirty
+        finally(function()
+          UIManager.setDirty = orig_setDirty
+        end)
         UIManager.setDirty = function(self, target, mode_or_func)
           dirty_called = true
           if type(mode_or_func) == "function" then
@@ -965,7 +1042,7 @@ describe("ReaderBookmark module", function()
         bookmark_mod:onToggleBookmark()
         assert.is_true(dirty_called)
         if dirty_func then
-          local mode, region = dirty_func()
+          local mode, _ = dirty_func()
           assert.are.equal("ui", mode)
         end
 
@@ -977,15 +1054,13 @@ describe("ReaderBookmark module", function()
           local top_w = UIManager._window_stack[#UIManager._window_stack].widget
           if top_w ~= readerui then
             if top_w.dismiss_callback then
-              pcall(top_w.dismiss_callback)
+              top_w.dismiss_callback()
             end
             UIManager:close(top_w)
           else
             break
           end
         end
-
-        UIManager.setDirty = orig_setDirty
       end
     )
 

@@ -50,10 +50,6 @@ function util.isMonkeyTestAllowedPath(path)
     or path:find("help")
 end
 
-function util.getSourceDir()
-  return assert(debug.getinfo(2, "S").source:match("^@(.+)/[^/]+$"))
-end
-
 if util.isTesting() then
   --- Clear all the elements from an array without reassignment.
   --- @table t the array to be cleared
