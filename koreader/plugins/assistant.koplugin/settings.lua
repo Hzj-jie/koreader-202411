@@ -26,10 +26,6 @@ local DEFAULT_ANNOTATE_PROMPT =
   .. "markdown, headings, bullet points, or lists."
 
 local function defaultHighlightPrompts()
-  local ui_lang = G_reader_settings:read("language") or "en"
-  if ui_lang == "C" then
-    ui_lang = "en"
-  end
   return {
     {
       text = gettext("Explain"),
@@ -38,7 +34,7 @@ local function defaultHighlightPrompts()
     {
       text = gettext("Translate"),
       prompt = "Translate the highlighted passage from the book's language into "
-        .. Language:getLanguageName(ui_lang)
+        .. Language:getLanguageName(Language:getCurrentLanguage())
         .. " naturally and concisely.",
     },
     {
