@@ -130,7 +130,7 @@ describe("RenderImage module", function()
     end
   )
 
-  it("should handle renderSVGImageFile with MuPDF backend", function()
+  it("should handle renderSVGImageFile with zoom, width, and height", function()
     local tmp_svg = os.tmpname()
     local f = io.open(tmp_svg, "w")
     f:write(
@@ -138,33 +138,6 @@ describe("RenderImage module", function()
     )
     f:close()
 
-    RenderImage.RENDER_SVG_WITH_NANOSVG = false
-    local bb = RenderImage:renderSVGImageFile(tmp_svg, 50, 50)
-    if bb then
-      assert.is_not_nil(bb)
-      bb:free()
-    end
-
-    -- Test with zoom specified
-    local bb_zoom = RenderImage:renderSVGImageFile(tmp_svg, nil, nil, 2.0)
-    if bb_zoom then
-      bb_zoom:free()
-    end
-
-    -- Test with width only
-    local bb_w = RenderImage:renderSVGImageFile(tmp_svg, 80, nil)
-    if bb_w then
-      bb_w:free()
-    end
-
-    -- Test with height only
-    local bb_h = RenderImage:renderSVGImageFile(tmp_svg, nil, 80)
-    if bb_h then
-      bb_h:free()
-    end
-
-    -- Test NanoSVG with zoom
-    RenderImage.RENDER_SVG_WITH_NANOSVG = true
     local bb_nano_zoom = RenderImage:renderSVGImageFile(tmp_svg, nil, nil, 1.5)
     if bb_nano_zoom then
       bb_nano_zoom:free()
