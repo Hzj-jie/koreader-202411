@@ -663,8 +663,27 @@ describe("AutoWarmth plugin tests", function()
     )
 
     it("should register dispatcher actions safely", function()
-      if type(AutoWarmth.onDispatcherRegisterActions) == "function" then
-        AutoWarmth:onDispatcherRegisterActions()
+      local Dispatcher = require("dispatcher")
+      local registered = {}
+      stub(Dispatcher, "registerAction", function(_, name, action)
+        registered[name] = action
+      end)
+      finally(function()
+        Dispatcher.registerAction:revert()
+      end)
+
+      AutoWarmth:onDispatcherRegisterActions()
+
+      for _, name in ipairs({
+        "show_ephemeris",
+        "auto_warmth_off",
+        "auto_warmth_activate_sun",
+        "auto_warmth_activate_schedule",
+        "auto_warmth_activate_closer_midnight",
+        "auto_warmth_activate_closer_noon",
+        "auto_warmth_cycle_trough",
+      }) do
+        assert.is_table(registered[name])
       end
     end)
 
@@ -675,6 +694,10 @@ describe("AutoWarmth plugin tests", function()
         local orig_close = UIManager.close
         UIManager.show = function() end
         UIManager.close = function() end
+        finally(function()
+          UIManager.show = orig_show
+          UIManager.close = orig_close
+        end)
 
         -- Add to main menu
         local menu_items = {}
@@ -749,9 +772,6 @@ describe("AutoWarmth plugin tests", function()
         -- Night mode and frontlight event toggles
         AutoWarmth:_onToggleNightMode()
         AutoWarmth:_onToggleFrontlight()
-
-        UIManager.show = orig_show
-        UIManager.close = orig_close
       end
     )
   end)
