@@ -136,8 +136,8 @@ describe("ReaderCoptListener module", function()
       local listener = ReaderCoptListener:new({
         document = doc,
         view = { view_mode = "page" },
-        showWidget = function() end,
         ui = {
+          showWidget = function() end,
           view = {
             footer = {
               pageno = 1,
@@ -408,7 +408,7 @@ describe("ReaderCoptListener module", function()
         )
 
         local shown_widget = nil
-        listener.showWidget = function(self_l, widget)
+        listener.ui.showWidget = function(self_ui, widget)
           shown_widget = widget
         end
 
@@ -418,4 +418,60 @@ describe("ReaderCoptListener module", function()
       end
     )
   end)
+
+  it(
+    "shows alt status bar font size spinner through ReaderUI and cleans it up on exit",
+    function()
+      local base = os.tmpname()
+      os.remove(base)
+      local epub_copy = base .. ".epub"
+      require("ffi/util").copyFile("spec/front/unit/data/leaves.epub", epub_copy)
+
+      local orig_font_size =
+        G_reader_settings:read("cre_header_status_font_size")
+      G_reader_settings:save("cre_header_status_font_size", 18)
+
+      local readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(epub_copy),
+      })
+      local spinner
+      finally(function()
+        if spinner then
+          UIManager:closeIfShown(spinner)
+        end
+        if UIManager:isWindowWidget(readerui) then
+          readerui:onExit()
+        end
+        G_reader_settings:save("cre_header_status_font_size", orig_font_size)
+        require("docsettings"):open(epub_copy):purge()
+        os.remove(epub_copy)
+      end)
+
+      local expected_label = T(gettext("Font size: %1"), 18)
+      local font_size_item
+      for _, item in ipairs(
+        readerui.crelistener:getAltStatusBarMenu().sub_item_table
+      ) do
+        if item.text_func and item.text_func() == expected_label then
+          font_size_item = item
+          break
+        end
+      end
+      assert.is_table(font_size_item)
+
+      font_size_item.callback()
+      spinner = UIManager:getTopmostVisibleWidget()
+      assert.is_table(spinner)
+      assert.are.equal(gettext("Size of top status bar"), spinner.title_text)
+      assert.are.equal(18, spinner.value)
+      assert.is_true(UIManager:isWindowWidget(spinner))
+
+      spinner.callback({ value = 22 })
+      assert.are.equal(22, G_reader_settings:read("cre_header_status_font_size"))
+
+      readerui:onExit()
+      assert.is_false(UIManager:isWindowWidget(spinner))
+    end
+  )
 end)
