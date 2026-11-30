@@ -10,6 +10,12 @@ describe("RenderImage module", function()
     Blitbuffer = require("ffi/blitbuffer")
   end)
 
+  -- Run before any MuPDF test so a fallback to old libwrap-mupdf.so reproduces the crash reliably.
+  it("should return nil for damaged WebP image data without crashing", function()
+    local damaged_webp = "RIFF\0\0\0\0WEBPgarbage"
+    assert.is_nil(RenderImage:renderImageData(damaged_webp, #damaged_webp))
+  end)
+
   it("should handle invalid image data gracefully", function()
     local result = RenderImage:renderImageData(nil, 0)
     assert.is_nil(result)

@@ -62,17 +62,15 @@ function RenderImage:renderImageData(data, size, want_frames, width, height)
   elseif header == "RIFF" then
     -- (The header should be "RIFFxxxxWEBPVP8", but we let libwebp check for what's after "RIFF".)
     logger.dbg("possible WebP file provided, renderImageData: using libwebp")
-    local image = self:renderWebpImageDataWithLibwebp(
+    -- TODO: Temporary workaround to avoid crashing in old libwrap-mupdf.so
+    -- on damaged WebP images; revert once the new libwrap-mupdf.so is active.
+    return self:renderWebpImageDataWithLibwebp(
       data,
       size,
       want_frames,
       width,
       height
     )
-    if image then
-      return image
-    end
-    -- fallback to rendering with MuPDF
   elseif header == "<svg" or header == "<?xm" then
     logger.dbg("possible SVG file provided, renderImageData: using crengine")
     local image = self:renderSVGImageDataWithCRengine(data, size, width, height)

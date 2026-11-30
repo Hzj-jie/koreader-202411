@@ -690,4 +690,69 @@ describe("InputDialog widget", function()
       end
     )
   end)
+
+  it("opens nested Find and Go to line dialogs and restores keyboard visibility", function()
+    local UIManager = require("ui/uimanager")
+    local gettext = require("gettext")
+    local editor = InputDialog:new({
+      title = "Editor",
+      input = "line 1\nline 2\nline 3",
+      allow_newline = true,
+      fullscreen = true,
+      add_nav_bar = true,
+    })
+    finally(function()
+      while #UIManager._window_stack > 0 do
+        UIManager:close(UIManager._window_stack[#UIManager._window_stack].widget)
+      end
+    end)
+
+    local function findDialogByTitle(title)
+      for i = #UIManager._window_stack, 1, -1 do
+        local w = UIManager._window_stack[i].widget
+        if w.title == title then
+          return w
+        end
+      end
+    end
+
+    UIManager:show(editor)
+    assert.is_true(editor:isKeyboardVisible())
+
+    -- Trigger Find while editor keyboard is visible
+    local find_btn
+    for _, row in ipairs(editor.buttons) do
+      for _, btn in ipairs(row) do
+        if btn.text == gettext("Find") then
+          find_btn = btn
+        end
+      end
+    end
+    assert.is_table(find_btn)
+
+    find_btn.callback()
+    local find_dialog = findDialogByTitle(gettext("Enter text to search for"))
+    assert.is_table(find_dialog)
+    assert.is_true(UIManager:isWindowWidget(editor))
+    assert.is_falsy(editor:isKeyboardVisible())
+    assert.is_true(find_dialog:isKeyboardVisible())
+
+    assert.is_true(find_dialog:onCloseDialog())
+    assert.is_nil(findDialogByTitle(gettext("Enter text to search for")))
+    assert.is_true(editor:isKeyboardVisible())
+
+    -- Trigger Go to line while editor keyboard is hidden
+    editor:closeKeyboard()
+    assert.is_falsy(editor:isKeyboardVisible())
+    editor:button("go").callback()
+
+    local goto_dialog = findDialogByTitle(gettext("Enter line number"))
+    assert.is_table(goto_dialog)
+    assert.is_true(UIManager:isWindowWidget(editor))
+    assert.is_true(goto_dialog:isKeyboardVisible())
+
+    assert.is_true(goto_dialog:onCloseDialog())
+    assert.is_nil(findDialogByTitle(gettext("Enter line number")))
+    assert.is_falsy(editor:isKeyboardVisible())
+  end)
 end)
