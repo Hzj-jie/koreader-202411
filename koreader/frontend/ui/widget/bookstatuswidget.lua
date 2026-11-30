@@ -581,7 +581,7 @@ function BookStatusWidget:onSwitchFocus(_inputbox)
     input = self.input_note:getText(),
     scroll = true,
     allow_newline = true,
-    text_height = Screen:scaleBySize(150),
+    text_height = math.floor(Screen:getHeight() * 0.2),
     buttons = {
       {
         {
