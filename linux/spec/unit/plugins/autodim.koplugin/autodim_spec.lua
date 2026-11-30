@@ -154,6 +154,12 @@ describe("AutoDim widget tests", function()
     assert.is_nil(AutoDim.origin_fl)
   end)
 
+  it("onDeviceIdling does nothing when AutoDim is disabled", function()
+    G_named_settings.set.autodim_starttime_minutes(nil)
+    AutoDim:onDeviceIdling()
+    assert.is_nil(AutoDim.trap_widget)
+  end)
+
   it(
     "broadcasts DeviceBusy exactly once on user action while idle, and never when not idle",
     function()
@@ -188,6 +194,35 @@ describe("AutoDim widget tests", function()
     end
   )
 
+  it(
+    "_rampTask leaves trap_widget shown on user action until tap dismiss",
+    function()
+      Device:getPowerDevice():setIntensity(10)
+
+      MockTime:increase(301)
+      UIManager:handleInput()
+      assert.is_not_nil(AutoDim.trap_widget)
+      assert.is_true(UIManager.DeviceIdling)
+
+      -- Touch-down bumps last user action time before tap dismiss
+      UIManager:updateLastUserActionTime()
+      assert.is_false(UIManager.DeviceIdling)
+
+      local fl_after_busy = Device:getPowerDevice():frontlightIntensity()
+      MockTime:increase(1)
+      UIManager:handleInput()
+      assert.are.equal(
+        fl_after_busy,
+        Device:getPowerDevice():frontlightIntensity()
+      )
+
+      -- Tap dismiss restores intensity
+      AutoDim.trap_widget:onTapDismiss()
+      assert.is_nil(AutoDim.trap_widget)
+      assert.are.equal(10, Device:getPowerDevice():frontlightIntensity())
+    end
+  )
+
   describe("Main menu and spin dialog configuration", function()
     it("should register menu item with text and checked functions", function()
       local menu_items = {}
@@ -216,6 +251,9 @@ describe("AutoDim widget tests", function()
         UIManager.show = function(_, w)
           shown_dialog = w
         end
+        finally(function()
+          UIManager.show = orig_show
+        end)
 
         local menu_updated = false
         local mock_menu = {
@@ -239,8 +277,6 @@ describe("AutoDim widget tests", function()
         shown_dialog.extra_callback()
         assert.is_false(G_named_settings.has.autodim_starttime_minutes())
         assert.is_true(menu_updated)
-
-        UIManager.show = orig_show
       end
     )
   end)
@@ -271,11 +307,17 @@ describe("AutoDim widget tests", function()
       "should return early from onDeviceIdling when frontlight is already off or diff <= 0",
       function()
         -- Frontlight off
-        stub(Device:getPowerDevice(), "isFrontlightOff")
-        Device:getPowerDevice().isFrontlightOff.returns(true)
+        local powerd = Device:getPowerDevice()
+        stub(powerd, "isFrontlightOff")
+        finally(function()
+          if type(powerd.isFrontlightOff) == "table" then
+            powerd.isFrontlightOff:revert()
+          end
+        end)
+        powerd.isFrontlightOff.returns(true)
         AutoDim:onDeviceIdling()
         assert.is_nil(AutoDim.trap_widget)
-        Device:getPowerDevice().isFrontlightOff:revert()
+        powerd.isFrontlightOff:revert()
 
         -- Frontlight intensity <= AUTODIM_END_FL (1)
         Device:getPowerDevice():setIntensity(1)
@@ -306,6 +348,24 @@ describe("AutoDim widget tests", function()
         assert.is_nil(AutoDim.trap_widget)
         assert.are.equal(10, Device:getPowerDevice():frontlightIntensity())
       end
+    )
+  end)
+
+  it("returns disabled table when Device:hasFrontlight() is false", function()
+    local orig_has_frontlight = Device.hasFrontlight
+    local orig_loaded = package.loaded["plugins/autodim.koplugin/main"]
+    finally(function()
+      Device.hasFrontlight = orig_has_frontlight
+      package.loaded["plugins/autodim.koplugin/main"] = orig_loaded
+    end)
+
+    Device.hasFrontlight = function()
+      return false
+    end
+    package.loaded["plugins/autodim.koplugin/main"] = nil
+    assert.are.same(
+      { disabled = true },
+      require("plugins/autodim.koplugin/main")
     )
   end)
 end)
