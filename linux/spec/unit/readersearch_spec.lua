@@ -503,5 +503,83 @@ describe("Readersearch module", function()
       search:uimanagedCleanUp()
     end)
   end)
+
+  it(
+    "closes search bar before showing slow-regex wait dialog on arrow taps",
+    function()
+      local UIManager = require("ui/uimanager")
+      local logger = require("logger")
+
+      local base = os.tmpname()
+      os.remove(base)
+      local epub_copy = base .. ".epub"
+      require("ffi/util").copyFile(sample_epub, epub_copy)
+
+      local readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(epub_copy),
+      })
+      local warn_spy = spy.on(logger, "warn")
+      finally(function()
+        if readerui.search.wait_button then
+          UIManager:closeIfShown(readerui.search.wait_button)
+        end
+        if readerui.search.search_dialog then
+          UIManager:closeIfShown(readerui.search.search_dialog)
+        end
+        if UIManager:isWindowWidget(readerui) then
+          readerui:onExit()
+        end
+        warn_spy:revert()
+        require("docsettings"):open(epub_copy):purge()
+        os.remove(epub_copy)
+      end)
+
+      readerui.rolling:onGotoPage(1)
+      assert.is_true(
+        readerui.search:onShowSearchDialog("Ver.na", 0, true, true)
+      )
+      assert.is_true(UIManager:isWindowWidget(readerui.search.wait_button))
+      assert.is_false(UIManager:isWindowWidget(readerui.search.search_dialog))
+
+      UIManager:_checkTasks()
+      UIManager:_checkTasks()
+      assert.is_false(UIManager:isWindowWidget(readerui.search.wait_button))
+      local search_dialog = readerui.search.search_dialog
+      assert.is_true(UIManager:isWindowWidget(search_dialog))
+
+      search_dialog.movable:setMovedOffset({ x = 15, y = -20 })
+      local first_page = readerui.document:getCurrentPage()
+
+      search_dialog.buttons[1][4].callback()
+      assert.is_false(UIManager:isWindowWidget(search_dialog))
+      assert.is_true(UIManager:isWindowWidget(readerui.search.wait_button))
+      assert.are.same(
+        { x = 15, y = -20 },
+        readerui.search.wait_button.movable:getMovedOffset()
+      )
+
+      UIManager:_checkTasks()
+      UIManager:_checkTasks()
+      assert.is_false(UIManager:isWindowWidget(readerui.search.wait_button))
+      assert.is_true(UIManager:isWindowWidget(search_dialog))
+      assert.are.same(
+        { x = 15, y = -20 },
+        search_dialog.movable:getMovedOffset()
+      )
+      assert.is_true(readerui.document:getCurrentPage() > first_page)
+
+      readerui:onExit()
+      assert.is_nil(readerui.search.search_dialog)
+      assert.is_false(UIManager:isWindowWidget(search_dialog))
+      for _, call in ipairs(warn_spy.calls) do
+        for _, arg in ipairs(call.vals) do
+          if type(arg) == "string" then
+            assert.is_nil(arg:find("has been closed already", 1, true))
+          end
+        end
+      end
+    end
+  )
 end)
 

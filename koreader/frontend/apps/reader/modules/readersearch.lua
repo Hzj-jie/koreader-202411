@@ -532,10 +532,12 @@ function ReaderSearch:onShowSearchDialog(
         self.wait_button.movable:setMovedOffset(
           self.search_dialog.movable:getMovedOffset()
         )
+        UIManager:close(self.search_dialog)
         UIManager:show(self.wait_button)
         UIManager:tickAfterNext(function()
           do_search(func, pattern, param)()
           UIManager:close(self.wait_button)
+          UIManager:show(self.search_dialog)
         end)
       end
     else
