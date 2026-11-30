@@ -431,17 +431,17 @@ function Settings:setAnnotatePrompt(text)
   end
 end
 
-local function readPrompts(store, key, defaults_fn)
-  local saved = store:readTable(key)
+function Settings:_readPrompts(key, defaults_fn)
+  local saved = self.store:readTable(key)
   if type(saved) == "table" then
     return clonePromptList(saved)
   end
   return defaults_fn()
 end
 
-local function savePrompts(store, key, list, defaults)
+function Settings:_savePrompts(key, list, defaults)
   if list == nil then
-    store:delete(key)
+    self.store:delete(key)
     return
   end
   assert(type(list) == "table", "prompt list must be a table")
@@ -454,23 +454,23 @@ local function savePrompts(store, key, list, defaults)
       table.insert(cleaned, { text = text, prompt = prompt })
     end
   end
-  store:save(key, cleaned, defaults)
+  self.store:save(key, cleaned, defaults)
 end
 
 function Settings:getHighlightPrompts()
-  return readPrompts(self.store, "highlight_prompts", defaultHighlightPrompts)
+  return self:_readPrompts("highlight_prompts", defaultHighlightPrompts)
 end
 
 function Settings:setHighlightPrompts(list)
-  savePrompts(self.store, "highlight_prompts", list, defaultHighlightPrompts())
+  self:_savePrompts("highlight_prompts", list, defaultHighlightPrompts())
 end
 
 function Settings:getBookPrompts()
-  return readPrompts(self.store, "book_prompts", defaultBookPrompts)
+  return self:_readPrompts("book_prompts", defaultBookPrompts)
 end
 
 function Settings:setBookPrompts(list)
-  savePrompts(self.store, "book_prompts", list, defaultBookPrompts())
+  self:_savePrompts("book_prompts", list, defaultBookPrompts())
 end
 
 return Settings
