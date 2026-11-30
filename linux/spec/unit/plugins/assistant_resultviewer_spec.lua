@@ -217,18 +217,14 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
           viewer.scroll_html.html_body:find("<strong>bold</strong>", 1, true)
         )
 
-        -- Open Ask… dialog, verify 5-line height leaving answer visible above keyboard, blank Send notice, then send follow-up.
+        -- Open Ask… dialog, verify proportional height leaving answer visible above keyboard, blank Send notice, then send follow-up.
         ask_btn.callback()
         local ask_dialog = top_titled_widget()
         assert.are.equal(gettext("Ask"), ask_dialog.title)
         assert.is_false(ask_dialog.use_available_height)
         assert.is_true(ask_dialog:isKeyboardVisible())
         assert.are.equal(
-          5,
-          ask_dialog._input_widget.text_widget.text_widget.lines_per_page
-        )
-        assert.are.equal(
-          5 * ask_dialog._input_widget:getLineHeight(),
+          math.floor(Screen:getHeight() * 0.2),
           ask_dialog.text_height
         )
         assert.is_true(
