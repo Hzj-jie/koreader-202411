@@ -12,8 +12,6 @@ describe("Readerpaging module", function()
     require("ffi/util").copyFile("spec/front/unit/data/sample.pdf", sample_pdf)
 
     UIManager = require("ui/uimanager")
-    stub(UIManager, "getNthTopWidget")
-    UIManager.getNthTopWidget.returns({})
     Event = require("ui/event")
     DocumentRegistry = require("document/documentregistry")
     ReaderUI = require("apps/reader/readerui")
@@ -21,7 +19,6 @@ describe("Readerpaging module", function()
   end)
 
   teardown(function()
-    UIManager.getNthTopWidget:revert()
     if sample_pdf then
       require("docsettings"):open(sample_pdf):purge()
       os.remove(sample_pdf)

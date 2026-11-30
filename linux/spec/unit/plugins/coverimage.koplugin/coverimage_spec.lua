@@ -551,8 +551,9 @@ describe("CoverImage plugin tests", function()
     assert.is_table(sub_items)
 
     -- 1. About cover image
+    UIManager.show:clear()
     sub_items[1].callback()
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
 
     -- 3. Save cover image
     local save_item = sub_items[3]
@@ -639,8 +640,9 @@ describe("CoverImage plugin tests", function()
     assert.is_string(cache_sub[4].help_text_func())
 
     -- Clear cache callback
+    UIManager.show:clear()
     cache_sub[4].callback()
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
   end)
 
   it("should handle choosePathFile and sizeSpinner dialog callbacks", function()
@@ -649,6 +651,7 @@ describe("CoverImage plugin tests", function()
     local dummy_menu = { updateItems = spy.new(function() end) }
 
     -- choosePathFile folder_only
+    UIManager.show:clear()
     instance:choosePathFile(
       dummy_menu,
       "cover_image_cache_path",
@@ -663,12 +666,15 @@ describe("CoverImage plugin tests", function()
     assert.is_table(path_chooser_widget)
 
     -- Simulate directory confirm in PathChooser callback
+    dummy_menu.updateItems:clear()
     path_chooser_widget.onConfirm(test_dir)
     assert.are.equal(test_dir .. "/", instance.cover_image_cache_path)
-    assert.spy(dummy_menu.updateItems).was_called()
+    assert.spy(dummy_menu.updateItems).was_called(1)
 
     -- choosePathFile existing file
+    UIManager.show:clear()
     instance:choosePathFile(dummy_menu, "cover_image_path", false, false, nil)
+    assert.stub(UIManager.show).was_called()
     local file_chooser_widget =
       UIManager.show.calls[#UIManager.show.calls].refs[2]
     file_chooser_widget.onConfirm(test_cover_file)
@@ -676,6 +682,7 @@ describe("CoverImage plugin tests", function()
 
     -- sizeSpinner
     local callback_spy = spy.new(function() end)
+    UIManager.show:clear()
     instance:sizeSpinner(
       dummy_menu,
       "cover_image_quality",
@@ -686,15 +693,16 @@ describe("CoverImage plugin tests", function()
       callback_spy,
       "%"
     )
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
 
     local spin_widget = UIManager.show.calls[#UIManager.show.calls].refs[2]
     assert.is_table(spin_widget)
+    dummy_menu.updateItems:clear()
     spin_widget.callback({ value = 90 })
 
     assert.are.equal(90, instance.cover_image_quality)
-    assert.spy(callback_spy).was_called()
-    assert.spy(dummy_menu.updateItems).was_called()
+    assert.spy(callback_spy).was_called(1)
+    assert.spy(dummy_menu.updateItems).was_called(1)
   end)
 
   it("should handle choosePathFile new_file mode with InputDialog", function()
