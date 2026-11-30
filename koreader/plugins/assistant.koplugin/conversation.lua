@@ -156,17 +156,6 @@ function Conversation:renderHtml(pending)
     )
   end
 
-  if #self.turns == 0 and not pending then
-    table.insert(
-      chunks,
-      '<p class="hint">'
-        .. util.htmlEscape(
-          gettext("Choose a quick prompt below or tap Ask…")
-        )
-        .. "</p>"
-    )
-  end
-
   for _, turn in ipairs(self.turns) do
     if turn.role == "user" then
       table.insert(

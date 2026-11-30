@@ -168,12 +168,8 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         local quick2 = viewer.button_table:getButtonById("quick_2")
         local ask_btn = viewer.button_table:getButtonById("ask")
         local close_btn = viewer.button_table:getButtonById("close")
-        assert.is_true(quick1.enabled)
-        assert.is_true(ask_btn.enabled)
-        assert.is_true(close_btn.enabled)
 
-        -- Tap quick button -> sends entry.prompt (not entry.text), resolves key from file, disables send buttons, keeps Close enabled.
-        quick1.callback()
+        -- Showing the viewer auto-sends quick_prompts[1].prompt (not entry.text), resolves key from file, disables send buttons, keeps Close enabled.
         assert.are.equal(1, #sent_reqs)
         assert.are.equal("Bearer sk-1", sent_reqs[1].headers["Authorization"])
         local body1 = json.decode(sent_reqs[1].body)
@@ -358,11 +354,10 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       end
 
       local ok, err = pcall(function()
-        -- 1. Close during in-flight request cancels once and hides annotate button in book mode.
+        -- 1. Close during auto-sent in-flight request cancels once and hides annotate button in book mode.
         local viewer = make_book_viewer()
         UIManager:show(viewer)
         assert.is_nil(viewer.button_table:getButtonById("annotate"))
-        viewer.button_table:getButtonById("quick_1").callback()
         assert.are.equal(1, #sent_reqs)
         assert.is_true(viewer.in_flight)
 
@@ -371,15 +366,15 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         assert.is_true(viewer.closed)
         assert.is_nil(UIManager:getTopmostVisibleWidget())
 
-        -- 2. Offline: shows "Waiting for network…", keeps buttons enabled, and early close skips callback.
+        -- 2. Offline: showing auto-queues quick_1 ("Waiting for network…"), keeps buttons enabled, and early close skips callback.
         NetworkMgr.runWhenOnline = function(_, cb)
           table.insert(queued_cbs, cb)
           return false
         end
         local offline_viewer = make_book_viewer()
         UIManager:show(offline_viewer)
-        offline_viewer.button_table:getButtonById("quick_1").callback()
         assert.are.equal(1, #sent_reqs)
+        assert.are.equal(1, #queued_cbs)
         assert.is_false(offline_viewer.in_flight)
         assert.is_true(
           offline_viewer.button_table:getButtonById("quick_1").enabled
@@ -395,7 +390,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         queued_cbs[1]()
         assert.are.equal(1, #sent_reqs)
 
-        -- 3. Offline tap on a multi-page conversation scrolls to bottom for "Waiting for network…",
+        -- 3. Offline show on a multi-page conversation scrolls to bottom for "Waiting for network…",
         --    and Ask… -> Cancel drops the queued prompt without jumping back to page 1.
         queued_cbs = {}
         local cancel_ask_viewer = make_book_viewer()
@@ -414,7 +409,6 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
           table.concat(many_lines, "\n\n")
         )
         UIManager:show(cancel_ask_viewer)
-        cancel_ask_viewer.button_table:getButtonById("quick_1").callback()
         assert.is_truthy(
           cancel_ask_viewer.scroll_html.html_body:find(
             gettext("Waiting for network…"),
@@ -450,14 +444,13 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         assert.are.equal(1, #sent_reqs)
         UIManager:close(cancel_ask_viewer)
 
-        -- 4. Offline quick tap -> Ask… -> offline typed Send: fire both callbacks in BOTH orders;
+        -- 4. Offline auto-queued quick_1 -> Ask… -> offline typed Send: fire both callbacks in BOTH orders;
         --    unique table tokens ensure ONLY the typed question is sent.
         for _, reverse_order in ipairs({ false, true }) do
           queued_cbs = {}
           local count_before = #sent_reqs
           local v = make_book_viewer()
           UIManager:show(v)
-          v.button_table:getButtonById("quick_1").callback()
           v.button_table:getButtonById("ask").callback()
           local d = top_titled_widget()
           d:setInputText("Typed question")
@@ -481,13 +474,12 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
           UIManager:close(v)
         end
 
-        -- 5. Two offline quick taps (quick_1 then quick_2): fire in both orders; only quick_2 sends.
+        -- 5. Offline auto-queued quick_1 followed by tapping quick_2: fire in both orders; only quick_2 sends.
         for _, reverse_order in ipairs({ false, true }) do
           queued_cbs = {}
           local count_before = #sent_reqs
           local v = make_book_viewer()
           UIManager:show(v)
-          v.button_table:getButtonById("quick_1").callback()
           v.button_table:getButtonById("quick_2").callback()
           assert.are.equal(2, #queued_cbs)
           if reverse_order then
@@ -514,8 +506,31 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
   )
 
   it(
-    "shows Ask <Provider> in ReaderHighlight only when configured, cleans passage text, and preserves selection",
+    "shows Ask <Provider> in ReaderHighlight only when configured, auto-sends first highlight prompt, cleans passage text, and preserves selection",
     function()
+      local orig_run = NetworkMgr.runWhenOnline
+      local orig_send = Request.send
+      local sent_reqs = {}
+      local cancel_count = 0
+
+      finally(function()
+        NetworkMgr.runWhenOnline = orig_run
+        Request.send = orig_send
+      end)
+
+      NetworkMgr.runWhenOnline = function(_, cb)
+        cb()
+        return true
+      end
+      Request.send = function(req)
+        table.insert(sent_reqs, req)
+        return {
+          cancel = function()
+            cancel_count = cancel_count + 1
+          end,
+        }
+      end
+
       local readerui = ReaderUI:new({
         dimen = Screen:getSize(),
         document = DocumentRegistry:openDocument(sample_epub),
@@ -556,6 +571,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         }))
         s:flush()
         plugin._settings = nil
+        local explain_prompt = s:getHighlightPrompts()[1].prompt
 
         readerui.highlight.selected_text = {
           text = raw_passage,
@@ -576,6 +592,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
 
         -- Without a key file, tapping Ask <Provider> shows InfoMessage naming the file and preserves selection.
         ask_btn.callback()
+        assert.are.equal(0, #sent_reqs)
         local missing_msg = UIManager:getTopmostVisibleWidget()
         assert.is_nil(missing_msg.title)
         assert.are.equal(
@@ -590,17 +607,23 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         assert.is_not_nil(readerui.highlight.selected_text)
         UIManager:close(missing_msg)
 
-        -- Once the key file exists, tapping Ask <Provider> opens ResultViewer with cleaned passage, book language, TOC hierarchy, and keeps selection.
+        -- Once the key file exists, tapping Ask <Provider> opens ResultViewer, auto-sends Explain with cleaned passage, book language, and TOC hierarchy, and keeps selection.
         assert.is_true(Settings.writeKeyFile("Claude", "sk-ant"))
         ask_btn.callback()
         local viewer = top_titled_widget()
         assert.are.equal("Claude (claude-sonnet-4-5)", viewer.title)
         assert.is_nil(viewer.provider.api_key)
         assert.is_not_nil(readerui.highlight.selected_text)
-        local viewer_ctx = viewer.conversation:buildContextText()
-        assert.is_truthy(viewer_ctx:find("Language: en", 1, true))
+        assert.is_true(viewer.in_flight)
+        assert.are.equal(1, #sent_reqs)
         assert.is_truthy(
-          viewer_ctx:find(
+          viewer.scroll_html.html_body:find(gettext("Thinking…"), 1, true)
+        )
+        local body1 = json.decode(sent_reqs[1].body)
+        assert.are.equal(explain_prompt, body1.messages[1].content)
+        assert.is_truthy(body1.system:find("Language: en", 1, true))
+        assert.is_truthy(
+          body1.system:find(
             "Chapter: Act I > SCENE I. Verona. A public place.",
             1,
             true
@@ -617,19 +640,20 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
           viewer.scroll_html.html_body:find("Two   households", 1, true)
         )
         UIManager:close(viewer)
+        assert.are.equal(1, cancel_count)
 
         -- Titleless document uses doc_props.display_title and omits Language when doc_props.language is absent.
         local orig_props = readerui.doc_props
         readerui.doc_props = { display_title = "untitled-scan" }
         ask_btn.callback()
         local titleless_viewer = top_titled_widget()
+        assert.is_true(titleless_viewer.in_flight)
+        assert.are.equal(2, #sent_reqs)
         assert.is_truthy(
           titleless_viewer.scroll_html.html_body:find("untitled-scan", 1, true)
         )
         assert.is_nil(
-          titleless_viewer.conversation
-            :buildContextText()
-            :find("Language:", 1, true)
+          json.decode(sent_reqs[2].body).system:find("Language:", 1, true)
         )
         UIManager:close(titleless_viewer)
 
@@ -640,12 +664,29 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         }
         ask_btn.callback()
         local zh_viewer = top_titled_widget()
+        assert.is_true(zh_viewer.in_flight)
+        assert.are.equal(3, #sent_reqs)
         assert.is_truthy(
-          zh_viewer.conversation
-            :buildMessages("Explain.")[1].content
-            :find("Language: zh-CN", 1, true)
+          json.decode(sent_reqs[3].body).system:find("Language: zh-CN", 1, true)
         )
         UIManager:close(zh_viewer)
+
+        -- Empty highlight_prompts opens idle without sending a request.
+        s:setHighlightPrompts({})
+        s:flush()
+        plugin._settings = nil
+        ask_btn.callback()
+        local empty_viewer = top_titled_widget()
+        assert.are.equal(3, #sent_reqs)
+        assert.is_false(empty_viewer.in_flight)
+        assert.are.equal(0, #empty_viewer.quick_prompts)
+        assert.is_nil(
+          empty_viewer.scroll_html.html_body:find(gettext("Thinking…"), 1, true)
+        )
+        UIManager:close(empty_viewer)
+        s:setHighlightPrompts(nil)
+        s:flush()
+
         readerui.doc_props = orig_props
         readerui.highlight:onExit()
       end)
@@ -683,9 +724,11 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         }
         local pdf_viewer = pdf_plugin:openHighlightViewer(pdf_ui.highlight, nil)
         assert.are.equal(2, toc_arg)
+        assert.is_true(pdf_viewer.in_flight)
+        assert.are.equal(4, #sent_reqs)
         assert.is_truthy(
-          pdf_viewer.conversation
-            :buildContextText()
+          json
+            .decode(sent_reqs[4].body).system
             :find("Chapter: Volume 2 > Chapter 4", 1, true)
         )
         UIManager:close(pdf_viewer)
@@ -754,7 +797,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         local Geom = require("ui/geometry")
         readerui.rolling:onGotoPage(10)
 
-        -- 1. Fresh real selection via onHold/onHoldPan/onHoldRelease: Summarize and annotate creates highlight + note and closes.
+        -- 1. Fresh real selection via onHold/onHoldPan/onHoldRelease: Save conversation as note creates highlight + note and closes.
         readerui.highlight:onHold(nil, { pos = Geom:new({ x = 260, y = 60 }) })
         readerui.highlight:onHoldPan(
           nil,
@@ -770,10 +813,15 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         local viewer = top_titled_widget()
         local annotate_btn = viewer.button_table:getButtonById("annotate")
         assert.is_not_nil(annotate_btn)
-        assert.are.equal(gettext("Summarize and annotate"), annotate_btn.text)
+        assert.are.equal(gettext("Save conversation as note"), annotate_btn.text)
+        assert.is_true(viewer.in_flight)
         assert.is_false(annotate_btn.enabled)
+        assert.are.equal(1, #sent_reqs)
+        assert.are.equal(
+          s:getHighlightPrompts()[1].prompt,
+          json.decode(sent_reqs[1].body).messages[2].content
+        )
 
-        viewer.button_table:getButtonById("quick_1").callback()
         finish_cb(
           200,
           json.encode({
@@ -789,6 +837,13 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         annotate_btn.callback()
         assert.is_true(viewer.in_flight)
         assert.is_false(annotate_btn.enabled)
+        assert.is_truthy(
+          viewer.scroll_html.html_body:find(
+            gettext("Save conversation as note"),
+            1,
+            true
+          )
+        )
         local body_ann = json.decode(sent_reqs[#sent_reqs].body)
         assert.are.equal(
           s:getAnnotatePrompt(),
@@ -849,7 +904,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
 
         local viewer2 = top_titled_widget()
         assert.is_true(readerui.annotation._changing_widgets >= 2)
-        viewer2.button_table:getButtonById("quick_1").callback()
+        assert.is_true(viewer2.in_flight)
         finish_cb(
           200,
           json.encode({
@@ -882,7 +937,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
           T(gettext("Ask %1"), "OpenAI")
         ).callback()
         local viewer3 = top_titled_widget()
-        viewer3.button_table:getButtonById("quick_1").callback()
+        assert.is_true(viewer3.in_flight)
         finish_cb(
           200,
           json.encode({
@@ -942,11 +997,9 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
             { text = gettext("About"), prompt = "About Dune." },
           },
         })
-        UIManager:show(viewer)
-
-        -- 1. Key file removed while viewer is open: renders error in-place without sending or mutating history.
+        -- 1. Key file removed before onShow's auto-send: renders error in-place without sending or mutating history.
         os.remove((Settings.getKeyFilePath("OpenAI")))
-        viewer.button_table:getButtonById("quick_1").callback()
+        UIManager:show(viewer)
         assert.are.equal(0, #sent_reqs)
         assert.is_false(viewer.in_flight)
         assert.is_true(viewer.button_table:getButtonById("quick_1").enabled)
@@ -993,8 +1046,33 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
   )
 
   it(
-    "opens book-mode ResultViewer from ReaderUI AI Assistant menu with doc_props, book prompts, and current TOC hierarchy",
+    "opens book-mode ResultViewer from ReaderUI AI Assistant menu and auto-sends first book prompt with doc_props and current TOC hierarchy",
     function()
+      local orig_run = NetworkMgr.runWhenOnline
+      local orig_send = Request.send
+      local sent_reqs = {}
+      local finish_cb
+      local cancel_count = 0
+
+      finally(function()
+        NetworkMgr.runWhenOnline = orig_run
+        Request.send = orig_send
+      end)
+
+      NetworkMgr.runWhenOnline = function(_, cb)
+        cb()
+        return true
+      end
+      Request.send = function(req, cb)
+        table.insert(sent_reqs, req)
+        finish_cb = cb
+        return {
+          cancel = function()
+            cancel_count = cancel_count + 1
+          end,
+        }
+      end
+
       local s = Settings:new()
       assert(s:saveProvider({
         name = "Claude",
@@ -1004,8 +1082,9 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       }))
       s:flush()
       assert.is_true(Settings.writeKeyFile("Claude", "sk-ant"))
+      local about_prompt = s:getBookPrompts()[1].prompt
 
-      -- 1. Reflowable EPUB: uses current XPointer TOC hierarchy and doc_props.
+      -- 1. Reflowable EPUB: auto-sends About with current TOC hierarchy and doc_props, and stays idle when book_prompts is empty.
       local readerui = ReaderUI:new({
         dimen = Screen:getSize(),
         document = DocumentRegistry:openDocument(sample_epub),
@@ -1031,22 +1110,56 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         assert.is_nil(viewer.on_annotate)
         assert.are.equal(gettext("About"), viewer.quick_prompts[1].text)
         assert.are.equal(gettext("Themes"), viewer.quick_prompts[2].text)
-        local ctx = viewer.conversation:buildContextText()
-        assert.is_truthy(ctx:find(readerui.doc_props.display_title, 1, true))
-        assert.is_truthy(ctx:find("Language: en", 1, true))
+        assert.is_true(viewer.in_flight)
+        assert.are.equal(1, #sent_reqs)
         assert.is_truthy(
-          ctx:find(
+          viewer.scroll_html.html_body:find(gettext("Thinking…"), 1, true)
+        )
+        local body1 = json.decode(sent_reqs[1].body)
+        assert.are.equal(about_prompt, body1.messages[1].content)
+        assert.is_truthy(
+          body1.system:find(readerui.doc_props.display_title, 1, true)
+        )
+        assert.is_truthy(body1.system:find("Language: en", 1, true))
+        assert.is_truthy(
+          body1.system:find(
             "Chapter: Act I > SCENE I. Verona. A public place.",
             1,
             true
           )
         )
+        finish_cb(
+          200,
+          json.encode({
+            content = { { type = "text", text = "A tragedy in Verona." } },
+          })
+        )
+        assert.is_false(viewer.in_flight)
+        assert.is_truthy(
+          viewer.scroll_html.html_body:find("A tragedy in Verona.", 1, true)
+        )
         UIManager:close(viewer)
+
+        -- Empty book_prompts opens idle without sending a request.
+        s:setBookPrompts({})
+        s:flush()
+        plugin._settings = nil
+        sub[1].callback()
+        local empty_viewer = top_titled_widget()
+        assert.are.equal(1, #sent_reqs)
+        assert.is_false(empty_viewer.in_flight)
+        assert.are.equal(0, #empty_viewer.quick_prompts)
+        assert.is_nil(
+          empty_viewer.scroll_html.html_body:find(gettext("Thinking…"), 1, true)
+        )
+        UIManager:close(empty_viewer)
+        s:setBookPrompts(nil)
+        s:flush()
       end)
       readerui:onExit()
       assert.is_true(ok, err)
 
-      -- 2. Page-based DjVu: uses current page TOC hierarchy with accurate ancestors on page 3.
+      -- 2. Page-based DjVu: auto-sends About with accurate ancestor TOC hierarchy on page 3.
       local djvu_copy = DataStorage:getDataDir() .. "/assistant_djvu3spec.djvu"
       ffiUtil.copyFile("spec/front/unit/data/djvu3spec.djvu", djvu_copy)
       local djvu_ui = ReaderUI:new({
@@ -1067,15 +1180,19 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         sub[1].callback()
         local viewer = top_titled_widget()
         assert.are.equal("book", viewer.conversation.mode)
-        local ctx = viewer.conversation:buildContextText()
+        assert.is_true(viewer.in_flight)
+        assert.are.equal(2, #sent_reqs)
+        local body2 = json.decode(sent_reqs[2].body)
+        assert.are.equal(about_prompt, body2.messages[1].content)
         assert.is_truthy(
-          ctx:find(
+          body2.system:find(
             "Chapter: 3 Overview > 3.2 DjVu Documents > 3.2.2 Indirect multi-page documents",
             1,
             true
           )
         )
         UIManager:close(viewer)
+        assert.are.equal(1, cancel_count)
       end)
       djvu_ui:onExit()
       os.remove(djvu_copy)
@@ -1098,12 +1215,13 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         plugin:addToMainMenu(menu_items)
         menu_items.ai_assistant.sub_item_table_func()[1].callback()
         local viewer = top_titled_widget()
-        assert.is_truthy(
-          viewer.conversation
-            :buildContextText()
-            :find("Chapter: A Hand-Mirror", 1, true)
-        )
+        assert.is_true(viewer.in_flight)
+        assert.are.equal(3, #sent_reqs)
+        local body3 = json.decode(sent_reqs[3].body)
+        assert.are.equal(about_prompt, body3.messages[1].content)
+        assert.is_truthy(body3.system:find("Chapter: A Hand-Mirror", 1, true))
         UIManager:close(viewer)
+        assert.are.equal(2, cancel_count)
       end)
       leaves_ui:onExit()
       os.remove(leaves_copy)

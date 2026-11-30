@@ -109,13 +109,16 @@ describe("assistant.koplugin FileManager long-press integration", function()
       local orig_run = NetworkMgr.runWhenOnline
       local orig_send = Request.send
       local sent_reqs = {}
+      local finish_cb
+      local json = require("rapidjson")
 
       NetworkMgr.runWhenOnline = function(_, cb)
         cb()
         return true
       end
-      Request.send = function(req)
+      Request.send = function(req, cb)
         table.insert(sent_reqs, req)
+        finish_cb = cb
         return { cancel = function() end }
       end
 
@@ -227,6 +230,7 @@ describe("assistant.koplugin FileManager long-press integration", function()
         assert.is_nil(get_doc_props_calls[1].b)
         assert.is_nil(get_doc_props_calls[1].c)
 
+        -- Opening the viewer immediately auto-sends the first book quick prompt (About) with resolved metadata and key.
         local viewer = UIManager:getTopmostVisibleWidget()
         assert.are.equal("OpenAI (gpt-5-mini)", viewer.title)
         assert.is_nil(viewer.provider.api_key)
@@ -238,18 +242,19 @@ describe("assistant.koplugin FileManager long-press integration", function()
           gettext("Themes"),
           viewer.button_table:getButtonById("quick_2").text
         )
+        assert.is_true(viewer.in_flight)
         assert.is_truthy(
           viewer.scroll_html.html_body:find("Romeo and Juliet", 1, true)
         )
         assert.is_truthy(
           viewer.scroll_html.html_body:find("William Shakespeare", 1, true)
         )
-
-        -- Tapping a book quick prompt sends the prompt body (not button label) with resolved metadata and key.
-        viewer.button_table:getButtonById("quick_1").callback()
+        assert.is_truthy(
+          viewer.scroll_html.html_body:find(gettext("Thinking…"), 1, true)
+        )
         assert.are.equal(1, #sent_reqs)
         assert.are.equal("Bearer sk-1", sent_reqs[1].headers["Authorization"])
-        local body = require("rapidjson").decode(sent_reqs[1].body)
+        local body = json.decode(sent_reqs[1].body)
         assert.is_truthy(
           body.messages[1].content:find(
             'Book: "Romeo and Juliet" by William Shakespeare',
@@ -264,9 +269,24 @@ describe("assistant.koplugin FileManager long-press integration", function()
           s:getBookPrompts()[1].prompt,
           body.messages[2].content
         )
+
+        -- After the auto-sent reply completes, tapping another book quick prompt sends its prompt body.
+        finish_cb(
+          200,
+          json.encode({
+            choices = { { message = { content = "Overview of the play." } } },
+          })
+        )
+        assert.is_false(viewer.in_flight)
+        viewer.button_table:getButtonById("quick_2").callback()
+        assert.are.equal(2, #sent_reqs)
+        assert.are.equal(
+          s:getBookPrompts()[2].prompt,
+          json.decode(sent_reqs[2].body).messages[4].content
+        )
         UIManager:close(viewer)
 
-        -- 6. Titleless PDF uses BookInfo display_title (filename stem) and omits Language when absent.
+        -- 6. Titleless PDF uses BookInfo display_title (filename stem), omits Language, and auto-sends About.
         fm.file_chooser:showFileDialog({
           path = titleless_pdf_path,
           is_file = true,
@@ -276,15 +296,35 @@ describe("assistant.koplugin FileManager long-press integration", function()
           T(gettext("Ask %1"), "OpenAI")
         ).callback()
         local pdf_viewer = UIManager:getTopmostVisibleWidget()
+        assert.is_true(pdf_viewer.in_flight)
+        assert.are.equal(3, #sent_reqs)
         assert.is_truthy(
           pdf_viewer.scroll_html.html_body:find("scan-notes", 1, true)
         )
         assert.is_nil(
-          pdf_viewer.conversation
-            :buildContextText()
+          json
+            .decode(sent_reqs[3].body).messages[1].content
             :find("Language:", 1, true)
         )
         UIManager:close(pdf_viewer)
+
+        -- 7. Empty book_prompts opens idle without sending a request.
+        s:setBookPrompts({})
+        s:flush()
+        plugin._settings = nil
+        fm.file_chooser:showFileDialog({ path = book_path, is_file = true })
+        find_button(
+          fm.file_chooser.file_dialog,
+          T(gettext("Ask %1"), "OpenAI")
+        ).callback()
+        local empty_viewer = UIManager:getTopmostVisibleWidget()
+        assert.are.equal(3, #sent_reqs)
+        assert.is_false(empty_viewer.in_flight)
+        assert.are.equal(0, #empty_viewer.quick_prompts)
+        assert.is_nil(
+          empty_viewer.scroll_html.html_body:find(gettext("Thinking…"), 1, true)
+        )
+        UIManager:close(empty_viewer)
 
         fm.bookinfo.getDocProps = orig_get_doc_props
         UIManager:close(fm)
@@ -299,6 +339,25 @@ describe("assistant.koplugin FileManager long-press integration", function()
   it(
     "attaches Ask <Provider> with book metadata in History, Collections, and FileSearcher dialogs",
     function()
+      local orig_run = NetworkMgr.runWhenOnline
+      local orig_send = Request.send
+      local sent_reqs = {}
+      local json = require("rapidjson")
+
+      finally(function()
+        NetworkMgr.runWhenOnline = orig_run
+        Request.send = orig_send
+      end)
+
+      NetworkMgr.runWhenOnline = function(_, cb)
+        cb()
+        return true
+      end
+      Request.send = function(req)
+        table.insert(sent_reqs, req)
+        return { cancel = function() end }
+      end
+
       assert.is_true(Settings.writeKeyFile("Gemini", "AIza-1"))
       local s = Settings:new()
       assert(s:saveProvider({
@@ -308,6 +367,7 @@ describe("assistant.koplugin FileManager long-press integration", function()
         model = "gemini-2.5-flash",
       }))
       s:flush()
+      local about_prompt = s:getBookPrompts()[1].prompt
 
       local fm = FileManager:new({
         dimen = require("device").screen:getSize(),
@@ -338,14 +398,22 @@ describe("assistant.koplugin FileManager long-press integration", function()
       hist_btn.callback()
       local viewer = UIManager:getTopmostVisibleWidget()
       assert.are.equal("Gemini (gemini-2.5-flash)", viewer.title)
+      assert.is_true(viewer.in_flight)
+      assert.are.equal(1, #sent_reqs)
+      local hist_body = json.decode(sent_reqs[1].body)
+      assert.are.equal(about_prompt, hist_body.contents[1].parts[1].text)
       assert.is_truthy(
-        viewer.scroll_html.html_body:find("Custom Indexed Title", 1, true)
+        hist_body.system_instruction.parts[1].text:find(
+          "Custom Indexed Title",
+          1,
+          true
+        )
       )
       assert.is_truthy(
-        viewer.scroll_html.html_body:find("Custom Author", 1, true)
+        hist_body.system_instruction.parts[1].text:find("Custom Author", 1, true)
       )
       assert.is_truthy(
-        viewer.conversation:buildContextText():find("Language: ja", 1, true)
+        hist_body.system_instruction.parts[1].text:find("Language: ja", 1, true)
       )
       UIManager:close(viewer)
 
@@ -362,6 +430,12 @@ describe("assistant.koplugin FileManager long-press integration", function()
       coll_btn.callback()
       viewer = UIManager:getTopmostVisibleWidget()
       assert.are.equal("Gemini (gemini-2.5-flash)", viewer.title)
+      assert.is_true(viewer.in_flight)
+      assert.are.equal(2, #sent_reqs)
+      assert.are.equal(
+        about_prompt,
+        json.decode(sent_reqs[2].body).contents[1].parts[1].text
+      )
       UIManager:close(viewer)
 
       -- 3. FileSearcher
@@ -388,6 +462,12 @@ describe("assistant.koplugin FileManager long-press integration", function()
       search_btn.callback()
       viewer = UIManager:getTopmostVisibleWidget()
       assert.are.equal("Gemini (gemini-2.5-flash)", viewer.title)
+      assert.is_true(viewer.in_flight)
+      assert.are.equal(3, #sent_reqs)
+      assert.are.equal(
+        about_prompt,
+        json.decode(sent_reqs[3].body).contents[1].parts[1].text
+      )
       UIManager:close(viewer)
 
       UIManager:close(fm)

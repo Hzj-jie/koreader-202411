@@ -41,9 +41,6 @@ blockquote {
   border-left: 3px solid #444444;
   font-style: italic;
 }
-.hint {
-  font-style: italic;
-}
 .turn {
   margin-top: 0.7em;
 }
@@ -142,7 +139,7 @@ function ResultViewer:init()
     table.insert(rows, {
       {
         id = "annotate",
-        text = gettext("Summarize and annotate"),
+        text = gettext("Save conversation as note"),
         enabled = self.conversation:hasAnswer(),
         callback = function()
           self:summarizeAndAnnotate()
@@ -395,7 +392,7 @@ function ResultViewer:summarizeAndAnnotate()
   assert(self.conversation:hasAnswer(), "cannot annotate without an answer")
   self:runRequest(
     self.annotate_prompt,
-    gettext("Summarize and annotate"),
+    gettext("Save conversation as note"),
     function(summary)
       self.on_annotate(summary)
       self:onExit()
@@ -407,6 +404,9 @@ function ResultViewer:onShow()
   UIManager:setDirty(self, function()
     return "partial", self.frame.dimen
   end)
+  if self.quick_prompts[1] then
+    self:send(self.quick_prompts[1].prompt, self.quick_prompts[1].text)
+  end
   return true
 end
 
