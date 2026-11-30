@@ -126,7 +126,8 @@ describe("assistant.koplugin conversation", function()
       assert.is_truthy(initial:find("A &lt;B&gt; &amp; C", 1, true))
       assert.is_truthy(initial:find("Jane &lt;Doe&gt; &amp; Co", 1, true))
       assert.is_truthy(initial:find("Line 1<br/>&lt;tag&gt;", 1, true))
-      assert.is_truthy(
+      assert.is_nil(initial:find('class="hint"', 1, true))
+      assert.is_nil(
         initial:find(gettext("Choose a quick prompt below or tap Ask…"), 1, true)
       )
 
@@ -138,9 +139,7 @@ describe("assistant.koplugin conversation", function()
       assert.is_truthy(
         thinking:find(gettext("Thinking…") .. " &lt;wait&gt; &amp;", 1, true)
       )
-      assert.is_nil(
-        thinking:find(gettext("Choose a quick prompt below or tap Ask…"), 1, true)
-      )
+      assert.is_nil(thinking:find('class="hint"', 1, true))
 
       local proxy_err = "[502] <html>502 Bad Gateway &amp;</html>"
       local errored = conv:renderHtml({
