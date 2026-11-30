@@ -167,14 +167,18 @@ describe("Notification", function()
 
     it("should support notify helper method", function()
       local shown_widget = nil
-      local notif = Notification:new({ text = "Parent" })
-      notif.showWidget = function(self, widget)
+      local orig_show = UIManager.show
+      finally(function()
+        UIManager.show = orig_show
+      end)
+      UIManager.show = function(_, widget)
         shown_widget = widget
       end
 
-      notif:notify("Child popup")
+      Notification:notify("Child popup")
       assert.truthy(shown_widget)
       assert.are.equal("Child popup", shown_widget.text)
+      assert.is_nil(rawget(Notification, "_shown_widgets"))
     end)
   end)
 

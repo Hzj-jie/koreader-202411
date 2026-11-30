@@ -19,6 +19,7 @@ local GestureRange = require("ui/gesturerange")
 --- Widget base class
 -- @table Widget
 local Widget = EventListener:extend({})
+Widget.__index = Widget
 
 --[[--
 Use this method to define a widget subclass that's inherited from a base class widget.
@@ -31,6 +32,7 @@ function Widget:extend(subclass_prototype)
   local o = subclass_prototype or {}
   setmetatable(o, self)
   self.__index = self
+  o.__index = o
   return o
 end
 
@@ -42,7 +44,9 @@ Do NOT use it for class definitions because it also calls self:init().
 @treturn Widget
 ]]
 function Widget:new(o)
-  o = self:extend(o)
+  o = o or {}
+  setmetatable(o, self)
+  self.__index = self
   -- Both o._init and o.init are called on object creation.
   -- But o._init is used for base widget initialization (basic components used to build other widgets).
   -- While o.init is for higher level widgets, for example Menu.
@@ -161,8 +165,16 @@ function Widget:isInWindowStack() -- final
 end
 
 function Widget:showWidget(widget, ...)
-  self._shown_widgets = self._shown_widgets or {}
-  table.insert(self._shown_widgets, widget)
+  assert(
+    rawget(self, "__index") == nil,
+    "Widget:showWidget must be called on a widget instance, not a class"
+  )
+  local shown = rawget(self, "_shown_widgets")
+  if not shown then
+    shown = setmetatable({}, { __mode = "k" })
+    self._shown_widgets = shown
+  end
+  shown[widget] = true
   require("ui/uimanager"):show(widget, ...)
 end
 
@@ -269,14 +281,13 @@ end
 -- and dereference active widgets and their children upon closing, preventing
 -- memory and event propagation leaks.
 function Widget:uimanagedCleanUp() -- final
-  local shown = {}
-  if self._shown_widgets then
-    local UIManager = require("ui/uimanager")
-    for _, w in ipairs(self._shown_widgets) do
-      UIManager:closeIfShown(w)
-      shown[w] = true
-    end
+  local shown = rawget(self, "_shown_widgets")
+  if shown then
     self._shown_widgets = nil
+    local UIManager = require("ui/uimanager")
+    for w in pairs(shown) do
+      UIManager:closeIfShown(w)
+    end
 
     -- Dereference the closed child widgets from the parent to prevent memory leaks
     -- and stale-reference bugs (especially important when the parent widget is
@@ -299,7 +310,11 @@ function Widget:uimanagedCleanUp() -- final
   end
 
   for _, v in ipairs(self) do
-    if not shown[v] and type(v) == "table" and v.uimanagedCleanUp then
+    if
+      (not shown or not shown[v])
+      and type(v) == "table"
+      and v.uimanagedCleanUp
+    then
       v:uimanagedCleanUp()
     end
   end
