@@ -130,6 +130,53 @@ describe("Readerhighlight module", function()
       Screen:shot("screenshots/reader_tap_highlight_text_epub.png")
       assert.spy(selection_spy).was_called()
     end)
+    it(
+      "should open highlight menu from ellipsis button on a saved highlight",
+      function()
+        readerui.highlight:onHold(nil, { pos = Geom:new({ x = 400, y = 110 }) })
+        readerui.highlight:onHoldPan(
+          nil,
+          { pos = Geom:new({ x = 400, y = 170 }) }
+        )
+        readerui.highlight:onHoldRelease()
+        readerui.highlight:saveHighlight()
+        readerui.highlight:clear()
+        UIManager:close(readerui.highlight.highlight_dialog)
+        readerui.highlight.highlight_dialog = nil
+
+        readerui.highlight:onShowHighlightDialog(1)
+        assert.is_not_nil(readerui.highlight.edit_highlight_dialog)
+
+        local ellipsis_btn
+        for _, row in
+          ipairs(readerui.highlight.edit_highlight_dialog.buttontable.buttons_layout)
+        do
+          for _, btn in ipairs(row) do
+            if btn.text == "…" then
+              ellipsis_btn = btn
+              break
+            end
+          end
+          if ellipsis_btn then
+            break
+          end
+        end
+        assert.is_not_nil(ellipsis_btn)
+
+        ellipsis_btn:onTapSelectButton()
+        assert.is_nil(readerui.highlight.edit_highlight_dialog)
+        assert.is_not_nil(readerui.highlight.highlight_dialog)
+        assert.are.same(
+          readerui.annotation.annotations[1],
+          readerui.highlight.selected_text
+        )
+
+        UIManager:close(readerui.highlight.highlight_dialog)
+        UIManager:close(readerui)
+        ReaderUI.instance = readerui
+        UIManager:quit()
+      end
+    )
   end)
 
   describe("highlight for PDF documents in page mode", function()
