@@ -49,19 +49,17 @@ describe("ReaderWikipedia module", function()
     local wikipedia = readerui.wikipedia
     assert.is_table(wikipedia)
 
-    if type(wikipedia.onReadSettings) == "function" then
-      wikipedia:onReadSettings(readerui.doc_settings)
-    end
-    if type(wikipedia.onSaveSettings) == "function" then
-      wikipedia:onSaveSettings()
-    end
+    wikipedia:onReadSettings(readerui.doc_settings)
+    assert.is_true(wikipedia.is_wiki)
+    assert.is_nil(wikipedia.preferred_dictionaries)
+    assert.is_nil(wikipedia.disable_fuzzy_search)
 
     readerui:onExit()
     readerui:onClose()
   end)
 
   describe("Menu & Word Handling", function()
-    it("should populate main menu items and sanitize input words", function()
+    it("should populate main menu items", function()
       local mock_ui = {
         menu = {
           registerToMainMenu = function() end,
@@ -76,11 +74,6 @@ describe("ReaderWikipedia module", function()
       assert.is_table(menu_items.wikipedia_lookup)
       assert.is_table(menu_items.wikipedia_history)
       assert.is_table(menu_items.wikipedia_settings)
-
-      if type(wiki.cleanWord) == "function" then
-        local cleaned = wiki:cleanWord("  Test Word!  ")
-        assert.is_string(cleaned)
-      end
     end)
 
     it(
@@ -173,19 +166,6 @@ describe("ReaderWikipedia module", function()
         end
       end
     )
-
-    it("should handle dispatcher registration", function()
-      local wiki = ReaderWikipedia:new({
-        ui = {
-          menu = {
-            registerToMainMenu = function() end,
-          },
-        },
-      })
-      if type(wiki.onDispatcherRegisterActions) == "function" then
-        wiki:onDispatcherRegisterActions()
-      end
-    end)
   end)
 
   describe("onLookupWikipedia window stack ordering", function()

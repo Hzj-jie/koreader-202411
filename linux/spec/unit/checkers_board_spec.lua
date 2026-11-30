@@ -8,29 +8,29 @@ describe("Checkers Board widget module", function()
   end)
 
   it("should initialize Checkers Board widget instance", function()
-    local game = Game:new()
     local board = Board:new({
-      game = game,
+      game = Game:new(),
       width = 400,
       height = 400,
     })
 
     assert.is_table(board)
-    if type(board.clearSelection) == "function" then
-      board:clearSelection()
-    end
+    board.hint_positions = { 10 }
+    board:clearValidMoves()
+    assert.are.same({}, board.hint_positions)
   end)
 
-  it("should handle painting board to canvas context safely", function()
-    local Screen = require("device").screen
-    local game = Game:new()
+  it("should paint board to canvas context", function()
     local board = Board:new({
-      game = game,
+      game = Game:new(),
       width = 400,
       height = 400,
     })
-    if type(board.paintTo) == "function" then
-      board:paintTo(Screen.bb, 0, 0)
-    end
+    local size = board:getSize()
+    assert.are.equal(400, size.w)
+    assert.are.equal(400, size.h)
+    board:paintTo(require("device").screen.bb, 0, 0)
+    assert.is_table(board[1].dimen)
+    assert.are.equal(400, board[1].dimen.w)
   end)
 end)
