@@ -295,6 +295,19 @@ describe("OPDSBrowser module", function()
         assert.is_true(#items >= 2)
         assert.is_table(items.hrefs)
 
+        local http_stub = stub(http, "request", function()
+          return 1, 404, {}
+        end)
+        finally(function()
+          http_stub:revert()
+          template_stub:revert()
+          while #UIManager._window_stack > 0 do
+            UIManager:close(
+              UIManager._window_stack[#UIManager._window_stack].widget
+            )
+          end
+        end)
+
         -- Exercise showDownloads dialog with all buttons
         local book_item = items[2] -- first book entry
         assert.is_table(book_item.acquisitions)
@@ -302,16 +315,27 @@ describe("OPDSBrowser module", function()
         browser:showDownloads(book_item)
         assert.is_table(browser.download_dialog)
 
-        -- Trigger buttons callbacks in download_dialog
+        -- Trigger button callbacks in download_dialog, closing any sub-dialog before the next
         for _, row in ipairs(browser.download_dialog.buttons) do
           for _, btn in ipairs(row) do
             if btn.callback then
-              pcall(btn.callback)
+              if not UIManager:isWindowWidget(browser.download_dialog) then
+                UIManager:show(browser.download_dialog)
+              end
+              btn.callback()
+              UIManager:forceRepaint()
+              while #UIManager._window_stack > 0 do
+                local w =
+                  UIManager._window_stack[#UIManager._window_stack].widget
+                if w == browser.download_dialog then
+                  break
+                end
+                UIManager:close(w)
+              end
             end
           end
         end
-
-        template_stub:revert()
+        UIManager:closeIfShown(browser.download_dialog)
       end
     )
 
@@ -355,7 +379,7 @@ describe("OPDSBrowser module", function()
         while #UIManager._task_queue > 0 do
           local task = table.remove(UIManager._task_queue, 1)
           if task and task.action then
-            pcall(task.action, unpack(task.args, 1, task.args.n or 0))
+            task.action(unpack(task.args, 1, task.args.n or 0))
           end
         end
 
@@ -410,6 +434,12 @@ describe("OPDSBrowser module", function()
         end)
 
         local orig_show = UIManager.show
+        finally(function()
+          UIManager.show = orig_show
+          net_stub:revert()
+          update_stub:revert()
+          parse_stub:revert()
+        end)
         UIManager.show = function(self_uim, widget)
           if
             widget.buttons
@@ -418,14 +448,14 @@ describe("OPDSBrowser module", function()
             and widget.buttons[1][2].callback
           then
             -- Execute Search button callback (which closes inputdialog and triggers updateCatalog)
-            pcall(widget.buttons[1][2].callback)
+            widget.buttons[1][2].callback()
           elseif
             widget.buttons
             and widget.buttons[1]
             and widget.buttons[1][1]
             and widget.buttons[1][1].callback
           then
-            pcall(widget.buttons[1][1].callback)
+            widget.buttons[1][1].callback()
           end
         end
 
@@ -467,11 +497,6 @@ describe("OPDSBrowser module", function()
 
         -- onNextPage
         browser:onNextPage(true)
-
-        UIManager.show = orig_show
-        net_stub:revert()
-        update_stub:revert()
-        parse_stub:revert()
       end
     )
   end)

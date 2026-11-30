@@ -96,12 +96,9 @@ describe("ConfigDialog", function()
 
   after_each(function()
     while #UIManager._window_stack > 0 do
-      local w = table.remove(UIManager._window_stack)
-      if w.onClose then
-        pcall(function()
-          w:onClose()
-        end)
-      end
+      UIManager:close(
+        UIManager._window_stack[#UIManager._window_stack].widget
+      )
     end
     UIManager._task_queue = {}
   end)
@@ -155,7 +152,7 @@ describe("ConfigDialog", function()
 
     UIManager:show(dialog)
     assert.has_no.errors(function()
-      dialog:onClose()
+      UIManager:close(dialog)
     end)
   end)
 
@@ -664,15 +661,24 @@ describe("ConfigDialog", function()
         if type(widget) ~= "table" then
           return
         end
+        local ges = {
+          pos = widget.dimen and {
+            x = widget.dimen.x + 5,
+            y = widget.dimen.y + 5,
+          } or { x = 5, y = 5 },
+        }
         if widget.onTapSelect then
-          pcall(function()
-            widget:onTapSelect(true)
-          end)
+          widget:onTapSelect(nil, ges)
         end
         if widget.onHoldSelect then
-          pcall(function()
-            widget:onHoldSelect()
-          end)
+          widget:onHoldSelect(nil, ges)
+          while #UIManager._window_stack > 0 do
+            local top = UIManager._window_stack[#UIManager._window_stack].widget
+            if top == dialog then
+              break
+            end
+            UIManager:close(top)
+          end
         end
         for _, child in ipairs(widget) do
           triggerItemEvents(child)
@@ -683,6 +689,7 @@ describe("ConfigDialog", function()
 
       -- Switch to tab 2 and trigger
       dialog:showConfigPanel(2)
+      UIManager:forceRepaint()
       triggerItemEvents(dialog.config_panel)
 
       -- Test onFocus / onUnfocus and disabled tap on OptionTextItem
