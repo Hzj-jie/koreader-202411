@@ -287,7 +287,7 @@ function InputDialog:init()
   end
 
   -- InputText
-  if not self.text_height or self.fullscreen then
+  do
     -- We need to find the best height to avoid screen overflow
     -- Create a dummy input widget to get some metrics
     local input_widget = self.inputtext_class:new({
@@ -302,9 +302,10 @@ function InputDialog:init()
       auto_para_direction = self.auto_para_direction,
       for_measurement_only = true, -- flag it as a dummy, so it won't trigger any bogus repaint/refresh...
     })
-    local text_height = input_widget:getTextHeight()
+    local content_height = input_widget:getTextHeight()
+    local desired_height = self.text_height or content_height
     local line_height = input_widget:getLineHeight()
-    local input_pad_height = input_widget:getSize().h - text_height
+    local input_pad_height = input_widget:getSize().h - content_height
     local keyboard_height = self._should_show_keyboard
         and input_widget:getKeyboardDimen().h
       or 0
@@ -320,8 +321,8 @@ function InputDialog:init()
       - keyboard_height
     if
       self.fullscreen
-      or self.use_available_height
-      or text_height > available_height
+      or (self.use_available_height and not self.text_height)
+      or desired_height > available_height
     then
       -- Don't leave unusable space in the text widget, as the user could think
       -- it's an empty line: move that space in pads after and below (for centering)
@@ -333,12 +334,12 @@ function InputDialog:init()
       vspan_before_input_text.height = vspan_before_input_text.height
         + pad_before
       vspan_after_input_text.height = vspan_after_input_text.height + pad_after
-      if text_height > available_height then
+      if content_height > available_height then
         self.cursor_at_end = false -- stay at start if overflowed
       end
     else
       -- Don't leave unusable space in the text widget
-      self.text_height = text_height
+      self.text_height = desired_height
     end
   end
   if self.view_pos_callback then
