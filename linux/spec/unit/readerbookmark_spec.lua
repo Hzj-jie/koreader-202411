@@ -1004,8 +1004,14 @@ describe("ReaderBookmark module", function()
 
         local broadcast_events = {}
         local orig_broadcast = UIManager.broadcastEvent
+        local orig_show = UIManager.show
+        local dlg
         finally(function()
           UIManager.broadcastEvent = orig_broadcast
+          UIManager.show = orig_show
+          if dlg then
+            UIManager:closeIfShown(dlg)
+          end
         end)
         UIManager.broadcastEvent = function(self, event, ...)
           table.insert(broadcast_events, event)
@@ -1013,11 +1019,6 @@ describe("ReaderBookmark module", function()
         end
 
         -- 1. setBookmarkNote: edit existing note text
-        local dlg
-        local orig_show = UIManager.show
-        finally(function()
-          UIManager.show = orig_show
-        end)
         UIManager.show = function(self, w, ...)
           if type(w) == "table" and w.title == "Edit note" then
             dlg = w
