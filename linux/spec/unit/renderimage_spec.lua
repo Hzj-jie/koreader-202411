@@ -185,6 +185,54 @@ describe("RenderImage module", function()
     assert.are.equal(60, bb_nano_h:getHeight())
   end)
 
+  it(
+    "should preserve aspect ratio and center non-square SVGs inside width and height",
+    function()
+      local tmp_wide = os.tmpname()
+      local tmp_tall = os.tmpname()
+      local bbs = {}
+      finally(function()
+        for _, bb in ipairs(bbs) do
+          bb:free()
+        end
+        os.remove(tmp_wide)
+        os.remove(tmp_tall)
+      end)
+
+      local f_wide = assert(io.open(tmp_wide, "w"))
+      f_wide:write(
+        '<svg viewBox="0 0 100 50" width="100" height="50"><rect width="100" height="50" fill="#ff0000"/></svg>'
+      )
+      f_wide:close()
+
+      local bb_wide, alpha_wide = RenderImage:renderSVGImageFile(tmp_wide, 60, 60)
+      assert.is_not_nil(bb_wide)
+      table.insert(bbs, bb_wide)
+      assert.is_true(alpha_wide)
+      assert.are.equal(60, bb_wide:getWidth())
+      assert.are.equal(60, bb_wide:getHeight())
+      assert.are.equal(0, bb_wide:getPixel(30, 5).alpha)
+      assert.are.equal(255, bb_wide:getPixel(30, 30).alpha)
+      assert.are.equal(0, bb_wide:getPixel(30, 55).alpha)
+
+      local f_tall = assert(io.open(tmp_tall, "w"))
+      f_tall:write(
+        '<svg viewBox="0 0 50 100" width="50" height="100"><rect width="50" height="100" fill="#ff0000"/></svg>'
+      )
+      f_tall:close()
+
+      local bb_tall, alpha_tall = RenderImage:renderSVGImageFile(tmp_tall, 60, 60)
+      assert.is_not_nil(bb_tall)
+      table.insert(bbs, bb_tall)
+      assert.is_true(alpha_tall)
+      assert.are.equal(60, bb_tall:getWidth())
+      assert.are.equal(60, bb_tall:getHeight())
+      assert.are.equal(0, bb_tall:getPixel(5, 30).alpha)
+      assert.are.equal(255, bb_tall:getPixel(30, 30).alpha)
+      assert.are.equal(0, bb_tall:getPixel(55, 30).alpha)
+    end
+  )
+
   it("should handle animated GIF frames object creation and cleanup", function()
     local mock_page = {
       image_bb = Blitbuffer.new(10, 10),
