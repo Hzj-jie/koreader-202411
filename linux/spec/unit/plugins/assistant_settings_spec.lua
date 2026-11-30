@@ -726,5 +726,44 @@ describe("assistant.koplugin settings", function()
       assert.are.same({}, saved_store:readTable("highlight_prompts"))
       assert.are.same({}, saved_store:readTable("book_prompts"))
     end)
+
+    it(
+      "filters corrupted prompt entries on read and save while preserving valid order",
+      function()
+        local raw = LuaSettings:open(settings_file)
+        raw:save("highlight_prompts", {
+          42,
+          { text = " First ", prompt = " Do first. " },
+          "not a table",
+          { text = 123, prompt = "Non-string text" },
+          { text = "Blank prompt", prompt = "   " },
+          { text = "Missing prompt" },
+          { text = "Second", prompt = "Do second." },
+        })
+        raw:save("book_prompts", {
+          99,
+          "bad",
+          { text = "  ", prompt = "Blank text" },
+        })
+        raw:flush()
+
+        local s = Settings:new()
+        assert.are.same({
+          { text = "First", prompt = "Do first." },
+          { text = "Second", prompt = "Do second." },
+        }, s:getHighlightPrompts())
+        assert.are.same({}, s:getBookPrompts())
+
+        s:setHighlightPrompts({
+          7,
+          "ignored",
+          { text = "  Kept  ", prompt = "  Keep me.  " },
+          { text = "Dropped", prompt = " " },
+        })
+        assert.are.same({
+          { text = "Kept", prompt = "Keep me." },
+        }, s:getHighlightPrompts())
+      end
+    )
   end)
 end)
