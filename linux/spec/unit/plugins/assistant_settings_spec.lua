@@ -593,6 +593,13 @@ describe("assistant.koplugin settings", function()
         s:getSystemPrompt():find("language of the book or passage", 1, true)
       )
       assert.is_truthy(
+        s:getSystemPrompt():find("along with your own knowledge", 1, true)
+      )
+      assert.is_truthy(
+        s:getSystemPrompt():find("rather than inventing details", 1, true)
+      )
+      assert.is_nil(s:getSystemPrompt():find("rely only", 1, true))
+      assert.is_truthy(
         s:getAnnotatePrompt()
           :find("five to eight concise plain-text sentences", 1, true)
       )

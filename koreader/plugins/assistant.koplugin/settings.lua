@@ -15,9 +15,10 @@ local ENDPOINT_SUFFIXES = {
 
 local DEFAULT_SYSTEM_PROMPT =
   "Answer in several concise sentences of plain prose without bullet points, "
-  .. "numbered lists, or tables. Reply directly without preamble, respond in "
-  .. "the language of the book or passage unless asked otherwise, and rely "
-  .. "only on the provided book or passage context for book-specific claims."
+  .. "numbered lists, or tables. Reply directly without preamble and respond in "
+  .. "the language of the book or passage unless asked otherwise. Use the "
+  .. "provided book details and passage along with your own knowledge, and say "
+  .. "plainly if you are unsure rather than inventing details."
 
 local DEFAULT_ANNOTATE_PROMPT =
   "Summarize our conversation above about the highlighted passage in five to "
