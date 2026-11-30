@@ -1104,16 +1104,17 @@ describe("SyncService", function()
 
   describe("getLastSyncTime", function()
     it("returns modification timestamp of .sync file or nil", function()
-      local tmp_file = "/tmp/test_stat_" .. os.time()
+      local tmp_file = os.tmpname()
+      original_os_remove(tmp_file)
       local sync_file = tmp_file .. ".sync"
       finally(function()
-        os.remove(tmp_file)
-        os.remove(sync_file)
+        original_os_remove(tmp_file)
+        original_os_remove(sync_file)
       end)
 
       assert.is_nil(SyncService.getLastSyncTime(tmp_file))
 
-      local f = io.open(sync_file, "w")
+      local f = assert(io.open(sync_file, "w"))
       f:write("dummy")
       f:close()
 

@@ -103,12 +103,42 @@ describe("assistant.koplugin protocols", function()
       assert.is_nil(text)
       assert.are.equal(gettext("Failed to parse API response."), err)
 
+      text, err = openai.parseReply(502, "  <html>Bad Gateway</html>  ")
+      assert.is_nil(text)
+      assert.are.equal("[502] <html>Bad Gateway</html>", err)
+
+      text, err = openai.parseReply(500, string.rep("x", 220))
+      assert.is_nil(text)
+      assert.are.equal("[500] " .. string.rep("x", 200) .. "...", err)
+
+      text, err = openai.parseReply(
+        200,
+        json.encode({
+          choices = {
+            { message = { content = "<think>only reasoning</think>  " } },
+          },
+        })
+      )
+      assert.is_nil(text)
+      assert.are.equal(gettext("API response contained no answer text."), err)
+
       local models, m_err = openai.parseModels(
         200,
         json.encode({ data = { { id = "z-model" }, { id = "a-model" } } })
       )
       assert.is_nil(m_err)
       assert.are.same({ "a-model", "z-model" }, models)
+
+      models, m_err = openai.parseModels(
+        401,
+        json.encode({ error = { message = "Unauthorized" } })
+      )
+      assert.is_nil(models)
+      assert.are.equal("[401] Unauthorized", m_err)
+
+      models, m_err = openai.parseModels(200, "not json")
+      assert.is_nil(models)
+      assert.are.equal(gettext("Failed to parse model list."), m_err)
 
       models, m_err = openai.parseModels(200, json.encode({ data = {} }))
       assert.is_nil(models)
@@ -174,6 +204,29 @@ describe("assistant.koplugin protocols", function()
       assert.is_nil(text)
       assert.are.equal("[429] Rate limited", err)
 
+      text, err = responses.parseReply(
+        200,
+        json.encode({ output_text = "<think>only reasoning</think>" })
+      )
+      assert.is_nil(text)
+      assert.are.equal(gettext("API response contained no answer text."), err)
+
+      text, err = responses.parseReply(
+        200,
+        json.encode({
+          output = {
+            {
+              type = "message",
+              content = {
+                { type = "output_text", text = "<think>only reasoning</think>" },
+              },
+            },
+          },
+        })
+      )
+      assert.is_nil(text)
+      assert.are.equal(gettext("API response contained no answer text."), err)
+
       local models, m_err = responses.parseModels(
         200,
         json.encode({ data = { { id = "gpt-5" }, { id = "gpt-4.1" } } })
@@ -238,6 +291,17 @@ describe("assistant.koplugin protocols", function()
       )
       assert.is_nil(text)
       assert.are.equal("[400] Bad request", err)
+
+      text, err = anthropic.parseReply(
+        200,
+        json.encode({
+          content = {
+            { type = "text", text = "<think>only reasoning</think>" },
+          },
+        })
+      )
+      assert.is_nil(text)
+      assert.are.equal(gettext("API response contained no answer text."), err)
 
       local models, m_err = anthropic.parseModels(
         200,
@@ -316,6 +380,23 @@ describe("assistant.koplugin protocols", function()
       assert.is_nil(text)
       assert.are.equal("[403] API key invalid", err)
 
+      text, err = gemini.parseReply(
+        200,
+        json.encode({
+          candidates = {
+            {
+              content = {
+                parts = {
+                  { text = "<think>only reasoning</think>" },
+                },
+              },
+            },
+          },
+        })
+      )
+      assert.is_nil(text)
+      assert.are.equal(gettext("API response contained no answer text."), err)
+
       local models, m_err = gemini.parseModels(
         200,
         json.encode({
@@ -337,6 +418,31 @@ describe("assistant.koplugin protocols", function()
       )
       assert.is_nil(m_err)
       assert.are.same({ "gemini-2.5-flash", "gemini-2.5-pro" }, models)
+
+      models, m_err = gemini.parseModels(
+        403,
+        json.encode({ error = { message = "Forbidden" } })
+      )
+      assert.is_nil(models)
+      assert.are.equal("[403] Forbidden", m_err)
+
+      models, m_err = gemini.parseModels(200, "not json")
+      assert.is_nil(models)
+      assert.are.equal(gettext("Failed to parse model list."), m_err)
+
+      models, m_err = gemini.parseModels(
+        200,
+        json.encode({
+          models = {
+            {
+              name = "models/embedding-001",
+              supportedGenerationMethods = { "embedContent" },
+            },
+          },
+        })
+      )
+      assert.is_nil(models)
+      assert.are.equal(gettext("No models returned by provider."), m_err)
     end)
   end)
 end)

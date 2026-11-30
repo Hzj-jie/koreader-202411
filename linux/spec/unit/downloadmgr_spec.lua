@@ -28,6 +28,9 @@ describe("DownloadMgr module", function()
   it("should handle chooseDir with explicit directory", function()
     local shown_widget = nil
     local orig_show = UIManager.show
+    finally(function()
+      UIManager.show = orig_show
+    end)
     UIManager.show = function(self, widget)
       shown_widget = widget
     end
@@ -46,8 +49,6 @@ describe("DownloadMgr module", function()
     local chosen_dir = temp_dir .. "/chosen_dir"
     shown_widget.onConfirm(chosen_dir)
     assert.are.equal(chosen_dir, confirmed_path)
-
-    UIManager.show = orig_show
   end)
 
   it(
@@ -55,6 +56,19 @@ describe("DownloadMgr module", function()
     function()
       local shown_widget = nil
       local orig_show = UIManager.show
+      local orig_lastdir = G_named_settings.lastdir
+      local orig_download_dir = G_reader_settings:read("download_dir")
+      local fallback_dir = temp_dir .. "/lastdir"
+      lfs.mkdir(fallback_dir)
+      finally(function()
+        G_named_settings.lastdir = orig_lastdir
+        UIManager.show = orig_show
+        if orig_download_dir == nil then
+          G_reader_settings:delete("download_dir")
+        else
+          G_reader_settings:save("download_dir", orig_download_dir)
+        end
+      end)
       UIManager.show = function(self, widget)
         shown_widget = widget
       end
@@ -65,29 +79,29 @@ describe("DownloadMgr module", function()
       assert.truthy(shown_widget)
       assert.are.equal(temp_dir, shown_widget.path)
 
-      local orig_lastdir = G_named_settings.lastdir
-      G_reader_settings:save("download_dir", nil)
+      shown_widget = nil
+      G_reader_settings:delete("download_dir")
       G_named_settings.lastdir = function()
-        return temp_dir
+        return fallback_dir
       end
       mgr:chooseDir()
       assert.truthy(shown_widget)
-      assert.are.equal(temp_dir, shown_widget.path)
-
-      G_named_settings.lastdir = orig_lastdir
-      UIManager.show = orig_show
+      assert.are.equal(fallback_dir, shown_widget.path)
     end
   )
 
   it("should handle chooseCloudDir", function()
     local shown_widget = nil
     local orig_show = UIManager.show
+    local CloudStorage = require("apps/cloudstorage/cloudstorage")
+    local orig_init = CloudStorage.init
+    finally(function()
+      CloudStorage.init = orig_init
+      UIManager.show = orig_show
+    end)
     UIManager.show = function(self, widget)
       shown_widget = widget
     end
-
-    local CloudStorage = require("apps/cloudstorage/cloudstorage")
-    local orig_init = CloudStorage.init
     CloudStorage.init = function(self) end
 
     local confirmed_path = nil
@@ -102,14 +116,14 @@ describe("DownloadMgr module", function()
     assert.truthy(shown_widget)
     shown_widget.onConfirm("/cloud/path")
     assert.are.equal("/cloud/path", confirmed_path)
-
-    CloudStorage.init = orig_init
-    UIManager.show = orig_show
   end)
 
   it("should pass require_writable=true to PathChooser in chooseDir", function()
     local shown_widget = nil
     local orig_show = UIManager.show
+    finally(function()
+      UIManager.show = orig_show
+    end)
     UIManager.show = function(_, widget)
       shown_widget = widget
     end
@@ -118,8 +132,6 @@ describe("DownloadMgr module", function()
     mgr:chooseDir(temp_dir)
     assert.truthy(shown_widget)
     assert.is_true(shown_widget.require_writable)
-
-    UIManager.show = orig_show
   end)
 
   it("should pre-flight checkDownloadDir and notify when read-only", function()
@@ -127,6 +139,10 @@ describe("DownloadMgr module", function()
     local orig_isDirRW = util.isDirRW
     local shown_notifications = {}
     local orig_show = UIManager.show
+    finally(function()
+      util.isDirRW = orig_isDirRW
+      UIManager.show = orig_show
+    end)
     UIManager.show = function(_, widget)
       table.insert(shown_notifications, widget)
     end
@@ -143,9 +159,6 @@ describe("DownloadMgr module", function()
     assert.is_false(DownloadMgr.checkDownloadDir(ro_dir))
     assert.are.equal(1, #shown_notifications)
     assert.is_not_nil(shown_notifications[1].text:find("read%-only"))
-
-    util.isDirRW = orig_isDirRW
-    UIManager.show = orig_show
   end)
 
   it(
@@ -153,6 +166,15 @@ describe("DownloadMgr module", function()
     function()
       local util = require("util")
       local orig_isDirRW = util.isDirRW
+      local orig_download_dir = G_reader_settings:read("download_dir")
+      finally(function()
+        if orig_download_dir == nil then
+          G_reader_settings:delete("download_dir")
+        else
+          G_reader_settings:save("download_dir", orig_download_dir)
+        end
+        util.isDirRW = orig_isDirRW
+      end)
 
       util.isDirRW = function(dir)
         return dir == "/custom/download_path"
@@ -163,9 +185,6 @@ describe("DownloadMgr module", function()
 
       G_reader_settings:save("download_dir", "/custom/ro_path")
       assert.is_false(DownloadMgr.checkDownloadDir())
-
-      G_reader_settings:delete("download_dir")
-      util.isDirRW = orig_isDirRW
     end
   )
 
@@ -175,6 +194,14 @@ describe("DownloadMgr module", function()
       local util = require("util")
       local orig_isDirRW = util.isDirRW
       local orig_lastdir = G_named_settings.lastdir
+      local orig_download_dir = G_reader_settings:read("download_dir")
+      finally(function()
+        G_named_settings.lastdir = orig_lastdir
+        util.isDirRW = orig_isDirRW
+        if orig_download_dir ~= nil then
+          G_reader_settings:save("download_dir", orig_download_dir)
+        end
+      end)
 
       G_reader_settings:delete("download_dir")
       G_named_settings.lastdir = function()
@@ -186,9 +213,6 @@ describe("DownloadMgr module", function()
       end
 
       assert.is_true(DownloadMgr.checkDownloadDir())
-
-      G_named_settings.lastdir = orig_lastdir
-      util.isDirRW = orig_isDirRW
     end
   )
 end)

@@ -1,5 +1,5 @@
 describe("OptionsUtil module", function()
-  local OptionsUtil, UIManager
+  local OptionsUtil, UIManager, gettext, T
 
   setup(function()
     require("commonrequire")
@@ -8,6 +8,8 @@ describe("OptionsUtil module", function()
 
     OptionsUtil = require("ui/data/optionsutil")
     UIManager = require("ui/uimanager")
+    gettext = require("gettext")
+    T = require("ffi/util").template
   end)
 
   it("should expose optionsutil table and rotation constants", function()
@@ -60,19 +62,41 @@ describe("OptionsUtil module", function()
   )
 
   it("should handle showValues for toggle and values combinations", function()
+    local shown = {}
+    local orig_show = UIManager.show
+    finally(function()
+      UIManager.show = orig_show
+      G_reader_settings:delete("copt_margins")
+      G_reader_settings:delete("copt_custom_val")
+      G_reader_settings:delete("copt_size_num")
+      G_reader_settings:delete("copt_size_no_def")
+    end)
+    UIManager.show = function(_self, widget)
+      table.insert(shown, widget)
+    end
+
     -- Toggle with table values & current table
     G_reader_settings:save("copt_margins", { 30, 30 })
-    local opt_toggle_table = {
+    OptionsUtil.showValues({ margins = { 10, 10 } }, {
       name = "margins",
       name_text = "Margins",
       toggle = { "Small", "Large" },
       values = { { 10, 10 }, { 30, 30 } },
-    }
-    OptionsUtil.showValues({ margins = { 10, 10 } }, opt_toggle_table, "copt")
+    }, "copt")
+    assert.are.equal(
+      T(
+        gettext("%1\n%2\nCurrent value: %3\nDefault value: %4"),
+        "Margins",
+        "",
+        "Small",
+        "Large"
+      ),
+      shown[1].text
+    )
 
     -- Toggle with custom fallback when name_text_true_values is true
     G_reader_settings:save("copt_custom_val", 99)
-    local opt_custom = {
+    OptionsUtil.showValues({ custom_val = 50 }, {
       name = "custom_val",
       name_text = "Custom Val",
       name_text_true_values = true,
@@ -81,48 +105,93 @@ describe("OptionsUtil module", function()
       show_true_value_func = function(v)
         return v
       end,
-    }
-    OptionsUtil.showValues({ custom_val = 50 }, opt_custom, "copt")
+    }, "copt")
+    assert.are.equal(
+      T(
+        gettext("%1\n%2\nCurrent value: %3\nDefault value: %4"),
+        "Custom Val",
+        "",
+        "50",
+        "99"
+      ),
+      shown[2].text
+    )
 
     -- Toggle with custom fallback when name_text_true_values is false/nil
-    local opt_custom_no_true = {
+    OptionsUtil.showValues({ custom_val = 50 }, {
       name = "custom_val",
       name_text = "Custom Val",
       toggle = { "One", "Two" },
       values = { 1, 2 },
-    }
-    OptionsUtil.showValues({ custom_val = 50 }, opt_custom_no_true, "copt")
+    }, "copt")
+    assert.are.equal(
+      T(
+        gettext("%1\n%2\nCurrent value: %3\nDefault value: %4"),
+        "Custom Val",
+        "",
+        "50",
+        "99"
+      ),
+      shown[3].text
+    )
 
     -- Name_text_true_values formatting variants
     G_reader_settings:save("copt_size_num", 14)
-    local opt_num_with_default = {
+    OptionsUtil.showValues({ size_num = 12 }, {
       name = "size_num",
       name_text = "Size Num",
       name_text_true_values = true,
       toggle = { "Small", "Medium" },
       values = { 10, 14 },
-    }
-    OptionsUtil.showValues({ size_num = 12 }, opt_num_with_default, "copt")
+    }, "copt")
+    assert.are.equal(
+      T(
+        gettext("%1\n%2\nCurrent value: %3\nDefault value: %4"),
+        "Size Num",
+        "",
+        "12",
+        "14"
+      ),
+      shown[4].text
+    )
 
-    G_reader_settings:save("copt_size_no_def", nil)
-    local opt_num_no_default = {
+    G_reader_settings:delete("copt_size_no_def")
+    OptionsUtil.showValues({ size_no_def = 12 }, {
       name = "size_no_def",
       name_text = "Size No Def",
       name_text_true_values = true,
       toggle = { "Small", "Medium" },
       values = { 10, 14 },
-    }
-    OptionsUtil.showValues({ size_no_def = 12 }, opt_num_no_default, "copt")
-
-    G_reader_settings:save("copt_margins", nil)
-    G_reader_settings:save("copt_custom_val", nil)
-    G_reader_settings:save("copt_size_num", nil)
+    }, "copt")
+    assert.are.equal(
+      T(
+        gettext("%1\n%2\nCurrent value: %3\nDefault value: %4"),
+        "Size No Def",
+        "",
+        "12",
+        gettext("not set")
+      ),
+      shown[5].text
+    )
+    assert.are.equal(5, #shown)
   end)
 
   it("should handle showValues for labels and values combinations", function()
+    local shown = {}
+    local orig_show = UIManager.show
+    finally(function()
+      UIManager.show = orig_show
+      G_reader_settings:delete("copt_shifted")
+      G_reader_settings:delete("copt_standard")
+      G_reader_settings:delete("copt_func_only")
+    end)
+    UIManager.show = function(_self, widget)
+      table.insert(shown, widget)
+    end
+
     -- Labels with more_options_param.value_table
     G_reader_settings:save("copt_shifted", 1)
-    local opt_shifted = {
+    OptionsUtil.showValues({ shifted = 0 }, {
       name = "shifted",
       name_text = "Shifted Option",
       labels = { "A", "B", "C" },
@@ -131,28 +200,46 @@ describe("OptionsUtil module", function()
         value_table = { [1] = "Label1", [2] = "Label2", [3] = "Label3" },
         value_table_shift = 1,
       },
-    }
-    OptionsUtil.showValues({ shifted = 0 }, opt_shifted, "copt")
+    }, "copt")
+    assert.are.equal(
+      T(
+        gettext("%1\n%2\nCurrent value: %3\nDefault value: %4"),
+        "Shifted Option",
+        "",
+        "Label1",
+        "Label2"
+      ),
+      shown[1].text
+    )
 
     -- Labels standard matching
     G_reader_settings:save("copt_standard", "val2")
-    local opt_standard = {
+    OptionsUtil.showValues({ standard = "val1" }, {
       name = "standard",
       name_text_func = function(cfg)
         return "Standard: " .. cfg.standard
       end,
       help_text = "Some help text",
-      help_text_func = function(cfg, doc)
+      help_text_func = function()
         return "Additional help info"
       end,
       labels = { "First", "Second" },
       values = { "val1", "val2" },
       name_text_unit = "mm",
-    }
-    OptionsUtil.showValues({ standard = "val1" }, opt_standard, "copt")
+    }, "copt")
+    assert.are.equal(
+      T(
+        gettext("%1\n%2\nCurrent value: %3\nDefault value: %4"),
+        "Standard: val1",
+        "\nSome help text\n\nAdditional help info\n",
+        "First",
+        "Second"
+      ),
+      shown[2].text
+    )
 
     -- Labels with help_text_func returning nil
-    local opt_no_more_help = {
+    OptionsUtil.showValues({ standard = "val1" }, {
       name = "standard",
       name_text = "Standard",
       help_text_func = function()
@@ -160,29 +247,54 @@ describe("OptionsUtil module", function()
       end,
       labels = { "First", "Second" },
       values = { "val1", "val2" },
-    }
-    OptionsUtil.showValues({ standard = "val1" }, opt_no_more_help, "copt")
+    }, "copt")
+    assert.are.equal(
+      T(
+        gettext("%1\n%2\nCurrent value: %3\nDefault value: %4"),
+        "Standard",
+        "",
+        "First",
+        "Second"
+      ),
+      shown[3].text
+    )
 
     -- Show_true_value_func alone with values
     G_reader_settings:save("copt_func_only", 5)
-    local opt_func_only = {
+    OptionsUtil.showValues({ func_only = 10 }, {
       name = "func_only",
       name_text = "Func Only",
       show_true_value_func = function(v)
         return "Val: " .. tostring(v)
       end,
       values = { 5, 10 },
-    }
-    OptionsUtil.showValues({ func_only = 10 }, opt_func_only, "copt")
-
-    G_reader_settings:save("copt_shifted", nil)
-    G_reader_settings:save("copt_standard", nil)
-    G_reader_settings:save("copt_func_only", nil)
+    }, "copt")
+    assert.are.equal(
+      T(
+        gettext("%1\n%2\nCurrent value: %3\nDefault value: %4"),
+        "Func Only",
+        "",
+        "Val: 10",
+        "Val: 5"
+      ),
+      shown[4].text
+    )
+    assert.are.equal(4, #shown)
   end)
 
   it(
     "should show values and margin information dialogs with and without defaults",
     function()
+      local shown = {}
+      local orig_show = UIManager.show
+      finally(function()
+        UIManager.show = orig_show
+        G_reader_settings:delete("copt_margin")
+      end)
+      UIManager.show = function(_self, widget)
+        table.insert(shown, widget)
+      end
+
       local configurable = {
         margin = { 10, 10 },
       }
@@ -191,13 +303,41 @@ describe("OptionsUtil module", function()
       }
 
       -- Without default
-      G_reader_settings:save("copt_margin", nil)
+      G_reader_settings:delete("copt_margin")
       OptionsUtil.showValuesHMargins(configurable, margin_option)
+      assert.are.equal(
+        T(
+          gettext([[
+Current margins:
+  left: %1
+  right: %2
+Default margins: not set]]),
+          OptionsUtil.formatFlexSize(10),
+          OptionsUtil.formatFlexSize(10)
+        ),
+        shown[1].text
+      )
 
       -- With default
       G_reader_settings:save("copt_margin", { 15, 20 })
       OptionsUtil.showValuesHMargins(configurable, margin_option)
-      G_reader_settings:save("copt_margin", nil)
+      assert.are.equal(
+        T(
+          gettext([[
+Current margins:
+  left: %1
+  right: %2
+Default margins:
+  left: %3
+  right: %4]]),
+          OptionsUtil.formatFlexSize(10),
+          OptionsUtil.formatFlexSize(10),
+          OptionsUtil.formatFlexSize(15),
+          OptionsUtil.formatFlexSize(20)
+        ),
+        shown[2].text
+      )
+      assert.are.equal(2, #shown)
     end
   )
 

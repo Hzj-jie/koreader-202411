@@ -24,8 +24,14 @@ describe("ReaderStyleTweak module", function()
         local LuaSettings = require("luasettings")
         local util = require("util")
         local old_settings = _G.G_reader_settings
-        local dummy_settings =
-          LuaSettings:open("/tmp/dummy_reader_settings.lua")
+        local tmp_base = os.tmpname()
+        os.remove(tmp_base)
+        local tmp_settings_path = tmp_base .. "_reader_settings.lua"
+        finally(function()
+          _G.G_reader_settings = old_settings
+          os.remove(tmp_settings_path)
+        end)
+        local dummy_settings = LuaSettings:open(tmp_settings_path)
         dummy_settings:delete("style_tweaks")
         _G.G_reader_settings = dummy_settings
 
@@ -60,8 +66,6 @@ describe("ReaderStyleTweak module", function()
         tweak:onSaveSettings()
 
         local saved = _G.G_reader_settings:readTable("style_tweaks")
-        _G.G_reader_settings = old_settings
-        os.remove("/tmp/dummy_reader_settings.lua")
 
         assert.is_not_nil(saved)
         assert.is_true(saved["tweak_custom_test"])
@@ -388,9 +392,19 @@ describe("ReaderStyleTweak module", function()
       })
       tweak:onReadSettings(mock_ui.doc_settings)
 
-      if type(tweak.onDispatcherRegisterActions) == "function" then
-        tweak:onDispatcherRegisterActions()
-      end
+      local Dispatcher = require("dispatcher")
+      local reg_stub = stub(Dispatcher, "registerAction")
+      finally(function()
+        reg_stub:revert()
+      end)
+      tweak.tweaks_in_dispatcher = { my_tweak = "My Tweak" }
+      tweak:onDispatcherRegisterActions()
+      assert.stub(reg_stub).was_called(1)
+      assert.stub(reg_stub).was_called_with(
+        match.ref(Dispatcher),
+        ReaderStyleTweak.dispatcher_prefix .. "my_tweak",
+        match.is_table()
+      )
     end)
 
     it("should exercise user styletweaks directory processing", function()
