@@ -578,7 +578,7 @@ function ReaderCoptListener:getAltStatusBarMenu()
               UIManager:broadcastEvent(Event:new("UpdatePos"))
             end,
           })
-          self:showWidget(size_spinner)
+          self.ui:showWidget(size_spinner)
         end,
       },
     },
