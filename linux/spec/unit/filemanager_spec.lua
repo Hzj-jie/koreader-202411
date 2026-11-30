@@ -607,8 +607,21 @@ describe("FileManager module", function()
         dimen = Screen:getSize(),
         root_path = "spec/unit/data",
       })
+      local move_spy = spy.on(filemanager, "moveFile")
+      local refresh_spy = spy.on(filemanager, "onRefresh")
+      local show_spy = spy.on(filemanager, "showWidget")
+      finally(function()
+        move_spy:revert()
+        refresh_spy:revert()
+        show_spy:revert()
+        filemanager:onExit()
+      end)
+
       filemanager:renameFile("spec/unit/data/2col.pdf", "2col.pdf", true)
-      filemanager:onExit()
+      assert.spy(move_spy).was_not_called()
+      assert.spy(refresh_spy).was_not_called()
+      assert.spy(show_spy).was_not_called()
+      assert.is_not_nil(lfs.attributes("spec/unit/data/2col.pdf"))
     end
   )
 

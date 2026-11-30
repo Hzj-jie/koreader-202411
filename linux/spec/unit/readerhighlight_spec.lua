@@ -819,22 +819,27 @@ describe("Readerhighlight module", function()
       }
 
       local show_stub = stub(highlight, "showWidget")
+      finally(function()
+        highlight.edit_highlight_dialog = nil
+        show_stub:revert()
+      end)
 
       -- Multiple highlights choose dialog
+      show_stub:clear()
       local res = highlight:showChooseHighlightDialog({ 1, 2 })
       assert.is_true(res)
-      assert.stub(show_stub).was_called()
+      assert.stub(show_stub).was_called(1)
 
       -- Single highlight note dialog
+      show_stub:clear()
       highlight:showHighlightNoteOrDialog(2)
-      assert.stub(show_stub).was_called()
+      assert.stub(show_stub).was_called(1)
 
       -- Single highlight edit dialog
+      show_stub:clear()
       highlight:onShowHighlightDialog(1)
+      assert.stub(show_stub).was_called(1)
       assert.truthy(highlight.edit_highlight_dialog)
-      highlight.edit_highlight_dialog = nil
-
-      highlight.showWidget:revert()
     end)
 
     it(
