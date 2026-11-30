@@ -907,11 +907,39 @@ describe("DictQuickLookup", function()
           onExit = function() end,
         }
 
+        local Wikipedia = require("ui/wikipedia")
+        local ReaderUI = require("apps/reader/readerui")
+        local orig_createEpub = Wikipedia.createEpubWithUI
+        local orig_showReader = ReaderUI.showReader
+        local orig_show = UIManager.show
         local old_save_in_book =
           G_reader_settings:read("wikipedia_save_in_book_dir")
         local old_last_file = G_reader_settings:read("lastfile")
+        local tmp_base = os.tmpname()
+        os.remove(tmp_base)
+        local tmp_books_dir = tmp_base .. "_books"
+        finally(function()
+          Wikipedia.createEpubWithUI = orig_createEpub
+          ReaderUI.showReader = orig_showReader
+          UIManager.show = orig_show
+          if old_save_in_book == nil then
+            G_reader_settings:delete("wikipedia_save_in_book_dir")
+          else
+            G_reader_settings:save(
+              "wikipedia_save_in_book_dir",
+              old_save_in_book
+            )
+          end
+          if old_last_file == nil then
+            G_reader_settings:delete("lastfile")
+          else
+            G_reader_settings:save("lastfile", old_last_file)
+          end
+          require("ffi/util").purgeDir(tmp_books_dir)
+        end)
+
         G_reader_settings:save("wikipedia_save_in_book_dir", true)
-        G_reader_settings:save("lastfile", "/tmp/books/test_book.epub")
+        G_reader_settings:save("lastfile", tmp_books_dir .. "/test_book.epub")
 
         local lookup = DictQuickLookup:new({
           word = "WikiTopic",
@@ -925,12 +953,6 @@ describe("DictQuickLookup", function()
 
         local save_btn = lookup.button_table:getButtonById("save")
         assert.truthy(save_btn)
-
-        -- Mock Wikipedia and ReaderUI
-        local Wikipedia = require("ui/wikipedia")
-        local ReaderUI = require("apps/reader/readerui")
-        local orig_createEpub = Wikipedia.createEpubWithUI
-        local orig_showReader = ReaderUI.showReader
 
         local epub_created_path = nil
         local epub_shown_path = nil
@@ -957,7 +979,10 @@ describe("DictQuickLookup", function()
 
         -- Confirm saving -> triggers Wikipedia:createEpubWithUI
         shown_confirm.ok_callback()
-        assert.truthy(epub_created_path)
+        assert.are.equal(tmp_books_dir .. "/WikiTopic.EN.epub", epub_created_path)
+        assert.truthy(shown_confirm.ok_callback)
+        shown_confirm.ok_callback()
+        assert.are.equal(epub_created_path, epub_shown_path)
 
         -- Test failed branch of createEpubWithUI
         Wikipedia.createEpubWithUI = function(_, path, word, lang, callback)
@@ -965,13 +990,6 @@ describe("DictQuickLookup", function()
         end
         save_btn:callback()
         shown_confirm.ok_callback()
-
-        -- Restore mocks and settings
-        Wikipedia.createEpubWithUI = orig_createEpub
-        ReaderUI.showReader = orig_showReader
-        UIManager.show = function() end
-        G_reader_settings:save("wikipedia_save_in_book_dir", old_save_in_book)
-        G_reader_settings:save("lastfile", old_last_file)
       end
     )
 
