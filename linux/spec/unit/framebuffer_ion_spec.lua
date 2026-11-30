@@ -48,7 +48,7 @@ describe("ffi/framebuffer_ion module", function()
           elseif req == ffi.C.FBIOGET_VSCREENINFO then
             local vinfo = ffi.cast("struct fb_var_screeninfo*", arg)
             vinfo.xres = 600
-            vinfo.yres = 600
+            vinfo.yres = 800
             vinfo.bits_per_pixel = 8
             vinfo.rotate = 0
             return 0
@@ -88,40 +88,42 @@ describe("ffi/framebuffer_ion module", function()
     })
 
     mock_fb:init()
-    assert.are.equal(360000, mock_fb.fb_size)
+    assert.are.equal(480000, mock_fb.fb_size)
     assert.is_not_nil(mock_fb.bb)
     assert.are.equal(600, mock_fb.bb:getWidth())
-    assert.are.equal(600, mock_fb.bb:getHeight())
+    assert.are.equal(800, mock_fb.bb:getHeight())
     assert.are.equal(
       600 * 0x100000000,
       tonumber(mock_fb.layer.info.fb.crop.width)
     )
     assert.are.equal(
-      600 * 0x100000000,
+      800 * 0x100000000,
       tonumber(mock_fb.layer.info.fb.crop.height)
     )
   end)
 
-  it("allows init when smem_len is at most 0x1000", function()
-    setupMockC()
+  it(
+    "fails init when smem_len is smaller than fb_size even at 0x1000",
+    function()
+      setupMockC()
 
-    local mock_fb = FramebufferIon:extend({
-      fb_node = "/dev/fb0",
-      ion_node = "/dev/ion",
-      disp_node = "/dev/disp",
-      fb_bpp = 8,
-      boot_rota = 0,
-      debug = function() end,
-      fbinfoOverride = function(_, finfo)
-        finfo.smem_len = 0x1000
-      end,
-    })
+      local mock_fb = FramebufferIon:extend({
+        fb_node = "/dev/fb0",
+        ion_node = "/dev/ion",
+        disp_node = "/dev/disp",
+        fb_bpp = 8,
+        boot_rota = 0,
+        debug = function() end,
+        fbinfoOverride = function(_, finfo)
+          finfo.smem_len = 0x1000
+        end,
+      })
 
-    mock_fb:init()
-    assert.are.equal(360000, mock_fb.fb_size)
-    assert.are.equal(0x1000, mock_fb.alloc_size)
-    assert.is_not_nil(mock_fb.bb)
-  end)
+      assert.error_matches(function()
+        mock_fb:init()
+      end, "computed fb memory region too large")
+    end
+  )
 
   it("fails init when fb_size exceeds smem_len above 0x1000", function()
     setupMockC()

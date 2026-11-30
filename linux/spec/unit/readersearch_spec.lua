@@ -283,6 +283,10 @@ describe("Readersearch module", function()
 
         local original_show = UIManager.show
         local original_closeIfShown = UIManager.closeIfShown
+        finally(function()
+          UIManager.show = original_show
+          UIManager.closeIfShown = original_closeIfShown
+        end)
 
         local closeIfShown_calls = {}
         UIManager.show = function() end
@@ -312,9 +316,6 @@ describe("Readersearch module", function()
           { dummy_input, dummy_search, dummy_result },
           closeIfShown_calls
         )
-
-        UIManager.show = original_show
-        UIManager.closeIfShown = original_closeIfShown
       end
     )
 

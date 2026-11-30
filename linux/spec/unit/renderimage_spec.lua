@@ -49,26 +49,36 @@ describe("RenderImage module", function()
     scaled_bb:free()
   end)
 
-  it("should attempt rendering SVG with NanoSVG or MuPDF fallback", function()
+  it("should render SVG with NanoSVG", function()
     local tmp_svg = os.tmpname()
-    local f = io.open(tmp_svg, "w")
+    local bb
+    finally(function()
+      if bb then
+        bb:free()
+      end
+      os.remove(tmp_svg)
+    end)
+
+    local f = assert(io.open(tmp_svg, "w"))
     f:write('<svg width="10" height="10"><rect width="10" height="10"/></svg>')
     f:close()
 
-    local bb = RenderImage:renderSVGImageFile(tmp_svg, 20, 20)
-    if bb then
-      bb:free()
-    end
-
-    os.remove(tmp_svg)
+    local is_straight_alpha
+    bb, is_straight_alpha = RenderImage:renderSVGImageFile(tmp_svg, 20, 20)
+    assert.is_not_nil(bb)
+    assert.is_true(is_straight_alpha)
+    assert.are.equal(20, bb:getWidth())
+    assert.are.equal(20, bb:getHeight())
   end)
 
-  it("should handle WebP rendering fallback gracefully", function()
-    if type(RenderImage.renderWebpImageFile) == "function" then
-      local result = RenderImage:renderWebpImageFile("non_existent.webp")
-      assert.is_nil(result)
+  it(
+    "should return nil from libwebp helper on empty or invalid data",
+    function()
+      assert.is_nil(RenderImage:renderWebpImageDataWithLibwebp(nil, 0))
+      assert.is_nil(RenderImage:renderWebpImageDataWithLibwebp("", 0))
+      assert.is_nil(RenderImage:renderWebpImageDataWithLibwebp("NOT_WEBP", 8))
     end
-  end)
+  )
 
   it(
     "should handle scaleBlitBuffer with legacy_image_scaling enabled and disabled",
@@ -130,57 +140,43 @@ describe("RenderImage module", function()
     end
   )
 
-  it("should handle renderSVGImageFile with MuPDF backend", function()
+  it("should handle renderSVGImageFile with zoom, width, and height", function()
     local tmp_svg = os.tmpname()
-    local f = io.open(tmp_svg, "w")
+    local bbs = {}
+    finally(function()
+      for _, bb in ipairs(bbs) do
+        bb:free()
+      end
+      os.remove(tmp_svg)
+    end)
+
+    local f = assert(io.open(tmp_svg, "w"))
     f:write(
       '<svg viewBox="0 0 100 100" width="100" height="100"><circle cx="50" cy="50" r="40" fill="red" /></svg>'
     )
     f:close()
 
-    RenderImage.RENDER_SVG_WITH_NANOSVG = false
-    local bb = RenderImage:renderSVGImageFile(tmp_svg, 50, 50)
-    if bb then
-      assert.is_not_nil(bb)
-      bb:free()
-    end
+    local bb_nano_zoom, alpha_zoom =
+      RenderImage:renderSVGImageFile(tmp_svg, nil, nil, 1.5)
+    assert.is_not_nil(bb_nano_zoom)
+    table.insert(bbs, bb_nano_zoom)
+    assert.is_true(alpha_zoom)
+    assert.are.equal(150, bb_nano_zoom:getWidth())
+    assert.are.equal(150, bb_nano_zoom:getHeight())
 
-    -- Test with zoom specified
-    local bb_zoom = RenderImage:renderSVGImageFile(tmp_svg, nil, nil, 2.0)
-    if bb_zoom then
-      bb_zoom:free()
-    end
+    local bb_nano_w, alpha_w = RenderImage:renderSVGImageFile(tmp_svg, 60, nil)
+    assert.is_not_nil(bb_nano_w)
+    table.insert(bbs, bb_nano_w)
+    assert.is_true(alpha_w)
+    assert.are.equal(60, bb_nano_w:getWidth())
+    assert.are.equal(60, bb_nano_w:getHeight())
 
-    -- Test with width only
-    local bb_w = RenderImage:renderSVGImageFile(tmp_svg, 80, nil)
-    if bb_w then
-      bb_w:free()
-    end
-
-    -- Test with height only
-    local bb_h = RenderImage:renderSVGImageFile(tmp_svg, nil, 80)
-    if bb_h then
-      bb_h:free()
-    end
-
-    -- Test NanoSVG with zoom
-    RenderImage.RENDER_SVG_WITH_NANOSVG = true
-    local bb_nano_zoom = RenderImage:renderSVGImageFile(tmp_svg, nil, nil, 1.5)
-    if bb_nano_zoom then
-      bb_nano_zoom:free()
-    end
-
-    local bb_nano_w = RenderImage:renderSVGImageFile(tmp_svg, 60, nil)
-    if bb_nano_w then
-      bb_nano_w:free()
-    end
-
-    local bb_nano_h = RenderImage:renderSVGImageFile(tmp_svg, nil, 60)
-    if bb_nano_h then
-      bb_nano_h:free()
-    end
-
-    os.remove(tmp_svg)
+    local bb_nano_h, alpha_h = RenderImage:renderSVGImageFile(tmp_svg, nil, 60)
+    assert.is_not_nil(bb_nano_h)
+    table.insert(bbs, bb_nano_h)
+    assert.is_true(alpha_h)
+    assert.are.equal(60, bb_nano_h:getWidth())
+    assert.are.equal(60, bb_nano_h:getHeight())
   end)
 
   it("should handle animated GIF frames object creation and cleanup", function()
