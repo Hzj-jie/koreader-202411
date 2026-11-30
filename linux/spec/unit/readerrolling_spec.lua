@@ -1,19 +1,19 @@
 describe("Readerrolling module", function()
   local DocumentRegistry, UIManager, ReaderUI, Event, Screen
   local readerui, rolling
+  local orig_plugins_disabled_statistics
 
   setup(function()
     require("commonrequire")
     local plugins_disabled = G_reader_settings:readTableRef("plugins_disabled")
       or {}
+    orig_plugins_disabled_statistics = plugins_disabled.statistics
     plugins_disabled.statistics = true
     G_reader_settings:save("plugins_disabled", plugins_disabled)
     local PluginLoader = require("pluginloader")
     PluginLoader.enabled_plugins = nil
     PluginLoader.disabled_plugins = nil
     UIManager = require("ui/uimanager")
-    stub(UIManager, "getNthTopWidget")
-    UIManager.getNthTopWidget.returns({})
     DocumentRegistry = require("document/documentregistry")
     ReaderUI = require("apps/reader/readerui")
     Event = require("ui/event")
@@ -31,6 +31,21 @@ describe("Readerrolling module", function()
         UIManager:close(w)
       end
     end
+  end)
+
+  teardown(function()
+    local plugins_disabled = G_reader_settings:readTableRef("plugins_disabled")
+    if plugins_disabled then
+      plugins_disabled.statistics = orig_plugins_disabled_statistics
+      if next(plugins_disabled) == nil then
+        G_reader_settings:delete("plugins_disabled")
+      else
+        G_reader_settings:save("plugins_disabled", plugins_disabled)
+      end
+    end
+    local PluginLoader = require("pluginloader")
+    PluginLoader.enabled_plugins = nil
+    PluginLoader.disabled_plugins = nil
   end)
 
   describe("test in portrait screen mode", function()

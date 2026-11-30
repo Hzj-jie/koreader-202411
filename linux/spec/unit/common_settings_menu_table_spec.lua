@@ -29,22 +29,26 @@ describe("Common Settings Menu Table Spec", function()
 
   it("should handle night mode toggles and event broadcasts", function()
     assert.is_table(common_settings.night_mode)
+    local broadcast_events = {}
+    local orig_broadcast = UIManager.broadcastEvent
+    finally(function()
+      UIManager.broadcastEvent = orig_broadcast
+      G_reader_settings:delete("night_mode")
+    end)
+
     G_reader_settings:save("night_mode", false)
     assert.is_false(common_settings.night_mode.checked_func())
 
-    local broadcast_events = {}
-    local orig_broadcast = UIManager.broadcastEvent
     UIManager.broadcastEvent = function(self, ev)
       table.insert(broadcast_events, ev)
     end
 
     common_settings.night_mode.callback()
-    assert.is_true(#broadcast_events > 0)
-    assert.are_equal("onToggleNightMode", broadcast_events[1].handler)
+    assert.are.equal(1, #broadcast_events)
+    assert.are.equal("onToggleNightMode", broadcast_events[1].handler)
 
     G_reader_settings:save("night_mode", true)
     assert.is_true(common_settings.night_mode.checked_func())
-    UIManager.broadcastEvent = orig_broadcast
   end)
 
   it("should handle frontlight dialog callback", function()
