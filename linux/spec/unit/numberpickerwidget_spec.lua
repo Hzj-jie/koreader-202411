@@ -62,10 +62,17 @@ describe("NumberPickerWidget module", function()
     assert.is_table(picker)
     assert.are.equal("Small", picker:getValue())
 
-    if type(picker.changeTableIndex) == "function" then
-      local idx = picker:changeTableIndex(1, 1, #val_table, 1, true)
-      assert.are.equal(2, idx)
-    end
+    assert.are.equal("Medium", picker:changeValue(nil, 1, #val_table, 1, true))
+    assert.are.equal(2, picker.value_index)
+
+    assert.are.equal("Large", picker:changeValue(nil, 1, #val_table, 1, true))
+    assert.are.equal(3, picker.value_index)
+
+    assert.are.equal("Small", picker:changeValue(nil, 1, #val_table, 1, true))
+    assert.are.equal(1, picker.value_index)
+
+    assert.are.equal("Large", picker:changeValue(nil, -1, #val_table, 1, true))
+    assert.are.equal(3, picker.value_index)
   end)
 
   it("should trigger picker_updated_callback on update", function()
