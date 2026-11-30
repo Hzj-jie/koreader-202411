@@ -477,7 +477,7 @@ function ReaderToc:getFullTocTitleByPage(pn_or_xp)
           table.insert(chapters, 1, chapter)
         end
       end
-      if min_depth <= 0 then
+      if min_depth <= 1 then
         break
       end
     end

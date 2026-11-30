@@ -291,6 +291,8 @@ describe("Readertoc module", function()
           { title = "Sub 1.1.1", page = 3, depth = 3 },
           { title = "Section 1.2", page = 4, depth = 2 },
           { title = "Sub 1.2.1", page = 5, depth = 3 },
+          { title = "Section 1.3", page = 7, depth = 2 },
+          { title = "Deep 1.3.x", page = 8, depth = 4 },
         }
         local test_toc = ReaderToc:new({
           ui = {
@@ -315,9 +317,24 @@ describe("Readertoc module", function()
           { "Part 1", "Sub 1.2.1" },
           test_toc:getFullTocTitleByPage(5)
         )
+        assert.are.same(
+          { "Part 1", "Deep 1.3.x" },
+          test_toc:getFullTocTitleByPage(8)
+        )
+        assert.are.same(
+          { "Part 1", "Sub 1.1.1" },
+          test_toc:getFullTocTitleByPage(4)
+        )
         assert.are.same({ [2] = true }, test_toc.toc_ticks_ignored_levels)
         assert.is_true(test_toc.toc_chapter_title_bind_to_ticks)
 
+        test_toc.toc_chapter_title_bind_to_ticks = false
+        assert.are.same(
+          { "Part 1", "Section 1.2", "Sub 1.2.1" },
+          test_toc:getFullTocTitleByPage(5)
+        )
+
+        test_toc.toc_chapter_title_bind_to_ticks = true
         test_toc.toc_ticks_ignored_levels = { [3] = true }
         assert.are.same(
           { "Part 1", "Section 1.2" },
