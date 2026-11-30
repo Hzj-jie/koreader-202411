@@ -216,4 +216,87 @@ describe("Legacy Terminal plugin main module", function()
     assert.is_function(menu_items.legacy_terminal.callback)
     menu_items.legacy_terminal.callback()
   end)
+
+  it(
+    "closes and restores terminal keyboard when saving a shortcut via real UIManager",
+    function()
+      local UIManager = require("ui/uimanager")
+      local gettext = require("gettext")
+      local function clearStack()
+        while #UIManager._window_stack > 0 do
+          UIManager:close(
+            UIManager._window_stack[#UIManager._window_stack].widget
+          )
+        end
+      end
+      local function findDialogByTitle(title)
+        for i = #UIManager._window_stack, 1, -1 do
+          local w = UIManager._window_stack[i].widget
+          if w.title == title then
+            return w
+          end
+        end
+      end
+      finally(clearStack)
+      clearStack()
+
+      Terminal.command = "echo hi"
+      Terminal.shortcuts = {}
+      Terminal:terminal()
+
+      local editor = Terminal.input
+      assert.is_table(editor)
+      assert.is_true(UIManager:isWindowWidget(editor))
+      assert.is_true(editor:isKeyboardVisible())
+
+      local save_btn = editor.buttons[1][3]
+      assert.are.equal(gettext("Save"), save_btn.text)
+
+      -- 1. Cancel restores keyboard
+      save_btn.callback()
+      local prompt = findDialogByTitle(gettext("Name"))
+      assert.is_table(prompt)
+      assert.is_falsy(editor:isKeyboardVisible())
+      assert.is_true(prompt:isKeyboardVisible())
+      prompt.buttons[1][1].callback()
+      assert.is_nil(findDialogByTitle(gettext("Name")))
+      assert.is_true(UIManager:isWindowWidget(editor))
+      assert.is_true(editor:isKeyboardVisible())
+      assert.are.equal(0, #Terminal.shortcuts)
+
+      -- 2. Back / Dismiss key closes only the Name prompt and restores keyboard
+      save_btn.callback()
+      prompt = findDialogByTitle(gettext("Name"))
+      assert.is_table(prompt)
+      assert.is_true(prompt:onCloseDialog())
+      assert.is_nil(findDialogByTitle(gettext("Name")))
+      assert.is_true(UIManager:isWindowWidget(editor))
+      assert.is_true(editor:isKeyboardVisible())
+      assert.are.equal(0, #Terminal.shortcuts)
+
+      -- 3. Save stores shortcut and restores keyboard
+      save_btn.callback()
+      prompt = findDialogByTitle(gettext("Name"))
+      assert.is_table(prompt)
+      prompt._input_widget:setText("Say Hi")
+      prompt.buttons[1][2].callback()
+      assert.is_nil(findDialogByTitle(gettext("Name")))
+      assert.is_true(UIManager:isWindowWidget(editor))
+      assert.is_true(editor:isKeyboardVisible())
+      assert.are.equal(1, #Terminal.shortcuts)
+      assert.are.equal("Say Hi", Terminal.shortcuts[1].text)
+      assert.are.equal("echo hi", Terminal.shortcuts[1].commands)
+
+      -- 4. Keyboard hidden beforehand stays hidden after prompt closes
+      editor:closeKeyboard()
+      assert.is_falsy(editor:isKeyboardVisible())
+      save_btn.callback()
+      prompt = findDialogByTitle(gettext("Name"))
+      assert.is_table(prompt)
+      assert.is_true(prompt:isKeyboardVisible())
+      prompt.buttons[1][1].callback()
+      assert.is_nil(findDialogByTitle(gettext("Name")))
+      assert.is_falsy(editor:isKeyboardVisible())
+    end
+  )
 end)
