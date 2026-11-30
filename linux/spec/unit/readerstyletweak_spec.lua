@@ -568,71 +568,76 @@ describe("ReaderStyleTweak module", function()
         local mock_menu =
           { closeMenu = function() end, updateItems = function() end }
 
+        local Blitbuffer = require("ffi/blitbuffer")
+        local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
         tweak:editBookTweak(mock_menu)
         local editor = getEditorWidget()
         assert.is_not_nil(editor)
+        editor:paintTo(bb, 0, 0)
 
-        if editor.button_table then
-          local css_btn =
-            editor.button_table:getButtonById("css_suggestions_button_id")
-          if css_btn and css_btn.callback then
-            css_btn.callback()
-            local popup
-            for i = #UIManager._window_stack, 1, -1 do
-              local w = UIManager._window_stack[i].widget
-              if w and w.buttons and w ~= editor then
-                popup = w
-                break
+        local css_btn =
+          editor.button_table:getButtonById("css_suggestions_button_id")
+        assert.is_table(css_btn)
+
+        local function openSuggestionsPopup()
+          css_btn.callback()
+          for i = #UIManager._window_stack, 1, -1 do
+            local w = UIManager._window_stack[i].widget
+            if w and w.buttons and w ~= editor then
+              w:paintTo(bb, 0, 0)
+              return w
+            end
+          end
+          return nil
+        end
+
+        local popup = openSuggestionsPopup()
+        assert.is_table(popup)
+        assert.is_table(popup.buttons)
+
+        for row_idx = 1, #popup.buttons do
+          for col_idx = 1, #popup.buttons[row_idx] do
+            if not UIManager:isWindowWidget(popup) then
+              popup = openSuggestionsPopup()
+              assert.is_table(popup)
+            end
+            local btn = popup.buttons[row_idx][col_idx]
+            if btn.hold_callback then
+              btn.hold_callback()
+              local sub_info = UIManager:getTopmostVisibleWidget()
+              if sub_info and sub_info ~= popup and sub_info ~= editor then
+                UIManager:close(sub_info)
               end
             end
-            if popup and popup.buttons then
-              for _, row in ipairs(popup.buttons) do
-                for _, btn in ipairs(row) do
-                  if btn.hold_callback then
-                    pcall(btn.hold_callback)
-                    local sub_info =
-                      UIManager._window_stack[#UIManager._window_stack].widget
-                    if
-                      sub_info
-                      and sub_info ~= popup
-                      and sub_info ~= editor
-                    then
-                      UIManager:close(sub_info)
-                    end
-                  end
-                  if btn.callback then
-                    pcall(btn.callback)
-                    local sub_pop =
-                      UIManager._window_stack[#UIManager._window_stack].widget
-                    if sub_pop and sub_pop ~= popup and sub_pop ~= editor then
-                      if sub_pop.buttons then
-                        for _, s_row in ipairs(sub_pop.buttons) do
-                          for _, s_btn in ipairs(s_row) do
-                            if s_btn.hold_callback then
-                              pcall(s_btn.hold_callback)
-                              local s_info =
-                                UIManager._window_stack[#UIManager._window_stack].widget
-                              if
-                                s_info
-                                and s_info ~= sub_pop
-                                and s_info ~= popup
-                                and s_info ~= editor
-                              then
-                                UIManager:close(s_info)
-                              end
-                            end
-                          end
+            if btn.callback then
+              btn.callback()
+              local sub_pop = UIManager:getTopmostVisibleWidget()
+              if sub_pop and sub_pop ~= popup and sub_pop ~= editor then
+                if sub_pop.buttons then
+                  sub_pop:paintTo(bb, 0, 0)
+                  for _, s_row in ipairs(sub_pop.buttons) do
+                    for _, s_btn in ipairs(s_row) do
+                      if s_btn.hold_callback then
+                        s_btn.hold_callback()
+                        local s_info = UIManager:getTopmostVisibleWidget()
+                        if
+                          s_info
+                          and s_info ~= sub_pop
+                          and s_info ~= popup
+                          and s_info ~= editor
+                        then
+                          UIManager:close(s_info)
                         end
                       end
-                      UIManager:close(sub_pop)
                     end
                   end
                 end
+                UIManager:close(sub_pop)
               end
-              UIManager:close(popup)
             end
           end
         end
+        UIManager:closeIfShown(popup)
       end
     )
 
@@ -705,38 +710,38 @@ describe("ReaderStyleTweak module", function()
       local function walkMenu(items)
         for _, item in ipairs(items) do
           if item.text_func then
-            pcall(item.text_func)
+            assert.is_string(item.text_func())
           end
           if item.checked_func then
-            pcall(item.checked_func)
+            item.checked_func()
           end
           if item.enabled_func then
-            pcall(item.enabled_func)
+            item.enabled_func()
           end
           if item.callback then
-            pcall(item.callback, mock_menu)
+            item.callback(mock_menu)
             while #UIManager._window_stack > 0 do
-              local top =
+              UIManager:close(
                 UIManager._window_stack[#UIManager._window_stack].widget
-              if top then
-                UIManager:close(top)
-              else
-                break
-              end
+              )
             end
           end
           if item.hold_callback then
-            pcall(item.hold_callback, mock_menu)
+            item.hold_callback(mock_menu)
             local info_w = UIManager._window_stack[#UIManager._window_stack]
             if info_w and info_w.widget then
               local w = info_w.widget
               if w.toggle_global_default_callback then
-                pcall(w.toggle_global_default_callback)
+                w.toggle_global_default_callback()
               end
               if w.toggle_tweak_in_dispatcher_callback then
-                pcall(w.toggle_tweak_in_dispatcher_callback)
+                w.toggle_tweak_in_dispatcher_callback()
               end
-              UIManager:close(w)
+            end
+            while #UIManager._window_stack > 0 do
+              UIManager:close(
+                UIManager._window_stack[#UIManager._window_stack].widget
+              )
             end
           end
           if item.sub_item_table then
