@@ -16,7 +16,7 @@ local QuickStart = {
   quickstart_force_show_version = 2021070000,
 }
 
-local language = G_reader_settings:read("language") or "en"
+local language = Language:getCurrentLanguage()
 local version = Version:getNormalizedCurrentVersion()
 local rev = Version:getCurrentRevision()
 
