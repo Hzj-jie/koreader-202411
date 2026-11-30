@@ -376,12 +376,14 @@ describe("AnnotationSync Settings Selection", function()
       local utils_mod = require("plugins/AnnotationSync.koplugin/utils")
       local remote_mod = require("plugins/AnnotationSync.koplugin/remote")
       local old_show_msg = utils_mod.show_msg
+      local old_push = remote_mod.push_settings
       local msg_shown
       utils_mod.show_msg = function(msg)
         msg_shown = msg
       end
       finally(function()
         utils_mod.show_msg = old_show_msg
+        remote_mod.push_settings = old_push
         G_reader_settings:save("bookmarks_items_per_page", 14)
         G_reader_settings:flush()
       end)
@@ -397,14 +399,10 @@ describe("AnnotationSync Settings Selection", function()
       G_reader_settings:save("bookmarks_items_per_page", 14)
       G_reader_settings:flush()
 
-      local old_push = remote_mod.push_settings
       local pushed = false
       remote_mod.push_settings = function()
         pushed = true
       end
-      finally(function()
-        remote_mod.push_settings = old_push
-      end)
 
       sync_instance.manager:pushSettings()
 
