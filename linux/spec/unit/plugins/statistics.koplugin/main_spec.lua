@@ -463,44 +463,51 @@ describe("ReaderStatistics plugin main spec", function()
     stats:insertDB()
 
     -- statMenu
+    UIManager.show:clear()
     stats:statMenu()
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
     assert.is_table(stats.kv)
 
     -- View launchers
+    UIManager.show:clear()
     stats:onShowCalendarView()
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
 
+    UIManager.show:clear()
     stats:onShowCalendarDayView()
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
 
+    UIManager.show:clear()
     stats:onShowReaderProgress()
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
+    assert.is_table(UIManager.show.calls[1].vals[2])
 
-    -- Test onShowReaderProgress
-    stats:onShowReaderProgress()
-    assert.stub(UIManager.show).was_called()
-
+    UIManager.show:clear()
     stats:onShowBookStats()
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
   end)
 
   it("should handle period callbacks", function()
     local stats = createInstance()
+    UIManager.show:clear()
     stats:callbackMonthly(0, 100, "Jan 2026", false)
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
 
+    UIManager.show:clear()
     stats:callbackMonthly(0, 100, "Jan 2026", true)
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
 
+    UIManager.show:clear()
     stats:callbackWeekly(0, 100, "Week 1", false)
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
 
+    UIManager.show:clear()
     stats:callbackWeekly(0, 100, "Week 1", true)
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
 
+    UIManager.show:clear()
     stats:callbackDaily(0, 100, "2026-01-01")
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
   end)
 
   it("should fetch statistics queries accurately", function()
@@ -580,17 +587,21 @@ describe("ReaderStatistics plugin main spec", function()
     assert.is_number(id)
 
     -- Reset routines
+    UIManager.show:clear()
     stats:resetCurrentBook()
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
 
+    UIManager.show:clear()
     stats:resetPerBook()
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
 
+    UIManager.show:clear()
     stats:deleteBooksByTotalDuration(5)
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
 
+    UIManager.show:clear()
     stats:resetStatsForBookForPeriod(id, 0, 1000, "2026-01-01", function() end)
-    assert.stub(UIManager.show).was_called()
+    assert.stub(UIManager.show).was_called(1)
 
     -- Delete book directly
     stats:deleteBook(id)
