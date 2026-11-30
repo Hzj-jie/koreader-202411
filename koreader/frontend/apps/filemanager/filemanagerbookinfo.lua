@@ -253,7 +253,7 @@ function BookInfo:show(doc_settings_or_file, book_props)
       end
     end,
   })
-  self:showWidget(self.kvp_widget)
+  UIManager:show(self.kvp_widget)
 end
 
 function BookInfo.getCustomProp(prop_key, filepath)
@@ -382,7 +382,7 @@ function BookInfo:onShowBookInfo()
 end
 
 function BookInfo:showBookProp(prop_key, prop_text)
-  self:showWidget(TextViewer:new({
+  UIManager:show(TextViewer:new({
     title = self.prop_text[prop_key],
     text = prop_text,
     text_type = prop_key == "description" and "book_info" or nil,
@@ -400,7 +400,7 @@ function BookInfo:onShowBookDescription(description, file)
   if description then
     self:showBookProp("description", util.htmlToPlainTextIfHtml(description))
   else
-    self:showWidget(InfoMessage:new({
+    UIManager:show(InfoMessage:new({
       text = gettext("No book description available."),
     }))
   end
@@ -415,9 +415,9 @@ function BookInfo:onShowBookCover(file, force_orig)
       with_title_bar = false,
       fullscreen = true,
     })
-    self:showWidget(imgviewer)
+    UIManager:show(imgviewer)
   else
-    self:showWidget(InfoMessage:new({
+    UIManager:show(InfoMessage:new({
       text = gettext("No cover image available."),
     }))
   end
@@ -490,7 +490,7 @@ function BookInfo:setCustomCover(file, book_props)
         end
       end,
     })
-    self:showWidget(path_chooser)
+    UIManager:show(path_chooser)
   end
 end
 
@@ -592,7 +592,7 @@ function BookInfo:showCustomEditDialog(file, book_props, prop_key)
       },
     },
   })
-  self:showWidget(input_dialog)
+  UIManager:show(input_dialog)
 end
 
 function BookInfo:showCustomDialog(file, book_props, prop_key)
@@ -658,7 +658,7 @@ function BookInfo:showCustomDialog(file, book_props, prop_key)
               end
             end,
           })
-          self:showWidget(confirm_box)
+          UIManager:show(confirm_box)
         end,
       },
       {
@@ -683,7 +683,7 @@ function BookInfo:showCustomDialog(file, book_props, prop_key)
     title_align = "center",
     buttons = buttons,
   })
-  self:showWidget(button_dialog)
+  UIManager:show(button_dialog)
 end
 
 function BookInfo:editSummary(doc_settings_or_file, book_props)
@@ -750,7 +750,7 @@ function BookInfo:editSummary(doc_settings_or_file, book_props)
     },
   })
   input_dialog.ignore_first_hold_release = true
-  self:showWidget(input_dialog)
+  UIManager:show(input_dialog)
 end
 
 function BookInfo:moveBookMetadata()

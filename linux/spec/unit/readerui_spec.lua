@@ -123,4 +123,21 @@ describe("Readerui module", function()
     assert.is_nil(pic_readerui.document)
     pic_readerui:onClose()
   end)
+
+  it("shows missing-file error via class-level ReaderUI:showReader without asserting", function()
+    local UIManager = require("ui/uimanager")
+    local shown = {}
+    local orig_show = UIManager.show
+    finally(function()
+      UIManager.show = orig_show
+    end)
+
+    UIManager.show = function(_, widget)
+      table.insert(shown, widget)
+    end
+
+    ReaderUI:showReader("/nonexistent_item1_readerui_test.epub")
+    assert.are.equal(1, #shown)
+    assert.is_nil(rawget(ReaderUI, "_shown_widgets"))
+  end)
 end)

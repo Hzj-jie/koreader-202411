@@ -1142,7 +1142,7 @@ function FileManager:createFolder()
                 self.file_chooser:refreshPath()
               end
             else
-              self:showWidget(InfoMessage:new({
+              UIManager:show(InfoMessage:new({
                 text = T(
                   gettext("Failed to create folder:\n%1"),
                   BD.directory(new_folder_name)
@@ -1161,7 +1161,7 @@ function FileManager:createFolder()
     parent = input_dialog,
   })
   input_dialog:addWidget(check_button_enter_folder)
-  self:showWidget(input_dialog)
+  UIManager:show(input_dialog)
 end
 
 function FileManager:showDeleteFileDialog(
@@ -1171,7 +1171,7 @@ function FileManager:showDeleteFileDialog(
 )
   local file = ffiUtil.realpath(filepath)
   if file == nil then
-    self:showWidget(InfoMessage:new({
+    UIManager:show(InfoMessage:new({
       text = T(gettext("File not found:\n%1"), BD.filepath(filepath)),
       icon = "notice-warning",
     }))
@@ -1189,7 +1189,7 @@ function FileManager:showDeleteFileDialog(
       .. "\n\n"
       .. gettext("Book settings, highlights and notes will be deleted.")
   end
-  self:showWidget(ConfirmBox:new({
+  UIManager:show(ConfirmBox:new({
     text = text,
     ok_text = gettext("Delete"),
     ok_callback = function()
@@ -1229,7 +1229,7 @@ function FileManager:deleteFile(file, is_file)
       return true
     end
   end
-  self:showWidget(InfoMessage:new({
+  UIManager:show(InfoMessage:new({
     text = T(gettext("Failed to delete:\n%1"), BD.filepath(file)),
     icon = "notice-warning",
   }))
