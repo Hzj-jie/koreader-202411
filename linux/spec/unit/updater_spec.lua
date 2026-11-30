@@ -340,21 +340,41 @@ describe("Updater module", function()
     )
 
     it("rejects insecure HTTPS to HTTP downgrade redirects", function()
-      mock_http_fn = function(req)
-        req.sink("redirected")
-        req.sink(nil)
-        return 1, 302, { location = "http://insecure.example/pw2.tar.gz" }
+      http.request:revert()
+      local orig_http_open = http.open
+      local opened_hosts = {}
+      finally(function()
+        http.open = orig_http_open
+      end)
+      http.open = function(host)
+        table.insert(opened_hosts, host)
+        return {
+          sendrequestline = function() end,
+          sendheaders = function() end,
+          receivestatusline = function()
+            return 302, "HTTP/1.1 302 Found"
+          end,
+          receiveheaders = function()
+            return { location = "http://insecure.example/pw2.tar.gz" }
+          end,
+          receivebody = function(_, _, sink)
+            sink("redirected")
+            sink(nil)
+          end,
+          close = function() end,
+        }
       end
 
       Updater:update()
       shown_widgets[1].ok_callback()
 
+      assert.are.same({ "github.com" }, opened_hosts)
       assert.stub(socketutil.reset_timeout).was_called(1)
       assert.stub(Device.unpackArchive).was_not_called()
       assert.is_false(exists(install_dir .. ".update.tar.gz.part"))
       assert.is_false(exists(install_dir .. ".update.tar.gz"))
       assert.are.equal(
-        T(gettext("Failed to download update:\n%1"), "302"),
+        T(gettext("Failed to download update:\n%1"), "HTTP/1.1 302 Found"),
         shown_widgets[#shown_widgets].text
       )
     end)
@@ -394,6 +414,127 @@ describe("Updater module", function()
         assert.is_false(exists(install_dir .. ".update"))
         assert.are.equal(
           T(gettext("Failed to unpack update:\n%1"), "corrupt archive"),
+          shown_widgets[#shown_widgets].text
+        )
+      end
+    )
+
+    it(
+      "reports download error and cleans up when opening .part archive fails",
+      function()
+        local part_path = install_dir .. ".update.tar.gz.part"
+        local orig_io_open = io.open
+        finally(function()
+          io.open = orig_io_open
+        end)
+        io.open = function(path, mode)
+          if path == part_path then
+            return nil, "Permission denied"
+          end
+          return orig_io_open(path, mode)
+        end
+
+        Updater:update()
+        shown_widgets[1].ok_callback()
+
+        assert.stub(http.request).was_not_called()
+        assert.stub(UIManager.close).was_called(1)
+        assert.stub(Device.unpackArchive).was_not_called()
+        assert.is_false(exists(part_path))
+        assert.is_false(exists(install_dir .. ".update.tar.gz"))
+        assert.are.equal(
+          T(gettext("Failed to download update:\n%1"), "Permission denied"),
+          shown_widgets[#shown_widgets].text
+        )
+      end
+    )
+
+    it(
+      "cleans up partial archive and reports error when renaming download fails",
+      function()
+        local part_path = install_dir .. ".update.tar.gz.part"
+        local archive_path = install_dir .. ".update.tar.gz"
+        local orig_os_rename = os.rename
+        local rename_stub = stub(os, "rename", function(from, to)
+          if from == part_path and to == archive_path then
+            return nil, "Cross-device link"
+          end
+          return orig_os_rename(from, to)
+        end)
+        finally(function()
+          rename_stub:revert()
+        end)
+
+        Updater:update()
+        shown_widgets[1].ok_callback()
+
+        assert.stub(UIManager.close).was_called(1)
+        assert.stub(Device.unpackArchive).was_not_called()
+        assert.is_false(exists(part_path))
+        assert.is_false(exists(archive_path))
+        assert.are.equal(
+          T(gettext("Failed to download update:\n%1"), "Cross-device link"),
+          shown_widgets[#shown_widgets].text
+        )
+      end
+    )
+
+    it(
+      "cleans up downloaded archive and reports error when creating temp unpack dir fails",
+      function()
+        local tmp_update_dir = install_dir .. ".update.tmp"
+        local orig_mkdir = lfs.mkdir
+        finally(function()
+          lfs.mkdir = orig_mkdir
+        end)
+        lfs.mkdir = function(path)
+          if path == tmp_update_dir then
+            return nil, "Read-only file system"
+          end
+          return orig_mkdir(path)
+        end
+
+        Updater:update()
+        shown_widgets[1].ok_callback()
+
+        assert.stub(UIManager.close).was_called(1)
+        assert.stub(Device.unpackArchive).was_not_called()
+        assert.is_false(exists(install_dir .. ".update.tar.gz"))
+        assert.is_false(exists(tmp_update_dir))
+        assert.are.equal(
+          T(gettext("Failed to unpack update:\n%1"), "Read-only file system"),
+          shown_widgets[#shown_widgets].text
+        )
+      end
+    )
+
+    it(
+      "cleans up temp unpack dir and reports error when staging .update fails",
+      function()
+        local tmp_update_dir = install_dir .. ".update.tmp"
+        local staged_dir = install_dir .. ".update"
+        local orig_os_rename = os.rename
+        local rename_stub = stub(os, "rename", function(from, to)
+          if from == tmp_update_dir and to == staged_dir then
+            return nil, "Device or resource busy"
+          end
+          return orig_os_rename(from, to)
+        end)
+        finally(function()
+          rename_stub:revert()
+        end)
+
+        Updater:update()
+        shown_widgets[1].ok_callback()
+
+        assert.stub(UIManager.close).was_called(1)
+        assert.stub(Device.unpackArchive).was_called(1)
+        assert.stub(Device.install).was_not_called()
+        assert.is_false(exists(install_dir .. ".update.tar.gz"))
+        assert.is_false(exists(tmp_update_dir))
+        assert.is_false(exists(staged_dir))
+        assert.are.equal(
+          T(gettext("Failed to unpack update:\n%1"), "Device or resource busy"),
           shown_widgets[#shown_widgets].text
         )
       end
