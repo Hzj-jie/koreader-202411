@@ -1,13 +1,14 @@
 describe("AutoWarmth plugin tests", function()
   local Device, SunTime, MockTime, class, AutoWarmth, UIManager
   local original_os_date = os.date
-  local original_package_path = package.path
+  local original_package_path
 
   setup(function()
     require("commonrequire")
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
 
+    original_package_path = package.path
     package.path = "plugins/autowarmth.koplugin/?.lua;" .. original_package_path
 
     MockTime = require("mock_time")
