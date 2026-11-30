@@ -721,7 +721,7 @@ function BookInfo:editSummary(doc_settings_or_file, book_props)
   input_dialog = InputDialog:new({
     title = gettext("Edit book review"),
     input = summary.note,
-    text_height = Screen:scaleBySize(160),
+    text_height = math.floor(Screen:getHeight() * 0.3),
     allow_newline = true,
     buttons = {
       rating_buttons_row,
