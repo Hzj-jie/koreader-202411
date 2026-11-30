@@ -617,10 +617,12 @@ describe("AnnotationSync Settings Synchronization", function()
 
         local shown_menus = {}
         local old_show = UIManager.show
+        local old_warn = logger.warn
         finally(function()
           G_reader_settings:delete("auto_standby_timeout_seconds")
           G_reader_settings:delete("auto_suspend_timeout_seconds")
           UIManager.show = old_show
+          logger.warn = old_warn
           for _, m in ipairs(shown_menus) do
             UIManager:closeIfShown(m)
           end
@@ -676,10 +678,6 @@ describe("AnnotationSync Settings Synchronization", function()
         assert.is_truthy(setting_item.text_func():find("%[✓%]"))
 
         local warnings = {}
-        local old_warn = logger.warn
-        finally(function()
-          logger.warn = old_warn
-        end)
         logger.warn = function(...)
           local msg = table.concat({ ... }, " ")
           table.insert(warnings, msg)

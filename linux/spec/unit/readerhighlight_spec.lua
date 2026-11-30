@@ -1361,11 +1361,12 @@ describe("Readerhighlight module", function()
         end, "lighten")
 
         local top_style = UIManager._window_stack[#UIManager._window_stack]
-        if top_style and top_style.widget and top_style.widget.callback then
-          top_style.widget.callback({ provider = "underscore" })
-          assert.are.equal("underscore", chosen_style)
-          UIManager:close(top_style.widget)
-        end
+        assert.is_table(top_style)
+        assert.is_table(top_style.widget)
+        assert.is_function(top_style.widget.callback)
+        top_style.widget.callback({ provider = "underscore" })
+        assert.are.equal("underscore", chosen_style)
+        UIManager:close(top_style.widget)
 
         local chosen_color = nil
         highlight:showHighlightColorDialog(function(color)
@@ -1373,11 +1374,12 @@ describe("Readerhighlight module", function()
         end)
 
         local top_color = UIManager._window_stack[#UIManager._window_stack]
-        if top_color and top_color.widget and top_color.widget.callback then
-          top_color.widget.callback({ provider = "blue" })
-          assert.are.equal("blue", chosen_color)
-          UIManager:close(top_color.widget)
-        end
+        assert.is_table(top_color)
+        assert.is_table(top_color.widget)
+        assert.is_function(top_color.widget.callback)
+        top_color.widget.callback({ provider = "blue" })
+        assert.are.equal("blue", chosen_color)
+        UIManager:close(top_color.widget)
       end
     )
 
@@ -1398,8 +1400,14 @@ describe("Readerhighlight module", function()
 
         local dirty_called = false
         local orig_setDirty = UIManager.setDirty
+        local orig_setBookmarkNote = readerui.bookmark.setBookmarkNote
+        local orig_broadcast = UIManager.broadcastEvent
+        local orig_show = highlight.showWidget
         finally(function()
           UIManager.setDirty = orig_setDirty
+          readerui.bookmark.setBookmarkNote = orig_setBookmarkNote
+          UIManager.broadcastEvent = orig_broadcast
+          highlight.showWidget = orig_show
         end)
         UIManager.setDirty = function(self, target, mode)
           dirty_called = true
@@ -1409,42 +1417,40 @@ describe("Readerhighlight module", function()
         -- Test editHighlightStyle
         highlight:editHighlightStyle(1)
         local top_style = UIManager._window_stack[#UIManager._window_stack]
-        if top_style and top_style.widget and top_style.widget.callback then
-          top_style.widget.callback({ provider = "underscore" })
-          assert.are.equal(
-            "underscore",
-            readerui.annotation.annotations[1].drawer
-          )
-          assert.is_not_nil(readerui.annotation.annotations[1].datetime_updated)
-          assert.is_true(dirty_called)
-          dirty_called = false
-          top_style.widget.callback({ provider = "underscore" })
-          assert.is_false(dirty_called)
-          UIManager:close(top_style.widget)
-        end
+        assert.is_table(top_style)
+        assert.is_table(top_style.widget)
+        assert.is_function(top_style.widget.callback)
+        top_style.widget.callback({ provider = "underscore" })
+        assert.are.equal(
+          "underscore",
+          readerui.annotation.annotations[1].drawer
+        )
+        assert.is_not_nil(readerui.annotation.annotations[1].datetime_updated)
+        assert.is_true(dirty_called)
+        dirty_called = false
+        top_style.widget.callback({ provider = "underscore" })
+        assert.is_false(dirty_called)
+        UIManager:close(top_style.widget)
 
         -- Test editHighlightColor
         dirty_called = false
         highlight:editHighlightColor(1)
         local top_color = UIManager._window_stack[#UIManager._window_stack]
-        if top_color and top_color.widget and top_color.widget.callback then
-          top_color.widget.callback({ provider = "blue" })
-          assert.are.equal("blue", readerui.annotation.annotations[1].color)
-          assert.is_not_nil(readerui.annotation.annotations[1].datetime_updated)
-          assert.is_true(dirty_called)
-          dirty_called = false
-          top_color.widget.callback({ provider = "blue" })
-          assert.is_false(dirty_called)
-          UIManager:close(top_color.widget)
-        end
+        assert.is_table(top_color)
+        assert.is_table(top_color.widget)
+        assert.is_function(top_color.widget.callback)
+        top_color.widget.callback({ provider = "blue" })
+        assert.are.equal("blue", readerui.annotation.annotations[1].color)
+        assert.is_not_nil(readerui.annotation.annotations[1].datetime_updated)
+        assert.is_true(dirty_called)
+        dirty_called = false
+        top_color.widget.callback({ provider = "blue" })
+        assert.is_false(dirty_called)
+        UIManager:close(top_color.widget)
 
         -- Test editHighlight with note_updated_callback
         dirty_called = false
         readerui.view.highlight.note_mark = "asterisk"
-        local orig_setBookmarkNote = readerui.bookmark.setBookmarkNote
-        finally(function()
-          readerui.bookmark.setBookmarkNote = orig_setBookmarkNote
-        end)
         readerui.bookmark.setBookmarkNote = function(
           self,
           idx,
@@ -1471,10 +1477,6 @@ describe("Readerhighlight module", function()
 
         -- Test batch update "Apply current style and color to all highlights"
         local broadcast_events = {}
-        local orig_broadcast = UIManager.broadcastEvent
-        finally(function()
-          UIManager.broadcastEvent = orig_broadcast
-        end)
         UIManager.broadcastEvent = function(self, event, ...)
           table.insert(broadcast_events, event)
           return orig_broadcast(self, event, ...)
@@ -1516,7 +1518,6 @@ describe("Readerhighlight module", function()
         local events_count = #broadcast_events
         local prev_updated = readerui.annotation.annotations[1].datetime_updated
         local widget_shown = nil
-        local orig_show = highlight.showWidget
         highlight.showWidget = function(self, widget)
           widget_shown = widget
           return orig_show(self, widget)

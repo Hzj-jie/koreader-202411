@@ -1372,29 +1372,29 @@ describe("Readerfooter module", function()
         document = DocumentRegistry:openDocument(sample_epub),
       })
       local footer = readerui.view.footer
-      local fake_menu = { setting = {} }
+      local fake_menu = { setting = {}, updateItems = function() end }
       footer:addToMainMenu(fake_menu)
 
       local function walk_menu(tbl)
         for _, item in ipairs(tbl) do
           if item.text_func then
-            pcall(item.text_func)
+            item.text_func()
           end
           if item.checked_func then
-            pcall(item.checked_func)
+            item.checked_func()
           end
           if item.enabled_func then
-            pcall(item.enabled_func)
+            item.enabled_func()
           end
           if item.callback then
-            pcall(item.callback, fake_menu)
+            item.callback(fake_menu)
             local top = UIManager._window_stack[#UIManager._window_stack]
             if top and top.widget and top.widget ~= readerui then
               if top.widget.ok_callback then
-                pcall(top.widget.ok_callback)
+                top.widget.ok_callback()
               end
               if top.widget.callback then
-                pcall(top.widget.callback, top.widget)
+                top.widget.callback(top.widget)
               end
               UIManager:close(top.widget)
             end

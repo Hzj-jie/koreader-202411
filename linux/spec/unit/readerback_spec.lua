@@ -90,7 +90,6 @@ describe("ReaderBack module", function()
     }
     local readerback = ReaderBack:new({
       ui = mock_ui,
-      showWidget = function() end,
     })
     readerback:onReadSettings()
 
@@ -161,9 +160,6 @@ describe("ReaderBack module", function()
       }
       local readerback = ReaderBack:new({
         ui = mock_ui,
-        showWidget = function(self, widget)
-          shown_widget = widget
-        end,
       })
       readerback:onReadSettings()
 
@@ -216,9 +212,6 @@ describe("ReaderBack module", function()
       }
       local readerback = ReaderBack:new({
         ui = mock_ui,
-        showWidget = function(self, widget)
-          shown_widget = widget
-        end,
       })
       readerback:onReadSettings()
 
@@ -244,6 +237,63 @@ describe("ReaderBack module", function()
       assert.is_function(shown_widget.ok_callback)
       shown_widget.ok_callback()
       assert.are.equal(0, #broadcast_events)
+    end
+  )
+
+  it(
+    "shows empty-history notification and exit confirm box through ReaderUI and cleans them up on exit",
+    function()
+      local UIManager = require("ui/uimanager")
+      local gettext = require("gettext")
+      local base = os.tmpname()
+      os.remove(base)
+      local epub_copy = base .. ".epub"
+      require("ffi/util").copyFile("spec/front/unit/data/leaves.epub", epub_copy)
+
+      local orig_back_in_reader = G_reader_settings:read("back_in_reader")
+      local orig_back_to_exit = G_reader_settings:read("back_to_exit")
+
+      local readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(epub_copy),
+      })
+      local notif, confirm
+      finally(function()
+        if confirm then
+          UIManager:closeIfShown(confirm)
+        end
+        if notif then
+          UIManager:closeIfShown(notif)
+        end
+        if UIManager:isWindowWidget(readerui) then
+          readerui:onExit()
+        end
+        G_reader_settings:save("back_in_reader", orig_back_in_reader)
+        G_reader_settings:save("back_to_exit", orig_back_to_exit)
+        require("docsettings"):open(epub_copy):purge()
+        os.remove(epub_copy)
+      end)
+
+      assert.is_table(readerui.back)
+      readerui.back:onReadSettings()
+      G_reader_settings:save("back_in_reader", "previous_read_page")
+      G_reader_settings:save("back_to_exit", "prompt")
+
+      assert.is_true(readerui.back:onBack())
+      notif = UIManager:getTopmostVisibleWidget()
+      assert.is_table(notif)
+      assert.are.equal(gettext("Location history is empty."), notif.text)
+      assert.is_true(UIManager:isWindowWidget(notif))
+
+      assert.is_true(readerui.back:onBack())
+      confirm = UIManager:getTopmostVisibleWidget()
+      assert.is_table(confirm)
+      assert.are.equal(gettext("Exit KOReader?"), confirm.text)
+      assert.is_true(UIManager:isWindowWidget(confirm))
+
+      readerui:onExit()
+      assert.is_false(UIManager:isWindowWidget(notif))
+      assert.is_false(UIManager:isWindowWidget(confirm))
     end
   )
 end)
