@@ -433,6 +433,11 @@ end
 -- NOTE: The only thing that will *ever* instantiate a new FileManager object is
 -- our very own showFiles below!
 function FileManager:init()
+  assert(
+    FileManager.instance == nil,
+    "Multiple FileManager instances detected!"
+  )
+
   -- Show self at the very beginning to ensure all the UIManager:broadcastEvent
   -- in the following calls can be received by FileManager modules.
   UIManager:show(self)
@@ -484,7 +489,6 @@ function FileManager:init()
   UIManager:broadcastEvent(Event:new("SetDimensions", self.dimen))
   UIManager:broadcastEvent(Event:new("PathChanged", self.file_chooser.path))
 
-  assert(FileManager.instance == nil)
   FileManager.instance = self
 end
 

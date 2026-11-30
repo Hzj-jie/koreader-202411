@@ -47,68 +47,132 @@ describe("Common Settings Menu Table Spec", function()
     UIManager.broadcastEvent = orig_broadcast
   end)
 
-  it("should handle frontlight dialog callback if available", function()
-    if common_settings.frontlight then
-      local broadcast_events = {}
-      local orig_broadcast = UIManager.broadcastEvent
-      UIManager.broadcastEvent = function(self, ev)
-        table.insert(broadcast_events, ev)
-      end
-      common_settings.frontlight.callback()
-      assert.is_true(#broadcast_events > 0)
-      assert.are_equal("onShowFlDialog", broadcast_events[1].handler)
+  it("should handle frontlight dialog callback", function()
+    assert.is_table(common_settings.frontlight)
+    local broadcast_events = {}
+    local orig_broadcast = UIManager.broadcastEvent
+    finally(function()
       UIManager.broadcastEvent = orig_broadcast
+    end)
+
+    UIManager.broadcastEvent = function(self, ev)
+      table.insert(broadcast_events, ev)
     end
+    common_settings.frontlight.callback()
+    assert.are.equal(1, #broadcast_events)
+    assert.are.equal("onShowFlDialog", broadcast_events[1].handler)
   end)
 
   it("should handle charging LED and sleepcover options", function()
-    if common_settings.charging_led then
-      G_reader_settings:save("enable_charging_led", true)
-      assert.is_true(common_settings.charging_led.checked_func())
-      common_settings.charging_led.callback()
-      assert.is_false(common_settings.charging_led.checked_func())
-    end
-
+    local orig_can_toggle_led = rawget(Device, "canToggleChargingLED")
+    local orig_is_kobo = rawget(Device, "isKobo")
     local orig_ask = UIManager.askForRestart
-    local asked = false
+    local orig_module = package.loaded["ui/elements/common_settings_menu_table"]
+    finally(function()
+      Device.canToggleChargingLED = orig_can_toggle_led
+      Device.isKobo = orig_is_kobo
+      UIManager.askForRestart = orig_ask
+      package.loaded["ui/elements/common_settings_menu_table"] = orig_module
+      G_reader_settings:delete("enable_charging_led")
+      G_reader_settings:delete("ignore_power_sleepcover")
+      G_reader_settings:delete("ignore_open_sleepcover")
+    end)
+
+    Device.canToggleChargingLED = function()
+      return true
+    end
+    Device.isKobo = function()
+      return true
+    end
+    package.loaded["ui/elements/common_settings_menu_table"] = nil
+    local reloaded = require("ui/elements/common_settings_menu_table")
+
+    assert.is_table(reloaded.charging_led)
+    G_reader_settings:save("enable_charging_led", true)
+    assert.is_true(reloaded.charging_led.checked_func())
+    reloaded.charging_led.callback()
+    assert.is_false(reloaded.charging_led.checked_func())
+
+    local ask_count = 0
     UIManager.askForRestart = function()
-      asked = true
+      ask_count = ask_count + 1
     end
 
-    if common_settings.ignore_sleepcover then
-      G_reader_settings:save("ignore_power_sleepcover", false)
-      assert.is_false(common_settings.ignore_sleepcover.checked_func())
-      common_settings.ignore_sleepcover.callback()
-      assert.is_true(G_reader_settings:isTrue("ignore_power_sleepcover"))
-      assert.is_true(asked)
-    end
+    assert.is_table(reloaded.ignore_sleepcover)
+    assert.is_table(reloaded.ignore_open_sleepcover)
+    G_reader_settings:save("ignore_power_sleepcover", false)
+    G_reader_settings:save("ignore_open_sleepcover", true)
+    assert.is_false(reloaded.ignore_sleepcover.checked_func())
+    assert.is_true(reloaded.ignore_open_sleepcover.checked_func())
 
-    if common_settings.ignore_open_sleepcover then
-      asked = false
-      G_reader_settings:save("ignore_open_sleepcover", false)
-      assert.is_false(common_settings.ignore_open_sleepcover.checked_func())
-      common_settings.ignore_open_sleepcover.callback()
-      assert.is_true(G_reader_settings:isTrue("ignore_open_sleepcover"))
-      assert.is_true(asked)
+    reloaded.ignore_sleepcover.callback()
+    assert.is_true(reloaded.ignore_sleepcover.checked_func())
+    assert.is_false(reloaded.ignore_open_sleepcover.checked_func())
+    assert.are.equal(1, ask_count)
+
+    reloaded.ignore_open_sleepcover.callback()
+    assert.is_true(reloaded.ignore_open_sleepcover.checked_func())
+    assert.is_false(reloaded.ignore_sleepcover.checked_func())
+    assert.are.equal(2, ask_count)
+  end)
+
+  it("should handle Kindle cover events option", function()
+    local PowerD = Device:getPowerDevice()
+    local orig_is_kindle = rawget(Device, "isKindle")
+    local orig_has_hall = rawget(PowerD, "hasHallSensor")
+    local orig_hall_enabled = rawget(PowerD, "isHallSensorEnabled")
+    local orig_toggle_hall = rawget(PowerD, "onToggleHallSensor")
+    local orig_module = package.loaded["ui/elements/common_settings_menu_table"]
+    finally(function()
+      Device.isKindle = orig_is_kindle
+      PowerD.hasHallSensor = orig_has_hall
+      PowerD.isHallSensorEnabled = orig_hall_enabled
+      PowerD.onToggleHallSensor = orig_toggle_hall
+      package.loaded["ui/elements/common_settings_menu_table"] = orig_module
+    end)
+
+    local hall_enabled = true
+    Device.isKindle = function()
+      return true
     end
-    UIManager.askForRestart = orig_ask
+    PowerD.hasHallSensor = function()
+      return true
+    end
+    PowerD.isHallSensorEnabled = function()
+      return hall_enabled
+    end
+    PowerD.onToggleHallSensor = function()
+      hall_enabled = not hall_enabled
+    end
+    package.loaded["ui/elements/common_settings_menu_table"] = nil
+    local reloaded = require("ui/elements/common_settings_menu_table")
+
+    assert.is_table(reloaded.cover_events)
+    assert.is_false(reloaded.cover_events.checked_func())
+    reloaded.cover_events.callback()
+    assert.is_true(reloaded.cover_events.checked_func())
+    reloaded.cover_events.callback()
+    assert.is_false(reloaded.cover_events.checked_func())
   end)
 
   it("should handle taps and gestures ignore hold corners", function()
-    if common_settings.ignore_hold_corners then
-      G_reader_settings:save("ignore_hold_corners", false)
-      assert.is_false(common_settings.ignore_hold_corners.checked_func())
-
-      local broadcast_events = {}
-      local orig_broadcast = UIManager.broadcastEvent
-      UIManager.broadcastEvent = function(self, ev)
-        table.insert(broadcast_events, ev)
-      end
-      common_settings.ignore_hold_corners.callback()
-      assert.is_true(#broadcast_events > 0)
-      assert.are_equal("onIgnoreHoldCorners", broadcast_events[1].handler)
+    assert.is_table(common_settings.ignore_hold_corners)
+    local broadcast_events = {}
+    local orig_broadcast = UIManager.broadcastEvent
+    finally(function()
       UIManager.broadcastEvent = orig_broadcast
+      G_reader_settings:delete("ignore_hold_corners")
+    end)
+
+    G_reader_settings:save("ignore_hold_corners", false)
+    assert.is_false(common_settings.ignore_hold_corners.checked_func())
+
+    UIManager.broadcastEvent = function(self, ev)
+      table.insert(broadcast_events, ev)
     end
+    common_settings.ignore_hold_corners.callback()
+    assert.are.equal(1, #broadcast_events)
+    assert.are.equal("onIgnoreHoldCorners", broadcast_events[1].handler)
   end)
 
   it("should handle disable out of order input tap setting", function()

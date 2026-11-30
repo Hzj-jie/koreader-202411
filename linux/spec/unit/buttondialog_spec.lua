@@ -188,13 +188,52 @@ describe("ButtonDialog", function()
   end)
 
   describe("lifecycle, tap close, and focus", function()
-    it("should handle onShow and onClose tracking active instances", function()
-      local dialog = ButtonDialog:new({
-        buttons = { { { text = "Btn", id = "btn" } } },
+    it("should enforce single active instance in onShow and onClose", function()
+      local dialog1 = ButtonDialog:new({
+        buttons = { { { text = "Btn 1", id = "btn1" } } },
       })
+      local dialog2 = ButtonDialog:new({
+        buttons = { { { text = "Btn 2", id = "btn2" } } },
+      })
+      local delta = 0
+      finally(function()
+        while delta > 0 do
+          delta = delta - 1
+          dialog1:onClose()
+        end
+        while delta < 0 do
+          delta = delta + 1
+          dialog1:onShow()
+        end
+      end)
 
-      dialog:onShow()
-      dialog:onClose()
+      delta = delta + 1
+      dialog1:onShow()
+
+      -- onShow increments active_instances before asserting, so track and balance it
+      delta = delta + 1
+      assert.error_matches(function()
+        dialog2:onShow()
+      end, "Multiple ButtonDialog instances detected!")
+
+      delta = delta - 1
+      dialog2:onClose()
+      delta = delta - 1
+      dialog1:onClose()
+
+      -- Subsequent show/close cycle succeeds once previous instances are closed
+      delta = delta + 1
+      dialog1:onShow()
+      delta = delta - 1
+      dialog1:onClose()
+
+      -- Closing when no instance is active asserts (and decrements before asserting)
+      delta = delta - 1
+      assert.error_matches(function()
+        dialog1:onClose()
+      end, "ButtonDialog active instances count went negative!")
+      delta = delta + 1
+      dialog1:onShow()
     end)
 
     it("should handle onExit and tap_close_callback", function()

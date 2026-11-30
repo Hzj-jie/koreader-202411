@@ -55,36 +55,37 @@ describe("Readerui module", function()
     readerui:onClose()
   end)
   it("should not allow creating a second instance", function()
+    local Device = require("device")
     ReaderUI:_doShowReader(sample_epub) -- spins up a new, sane instance
     local new_readerui = ReaderUI.instance
     assert.is.truthy(new_readerui.document)
 
-    -- Trying to create a second instance should fail due to assertion in init
     local doc
-    assert.has.errors(function()
+    local ignore_input_spy = spy.on(Device, "setIgnoreInput")
+    finally(function()
+      ignore_input_spy:revert()
+      if doc then
+        doc:close()
+      end
+      if new_readerui and new_readerui.document then
+        new_readerui:onExit()
+        new_readerui:onClose()
+      end
+    end)
+
+    local stack_size_before = #UIManager._window_stack
+    -- Trying to create a second instance must fail immediately at the start of init
+    assert.error_matches(function()
       doc = DocumentRegistry:openDocument(sample_epub)
       ReaderUI:new({
         dimen = Screen:getSize(),
         document = doc,
       })
-    end)
-    if doc then
-      doc:close()
-    end
+    end, "Multiple ReaderUI instances detected!")
 
-    -- Cleanup partially initialized ReaderUI from UIManager
-    local old_instance = ReaderUI.instance
-    for i = #UIManager._window_stack, 1, -1 do
-      local w = UIManager._window_stack[i].widget
-      if w.name == "ReaderUI" and w ~= new_readerui then
-        ReaderUI.instance = w -- trick onClose to pass the assert
-        UIManager:close(w)
-      end
-    end
-    ReaderUI.instance = old_instance
-
-    new_readerui:onExit()
-    new_readerui:onClose()
+    assert.are.equal(stack_size_before, #UIManager._window_stack)
+    assert.are.equal(new_readerui, ReaderUI.instance)
+    assert.spy(ignore_input_spy).was_not_called()
   end)
 
   it(
