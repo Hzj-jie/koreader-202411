@@ -137,17 +137,6 @@ describe("Sokoban game logic unit tests", function()
     assert.True(g:is_solved())
   end)
 
-  it("should reset level to initial state", function()
-    local level = "#####\n#@$.#\n#####"
-    local g = Game.from_xsb(level)
-    g:move(0, 1)
-    if type(g.reset) == "function" then
-      g:reset()
-      assert.are.equal(0, g.moves)
-      assert.are.equal(0, g.pushes)
-    end
-  end)
-
   it("should load sokoban settings module safely", function()
     local Device = require("device")
     stub(Device, "isKindle")

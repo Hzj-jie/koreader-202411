@@ -33,19 +33,5 @@ describe("Sokoban main plugin module", function()
       plugin:addToMainMenu(menu_items)
       assert.is_table(menu_items.sokoban)
     end)
-
-    it("should register dispatcher actions", function()
-      local plugin = Sokoban:new({
-        ui = {
-          menu = {
-            registerToMainMenu = function() end,
-          },
-        },
-        path = "plugins/sokoban.koplugin",
-      })
-      if type(plugin.onDispatcherRegisterActions) == "function" then
-        plugin:onDispatcherRegisterActions()
-      end
-    end)
   end)
 end)

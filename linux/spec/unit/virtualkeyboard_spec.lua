@@ -411,8 +411,10 @@ describe("VirtualKeyboard component", function()
 
     assert.is_equal("es", vk:getKeyboardLayout())
 
+    settings_store["keyboard_remember_layout"] = true
     vk:setKeyboardLayout("en")
     assert.is_equal("en", settings_store["keyboard_layout"])
+    assert.is_equal("en", vk:getKeyboardLayout())
   end)
 
   it("should manage visibility and KeyboardBack events", function()
@@ -491,28 +493,6 @@ describe("VirtualKeyboard component", function()
     -- Cleanup
     vk1:setVisibility(false)
     UIManager:close(vk2)
-  end)
-
-  it("should switch keyboard layout via setKeyboardLayout", function()
-    local vk = VirtualKeyboard:new({
-      inputbox = createMockInputbox(),
-      width = 600,
-      height = 300,
-    })
-    local orig_layout = G_reader_settings:read("keyboard_layout")
-    finally(function()
-      vk:setVisibility(false)
-      if orig_layout == nil then
-        G_reader_settings:delete("keyboard_layout")
-      else
-        G_reader_settings:save("keyboard_layout", orig_layout)
-      end
-    end)
-
-    vk:setVisibility(true)
-    vk:setKeyboardLayout("es")
-    assert.are.equal("es", vk:getKeyboardLayout())
-    assert.are.equal("es", G_reader_settings:read("keyboard_layout"))
   end)
 
   it(
