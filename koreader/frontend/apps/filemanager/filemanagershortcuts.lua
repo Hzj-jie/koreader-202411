@@ -255,7 +255,7 @@ function FileManagerShortcuts:onShowFolderShortcutsDialog(select_callback)
     self.shortcuts_menu = nil
   end
   self:updateItemTable()
-  self:showWidget(self.shortcuts_menu)
+  UIManager:show(self.shortcuts_menu)
 end
 
 return FileManagerShortcuts

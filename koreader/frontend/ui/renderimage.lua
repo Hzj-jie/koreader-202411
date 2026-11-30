@@ -62,8 +62,8 @@ function RenderImage:renderImageData(data, size, want_frames, width, height)
   elseif header == "RIFF" then
     -- (The header should be "RIFFxxxxWEBPVP8", but we let libwebp check for what's after "RIFF".)
     logger.dbg("possible WebP file provided, renderImageData: using libwebp")
-    -- TODO: Temporary workaround to avoid crashing in old libwrap-mupdf.so
-    -- on damaged WebP images; revert once the new libwrap-mupdf.so is active.
+    -- TODO: Workaround for MuPDF fz_load_webp_info dropping an uninitialized
+    -- cspace pointer on damaged WebP images; remove once upstream MuPDF fixes it.
     return self:renderWebpImageDataWithLibwebp(
       data,
       size,
