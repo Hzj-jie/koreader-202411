@@ -162,4 +162,31 @@ describe("SwitchPlugin", function()
 
     package.unload("ui/uimanager")
   end)
+
+  it(
+    "should reject showWidget on a subclass while allowing instances",
+    function()
+      local UIManager = require("ui/uimanager")
+      local Widget = require("ui/widget/widget")
+      local Sub = SwitchPlugin:extend({})
+      local child = Widget:new()
+
+      assert.has_error(function()
+        Sub:showWidget(child)
+      end)
+
+      local orig_show = UIManager.show
+      local shown
+      finally(function()
+        UIManager.show = orig_show
+      end)
+      UIManager.show = function(_self, w)
+        shown = w
+      end
+
+      local inst = Sub:new({ name = "switch_plugin_show_widget_test" })
+      inst:showWidget(child)
+      assert.are.equal(child, shown)
+    end
+  )
 end)
