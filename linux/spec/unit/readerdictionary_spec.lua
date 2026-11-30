@@ -181,12 +181,20 @@ describe("Readerdictionary module", function()
       assert.is_table(tidied)
 
       dictionary:updateSdcvDictNamesOptions()
+      for i = #dictionary.preferred_dictionaries, 1, -1 do
+        dictionary.preferred_dictionaries[i] = nil
+      end
+      dictionary.preferred_dictionaries[1] = "existing_dict"
+
       dictionary:onTogglePreferredDict("dummy_dict")
-      assert.are.equal("dummy_dict", dictionary.preferred_dictionaries[1])
+      assert.are.same(
+        { "dummy_dict", "existing_dict" },
+        dictionary.preferred_dictionaries
+      )
       assert.are.equal(1, #shown)
 
       dictionary:onTogglePreferredDict("dummy_dict")
-      assert.are_not.equal("dummy_dict", dictionary.preferred_dictionaries[1])
+      assert.are.same({ "existing_dict" }, dictionary.preferred_dictionaries)
       assert.are.equal(2, #shown)
     end
   )

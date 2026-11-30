@@ -824,9 +824,12 @@ describe("util module", function()
     it(
       "removes empty directory tree bottom-up and preserves parent directory",
       function()
-        local base_dir = "/tmp/test_remove_empty_tree_base"
+        local base_dir = "/tmp/test_remove_empty_tree_base_" .. ffiUtil.getpid()
         local target_dir = base_dir .. "/target"
         local nested_empty = target_dir .. "/sub1/sub2/sub3"
+        finally(function()
+          ffiUtil.purgeDir(base_dir)
+        end)
         util.makePath(nested_empty)
         assert.is_true(util.directoryExists(nested_empty))
 
@@ -836,24 +839,22 @@ describe("util module", function()
         assert.is_nil(lfs.attributes(target_dir, "mode"))
         -- Parent directory should remain intact
         assert.is_equal("directory", lfs.attributes(base_dir, "mode"))
-
-        -- Cleanup base dir
-        lfs.rmdir(base_dir)
       end
     )
 
     it(
       "does not delete non-empty directories or files and returns error",
       function()
-        local base_dir = "/tmp/test_remove_non_empty_tree"
+        local base_dir = "/tmp/test_remove_non_empty_tree_" .. ffiUtil.getpid()
         local nested = base_dir .. "/a/b"
-        util.makePath(nested)
         local file = nested .. "/sample.txt"
-        local f = io.open(file, "w")
-        if f then
-          f:write("content")
-          f:close()
-        end
+        finally(function()
+          ffiUtil.purgeDir(base_dir)
+        end)
+        util.makePath(nested)
+        local f = assert(io.open(file, "w"))
+        f:write("content")
+        f:close()
 
         local ok, err = util.removeEmptyTree(base_dir)
         assert.is_nil(ok)
@@ -862,23 +863,23 @@ describe("util module", function()
         assert.is_equal("file", lfs.attributes(file, "mode"))
         assert.is_equal("directory", lfs.attributes(nested, "mode"))
         assert.is_equal("directory", lfs.attributes(base_dir, "mode"))
-
-        -- Cleanup
-        os.remove(file)
-        lfs.rmdir(nested)
-        lfs.rmdir(base_dir .. "/a")
-        lfs.rmdir(base_dir)
       end
     )
 
     it("does not prune through a directory symlink", function()
-      local base_dir = "/tmp/test_remove_empty_tree_symlink_base"
-      local outside_dir = "/tmp/test_remove_empty_tree_symlink_outside"
+      local pid = ffiUtil.getpid()
+      local base_dir = "/tmp/test_remove_empty_tree_symlink_base_" .. pid
+      local outside_dir = "/tmp/test_remove_empty_tree_symlink_outside_" .. pid
       local outside_nested = outside_dir .. "/a/b"
+      local link_path = base_dir .. "/link_to_outside"
+      finally(function()
+        os.remove(link_path)
+        ffiUtil.purgeDir(base_dir)
+        ffiUtil.purgeDir(outside_dir)
+      end)
       util.makePath(outside_nested)
       util.makePath(base_dir)
 
-      local link_path = base_dir .. "/link_to_outside"
       os.execute(string.format("ln -s '%s' '%s'", outside_dir, link_path))
       assert.is_equal("link", lfs.symlinkattributes(link_path, "mode"))
 
@@ -896,25 +897,23 @@ describe("util module", function()
       assert.is_nil(link_ok)
       assert.is_truthy(link_err)
       assert.is_equal("directory", lfs.attributes(outside_nested, "mode"))
-
-      -- Cleanup
-      os.remove(link_path)
-      lfs.rmdir(base_dir)
-      os.execute(string.format("rm -rf '%s'", outside_dir))
     end)
   end)
 
   describe(
     "isDirContainingFiles() + removeEmptyTree() on inaccessible dirs",
     function()
-      local base = "/tmp/test_inaccessible_dir_sweep_xyz"
+      local base
 
       local function cleanup()
-        os.execute("chmod -R 755 '" .. base .. "' 2>/dev/null")
-        os.execute("rm -rf '" .. base .. "'")
+        if base then
+          os.execute("chmod -R 755 '" .. base .. "' 2>/dev/null")
+          os.execute("rm -rf '" .. base .. "'")
+        end
       end
 
       before_each(function()
+        base = "/tmp/test_inaccessible_dir_sweep_" .. ffiUtil.getpid()
         cleanup()
         util.makePath(base .. "/locked_empty")
         util.makePath(base .. "/locked_with_file")
@@ -1310,48 +1309,56 @@ describe("util module", function()
     end)
 
     it("creates and verifies new directory when create is true", function()
-      local test_dir = "/tmp/koreader_test_isdirrw_" .. tostring(os.time())
+      local test_dir = "/tmp/koreader_test_isdirrw_" .. ffiUtil.getpid()
+      finally(function()
+        lfs.rmdir(test_dir)
+      end)
       assert.is_true(util.isDirRW(test_dir, true))
-      os.remove(test_dir)
     end)
 
     it("returns false if path exists as a regular file", function()
-      local test_file = "/tmp/koreader_test_isdirrw_file_"
-        .. tostring(os.time())
-      local f = io.open(test_file, "w")
-      if f then
-        f:write("test")
-        f:close()
-      end
+      local test_file = "/tmp/koreader_test_isdirrw_file_" .. ffiUtil.getpid()
+      finally(function()
+        os.remove(test_file)
+      end)
+      local f = assert(io.open(test_file, "w"))
+      f:write("test")
+      f:close()
       assert.is_false(util.isDirRW(test_file))
       assert.is_false(util.isDirRW(test_file, true))
-      os.remove(test_file)
     end)
 
     it("handles trailing slashes and ensures no probe files remain", function()
-      local test_dir = "/tmp/koreader_test_trailing_" .. tostring(os.time())
+      local test_dir = "/tmp/koreader_test_trailing_" .. ffiUtil.getpid()
+      finally(function()
+        ffiUtil.purgeDir(test_dir)
+      end)
       lfs.mkdir(test_dir)
       assert.is_true(util.isDirRW(test_dir .. "///"))
       for file in lfs.dir(test_dir) do
         assert.is_not_match("^%.rw_probe_", file)
       end
-      lfs.rmdir(test_dir)
     end)
 
     it("returns false for a read-only directory", function()
-      local test_dir = "/tmp/koreader_test_isdirrw_ro_" .. tostring(os.time())
+      local test_dir = "/tmp/koreader_test_isdirrw_ro_" .. ffiUtil.getpid()
+      finally(function()
+        os.execute("chmod 755 " .. test_dir .. " 2>/dev/null")
+        lfs.rmdir(test_dir)
+      end)
       os.execute("mkdir -p " .. test_dir .. " && chmod 555 " .. test_dir)
       assert.is_false(util.isDirRW(test_dir))
-      os.execute("chmod 755 " .. test_dir .. " && rmdir " .. test_dir)
     end)
 
     it("returns false for directories without write permission", function()
-      local ro_dir = "/tmp/koreader_test_ro_" .. tostring(os.time())
+      local ro_dir = "/tmp/koreader_test_ro_" .. ffiUtil.getpid()
+      finally(function()
+        os.execute("chmod 0700 " .. ro_dir .. " 2>/dev/null")
+        lfs.rmdir(ro_dir)
+      end)
       lfs.mkdir(ro_dir)
       os.execute("chmod 0500 " .. ro_dir)
       assert.is_false(util.isDirRW(ro_dir))
-      os.execute("chmod 0700 " .. ro_dir)
-      lfs.rmdir(ro_dir)
     end)
 
     it("returns false when directory creation fails", function()
@@ -1360,7 +1367,13 @@ describe("util module", function()
   end)
 
   describe("isFileRW()", function()
-    local test_file = "/tmp/koreader_test_isfilerw_" .. tostring(os.time())
+    local test_file
+
+    before_each(function()
+      test_file = "/tmp/koreader_test_isfilerw_" .. ffiUtil.getpid()
+      os.execute("chmod 644 " .. test_file .. " 2>/dev/null")
+      os.remove(test_file)
+    end)
 
     after_each(function()
       os.execute("chmod 644 " .. test_file .. " 2>/dev/null")
@@ -1417,17 +1430,17 @@ describe("util module", function()
   end)
 
   describe("fileExists()", function()
-    local test_file = "/tmp/koreader_test_file_" .. tostring(os.time())
+    local test_file
 
     before_each(function()
-      local f = io.open(test_file, "w")
-      if f then
-        f:write("test")
-        f:close()
-      end
+      test_file = "/tmp/koreader_test_file_" .. ffiUtil.getpid()
+      local f = assert(io.open(test_file, "w"))
+      f:write("test")
+      f:close()
     end)
 
     after_each(function()
+      os.execute("chmod 644 " .. test_file .. " 2>/dev/null")
       os.remove(test_file)
     end)
 
@@ -1446,27 +1459,26 @@ describe("util module", function()
     it("returns false for an unreadable file", function()
       os.execute("chmod 000 " .. test_file)
       assert.is_false(util.fileExists(test_file))
-      os.execute("chmod 644 " .. test_file)
     end)
   end)
 
   describe("pathNotExistsOrIs()", function()
-    local test_file = "/tmp/koreader_test_pathnotexists_" .. tostring(os.time())
-    local test_dir = "/tmp/koreader_test_pathnotexists_dir_"
-      .. tostring(os.time())
+    local test_file
+    local test_dir
 
     before_each(function()
-      local f = io.open(test_file, "w")
-      if f then
-        f:write("test")
-        f:close()
-      end
+      local pid = ffiUtil.getpid()
+      test_file = "/tmp/koreader_test_pathnotexists_" .. pid
+      test_dir = "/tmp/koreader_test_pathnotexists_dir_" .. pid
+      local f = assert(io.open(test_file, "w"))
+      f:write("test")
+      f:close()
       os.execute("mkdir -p " .. test_dir)
     end)
 
     after_each(function()
       os.remove(test_file)
-      os.remove(test_dir)
+      lfs.rmdir(test_dir)
     end)
 
     it("returns false for invalid inputs", function()
@@ -1497,22 +1509,22 @@ describe("util module", function()
   end)
 
   describe("directoryExists()", function()
-    local test_dir = "/tmp/koreader_test_direxists_" .. tostring(os.time())
-    local test_file = "/tmp/koreader_test_direxists_file_"
-      .. tostring(os.time())
+    local test_dir
+    local test_file
 
     before_each(function()
+      local pid = ffiUtil.getpid()
+      test_dir = "/tmp/koreader_test_direxists_" .. pid
+      test_file = "/tmp/koreader_test_direxists_file_" .. pid
       os.execute("mkdir -p " .. test_dir)
-      local f = io.open(test_file, "w")
-      if f then
-        f:write("file")
-        f:close()
-      end
+      local f = assert(io.open(test_file, "w"))
+      f:write("file")
+      f:close()
     end)
 
     after_each(function()
       os.execute("chmod 755 " .. test_dir .. " 2>/dev/null")
-      os.remove(test_dir)
+      lfs.rmdir(test_dir)
       os.remove(test_file)
     end)
 
@@ -1544,17 +1556,16 @@ describe("util module", function()
 
   describe("makePath() with existing files", function()
     it("returns error if path exists as a regular file", function()
-      local test_file = "/tmp/koreader_test_makepath_file_"
-        .. tostring(os.time())
-      local f = io.open(test_file, "w")
-      if f then
-        f:write("test")
-        f:close()
-      end
+      local test_file = "/tmp/koreader_test_makepath_file_" .. ffiUtil.getpid()
+      finally(function()
+        os.remove(test_file)
+      end)
+      local f = assert(io.open(test_file, "w"))
+      f:write("test")
+      f:close()
       local ok, err = util.makePath(test_file)
       assert.is_nil(ok)
       assert.is_truthy(err)
-      os.remove(test_file)
     end)
   end)
 
@@ -1568,15 +1579,22 @@ describe("util module", function()
     it(
       "cleans up .new and keeps original file when file:write fails",
       function()
-        local test_file = "/tmp/test_write_to_file_write_fail.txt"
+        local test_file = "/tmp/test_write_to_file_write_fail_"
+          .. ffiUtil.getpid()
+          .. ".txt"
         local new_file = test_file .. ".new"
+        local orig_io_open = io.open
+        finally(function()
+          io.open = orig_io_open
+          os.remove(new_file)
+          os.remove(test_file)
+        end)
         os.remove(test_file)
         os.remove(new_file)
-        local f = io.open(test_file, "w")
+        local f = assert(orig_io_open(test_file, "w"))
         f:write("original content")
         f:close()
 
-        local orig_io_open = io.open
         io.open = function(path, mode)
           if path == new_file then
             local real_file = orig_io_open(path, mode)
@@ -1602,23 +1620,28 @@ describe("util module", function()
         assert.is_nil(lfs.attributes(new_file))
         local content = util.readFromFile(test_file)
         assert.same("original content", content)
-        os.remove(test_file)
       end
     )
 
     it(
       "cleans up .new and keeps original file when fsyncOpenedFile fails",
       function()
-        local test_file = "/tmp/test_write_to_file_sync_fail.txt"
+        local test_file = "/tmp/test_write_to_file_sync_fail_"
+          .. ffiUtil.getpid()
+          .. ".txt"
         local new_file = test_file .. ".new"
+        local orig_fsync = ffiUtil.fsyncOpenedFile
+        finally(function()
+          ffiUtil.fsyncOpenedFile = orig_fsync
+          os.remove(new_file)
+          os.remove(test_file)
+        end)
         os.remove(test_file)
         os.remove(new_file)
-        local f = io.open(test_file, "w")
+        local f = assert(io.open(test_file, "w"))
         f:write("original content")
         f:close()
 
-        local ffiUtil = require("ffi/util")
-        local orig_fsync = ffiUtil.fsyncOpenedFile
         ffiUtil.fsyncOpenedFile = function()
           return false, "sync error"
         end
@@ -1630,28 +1653,33 @@ describe("util module", function()
         assert.is_nil(lfs.attributes(new_file))
         local content = util.readFromFile(test_file)
         assert.same("original content", content)
-        os.remove(test_file)
       end
     )
 
     it(
       "cleans up .new and keeps original file when file:close fails",
       function()
-        local test_file = "/tmp/test_write_to_file_close_fail.txt"
+        local test_file = "/tmp/test_write_to_file_close_fail_"
+          .. ffiUtil.getpid()
+          .. ".txt"
         local new_file = test_file .. ".new"
+        local orig_fsync = ffiUtil.fsyncOpenedFile
+        local orig_io_open = io.open
+        finally(function()
+          io.open = orig_io_open
+          ffiUtil.fsyncOpenedFile = orig_fsync
+          os.remove(new_file)
+          os.remove(test_file)
+        end)
         os.remove(test_file)
         os.remove(new_file)
-        local f = io.open(test_file, "w")
+        local f = assert(orig_io_open(test_file, "w"))
         f:write("original content")
         f:close()
 
-        local ffiUtil = require("ffi/util")
-        local orig_fsync = ffiUtil.fsyncOpenedFile
         ffiUtil.fsyncOpenedFile = function()
           return true
         end
-
-        local orig_io_open = io.open
         io.open = function(path, mode)
           if path == new_file then
             local real_file = orig_io_open(path, mode)
@@ -1678,20 +1706,26 @@ describe("util module", function()
         assert.is_nil(lfs.attributes(new_file))
         local content = util.readFromFile(test_file)
         assert.same("original content", content)
-        os.remove(test_file)
       end
     )
 
     it("cleans up .new and keeps original file when os.rename fails", function()
-      local test_file = "/tmp/test_write_to_file_rename_fail.txt"
+      local test_file = "/tmp/test_write_to_file_rename_fail_"
+        .. ffiUtil.getpid()
+        .. ".txt"
       local new_file = test_file .. ".new"
+      local orig_rename = os.rename
+      finally(function()
+        os.rename = orig_rename
+        os.remove(new_file)
+        os.remove(test_file)
+      end)
       os.remove(test_file)
       os.remove(new_file)
-      local f = io.open(test_file, "w")
+      local f = assert(io.open(test_file, "w"))
       f:write("original content")
       f:close()
 
-      local orig_rename = os.rename
       os.rename = function(from, to)
         if from == new_file then
           return nil, "rename error"
@@ -1706,7 +1740,6 @@ describe("util module", function()
       assert.is_nil(lfs.attributes(new_file))
       local content = util.readFromFile(test_file)
       assert.same("original content", content)
-      os.remove(test_file)
     end)
   end)
 
