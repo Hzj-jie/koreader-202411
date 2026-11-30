@@ -1,9 +1,10 @@
 describe("Checkers main plugin module", function()
-  local Checkers
+  local Checkers, UIManager
 
   setup(function()
     require("commonrequire")
     Checkers = require("plugins/checkers.koplugin/main")
+    UIManager = require("ui/uimanager")
   end)
 
   it("should initialize Checkers plugin instance", function()
@@ -34,7 +35,7 @@ describe("Checkers main plugin module", function()
       assert.is_table(menu_items.checkers)
     end)
 
-    it("should register dispatcher actions", function()
+    it("should start a game when onCheckersStart is triggered", function()
       local plugin = Checkers:new({
         ui = {
           menu = {
@@ -43,23 +44,13 @@ describe("Checkers main plugin module", function()
         },
         path = "plugins/checkers.koplugin",
       })
-      if type(plugin.onDispatcherRegisterActions) == "function" then
-        plugin:onDispatcherRegisterActions()
-      end
-    end)
-
-    it("should handle onCheckers action trigger safely", function()
-      local plugin = Checkers:new({
-        ui = {
-          menu = {
-            registerToMainMenu = function() end,
-          },
-        },
-        path = "plugins/checkers.koplugin",
-      })
-      if type(plugin.onCheckers) == "function" then
-        plugin:onCheckers()
-      end
+      finally(function()
+        UIManager:closeIfShown(plugin)
+      end)
+      assert.is_true(plugin:onCheckersStart())
+      assert.is_table(plugin.game)
+      assert.is_table(plugin.board)
+      assert.is_true(UIManager:isWindowWidget(plugin))
     end)
   end)
 end)

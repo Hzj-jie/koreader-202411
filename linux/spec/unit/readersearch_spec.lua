@@ -347,14 +347,6 @@ describe("Readersearch module", function()
       rs:addToMainMenu(menu_items)
       assert.is_table(menu_items.fulltext_search_settings)
 
-      if type(rs.onFulltextSearchSettings) == "function" then
-        rs:onFulltextSearchSettings()
-      end
-
-      if type(rs.onDispatcherRegisterActions) == "function" then
-        rs:onDispatcherRegisterActions()
-      end
-
       rs:showErrorNotification(0, false, 100)
       rs:showErrorNotification(0, true, 100)
       rs:showErrorNotification(150, false, 100)
