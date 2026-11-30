@@ -929,7 +929,7 @@ function ImageViewer:register(registry)
 end
 
 function ImageViewer:openFile(file)
-  self:showWidget(ImageViewer:new({
+  UIManager:show(ImageViewer:new({
     file = file,
     fullscreen = true,
     with_title_bar = false,

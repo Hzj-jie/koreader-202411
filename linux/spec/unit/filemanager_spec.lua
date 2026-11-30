@@ -1850,4 +1850,48 @@ describe("FileManager module", function()
       end
     )
   end)
+
+  describe("class-level dialog entry points", function()
+    it("shows dialogs via UIManager without calling showWidget on classes", function()
+      local UIManager = require("ui/uimanager")
+      local BookInfo = require("apps/filemanager/filemanagerbookinfo")
+      local FileManagerShortcuts =
+        require("apps/filemanager/filemanagershortcuts")
+      local shown = {}
+      local orig_show = UIManager.show
+      local orig_file_chooser = rawget(FileManager, "file_chooser")
+      finally(function()
+        UIManager.show = orig_show
+        FileManager.file_chooser = orig_file_chooser
+        FileManagerShortcuts.shortcuts_menu = nil
+        BookInfo.kvp_widget = nil
+      end)
+
+      UIManager.show = function(_, widget)
+        table.insert(shown, widget)
+      end
+
+      -- FileManager class-level calls
+      FileManager:showDeleteFileDialog("/nonexistent_item1_test")
+      FileManager:deleteFile("/nonexistent_item1_test", true)
+      FileManager.file_chooser = { path = "/tmp" }
+      FileManager:createFolder()
+      assert.are.equal(3, #shown)
+      assert.is_nil(rawget(FileManager, "_shown_widgets"))
+
+      -- BookInfo class-level calls
+      local before_bookinfo = #shown
+      BookInfo:onShowBookDescription(nil, "spec/unit/data/2col.pdf")
+      BookInfo:onShowBookCover("spec/unit/data/2col.pdf")
+      BookInfo:show("spec/unit/data/2col.pdf")
+      assert.are.equal(before_bookinfo + 3, #shown)
+      assert.is_nil(rawget(BookInfo, "_shown_widgets"))
+
+      -- FileManagerShortcuts class-level call (PathChooser select_callback mode)
+      local before_shortcuts = #shown
+      FileManagerShortcuts:onShowFolderShortcutsDialog(function() end)
+      assert.are.equal(before_shortcuts + 1, #shown)
+      assert.is_nil(rawget(FileManagerShortcuts, "_shown_widgets"))
+    end)
+  end)
 end)

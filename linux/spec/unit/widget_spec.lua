@@ -25,10 +25,72 @@ describe("Widget lifecycle and auto-cleanup", function()
       local child = Widget:new()
       parent:showWidget(child, "arg1", "arg2")
 
-      assert.same({ child }, parent._shown_widgets)
+      assert.is_true(parent._shown_widgets[child])
       assert
         .spy(mock_uimanager.show)
         .was_called_with(mock_uimanager, child, "arg1", "arg2")
+    end)
+
+    it("asserts when called on a widget class instead of an instance", function()
+      local child = Widget:new()
+      local UnusedSubclass = Widget:extend({})
+      local UsedSubclass = Widget:extend({})
+      local instance = UsedSubclass:new()
+
+      assert.error_matches(function()
+        Widget:showWidget(child)
+      end, "widget instance")
+      assert.error_matches(function()
+        UnusedSubclass:showWidget(child)
+      end, "widget instance")
+      assert.error_matches(function()
+        UsedSubclass:showWidget(child)
+      end, "widget instance")
+
+      assert.has_no.errors(function()
+        instance:showWidget(child)
+      end)
+      assert.is_true(rawget(instance, "_shown_widgets")[child])
+      assert.is_nil(rawget(UsedSubclass, "_shown_widgets"))
+    end)
+
+    it("does not inherit a class's _shown_widgets table on instances", function()
+      local match = require("luassert.match")
+      local Subclass = Widget:extend({})
+      local stale = Widget:new({ id = "stale" })
+      Subclass._shown_widgets = { [stale] = true }
+
+      local instance = Subclass:new()
+      local child = Widget:new({ id = "child" })
+      instance:showWidget(child)
+
+      assert.is_not_nil(rawget(instance, "_shown_widgets"))
+      assert.are_not.equal(
+        rawget(Subclass, "_shown_widgets"),
+        rawget(instance, "_shown_widgets")
+      )
+
+      instance:uimanagedCleanUp()
+      assert
+        .spy(mock_uimanager.closeIfShown)
+        .was_called_with(mock_uimanager, match.ref(child))
+      assert
+        .spy(mock_uimanager.closeIfShown)
+        .was_not_called_with(mock_uimanager, match.ref(stale))
+      assert.is_true(rawget(Subclass, "_shown_widgets")[stale])
+    end)
+
+    it("releases self-closed children via weak keys on garbage collection", function()
+      -- Avoid Luassert spy history pinning the child widget reference.
+      mock_uimanager.show = function() end
+      do
+        local transient = Widget:new()
+        parent:showWidget(transient)
+        assert.is_true(parent._shown_widgets[transient])
+      end
+      collectgarbage("collect")
+      collectgarbage("collect")
+      assert.is_nil(next(parent._shown_widgets))
     end)
   end)
 
@@ -98,7 +160,7 @@ describe("Widget lifecycle and auto-cleanup", function()
       parent[1] = child
 
       child:showWidget(grandchild)
-      assert.same({ grandchild }, child._shown_widgets)
+      assert.is_true(child._shown_widgets[grandchild])
 
       assert.is_nil(parent._shown_widgets)
 
