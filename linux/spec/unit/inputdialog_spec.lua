@@ -558,4 +558,136 @@ describe("InputDialog widget", function()
       assert.are.equal(0, go_refresh_calls)
     end
   )
+
+  describe("caller-supplied text_height clamping", function()
+    it(
+      "preserves text_height that fits and clamps oversized text_height above the keyboard without resetting cursor_at_end on short input",
+      function()
+        local Screen = require("device").screen
+        local UIManager = require("ui/uimanager")
+
+        -- (a) Caller-supplied text_height smaller than available height is kept verbatim.
+        local small = InputDialog:new({
+          title = "Small",
+          input = "hello",
+          allow_newline = true,
+          text_height = 120,
+        })
+        assert.are.equal(120, small.text_height)
+        assert.are.equal(120, small.orig_text_height)
+        assert.is_true(small.cursor_at_end)
+        small._input_widget:onClose()
+
+        -- (b) Oversized text_height with short input is clamped to whole lines above the keyboard while preserving cursor_at_end.
+        local oversized = InputDialog:new({
+          title = "Oversized",
+          input = "hello",
+          allow_newline = true,
+          text_height = Screen:getHeight(),
+        })
+        local line_h = oversized._input_widget:getLineHeight()
+        local kbd_h = oversized._input_widget:getKeyboardDimen().h
+        assert.are.equal(Screen:getHeight(), oversized.orig_text_height)
+        assert.is_true(oversized.text_height < Screen:getHeight())
+        assert.are.equal(0, oversized.text_height % line_h)
+        assert.is_true(
+          oversized.dialog_frame:getSize().h <= Screen:getHeight() - kbd_h
+        )
+        assert.is_true(oversized.cursor_at_end)
+        oversized._input_widget:onClose()
+
+        -- Long content overflowing available height still resets cursor_at_end to false.
+        local long_content = InputDialog:new({
+          title = "Long Content",
+          input = string.rep("Long line of text.\n", 40),
+          allow_newline = true,
+          text_height = Screen:getHeight(),
+        })
+        assert.is_false(long_content.cursor_at_end)
+        long_content._input_widget:onClose()
+
+        -- (c) Re-init after orig_text_height restore re-clamps in landscape and restores in portrait.
+        local orig_w = Screen:getWidth()
+        local orig_h = Screen:getHeight()
+        local orig_getWidth = Screen.getWidth
+        local orig_getHeight = Screen.getHeight
+        local dlg
+        finally(function()
+          Screen.getWidth = orig_getWidth
+          Screen.getHeight = orig_getHeight
+          if dlg then
+            UIManager:closeIfShown(dlg)
+          end
+        end)
+
+        dlg = InputDialog:new({
+          title = "Rotate",
+          input = "note",
+          allow_newline = true,
+          text_height = 240,
+          buttons = {
+            { { text = "1" }, { text = "2" } },
+            { { text = "Cancel" }, { text = "Save" } },
+          },
+        })
+        UIManager:show(dlg)
+        assert.are.equal(240, dlg.text_height)
+
+        Screen.getWidth = function()
+          return orig_h
+        end
+        Screen.getHeight = function()
+          return orig_w
+        end
+        dlg:reinit()
+        local land_line_h = dlg._input_widget:getLineHeight()
+        local land_kbd_h = dlg._input_widget:getKeyboardDimen().h
+        assert.is_true(dlg.text_height < 240)
+        assert.are.equal(0, dlg.text_height % land_line_h)
+        assert.is_true(
+          dlg.dialog_frame:getSize().h <= Screen:getHeight() - land_kbd_h
+        )
+        assert.is_true(dlg.cursor_at_end)
+
+        Screen.getWidth = orig_getWidth
+        Screen.getHeight = orig_getHeight
+        dlg:reinit()
+        assert.are.equal(240, dlg.text_height)
+        UIManager:close(dlg)
+      end
+    )
+
+    it(
+      "preserves text_height of a use_available_height dialog when hiding and showing the keyboard",
+      function()
+        local UIManager = require("ui/uimanager")
+        local avail_dlg
+        finally(function()
+          if avail_dlg then
+            UIManager:closeIfShown(avail_dlg)
+          end
+        end)
+
+        avail_dlg = InputDialog:new({
+          title = "Edit Note",
+          input = "note",
+          allow_newline = true,
+          use_available_height = true,
+        })
+        UIManager:show(avail_dlg)
+        assert.is_true(avail_dlg:isKeyboardVisible())
+        local initial_height = avail_dlg.text_height
+
+        avail_dlg:closeKeyboard()
+        assert.is_falsy(avail_dlg:isKeyboardVisible())
+        assert.are.equal(initial_height, avail_dlg.text_height)
+
+        avail_dlg:showKeyboard()
+        assert.is_true(avail_dlg:isKeyboardVisible())
+        assert.are.equal(initial_height, avail_dlg.text_height)
+
+        UIManager:close(avail_dlg)
+      end
+    )
+  end)
 end)

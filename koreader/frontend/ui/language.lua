@@ -85,6 +85,7 @@ function Language:getCurrentLanguage()
 end
 
 function Language:getLanguageName(lang_locale)
+  lang_locale = lang_locale or self:getCurrentLanguage()
   return self.language_names[lang_locale] or lang_locale
 end
 
