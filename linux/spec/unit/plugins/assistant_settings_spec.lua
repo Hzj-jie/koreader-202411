@@ -1,5 +1,5 @@
 describe("assistant.koplugin settings", function()
-  local DataStorage, LuaSettings, Settings, T, gettext, lfs, logger, util
+  local DataStorage, Language, LuaSettings, Settings, T, gettext, lfs, logger, util
   local keys_dir, settings_file
 
   local function clean_keys_dir()
@@ -19,6 +19,7 @@ describe("assistant.koplugin settings", function()
     require("document/canvascontext"):init(require("device"))
 
     DataStorage = require("datastorage")
+    Language = require("ui/language")
     LuaSettings = require("luasettings")
     Settings = require("plugins/assistant.koplugin/settings")
     T = require("ffi/util").template
@@ -654,8 +655,11 @@ describe("assistant.koplugin settings", function()
       local reloaded = Settings:new()
       assert.are.equal(0, #reloaded:getHighlightPrompts())
 
-      -- Passing nil resets back to defaults.
+      -- Passing nil resets back to defaults without building the default list.
+      local lang_spy = spy.on(Language, "getLanguageName")
       reloaded:setHighlightPrompts(nil)
+      lang_spy:revert()
+      assert.spy(lang_spy).was_not_called()
       assert.are.equal(3, #reloaded:getHighlightPrompts())
 
       local book = reloaded:getBookPrompts()

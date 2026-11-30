@@ -439,7 +439,7 @@ function Settings:_readPrompts(key, defaults_fn)
   return defaults_fn()
 end
 
-function Settings:_savePrompts(key, list, defaults)
+function Settings:_savePrompts(key, list, defaults_fn)
   if list == nil then
     self.store:delete(key)
     return
@@ -454,7 +454,7 @@ function Settings:_savePrompts(key, list, defaults)
       table.insert(cleaned, { text = text, prompt = prompt })
     end
   end
-  self.store:save(key, cleaned, defaults)
+  self.store:save(key, cleaned, defaults_fn())
 end
 
 function Settings:getHighlightPrompts()
@@ -462,7 +462,7 @@ function Settings:getHighlightPrompts()
 end
 
 function Settings:setHighlightPrompts(list)
-  self:_savePrompts("highlight_prompts", list, defaultHighlightPrompts())
+  self:_savePrompts("highlight_prompts", list, defaultHighlightPrompts)
 end
 
 function Settings:getBookPrompts()
@@ -470,7 +470,7 @@ function Settings:getBookPrompts()
 end
 
 function Settings:setBookPrompts(list)
-  self:_savePrompts("book_prompts", list, defaultBookPrompts())
+  self:_savePrompts("book_prompts", list, defaultBookPrompts)
 end
 
 return Settings
