@@ -2369,23 +2369,32 @@ describe("docsettings module", function()
       function()
         G_reader_settings:save("document_metadata_folder", "doc")
 
+        local d1, d2, d3, sidecar_file
+        finally(function()
+          if d1 then
+            d1:purge()
+          end
+          if sidecar_file then
+            os.remove(sidecar_file)
+            docsettings.removeSidecarDir(temp_root .. "/non_table_summary.sdr")
+          end
+          if d2 then
+            d2:purge()
+          end
+          if d3 then
+            d3:purge()
+          end
+        end)
+
         local no_summary_doc = temp_root .. "/no_summary.epub"
-        local d1 = docsettings:open(no_summary_doc)
+        d1 = docsettings:open(no_summary_doc)
         d1:save("last_page", 15)
         d1:save("stats", { pages = 100 })
         d1:flush()
-        finally(function()
-          d1:purge()
-        end)
         assert.are.equal("reading", docsettings.getStatus(no_summary_doc))
 
         local non_table_doc = temp_root .. "/non_table_summary.epub"
-        local sidecar_file =
-          non_table_doc:gsub("%.epub$", ".sdr/metadata.epub.lua")
-        finally(function()
-          os.remove(sidecar_file)
-          docsettings.removeSidecarDir(temp_root .. "/non_table_summary.sdr")
-        end)
+        sidecar_file = non_table_doc:gsub("%.epub$", ".sdr/metadata.epub.lua")
         writeFile(
           sidecar_file,
           'return {\n  ["last_page"] = 1,\n  ["summary"] = "invalid",\n}\n'
@@ -2393,22 +2402,16 @@ describe("docsettings module", function()
         assert.are.equal("reading", docsettings.getStatus(non_table_doc))
 
         local empty_summary_doc = temp_root .. "/empty_summary.epub"
-        local d2 = docsettings:open(empty_summary_doc)
+        d2 = docsettings:open(empty_summary_doc)
         d2:save("last_page", 3)
         d2:save("summary", {})
         d2:flush()
-        finally(function()
-          d2:purge()
-        end)
         assert.are.equal("reading", docsettings.getStatus(empty_summary_doc))
 
         local empty_status_doc = temp_root .. "/empty_status.epub"
-        local d3 = docsettings:open(empty_status_doc)
+        d3 = docsettings:open(empty_status_doc)
         d3:save("summary", { status = "" })
         d3:flush()
-        finally(function()
-          d3:purge()
-        end)
         assert.are.equal("reading", docsettings.getStatus(empty_status_doc))
       end
     )
