@@ -171,9 +171,9 @@ describe("SwitchPlugin", function()
       local Sub = SwitchPlugin:extend({})
       local child = Widget:new()
 
-      assert.has_error(function()
+      assert.error_matches(function()
         Sub:showWidget(child)
-      end)
+      end, "widget instance")
 
       local orig_show = UIManager.show
       local shown
