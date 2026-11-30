@@ -257,11 +257,17 @@ describe("assistant.koplugin settings", function()
       assert.is_nil(long_p)
       assert.are.equal(gettext("Provider name is too long."), long_e)
 
+      local gemini_preset
       for _, preset in ipairs(Settings.PRESETS) do
         local preset_full, preset_rel = Settings.getKeyFilePath(preset.name)
         assert.is_string(preset_full)
         assert.is_string(preset_rel)
+        if preset.name == "Gemini" then
+          gemini_preset = preset
+        end
       end
+      assert.is_not_nil(gemini_preset)
+      assert.are.equal("gemini-flash-lite-latest", gemini_preset.model)
     end)
 
     it("writes, reads with BOM stripping, validates override and disk keys, and handles HTTPS vs HTTP and bad stored names", function()

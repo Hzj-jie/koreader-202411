@@ -75,7 +75,7 @@ local PRESETS = {
     name = "Gemini",
     protocol = "gemini",
     base_url = "https://generativelanguage.googleapis.com/v1beta/models",
-    model = "gemini-2.5-flash",
+    model = "gemini-flash-lite-latest",
   },
   {
     name = "OpenRouter",
