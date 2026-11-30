@@ -15,9 +15,10 @@ local ENDPOINT_SUFFIXES = {
 
 local DEFAULT_SYSTEM_PROMPT =
   "Answer in several concise sentences of plain prose without bullet points, "
-  .. "numbered lists, or tables. Reply directly without preamble, respond in "
-  .. "the language of the book or passage unless asked otherwise, and rely "
-  .. "only on the provided book or passage context for book-specific claims."
+  .. "numbered lists, or tables. Reply directly without preamble and respond in "
+  .. "the language of the book or passage unless asked otherwise. Use the "
+  .. "provided book details and passage along with your own knowledge, and say "
+  .. "plainly if you are unsure rather than inventing details."
 
 local DEFAULT_ANNOTATE_PROMPT =
   "Summarize our conversation above about the highlighted passage in five to "
@@ -128,12 +129,19 @@ local Settings = {
 }
 Settings.__index = Settings
 
-local function clonePromptList(list)
-  local copy = {}
-  for i, entry in ipairs(list) do
-    copy[i] = { text = entry.text, prompt = entry.prompt }
+local function sanitizePromptList(list)
+  local cleaned = {}
+  for _, entry in ipairs(list) do
+    if type(entry) == "table" then
+      local text = type(entry.text) == "string" and util.trim(entry.text) or ""
+      local prompt = type(entry.prompt) == "string" and util.trim(entry.prompt)
+        or ""
+      if text ~= "" and prompt ~= "" then
+        table.insert(cleaned, { text = text, prompt = prompt })
+      end
+    end
   end
-  return copy
+  return cleaned
 end
 
 local function normalizeUrl(url)
@@ -434,7 +442,7 @@ end
 function Settings:_readPrompts(key, defaults_fn)
   local saved = self.store:readTable(key)
   if type(saved) == "table" then
-    return clonePromptList(saved)
+    return sanitizePromptList(saved)
   end
   return defaults_fn()
 end
@@ -445,16 +453,7 @@ function Settings:_savePrompts(key, list, defaults_fn)
     return
   end
   assert(type(list) == "table", "prompt list must be a table")
-  local cleaned = {}
-  for _, entry in ipairs(list) do
-    local text = type(entry.text) == "string" and util.trim(entry.text) or ""
-    local prompt = type(entry.prompt) == "string" and util.trim(entry.prompt)
-      or ""
-    if text ~= "" and prompt ~= "" then
-      table.insert(cleaned, { text = text, prompt = prompt })
-    end
-  end
-  self.store:save(key, cleaned, defaults_fn())
+  self.store:save(key, sanitizePromptList(list), defaults_fn())
 end
 
 function Settings:getHighlightPrompts()
