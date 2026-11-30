@@ -541,6 +541,83 @@ describe("DictQuickLookup", function()
       assert.are.equal(1, util.tableSize(lookup.menu_opened))
     end)
 
+    it(
+      "closes alt results menu before opening multi-result word submenu",
+      function()
+        local Blitbuffer = require("ffi/blitbuffer")
+        local Screen = require("device").screen
+        local logger = require("logger")
+
+        UIManager.show = orig_show
+        UIManager.close = orig_close
+        UIManager.setDirty = orig_setDirty
+
+        local results = createDummyResults()
+        table.insert(results, {
+          dict = "Dict 1",
+          word = "word1_alt",
+          definition = "def 1 alt",
+          is_html = false,
+          lang = "en",
+          ifo_lang = { lang_in = "en", lang_out = "en" },
+        })
+
+        local lookup = DictQuickLookup:new({
+          word = "test",
+          results = results,
+        })
+        local warn_spy = spy.on(logger, "warn")
+        local alt_menu, sub_menu
+        finally(function()
+          if sub_menu then
+            UIManager:closeIfShown(sub_menu)
+          end
+          if alt_menu then
+            UIManager:closeIfShown(alt_menu)
+          end
+          UIManager:closeIfShown(lookup)
+          warn_spy:revert()
+        end)
+
+        local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
+        UIManager:show(lookup)
+        lookup:paintTo(bb, 0, 0)
+
+        lookup:showResultsAltMenu()
+        alt_menu = UIManager:getTopmostVisibleWidget()
+        assert.is_table(alt_menu)
+        assert.are_not.equal(lookup, alt_menu)
+        assert.is_true(lookup.menu_opened[alt_menu])
+        alt_menu:paintTo(bb, 0, 0)
+
+        local right_btn = alt_menu:getButtonById("button1")
+        assert.is_table(right_btn)
+        right_btn.callback()
+
+        assert.is_false(UIManager:isWindowWidget(alt_menu))
+        assert.is_nil(lookup.menu_opened[alt_menu])
+        sub_menu = UIManager:getTopmostVisibleWidget()
+        assert.is_table(sub_menu)
+        assert.are_not.equal(alt_menu, sub_menu)
+        assert.are_not.equal(lookup, sub_menu)
+        assert.is_true(lookup.menu_opened[sub_menu])
+        sub_menu:paintTo(bb, 0, 0)
+
+        sub_menu.buttons[2][1].callback()
+        assert.is_false(UIManager:isWindowWidget(sub_menu))
+        assert.is_nil(lookup.menu_opened[sub_menu])
+        assert.are.equal(3, lookup.dict_index)
+
+        for _, call in ipairs(warn_spy.calls) do
+          for _, arg in ipairs(call.vals) do
+            if type(arg) == "string" then
+              assert.is_nil(arg:find("has been closed already", 1, true))
+            end
+          end
+        end
+      end
+    )
+
     it("should open wiki results menu on showWikiResultsMenu", function()
       local lookup = DictQuickLookup:new({
         word = "test",
