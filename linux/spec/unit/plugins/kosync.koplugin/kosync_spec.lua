@@ -1149,20 +1149,23 @@ describe("KOSync plugin tests", function()
         kosync.settings.userkey = "key"
 
         -- Response without body/ok
+        UIManager.show:clear()
         mock_client.get_progress = spy.new(function()
           return false, nil
         end)
         kosync:_getProgress(true)
-        assert.stub(UIManager.show).was_called()
+        assert.stub(UIManager.show).was_called(1)
 
         -- Response without percentage
+        UIManager.show:clear()
         mock_client.get_progress = spy.new(function()
           return true, {}
         end)
         kosync:_getProgress(true)
-        assert.stub(UIManager.show).was_called()
+        assert.stub(UIManager.show).was_called(1)
 
         -- Response from same device
+        UIManager.show:clear()
         mock_client.get_progress = spy.new(function()
           return true,
             {
@@ -1172,9 +1175,10 @@ describe("KOSync plugin tests", function()
             }
         end)
         kosync:_getProgress(true)
-        assert.stub(UIManager.show).was_called()
+        assert.stub(UIManager.show).was_called(1)
 
         -- Response with same progress / percentage
+        UIManager.show:clear()
         mock_client.get_progress = spy.new(function()
           return true,
             {
@@ -1185,7 +1189,7 @@ describe("KOSync plugin tests", function()
             }
         end)
         kosync:_getProgress(true)
-        assert.stub(UIManager.show).was_called()
+        assert.stub(UIManager.show).was_called(1)
       end
     )
 
@@ -1312,25 +1316,36 @@ describe("KOSync plugin tests", function()
             }
         end)
         stub(kosync, "_syncToProgress")
+        finally(function()
+          kosync._syncToProgress:revert()
+        end)
+
+        kosync._syncToProgress:clear()
         kosync.pull_timestamp = 0
         kosync:_getProgress(false)
+        assert.stub(kosync._syncToProgress).was_called(1)
         assert
           .stub(kosync._syncToProgress)
           .was_called_with(match.is_table(), "80")
 
         -- Forward sync strategy: PROMPT
+        UIManager.show:clear()
+        kosync._syncToProgress:clear()
         kosync.settings.sync_forward = 1 -- PROMPT
         kosync.pull_timestamp = 0
         kosync:_getProgress(false)
-        assert.stub(UIManager.show).was_called()
+        assert.stub(UIManager.show).was_called(1)
+        assert.stub(kosync._syncToProgress).was_not_called()
         local call_args = UIManager.show.calls[#UIManager.show.calls].refs
         local confirm_box = call_args[2] or call_args[1]
         confirm_box.ok_callback()
+        assert.stub(kosync._syncToProgress).was_called(1)
         assert
           .stub(kosync._syncToProgress)
           .was_called_with(match.is_table(), "80")
 
         -- Backward sync strategy: SILENT
+        kosync._syncToProgress:clear()
         kosync.settings.sync_backward = 2 -- SILENT
         kosync.last_page_turn_timestamp = 300
         mock_client.get_progress = spy.new(function()
@@ -1345,23 +1360,29 @@ describe("KOSync plugin tests", function()
         end)
         kosync.pull_timestamp = 0
         kosync:_getProgress(false)
+        assert.stub(kosync._syncToProgress).was_called(1)
         assert
           .stub(kosync._syncToProgress)
           .was_called_with(match.is_table(), "20")
 
         -- Backward sync strategy: PROMPT
+        UIManager.show:clear()
+        kosync._syncToProgress:clear()
         kosync.settings.sync_backward = 1 -- PROMPT
         kosync.pull_timestamp = 0
         kosync:_getProgress(false)
-        assert.stub(UIManager.show).was_called()
+        assert.stub(UIManager.show).was_called(1)
+        assert.stub(kosync._syncToProgress).was_not_called()
         local call_args_back = UIManager.show.calls[#UIManager.show.calls].refs
         local confirm_box_back = call_args_back[2] or call_args_back[1]
         confirm_box_back.ok_callback()
+        assert.stub(kosync._syncToProgress).was_called(1)
         assert
           .stub(kosync._syncToProgress)
           .was_called_with(match.is_table(), "20")
 
         -- When timestamp is nil (legacy server), uses percentage comparison
+        kosync._syncToProgress:clear()
         mock_client.get_progress = spy.new(function()
           return true,
             {
@@ -1375,19 +1396,19 @@ describe("KOSync plugin tests", function()
         kosync.settings.sync_forward = 2 -- SILENT
         kosync.pull_timestamp = 0
         kosync:_getProgress(false)
+        assert.stub(kosync._syncToProgress).was_called(1)
         assert
           .stub(kosync._syncToProgress)
           .was_called_with(match.is_table(), "80")
 
         -- Error during get_progress
+        UIManager.show:clear()
         mock_client.get_progress = spy.new(function()
           return false, nil
         end)
         kosync.pull_timestamp = 0
         kosync:_getProgress(true)
-        assert.stub(UIManager.show).was_called()
-
-        kosync._syncToProgress:revert()
+        assert.stub(UIManager.show).was_called(1)
       end
     )
 

@@ -259,14 +259,20 @@ describe("ConfigDialog", function()
     UIManager:forceRepaint()
 
     local spy_choice = spy.on(UIManager, "broadcastEvent")
-
-    dialog:onConfigChoice("test_opt", "test_val")
-    assert.spy(spy_choice).was_called()
-
-    dialog:onConfigEvent("TestEvent", "test_arg")
-    assert.spy(spy_choice).was_called()
+    finally(function()
+      spy_choice:revert()
+    end)
 
     spy_choice:clear()
+    dialog:onConfigChoice("test_opt", "test_val")
+    assert.spy(spy_choice).was_called(1)
+    assert.are.equal("onConfigChange", spy_choice.calls[1].vals[2].handler)
+
+    spy_choice:clear()
+    dialog:onConfigEvent("TestEvent", "test_arg")
+    assert.spy(spy_choice).was_called(1)
+    assert.are.equal("onTestEvent", spy_choice.calls[1].vals[2].handler)
+
     dialog:closeDialog()
   end)
 
