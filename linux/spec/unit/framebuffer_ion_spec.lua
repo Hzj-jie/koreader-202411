@@ -101,4 +101,45 @@ describe("ffi/framebuffer_ion module", function()
       tonumber(mock_fb.layer.info.fb.crop.height)
     )
   end)
+
+  it("allows init when smem_len is at most 0x1000", function()
+    setupMockC()
+
+    local mock_fb = FramebufferIon:extend({
+      fb_node = "/dev/fb0",
+      ion_node = "/dev/ion",
+      disp_node = "/dev/disp",
+      fb_bpp = 8,
+      boot_rota = 0,
+      debug = function() end,
+      fbinfoOverride = function(_, finfo)
+        finfo.smem_len = 0x1000
+      end,
+    })
+
+    mock_fb:init()
+    assert.are.equal(360000, mock_fb.fb_size)
+    assert.are.equal(0x1000, mock_fb.alloc_size)
+    assert.is_not_nil(mock_fb.bb)
+  end)
+
+  it("fails init when fb_size exceeds smem_len above 0x1000", function()
+    setupMockC()
+
+    local mock_fb = FramebufferIon:extend({
+      fb_node = "/dev/fb0",
+      ion_node = "/dev/ion",
+      disp_node = "/dev/disp",
+      fb_bpp = 8,
+      boot_rota = 0,
+      debug = function() end,
+      fbinfoOverride = function(_, finfo)
+        finfo.smem_len = 0x2000
+      end,
+    })
+
+    assert.error_matches(function()
+      mock_fb:init()
+    end, "computed fb memory region too large")
+  end)
 end)
