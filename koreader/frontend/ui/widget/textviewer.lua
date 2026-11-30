@@ -742,7 +742,7 @@ function TextViewer:openFile(file)
     end
     local file_content = file_handle:read("*all")
     file_handle:close()
-    self:showWidget(TextViewer:new({
+    UIManager:show(TextViewer:new({
       title = file_path,
       title_multilines = true,
       text = file_content,
@@ -753,7 +753,7 @@ function TextViewer:openFile(file)
   if attr then
     if attr.size > 400000 then
       local ConfirmBox = require("ui/widget/confirmbox")
-      self:showWidget(ConfirmBox:new({
+      UIManager:show(ConfirmBox:new({
         text = T(
           gettext(
             "This file is %2:\n\n%1\n\nAre you sure you want to open it?\n\nOpening big files may take some time."
