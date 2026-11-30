@@ -81,6 +81,10 @@ function Assistant:openHighlightViewer(highlight, index)
       title = self.ui.doc_props.display_title,
       authors = self.ui.doc_props.authors,
       language = self.ui.doc_props.language,
+      chapters = self.ui.toc:getFullTocTitleByPage(
+        self.ui.paging and highlight.selected_text.pos0.page
+          or highlight.selected_text.pos0
+      ),
       highlighted_text = util.cleanupSelectedText(highlight.selected_text.text),
     }),
     quick_prompts = settings:getHighlightPrompts(),

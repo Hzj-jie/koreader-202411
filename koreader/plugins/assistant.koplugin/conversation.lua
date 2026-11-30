@@ -29,6 +29,18 @@ function Conversation:new(opts)
     "system_prompt is required"
   )
 
+  local chapters = {}
+  if type(opts.chapters) == "table" then
+    for _, entry in ipairs(opts.chapters) do
+      if type(entry) == "string" then
+        local trimmed = util.trim(entry)
+        if trimmed ~= "" then
+          table.insert(chapters, trimmed)
+        end
+      end
+    end
+  end
+
   return setmetatable({
     mode = opts.mode,
     system_prompt = opts.system_prompt,
@@ -36,6 +48,7 @@ function Conversation:new(opts)
     authors = type(opts.authors) == "string" and util.trim(opts.authors) or "",
     language = type(opts.language) == "string" and util.trim(opts.language)
       or "",
+    chapters = chapters,
     highlighted_text = type(opts.highlighted_text) == "string"
         and util.trim(opts.highlighted_text)
       or "",
@@ -58,6 +71,13 @@ function Conversation:buildContextText()
 
   if self.language ~= "" then
     table.insert(parts, string.format("Language: %s", self.language))
+  end
+
+  if self.mode == "highlight" and #self.chapters > 0 then
+    table.insert(
+      parts,
+      string.format("Chapter: %s", table.concat(self.chapters, " > "))
+    )
   end
 
   if self.mode == "highlight" and self.highlighted_text ~= "" then
