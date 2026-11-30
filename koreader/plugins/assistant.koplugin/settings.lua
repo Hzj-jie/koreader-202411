@@ -415,7 +415,7 @@ function Settings:setSystemPrompt(text)
   if type(text) ~= "string" or util.trim(text) == "" then
     self.store:delete("system_prompt")
   else
-    self.store:save("system_prompt", util.trim(text))
+    self.store:save("system_prompt", util.trim(text), DEFAULT_SYSTEM_PROMPT)
   end
 end
 
@@ -431,7 +431,7 @@ function Settings:setAnnotatePrompt(text)
   if type(text) ~= "string" or util.trim(text) == "" then
     self.store:delete("annotate_prompt")
   else
-    self.store:save("annotate_prompt", util.trim(text))
+    self.store:save("annotate_prompt", util.trim(text), DEFAULT_ANNOTATE_PROMPT)
   end
 end
 
@@ -443,7 +443,7 @@ local function readPrompts(store, key, defaults_fn)
   return defaults_fn()
 end
 
-local function savePrompts(store, key, list)
+local function savePrompts(store, key, list, defaults)
   if list == nil then
     store:delete(key)
     return
@@ -458,7 +458,7 @@ local function savePrompts(store, key, list)
       table.insert(cleaned, { text = text, prompt = prompt })
     end
   end
-  store:save(key, cleaned)
+  store:save(key, cleaned, defaults)
 end
 
 function Settings:getHighlightPrompts()
@@ -466,7 +466,7 @@ function Settings:getHighlightPrompts()
 end
 
 function Settings:setHighlightPrompts(list)
-  savePrompts(self.store, "highlight_prompts", list)
+  savePrompts(self.store, "highlight_prompts", list, defaultHighlightPrompts())
 end
 
 function Settings:getBookPrompts()
@@ -474,7 +474,7 @@ function Settings:getBookPrompts()
 end
 
 function Settings:setBookPrompts(list)
-  savePrompts(self.store, "book_prompts", list)
+  savePrompts(self.store, "book_prompts", list, defaultBookPrompts())
 end
 
 return Settings
