@@ -80,6 +80,21 @@ describe("Coverbrowser CoverMenu module", function()
       "should handle onHistoryMenuHold and onCollectionsMenuHold button population",
       function()
         local ButtonDialog = require("ui/widget/buttondialog")
+        local set_prop_stub = stub(
+          BookInfoManager,
+          "setBookInfoProperties",
+          function() end
+        )
+        local delete_stub = stub(
+          BookInfoManager,
+          "deleteBookInfo",
+          function() end
+        )
+        finally(function()
+          set_prop_stub:revert()
+          delete_stub:revert()
+        end)
+
         local mock_hist = {
           book_props = {
             has_cover = true,
@@ -107,7 +122,10 @@ describe("Coverbrowser CoverMenu module", function()
         for _, row in ipairs(mock_hist.histfile_dialog.buttons) do
           for _, btn in ipairs(row) do
             if btn.callback then
-              pcall(btn.callback)
+              if not UIManager:isWindowWidget(mock_hist.histfile_dialog) then
+                UIManager:show(mock_hist.histfile_dialog)
+              end
+              btn.callback()
             end
           end
         end
@@ -139,11 +157,16 @@ describe("Coverbrowser CoverMenu module", function()
         for _, row in ipairs(mock_coll.collfile_dialog.buttons) do
           for _, btn in ipairs(row) do
             if btn.callback then
-              pcall(btn.callback)
+              if not UIManager:isWindowWidget(mock_coll.collfile_dialog) then
+                UIManager:show(mock_coll.collfile_dialog)
+              end
+              btn.callback()
             end
           end
         end
         UIManager:closeIfShown(mock_coll.collfile_dialog)
+        assert.stub(set_prop_stub).was_called()
+        assert.stub(delete_stub).was_called()
       end
     )
 
@@ -185,6 +208,14 @@ describe("Coverbrowser CoverMenu module", function()
             return false
           end
         )
+        finally(function()
+          extract_stub:revert()
+          extracting_stub:revert()
+        end)
+
+        local mock_parent = require("ui/widget/widget"):new({
+          dimen = Geom:new({ x = 0, y = 0, w = 600, h = 800 }),
+        })
 
         local mock_item = {
           filepath = "/tmp/bg_book.epub",
@@ -212,7 +243,7 @@ describe("Coverbrowser CoverMenu module", function()
           content_group = { resetLayout = function() end },
           updatePageInfo = function() end,
           showParent = function()
-            return nil
+            return mock_parent
           end,
           _recalculateDimen = function() end,
           _updateItemsBuildUI = function(self_m)
@@ -231,16 +262,13 @@ describe("Coverbrowser CoverMenu module", function()
         while #UIManager._task_queue > 0 do
           local task = table.remove(UIManager._task_queue, 1)
           if task and task.action then
-            pcall(task.action, unpack(task.args, 1, task.args.n or 0))
+            task.action(unpack(task.args, 1, task.args.n or 0))
           end
         end
 
-        if mock_menu.items_update_action then
-          pcall(mock_menu.items_update_action)
-        end
-
-        extract_stub:revert()
-        extracting_stub:revert()
+        assert.is_true(mock_item.bookinfo_found)
+        assert.is_true(mock_parent.dithered)
+        assert.are.equal(0, #mock_menu.items_to_update)
       end
     )
 
@@ -258,6 +286,10 @@ describe("Coverbrowser CoverMenu module", function()
           "deleteBookInfo",
           function() end
         )
+        finally(function()
+          set_prop_stub:revert()
+          delete_stub:revert()
+        end)
 
         local mock_fc = {
           path = "/tmp",
@@ -299,7 +331,7 @@ describe("Coverbrowser CoverMenu module", function()
         while #UIManager._task_queue > 0 do
           local task = table.remove(UIManager._task_queue, 1)
           if task and task.action then
-            pcall(task.action, unpack(task.args, 1, task.args.n or 0))
+            task.action(unpack(task.args, 1, task.args.n or 0))
           end
         end
 
@@ -313,14 +345,17 @@ describe("Coverbrowser CoverMenu module", function()
         for _, row in ipairs(mock_fc.file_dialog.buttons) do
           for _, btn in ipairs(row) do
             if btn.callback then
-              pcall(btn.callback)
+              if not UIManager:isWindowWidget(mock_fc.file_dialog) then
+                UIManager:show(mock_fc.file_dialog)
+              end
+              btn.callback()
             end
           end
         end
 
         UIManager:closeIfShown(mock_fc.file_dialog)
-        set_prop_stub:revert()
-        delete_stub:revert()
+        assert.stub(set_prop_stub).was_called()
+        assert.stub(delete_stub).was_called()
       end
     )
   end)
