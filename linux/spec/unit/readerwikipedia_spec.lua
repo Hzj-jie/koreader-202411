@@ -45,6 +45,10 @@ describe("ReaderWikipedia module", function()
       dimen = Screen:getSize(),
       document = DocumentRegistry:openDocument(sample_epub),
     })
+    finally(function()
+      readerui:onExit()
+      readerui:onClose()
+    end)
 
     local wikipedia = readerui.wikipedia
     assert.is_table(wikipedia)
@@ -53,9 +57,6 @@ describe("ReaderWikipedia module", function()
     assert.is_true(wikipedia.is_wiki)
     assert.is_nil(wikipedia.preferred_dictionaries)
     assert.is_nil(wikipedia.disable_fuzzy_search)
-
-    readerui:onExit()
-    readerui:onClose()
   end)
 
   describe("Menu & Word Handling", function()

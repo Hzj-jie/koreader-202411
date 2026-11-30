@@ -194,14 +194,20 @@ describe("Solitaire game engine unit tests", function()
       assert.is_number(ui.card_height)
     end)
 
-    it("should handle newGame reset", function()
+    it("should reset state on deal", function()
       local g = Game:new()
       g:deal()
-      if type(g.newGame) == "function" then
-        g:newGame()
-        assert.are.equal(0, g.moves)
-        assert.are.equal(0, g.score)
-      end
+      g:drawFromStock()
+      g.moves = 5
+      g.score = 10
+      assert.is_true(#g.waste > 0)
+      assert.is_true(g:canUndo())
+
+      g:deal()
+      assert.are.equal(0, g.moves)
+      assert.are.equal(0, g.score)
+      assert.are.equal(0, #g.waste)
+      assert.is_false(g:canUndo())
     end)
   end)
 end)

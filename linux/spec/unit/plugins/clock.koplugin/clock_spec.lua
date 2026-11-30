@@ -33,6 +33,9 @@ describe("Clock plugin tests", function()
       new = spy.new(function(self, args)
         return {
           dimen = { w = 100, h = 100 },
+          handleEvent = function()
+            return false
+          end,
         }
       end),
     }
@@ -251,6 +254,14 @@ describe("Clock plugin tests", function()
     assert.are.equal("none", details.category)
     assert.are.equal("ClockShow", details.event)
     assert.is_true(details.device)
+
+    -- Verify DispatcherRegisterActions event broadcast also registers action
+    Dispatcher.registerAction:clear()
+    Clock:handleEvent(require("ui/event"):new("DispatcherRegisterActions"))
+    assert.stub(Dispatcher.registerAction).was_called(1)
+    assert
+      .stub(Dispatcher.registerAction)
+      .was_called_with(match.ref(Dispatcher), "clock_show", match.is_table())
   end)
 
   it("handles clock show and sets visibility", function()

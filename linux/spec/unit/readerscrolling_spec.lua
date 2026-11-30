@@ -58,7 +58,7 @@ describe("ReaderScrolling module", function()
     readerui:onClose()
   end)
 
-  it("should handle dispatcher registration and main menu items", function()
+  it("should populate main menu items", function()
     local scrolling = ReaderScrolling:new({
       ui = {
         menu = {
@@ -69,45 +69,39 @@ describe("ReaderScrolling module", function()
     })
 
     local menu_items = {}
-    if type(scrolling.addToMainMenu) == "function" then
-      scrolling:addToMainMenu(menu_items)
-      assert.is_table(menu_items.scrolling)
-    end
-
-    if type(scrolling.onDispatcherRegisterActions) == "function" then
-      scrolling:onDispatcherRegisterActions()
-    end
+    scrolling:addToMainMenu(menu_items)
+    assert.is_table(menu_items.scrolling)
+    assert.is_true(menu_items.scrolling.enabled_func())
   end)
 
-  it(
-    "should calculate default scroll activation delay and handle settings",
-    function()
-      local mock_doc_settings = {
-        read = function()
-          return nil
-        end,
-        nilOrTrue = function()
-          return true
-        end,
-        save = function() end,
-      }
-      local scrolling = ReaderScrolling:new({
-        ui = {
-          menu = { registerToMainMenu = function() end },
-          doc_settings = mock_doc_settings,
-        },
-      })
+  it("should calculate default scroll activation delay", function()
+    local orig_activate_menu = G_named_settings.activate_menu
+    finally(function()
+      G_named_settings.activate_menu = orig_activate_menu
+    end)
 
-      if type(scrolling.getDefaultScrollActivationDelay_ms) == "function" then
-        local delay = scrolling:getDefaultScrollActivationDelay_ms()
-        assert.is_number(delay)
-      end
+    local mock_ui = {
+      menu = { registerToMainMenu = function() end },
+      gestures = { multiswipes_enabled = false },
+    }
+    local scrolling = ReaderScrolling:new({
+      ui = mock_ui,
+    })
 
-      if type(scrolling.onReadSettings) == "function" then
-        scrolling:onReadSettings(mock_doc_settings)
-      end
+    G_named_settings.activate_menu = function()
+      return "tap"
     end
-  )
+    assert.are.equal(0, scrolling:getDefaultScrollActivationDelay_ms())
+
+    mock_ui.gestures.multiswipes_enabled = true
+    assert.are.equal(500, scrolling:getDefaultScrollActivationDelay_ms())
+
+    mock_ui.gestures.multiswipes_enabled = false
+    G_named_settings.activate_menu = function()
+      return "swipe"
+    end
+    assert.are.equal(500, scrolling:getDefaultScrollActivationDelay_ms())
+  end)
 
   local function createReaderUI()
     local sample_pdf = "spec/front/unit/data/sample.pdf"

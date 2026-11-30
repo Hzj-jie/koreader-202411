@@ -31,17 +31,6 @@ describe("ReaderStatus module", function()
   end)
 
   describe("Status Actions & Navigation", function()
-    it("should handle dispatcher actions registration", function()
-      local mock_ui = {
-        menu = { registerToMainMenu = function() end },
-      }
-      local status = ReaderStatus:new({ ui = mock_ui })
-
-      if type(status.onDispatcherRegisterActions) == "function" then
-        status:onDispatcherRegisterActions()
-      end
-    end)
-
     local function createReaderUI()
       local sample_epub = "spec/front/unit/data/leaves.epub"
       return ReaderUI:new({
