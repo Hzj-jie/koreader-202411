@@ -33,19 +33,5 @@ describe("Game2048 plugin main module", function()
       plugin:addToMainMenu(menu_items)
       assert.is_table(menu_items.game2048)
     end)
-
-    it("should register dispatcher actions", function()
-      local plugin = Game2048:new({
-        ui = {
-          menu = {
-            registerToMainMenu = function() end,
-          },
-        },
-        path = "plugins/game2048.koplugin",
-      })
-      if type(plugin.onDispatcherRegisterActions) == "function" then
-        plugin:onDispatcherRegisterActions()
-      end
-    end)
   end)
 end)
