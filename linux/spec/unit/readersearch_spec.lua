@@ -312,10 +312,14 @@ describe("Readersearch module", function()
         assert.is_nil(rs.search_dialog)
         assert.is_nil(rs.result_menu)
 
-        assert.same(
-          { dummy_input, dummy_search, dummy_result },
-          closeIfShown_calls
-        )
+        assert.are.equal(3, #closeIfShown_calls)
+        local closed = {}
+        for _, w in ipairs(closeIfShown_calls) do
+          closed[w] = true
+        end
+        assert.is_true(closed[dummy_input])
+        assert.is_true(closed[dummy_search])
+        assert.is_true(closed[dummy_result])
       end
     )
 

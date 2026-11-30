@@ -385,7 +385,7 @@ describe("TouchMenu", function()
 
     assert.is_true(item_widget:onFocus())
     assert.is_true(item_widget:onUnfocus())
-    assert.is_true(item_widget:showHelpText())
+    assert.is_true(menu:showHelpText(item))
   end)
 
   it("handles onExit, onBack, updateItems, and onTimesChange_1M", function()
@@ -675,4 +675,54 @@ describe("TouchMenu", function()
       )
     end)
   end)
+
+  it(
+    "shows help text through TouchMenu instance on hold and disabled tap",
+    function()
+      local UIManager = require("ui/uimanager")
+      local shown = {}
+      local orig_show = UIManager.show
+      finally(function()
+        UIManager.show = orig_show
+      end)
+
+      UIManager.show = function(_, widget)
+        table.insert(shown, widget)
+      end
+
+      local item = {
+        text = "Disabled Item",
+        enabled = false,
+        help_text = "Detailed help text",
+      }
+      local menu = TouchMenu:new({
+        tab_item_table = {
+          {
+            text = "Tab 1",
+            icon = "dummy",
+            item,
+          },
+        },
+      })
+
+      menu:onMenuHold(item)
+      assert.are.equal(1, #shown)
+      assert.are.equal("Detailed help text", shown[1].text)
+      assert.is_true(rawget(menu, "_shown_widgets")[shown[1]])
+      assert.is_nil(rawget(TouchMenu, "_shown_widgets"))
+
+      local item_widget
+      for _, w in ipairs(menu.item_group) do
+        if w._tapEventHandler then
+          item_widget = w
+          break
+        end
+      end
+      assert.is_table(item_widget)
+      item_widget:_tapEventHandler(function() end)
+      assert.are.equal(2, #shown)
+      assert.are.equal("Detailed help text", shown[2].text)
+      assert.is_true(rawget(menu, "_shown_widgets")[shown[2]])
+    end
+  )
 end)
