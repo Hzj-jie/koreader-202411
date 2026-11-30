@@ -27,10 +27,17 @@ describe("Common modules", function()
     it("should serialize blitbuffer", function()
         local w, h = 75, 100
         local bb = Blitbuffer.new(w, h)
+        local ss
+        finally(function()
+            if ss then
+                ss:free()
+            end
+            bb:free()
+        end)
         local random = math.random
         for i = 0, h -1 do
             for j = 0, w - 1 do
-                local color = Blitbuffer.Color4(random(16))
+                local color = Blitbuffer.Color4(random(0, 15))
                 bb:setPixel(j, i, color)
             end
         end
@@ -46,7 +53,7 @@ describe("Common modules", function()
         local deser = buffer.decode(ser)
         assert.are.same(t, deser)
 
-        local ss = Blitbuffer.fromstring(deser.w, deser.h, deser.fmt, deser.data, deser.stride)
+        ss = Blitbuffer.fromstring(deser.w, deser.h, deser.fmt, deser.data, deser.stride)
         assert.are.same(bb.w, ss.w)
         assert.are.same(bb.h, ss.h)
         assert.are.same(bb.stride, ss.stride)
