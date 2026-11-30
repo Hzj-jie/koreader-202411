@@ -133,6 +133,7 @@ describe("ReaderCoptListener module", function()
     local doc
 
     local function createMockListener()
+      doc.configurable:loadDefaults(require("ui/data/creoptions"))
       local listener = ReaderCoptListener:new({
         document = doc,
         view = { view_mode = "page" },
@@ -182,21 +183,21 @@ describe("ReaderCoptListener module", function()
 
         for _, item in ipairs(menu.sub_item_table) do
           if item.checked_func then
-            pcall(item.checked_func)
+            item.checked_func()
           end
           if item.text_func then
-            pcall(item.text_func)
+            item.text_func()
           end
           if item.callback then
-            pcall(item.callback)
+            item.callback()
           end
           if item.sub_item_table then
             for _, sub in ipairs(item.sub_item_table) do
               if sub.checked_func then
-                pcall(sub.checked_func)
+                sub.checked_func()
               end
               if sub.callback then
-                pcall(sub.callback)
+                sub.callback()
               end
             end
           end
@@ -387,33 +388,48 @@ describe("ReaderCoptListener module", function()
     it(
       "should configure Alt status bar font size with CRE_HEADER_DEFAULT_SIZE default",
       function()
-        local listener = createMockListener()
-        local menu = listener:getAltStatusBarMenu()
+        local base = os.tmpname()
+        os.remove(base)
+        local epub_copy = base .. ".epub"
+        require("ffi/util").copyFile(sample_epub, epub_copy)
+        local orig_font_size =
+          G_reader_settings:read("cre_header_status_font_size")
+        G_reader_settings:delete("cre_header_status_font_size")
 
+        local readerui = ReaderUI:new({
+          dimen = Screen:getSize(),
+          document = DocumentRegistry:openDocument(epub_copy),
+        })
+        local shown_widget
+        finally(function()
+          if shown_widget then
+            UIManager:closeIfShown(shown_widget)
+          end
+          if UIManager:isWindowWidget(readerui) then
+            readerui:onExit()
+          end
+          G_reader_settings:save("cre_header_status_font_size", orig_font_size)
+          require("docsettings"):open(epub_copy):purge()
+          os.remove(epub_copy)
+        end)
+
+        local menu = readerui.crelistener:getAltStatusBarMenu()
+        local expected_label = T(gettext("Font size: %1"), 20)
         local font_size_item = nil
         for _, item in ipairs(menu.sub_item_table) do
-          if item.text_func and not item.sub_item_table then
-            local text = item.text_func()
-            if text:find(require("gettext")("Font size:")) then
-              font_size_item = item
-              break
-            end
+          if item.text_func and item.text_func() == expected_label then
+            font_size_item = item
+            break
           end
         end
 
         assert.is_not_nil(font_size_item)
-        assert.are.equal(
-          require("ffi/util").template(require("gettext")("Font size: %1"), 20),
-          font_size_item.text_func()
-        )
-
-        local shown_widget = nil
-        listener.ui.showWidget = function(self_ui, widget)
-          shown_widget = widget
-        end
+        assert.are.equal(expected_label, font_size_item.text_func())
 
         font_size_item.callback()
-        assert.is_not_nil(shown_widget)
+        shown_widget = UIManager:getTopmostVisibleWidget()
+        assert.is_table(shown_widget)
+        assert.are.equal(gettext("Size of top status bar"), shown_widget.title_text)
         assert.are.equal(20, shown_widget.default_value)
       end
     )
