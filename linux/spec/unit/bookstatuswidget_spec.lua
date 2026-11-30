@@ -301,6 +301,10 @@ describe("BookStatusWidget widget module", function()
     widget:onSwitchFocus()
     assert.is_not_nil(widget.note_dialog)
     assert.are.equal(widget.note_dialog, shown_widget)
+    assert.are.equal(
+      math.floor(Device.screen:getHeight() * 0.2),
+      widget.note_dialog.text_height
+    )
 
     local buttons = widget.note_dialog.buttons[1]
     local cancel_btn = buttons[1]
