@@ -121,8 +121,6 @@ local bit = require("bit")
 local gettext = require("gettext")
 local util = require("util")
 
-local active_instances = 0
-
 local InputDialog = FocusManager:extend({
   modal = true,
   title = "",
@@ -608,17 +606,10 @@ function InputDialog:isTextEdited()
 end
 
 function InputDialog:onShow()
-  active_instances = active_instances + 1
-  assert(active_instances <= 1, "Multiple InputDialog instances detected!")
   self:showKeyboard(self.ignore_first_hold_release)
 end
 
 function InputDialog:onClose()
-  active_instances = active_instances - 1
-  assert(
-    active_instances >= 0,
-    "InputDialog active instances count went negative!"
-  )
   self:saveViewPos()
 end
 
