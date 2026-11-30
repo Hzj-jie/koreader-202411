@@ -14,6 +14,28 @@ describe("Language module", function()
     assert.are.equal("English", Language:getLanguageName("en"))
   end)
 
+  it(
+    "should return current UI language with nil and C normalized to en",
+    function()
+      local orig_lang = G_reader_settings:read("language")
+      local ok, err = pcall(function()
+        G_reader_settings:delete("language")
+        assert.are.equal("en", Language:getCurrentLanguage())
+
+        G_reader_settings:save("language", "C")
+        assert.are.equal("en", Language:getCurrentLanguage())
+
+        G_reader_settings:save("language", "en")
+        assert.are.equal("en", Language:getCurrentLanguage())
+
+        G_reader_settings:save("language", "zh_CN")
+        assert.are.equal("zh_CN", Language:getCurrentLanguage())
+      end)
+      G_reader_settings:save("language", orig_lang)
+      assert.is_true(ok, err)
+    end
+  )
+
   it("should return the locale code itself for unknown locale xy", function()
     assert.are.equal("xy", Language:getLanguageName("xy"))
   end)

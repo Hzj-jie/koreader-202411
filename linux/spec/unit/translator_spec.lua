@@ -177,7 +177,20 @@ describe("Translator module", function()
     G_reader_settings:delete("translator_from_auto_detect")
     G_reader_settings:delete("translator_from_doc_lang")
     assert.is_string(Translator:getSourceLanguage())
-    assert.is_string(Translator:getTargetLanguage())
+
+    local orig_lang = G_reader_settings:read("language")
+    local ok, err = pcall(function()
+      G_reader_settings:delete("language")
+      assert.are.equal("en", Translator:getTargetLanguage())
+
+      G_reader_settings:save("language", "C")
+      assert.are.equal("en", Translator:getTargetLanguage())
+
+      G_reader_settings:save("language", "zh-CN")
+      assert.are.equal("zh", Translator:getTargetLanguage())
+    end)
+    G_reader_settings:save("language", orig_lang)
+    assert.is_true(ok, err)
   end)
 
   it(

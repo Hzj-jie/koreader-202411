@@ -76,6 +76,14 @@ local Language = {
   },
 }
 
+function Language:getCurrentLanguage()
+  local lang = G_reader_settings:read("language")
+  if not lang or lang == "C" then
+    return "en"
+  end
+  return lang
+end
+
 function Language:getLanguageName(lang_locale)
   return self.language_names[lang_locale] or lang_locale
 end
@@ -107,15 +115,8 @@ function Language:genLanguageSubItem(lang_locale)
   return {
     text = self:getLanguageName(lang_locale),
     checked_func = function()
-      local setting = G_reader_settings:read("language") or "en"
-      if setting == "C" then
-        setting = "en"
-      end
-      local target = lang_locale
-      if target == "C" then
-        target = "en"
-      end
-      return setting == target
+      return self:getCurrentLanguage()
+        == (lang_locale == "C" and "en" or lang_locale)
     end,
     callback = function()
       self:changeLanguage(lang_locale)
