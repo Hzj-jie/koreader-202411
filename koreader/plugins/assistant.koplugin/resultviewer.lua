@@ -7,6 +7,7 @@ local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local InputDialog = require("ui/widget/inputdialog")
+local Math = require("optmath")
 local MovableContainer = require("ui/widget/container/movablecontainer")
 local NetworkMgr = require("ui/network/manager")
 local Notification = require("ui/widget/notification")
@@ -14,6 +15,7 @@ local Request = require("plugins/assistant.koplugin/request")
 local ScrollHtmlWidget = require("ui/widget/scrollhtmlwidget")
 local Settings = require("plugins/assistant.koplugin/settings")
 local Size = require("ui/size")
+local TextBoxWidget = require("ui/widget/textboxwidget")
 local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
@@ -279,7 +281,8 @@ function ResultViewer:openAskDialog()
     title = gettext("Ask"),
     input = "",
     allow_newline = true,
-    use_available_height = true,
+    text_height = 5
+      * Math.round((1 + TextBoxWidget.line_height) * InputDialog.input_face.size),
     buttons = {
       {
         {
