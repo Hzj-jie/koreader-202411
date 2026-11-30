@@ -457,31 +457,31 @@ function ReaderToc:getTocTitleByPage(pn_or_xp)
 end
 
 function ReaderToc:getFullTocTitleByPage(pn_or_xp)
-  local chapters = {}
-  local toc_ticks_ignored_levels_orig = {}
-  local toc_chapter_title_bind_to_ticks_orig =
-    self.toc_chapter_title_bind_to_ticks -- backup the flag
-  self.toc_chapter_title_bind_to_ticks = true -- honor self.toc_ticks_ignored_levels
-  local max_depth = self:getMaxDepth()
-  for depth = max_depth, 1, -1 do
-    toc_ticks_ignored_levels_orig[depth] = self.toc_ticks_ignored_levels[depth] -- backup the level
-    -- ignore the level if it should be ignored due to original settings
-    self.toc_ticks_ignored_levels[depth] = self.toc_ticks_ignored_levels[depth]
-      and toc_chapter_title_bind_to_ticks_orig
-    local chapter = self:getTocTitleByPage(pn_or_xp)
-    if chapter ~= "" and chapter ~= chapters[1] then
-      table.insert(chapters, 1, chapter)
-    end
-    self.toc_ticks_ignored_levels[depth] = true -- ignore the level on next iterations
+  local index =
+    self:getTocIndexByPage(pn_or_xp, self.toc_chapter_title_bind_to_ticks)
+  if not index then
+    return {}
   end
-  self.toc_chapter_title_bind_to_ticks = toc_chapter_title_bind_to_ticks_orig -- restore the flag
-  table.move(
-    toc_ticks_ignored_levels_orig,
-    1,
-    max_depth,
-    1,
-    self.toc_ticks_ignored_levels
-  ) -- restore all levels
+  local chapters = {}
+  local min_depth = math.huge
+  for i = index, 1, -1 do
+    local entry = self.toc[i]
+    if entry.depth < min_depth then
+      min_depth = entry.depth
+      if
+        not self.toc_chapter_title_bind_to_ticks
+        or not self.toc_ticks_ignored_levels[entry.depth]
+      then
+        local chapter = self:cleanUpTocTitle(entry.title)
+        if chapter ~= "" and chapter ~= chapters[1] then
+          table.insert(chapters, 1, chapter)
+        end
+      end
+      if min_depth <= 0 then
+        break
+      end
+    end
+  end
   return chapters
 end
 
