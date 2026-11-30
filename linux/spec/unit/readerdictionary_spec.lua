@@ -123,21 +123,11 @@ describe("Readerdictionary module", function()
     UIManager:close(readerui)
   end)
 
-  it(
-    "should register dispatcher actions and handle settings persistence",
-    function()
-      if type(dictionary.onDispatcherRegisterActions) == "function" then
-        dictionary:onDispatcherRegisterActions()
-      end
-
-      if type(dictionary.onReadSettings) == "function" then
-        dictionary:onReadSettings(readerui.doc_settings)
-      end
-      if type(dictionary.onSaveSettings) == "function" then
-        dictionary:onSaveSettings()
-      end
-    end
-  )
+  it("should read dictionary settings from doc_settings", function()
+    dictionary:onReadSettings(readerui.doc_settings)
+    assert.is_table(dictionary.preferred_dictionaries)
+    assert.is_boolean(dictionary.disable_fuzzy_search)
+  end)
 
   it("should handle word cleaning and main menu items", function()
     local cleaned =
@@ -154,6 +144,27 @@ describe("Readerdictionary module", function()
   it(
     "should handle dictionary metadata, markup tidying, and options",
     function()
+      local orig_show = UIManager.show
+      local shown = {}
+      local orig_preferred = {}
+      for i, name in ipairs(dictionary.preferred_dictionaries or {}) do
+        orig_preferred[i] = name
+      end
+      finally(function()
+        UIManager.show = orig_show
+        if dictionary.preferred_dictionaries then
+          for i = #dictionary.preferred_dictionaries, 1, -1 do
+            dictionary.preferred_dictionaries[i] = nil
+          end
+          for i, name in ipairs(orig_preferred) do
+            dictionary.preferred_dictionaries[i] = name
+          end
+        end
+      end)
+      UIManager.show = function(_self, widget)
+        table.insert(shown, widget)
+      end
+
       local num_dicts = dictionary:getNumberOfDictionaries()
       assert.is_number(num_dicts)
 
@@ -170,9 +181,13 @@ describe("Readerdictionary module", function()
       assert.is_table(tidied)
 
       dictionary:updateSdcvDictNamesOptions()
-      if type(dictionary.onTogglePreferredDict) == "function" then
-        dictionary:onTogglePreferredDict("dummy_dict")
-      end
+      dictionary:onTogglePreferredDict("dummy_dict")
+      assert.are.equal("dummy_dict", dictionary.preferred_dictionaries[1])
+      assert.are.equal(1, #shown)
+
+      dictionary:onTogglePreferredDict("dummy_dict")
+      assert.are_not.equal("dummy_dict", dictionary.preferred_dictionaries[1])
+      assert.are.equal(2, #shown)
     end
   )
 

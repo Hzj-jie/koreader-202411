@@ -94,13 +94,6 @@ describe("OPDSBrowser module", function()
 
       show_stub:revert()
     end)
-
-    it("should handle dispatcher registration", function()
-      local browser = OPDSBrowser:new({ title = "OPDS Catalogs" })
-      if type(browser.onDispatcherRegisterActions) == "function" then
-        browser:onDispatcherRegisterActions()
-      end
-    end)
   end)
 
   describe("Feed Fetching, Parsing & Caching", function()
