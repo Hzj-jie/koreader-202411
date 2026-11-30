@@ -760,6 +760,10 @@ describe("assistant.koplugin settings", function()
           { text = "  Kept  ", prompt = "  Keep me.  " },
           { text = "Dropped", prompt = " " },
         })
+        s:flush()
+        assert.are.same({
+          { text = "Kept", prompt = "Keep me." },
+        }, LuaSettings:open(settings_file):readTable("highlight_prompts"))
         assert.are.same({
           { text = "Kept", prompt = "Keep me." },
         }, s:getHighlightPrompts())
