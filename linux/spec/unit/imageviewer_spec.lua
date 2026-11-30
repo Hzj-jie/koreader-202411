@@ -83,48 +83,30 @@ describe("ImageViewer", function()
   it("should handle navigation across image list", function()
     local viewer = ImageViewer:new({
       image = { "img1", "img2", "img3" },
-      image_index = 1,
     })
 
-    if type(viewer.onShowNextImage) == "function" then
-      viewer:onShowNextImage()
-    end
-    if type(viewer.onShowPrevImage) == "function" then
-      viewer:onShowPrevImage()
-    end
-  end)
+    assert.are.equal(1, viewer._images_list_cur)
+    assert.are.equal("img1", viewer.image)
 
-  it("should toggle fullscreen and buttons visibility", function()
-    local viewer = ImageViewer:new({
-      file = "dummy.png",
-      fullscreen = false,
-      buttons_visible = false,
-    })
+    viewer:onShowPrevImage()
+    assert.are.equal(1, viewer._images_list_cur)
+    assert.are.equal("img1", viewer.image)
 
-    if type(viewer.onToggleFullscreen) == "function" then
-      viewer:onToggleFullscreen()
-      assert.is_true(viewer.fullscreen)
-    end
+    viewer:onShowNextImage()
+    assert.are.equal(2, viewer._images_list_cur)
+    assert.are.equal("img2", viewer.image)
 
-    if type(viewer.onToggleButtons) == "function" then
-      viewer:onToggleButtons()
-      assert.is_true(viewer.buttons_visible)
-    end
-  end)
+    viewer:onShowNextImage()
+    assert.are.equal(3, viewer._images_list_cur)
+    assert.are.equal("img3", viewer.image)
 
-  it("should handle dispatcher actions and zoom operations", function()
-    local viewer = ImageViewer:new({ file = "dummy.png" })
+    viewer:onShowNextImage()
+    assert.are.equal(3, viewer._images_list_cur)
+    assert.are.equal("img3", viewer.image)
 
-    if type(viewer.onDispatcherRegisterActions) == "function" then
-      viewer:onDispatcherRegisterActions()
-    end
-
-    if type(viewer.onZoomIn) == "function" then
-      viewer:onZoomIn()
-    end
-    if type(viewer.onZoomOut) == "function" then
-      viewer:onZoomOut()
-    end
+    viewer:onShowPrevImage()
+    assert.are.equal(2, viewer._images_list_cur)
+    assert.are.equal("img2", viewer.image)
   end)
 
   it("handles zoom helpers, gestures, and pan/swipe/spread/pinch", function()
@@ -137,7 +119,9 @@ describe("ImageViewer", function()
 
     -- Zoom helpers
     viewer:onZoomIn(0.1)
+    assert.is_near(1.1, viewer.scale_factor, 1e-6)
     viewer:onZoomOut(0.1)
+    assert.is_near(0.99, viewer.scale_factor, 1e-6)
     viewer:onTapDiagonal()
 
     -- Pan / Gestures
