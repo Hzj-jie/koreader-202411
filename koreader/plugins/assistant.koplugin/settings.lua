@@ -14,13 +14,15 @@ local ENDPOINT_SUFFIXES = {
 
 local DEFAULT_SYSTEM_PROMPT =
   "Answer in several concise sentences of plain prose without bullet points, "
-  .. "numbered lists, or tables. Reply directly without preamble, and rely "
+  .. "numbered lists, or tables. Reply directly without preamble, respond in "
+  .. "the language of the book or passage unless asked otherwise, and rely "
   .. "only on the provided book or passage context for book-specific claims."
 
 local DEFAULT_ANNOTATE_PROMPT =
   "Summarize our conversation above about the highlighted passage in two or "
-  .. "three concise plain-text sentences suitable as a book annotation. "
-  .. "Output plain text only, without markdown, headings, bullet points, or lists."
+  .. "three concise plain-text sentences suitable as a book annotation, in the "
+  .. "same language as the book or passage. Output plain text only, without "
+  .. "markdown, headings, bullet points, or lists."
 
 local function defaultHighlightPrompts()
   return {

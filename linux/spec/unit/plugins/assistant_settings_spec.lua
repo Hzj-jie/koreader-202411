@@ -588,7 +588,14 @@ describe("assistant.koplugin settings", function()
       local s = Settings:new()
       assert.is_truthy(s:getSystemPrompt():find("concise sentences"))
       assert.is_truthy(s:getSystemPrompt():find("without bullet points"))
+      assert.is_truthy(
+        s:getSystemPrompt():find("language of the book or passage", 1, true)
+      )
       assert.is_truthy(s:getAnnotatePrompt():find("plain%-text sentences"))
+      assert.is_truthy(
+        s:getAnnotatePrompt()
+          :find("same language as the book or passage", 1, true)
+      )
 
       s:setSystemPrompt("  Custom system  ")
       s:setAnnotatePrompt("  Custom annotate  ")

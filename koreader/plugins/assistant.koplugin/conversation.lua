@@ -34,6 +34,8 @@ function Conversation:new(opts)
     system_prompt = opts.system_prompt,
     title = type(opts.title) == "string" and util.trim(opts.title) or "",
     authors = type(opts.authors) == "string" and util.trim(opts.authors) or "",
+    language = type(opts.language) == "string" and util.trim(opts.language)
+      or "",
     highlighted_text = type(opts.highlighted_text) == "string"
         and util.trim(opts.highlighted_text)
       or "",
@@ -52,6 +54,10 @@ function Conversation:buildContextText()
     table.insert(parts, string.format('Book: "%s"', self.title))
   elseif self.authors ~= "" then
     table.insert(parts, string.format("Author: %s", self.authors))
+  end
+
+  if self.language ~= "" then
+    table.insert(parts, string.format("Language: %s", self.language))
   end
 
   if self.mode == "highlight" and self.highlighted_text ~= "" then

@@ -581,13 +581,16 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         assert.is_not_nil(readerui.highlight.selected_text)
         UIManager:close(missing_msg)
 
-        -- Once the key file exists, tapping Ask <Provider> opens ResultViewer with cleaned passage and keeps selection.
+        -- Once the key file exists, tapping Ask <Provider> opens ResultViewer with cleaned passage, book language, and keeps selection.
         assert.is_true(Settings.writeKeyFile("Claude", "sk-ant"))
         ask_btn.callback()
         local viewer = top_titled_widget()
         assert.are.equal("Claude (claude-sonnet-4-5)", viewer.title)
         assert.is_nil(viewer.provider.api_key)
         assert.is_not_nil(readerui.highlight.selected_text)
+        assert.is_truthy(
+          viewer.conversation:buildContextText():find("Language: en", 1, true)
+        )
         assert.is_truthy(
           viewer.scroll_html.html_body:find(
             "Two households,<br/>both alike in dignity",
@@ -600,7 +603,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         )
         UIManager:close(viewer)
 
-        -- Titleless document uses doc_props.display_title in highlight mode.
+        -- Titleless document uses doc_props.display_title and omits Language when doc_props.language is absent.
         local orig_props = readerui.doc_props
         readerui.doc_props = { display_title = "untitled-scan" }
         ask_btn.callback()
@@ -608,7 +611,26 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         assert.is_truthy(
           titleless_viewer.scroll_html.html_body:find("untitled-scan", 1, true)
         )
+        assert.is_nil(
+          titleless_viewer.conversation
+            :buildContextText()
+            :find("Language:", 1, true)
+        )
         UIManager:close(titleless_viewer)
+
+        -- Non-English doc_props.language is forwarded into the highlight system prompt.
+        readerui.doc_props = {
+          display_title = "三体",
+          language = "zh-CN",
+        }
+        ask_btn.callback()
+        local zh_viewer = top_titled_widget()
+        assert.is_truthy(
+          zh_viewer.conversation
+            :buildMessages("Explain.")[1].content
+            :find("Language: zh-CN", 1, true)
+        )
+        UIManager:close(zh_viewer)
         readerui.doc_props = orig_props
         readerui.highlight:onExit()
       end)

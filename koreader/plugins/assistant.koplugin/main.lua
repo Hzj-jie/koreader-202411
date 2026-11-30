@@ -80,6 +80,7 @@ function Assistant:openHighlightViewer(highlight, index)
       system_prompt = settings:getSystemPrompt(),
       title = self.ui.doc_props.display_title,
       authors = self.ui.doc_props.authors,
+      language = self.ui.doc_props.language,
       highlighted_text = util.cleanupSelectedText(highlight.selected_text.text),
     }),
     quick_prompts = settings:getHighlightPrompts(),
@@ -112,6 +113,7 @@ function Assistant:openBookViewer(file, book_props)
       system_prompt = settings:getSystemPrompt(),
       title = props.display_title,
       authors = props.authors,
+      language = props.language,
     }),
     quick_prompts = settings:getBookPrompts(),
   })

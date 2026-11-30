@@ -31,6 +31,7 @@ describe("assistant.koplugin conversation", function()
         system_prompt = "Be concise.",
         title = "Dune",
         authors = "Frank Herbert",
+        language = "  en  ",
         highlighted_text = "Fear is the mind-killer.",
       })
       assert.is_false(conv:hasAnswer())
@@ -39,6 +40,7 @@ describe("assistant.koplugin conversation", function()
       assert.are.equal(2, #msgs)
       assert.are.equal("system", msgs[1].role)
       assert.is_truthy(msgs[1].content:find('Book: "Dune" by Frank Herbert', 1, true))
+      assert.is_truthy(msgs[1].content:find("Language: en", 1, true))
       assert.is_truthy(msgs[1].content:find("Fear is the mind-killer.", 1, true))
       assert.are.equal("user", msgs[2].role)
       assert.are.equal("Explain this.", msgs[2].content)
@@ -61,11 +63,24 @@ describe("assistant.koplugin conversation", function()
         mode = "book",
         system_prompt = "Be concise.",
         title = "Solaris",
+        language = "   ",
         highlighted_text = "ignored in book mode",
       })
       local book_ctx = book_conv:buildContextText()
       assert.are.equal('Book: "Solaris"', book_ctx)
+      assert.is_nil(book_ctx:find("Language:", 1, true))
       assert.is_nil(book_ctx:find("ignored", 1, true))
+
+      local lang_book_conv = Conversation:new({
+        mode = "book",
+        system_prompt = "Be concise.",
+        title = "Solaris",
+        language = "pl",
+      })
+      assert.are.equal(
+        'Book: "Solaris"\n\nLanguage: pl',
+        lang_book_conv:buildContextText()
+      )
     end
   )
 
