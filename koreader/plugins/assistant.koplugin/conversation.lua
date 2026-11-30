@@ -73,7 +73,7 @@ function Conversation:buildContextText()
     table.insert(parts, string.format("Language: %s", self.language))
   end
 
-  if self.mode == "highlight" and #self.chapters > 0 then
+  if #self.chapters > 0 then
     table.insert(
       parts,
       string.format("Chapter: %s", table.concat(self.chapters, " > "))

@@ -995,4 +995,96 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       assert.is_true(ok, err)
     end
   )
+
+  it(
+    "opens book-mode ResultViewer from ReaderUI AI Assistant menu with doc_props, book prompts, and current TOC hierarchy",
+    function()
+      local s = Settings:new()
+      assert(s:saveProvider({
+        name = "Claude",
+        protocol = "anthropic",
+        base_url = "https://api.anthropic.com/v1",
+        model = "claude-sonnet-4-5",
+      }))
+      s:flush()
+      assert.is_true(Settings.writeKeyFile("Claude", "sk-ant"))
+
+      -- 1. Reflowable EPUB: uses current XPointer TOC hierarchy and doc_props.
+      local readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(sample_epub),
+      })
+      readerui.status.enabled = false
+      local ok, err = pcall(function()
+        readerui.rolling:onGotoPage(10)
+        local plugin = Assistant:new({ ui = readerui })
+        local menu_items = {}
+        plugin:addToMainMenu(menu_items)
+        local sub = menu_items.ai_assistant.sub_item_table_func()
+        assert.are.equal(
+          T(gettext("Ask %1 about this book"), "Claude"),
+          sub[1].text
+        )
+        assert.is_true(sub[1].separator)
+        assert.are.equal(gettext("Providers"), sub[2].text)
+
+        sub[1].callback()
+        local viewer = top_titled_widget()
+        assert.are.equal("Claude (claude-sonnet-4-5)", viewer.title)
+        assert.are.equal("book", viewer.conversation.mode)
+        assert.is_nil(viewer.on_annotate)
+        assert.are.equal(gettext("About"), viewer.quick_prompts[1].text)
+        assert.are.equal(gettext("Themes"), viewer.quick_prompts[2].text)
+        local ctx = viewer.conversation:buildContextText()
+        assert.is_truthy(ctx:find(readerui.doc_props.display_title, 1, true))
+        assert.is_truthy(ctx:find("Language: en", 1, true))
+        assert.is_truthy(
+          ctx:find(
+            "Chapter: Act I > SCENE I. Verona. A public place.",
+            1,
+            true
+          )
+        )
+        UIManager:close(viewer)
+      end)
+      readerui:onExit()
+      assert.is_true(ok, err)
+
+      -- 2. Page-based DjVu: uses current page TOC hierarchy with accurate ancestors on page 3.
+      local djvu_copy = DataStorage:getDataDir() .. "/assistant_djvu3spec.djvu"
+      ffiUtil.copyFile("spec/front/unit/data/djvu3spec.djvu", djvu_copy)
+      local djvu_ui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(djvu_copy),
+      })
+      djvu_ui.status.enabled = false
+      local djvu_ok, djvu_err = pcall(function()
+        djvu_ui.paging:onGotoPage(3)
+        local plugin = Assistant:new({ ui = djvu_ui })
+        local menu_items = {}
+        plugin:addToMainMenu(menu_items)
+        local sub = menu_items.ai_assistant.sub_item_table_func()
+        assert.are.equal(
+          T(gettext("Ask %1 about this book"), "Claude"),
+          sub[1].text
+        )
+        sub[1].callback()
+        local viewer = top_titled_widget()
+        assert.are.equal("book", viewer.conversation.mode)
+        local ctx = viewer.conversation:buildContextText()
+        assert.is_truthy(
+          ctx:find(
+            "Chapter: 3 Overview > 3.2 DjVu Documents > 3.2.2 Indirect multi-page documents",
+            1,
+            true
+          )
+        )
+        UIManager:close(viewer)
+      end)
+      djvu_ui:onExit()
+      os.remove(djvu_copy)
+      os.execute("rm -rf " .. djvu_copy:gsub("%.djvu$", ".sdr"))
+      assert.is_true(djvu_ok, djvu_err)
+    end
+  )
 end)

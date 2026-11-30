@@ -271,4 +271,79 @@ describe("assistant.koplugin main and registration", function()
       assert.is_true(ok, err)
     end
   )
+
+  it(
+    "shows Ask <provider> about this book before Providers only in ReaderUI with an active provider and updates dynamically",
+    function()
+      local Assistant = require("plugins/assistant.koplugin/main")
+      local T = ffiUtil.template
+      local fm_plugin = Assistant:new({
+        ui = {
+          menu = { registerToMainMenu = function() end },
+        },
+      })
+      local reader_plugin = Assistant:new({
+        ui = {
+          document = {},
+          menu = { registerToMainMenu = function() end },
+        },
+      })
+
+      local fm_menu, reader_menu = {}, {}
+      fm_plugin:addToMainMenu(fm_menu)
+      reader_plugin:addToMainMenu(reader_menu)
+
+      -- Without an active provider, both FileManager and ReaderUI start at Providers.
+      assert.are.equal(
+        gettext("Providers"),
+        fm_menu.ai_assistant.sub_item_table_func()[1].text
+      )
+      assert.are.equal(
+        gettext("Providers"),
+        reader_menu.ai_assistant.sub_item_table_func()[1].text
+      )
+
+      -- Adding an active provider shows the entry in ReaderUI before Providers, still hidden in FileManager.
+      local p1 = assert(reader_plugin:getSettings():saveProvider({
+        name = "Claude",
+        protocol = "anthropic",
+        base_url = "https://api.anthropic.com/v1",
+        model = "claude-sonnet-4-5",
+      }))
+      reader_plugin:getSettings():flush()
+      fm_plugin._settings = nil
+
+      local fm_items = fm_menu.ai_assistant.sub_item_table_func()
+      assert.are.equal(gettext("Providers"), fm_items[1].text)
+
+      local reader_items = reader_menu.ai_assistant.sub_item_table_func()
+      assert.are.equal(
+        T(gettext("Ask %1 about this book"), "Claude"),
+        reader_items[1].text
+      )
+      assert.is_true(reader_items[1].separator)
+      assert.are.equal(gettext("Providers"), reader_items[2].text)
+
+      -- Switching active provider updates the label dynamically.
+      local p2 = assert(reader_plugin:getSettings():saveProvider({
+        name = "Gemini",
+        protocol = "gemini",
+        base_url = "https://generativelanguage.googleapis.com/v1beta/models",
+        model = "gemini-flash-lite-latest",
+      }))
+      reader_plugin:getSettings():setActiveProvider(p2.id)
+      reader_items = reader_menu.ai_assistant.sub_item_table_func()
+      assert.are.equal(
+        T(gettext("Ask %1 about this book"), "Gemini"),
+        reader_items[1].text
+      )
+      assert.are.equal(gettext("Providers"), reader_items[2].text)
+
+      -- Deleting all providers hides the entry again.
+      assert.is_true(reader_plugin:getSettings():deleteProvider(p2.id))
+      assert.is_true(reader_plugin:getSettings():deleteProvider(p1.id))
+      reader_items = reader_menu.ai_assistant.sub_item_table_func()
+      assert.are.equal(gettext("Providers"), reader_items[1].text)
+    end
+  )
 end)

@@ -88,7 +88,6 @@ describe("assistant.koplugin conversation", function()
         system_prompt = "Be concise.",
         title = "Solaris",
         language = "   ",
-        chapters = { "Ignored Chapter" },
         highlighted_text = "ignored in book mode",
       })
       local book_ctx = book_conv:buildContextText()
@@ -97,15 +96,17 @@ describe("assistant.koplugin conversation", function()
       assert.is_nil(book_ctx:find("Chapter:", 1, true))
       assert.is_nil(book_ctx:find("ignored", 1, true))
 
-      local lang_book_conv = Conversation:new({
+      local chapter_book_conv = Conversation:new({
         mode = "book",
         system_prompt = "Be concise.",
         title = "Solaris",
         language = "pl",
+        chapters = { "  Book One ", "Part II  " },
+        highlighted_text = "ignored in book mode",
       })
       assert.are.equal(
-        'Book: "Solaris"\n\nLanguage: pl',
-        lang_book_conv:buildContextText()
+        'Book: "Solaris"\n\nLanguage: pl\n\nChapter: Book One > Part II',
+        chapter_book_conv:buildContextText()
       )
     end
   )
