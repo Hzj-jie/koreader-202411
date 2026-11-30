@@ -212,9 +212,6 @@ describe("ReaderBack module", function()
       }
       local readerback = ReaderBack:new({
         ui = mock_ui,
-        showWidget = function(self, widget)
-          shown_widget = widget
-        end,
       })
       readerback:onReadSettings()
 
