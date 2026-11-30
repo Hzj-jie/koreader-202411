@@ -141,4 +141,92 @@ describe("AutoFrontlight widget tests", function()
     setAmbientBrightnessAndRun(3)
     assertFrontlightLevel(2)
   end)
+
+  it(
+    "should return { disabled = true } when Device.isEmulator() and Device:isKindle() are false",
+    function()
+      local orig_isEmulator = Device.isEmulator
+      local orig_isKindle = Device.isKindle
+      finally(function()
+        Device.isEmulator = orig_isEmulator
+        Device.isKindle = orig_isKindle
+      end)
+
+      Device.isEmulator = function()
+        return false
+      end
+      Device.isKindle = function()
+        return false
+      end
+
+      package.loaded["plugins/autofrontlight.koplugin/main"] = nil
+      assert.are.same(
+        { disabled = true },
+        dofile("plugins/autofrontlight.koplugin/main.lua")
+      )
+    end
+  )
+
+  it(
+    "respects manual frontlight toggle when ambient brightness is unchanged",
+    function()
+      -- Set the initial state: ambient brightness 0, frontlight on (level 2)
+      setAmbientBrightnessAndRun(3)
+      Device:getPowerDevice():turnOffFrontlight()
+      setAmbientBrightnessAndRun(0)
+      assertFrontlightLevel(2)
+
+      -- User turns off frontlight manually while still in dark environment
+      Device:getPowerDevice():turnOffFrontlight()
+      assertFrontlightLevel(0)
+
+      -- When AutoFrontlight runs again in ambient brightness 0, it should respect
+      -- the manual toggle because ambient brightness is unchanged
+      setAmbientBrightnessAndRun(0)
+      assertFrontlightLevel(0)
+    end
+  )
+
+  it(
+    "main.lua calls Device:isEmulator() with colon syntax passing self",
+    function()
+      local orig_isEmulator = Device.isEmulator
+      finally(function()
+        Device.isEmulator = orig_isEmulator
+      end)
+
+      local called_with_self = false
+      Device.isEmulator = function(self)
+        if self ~= nil then
+          called_with_self = true
+          return true
+        end
+        return false
+      end
+
+      package.loaded["plugins/autofrontlight.koplugin/main"] = nil
+      dofile("plugins/autofrontlight.koplugin/main.lua")
+
+      assert.is_true(
+        called_with_self,
+        "Device:isEmulator() should be called with colon syntax passing self"
+      )
+    end
+  )
+
+  it("skips action when UIManager.DeviceIdling is true", function()
+    local orig_idling = UIManager.DeviceIdling
+    UIManager.DeviceIdling = true
+    finally(function()
+      UIManager.DeviceIdling = orig_idling
+    end)
+
+    Device:getPowerDevice():turnOffFrontlight()
+    assertFrontlightLevel(0)
+
+    -- In dark environment, AutoFrontlight would normally turn frontlight on to level 2.
+    -- When DeviceIdling is true, it skips action and leaves frontlight off.
+    setAmbientBrightnessAndRun(0)
+    assertFrontlightLevel(0)
+  end)
 end)
