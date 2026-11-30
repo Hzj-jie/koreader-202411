@@ -453,11 +453,12 @@ describe("UIManager spec", function()
 
     -- Remember that the stack is processed top to bottom!
     -- Test making a hole in the middle of the stack.
+    local hole_called = {}
     UIManager._window_stack = {
       {
         widget = Widget:new({
           handleEvent = function()
-            assert.truthy(true)
+            table.insert(hole_called, "w1")
           end,
         }),
       },
@@ -478,6 +479,7 @@ describe("UIManager spec", function()
       {
         widget = Widget:new({
           handleEvent = function()
+            table.insert(hole_called, "w4")
             table.remove(UIManager._window_stack, #UIManager._window_stack - 2)
             table.remove(UIManager._window_stack, #UIManager._window_stack - 2)
             table.remove(UIManager._window_stack, #UIManager._window_stack - 1)
@@ -487,19 +489,21 @@ describe("UIManager spec", function()
       {
         widget = Widget:new({
           handleEvent = function()
-            assert.truthy(true)
+            table.insert(hole_called, "w5")
           end,
         }),
       },
     }
     UIManager:broadcastEvent("foo")
     assert.is.same(2, #UIManager._window_stack)
+    assert.are.same({ "w5", "w4", "w1" }, hole_called)
 
     -- Test inserting a new widget in the stack
+    local insert_called = {}
     local new_widget = {
       widget = Widget:new({
         handleEvent = function()
-          assert.truthy(true)
+          table.insert(insert_called, "new")
         end,
       }),
     }
@@ -507,6 +511,7 @@ describe("UIManager spec", function()
       {
         widget = Widget:new({
           handleEvent = function()
+            table.insert(insert_called, "bottom")
             table.insert(UIManager._window_stack, new_widget)
           end,
         }),
@@ -514,13 +519,14 @@ describe("UIManager spec", function()
       {
         widget = Widget:new({
           handleEvent = function()
-            assert.truthy(true)
+            table.insert(insert_called, "top")
           end,
         }),
       },
     }
     UIManager:broadcastEvent("foo")
     assert.is.same(3, #UIManager._window_stack)
+    assert.are.same({ "top", "bottom", "new" }, insert_called)
   end)
 
   it("should handle stack change when closing widgets", function()
@@ -929,13 +935,40 @@ describe("UIManager spec", function()
 
     it("should handle debounce functions", function()
       local count = 0
-      local fn = function()
+      local debounced = UIManager:debounce(0.05, false, function()
         count = count + 1
-      end
-      local debounced = UIManager:debounce(0.05, false, fn)
+      end)
 
       debounced()
       debounced()
+      UIManager:_checkTasks()
+      assert.are.equal(0, count)
+
+      MockTime:increase(time.s(0.06))
+      UIManager:_checkTasks()
+      assert.are.equal(1, count)
+
+      MockTime:increase(time.s(0.06))
+      UIManager:_checkTasks()
+      assert.are.equal(1, count)
+
+      local imm_count = 0
+      local imm_debounced = UIManager:debounce(0.05, true, function()
+        imm_count = imm_count + 1
+      end)
+
+      imm_debounced()
+      assert.are.equal(1, imm_count)
+      imm_debounced()
+      assert.are.equal(1, imm_count)
+
+      MockTime:increase(time.s(0.06))
+      UIManager:_checkTasks()
+      assert.are.equal(1, imm_count)
+
+      imm_debounced()
+      assert.are.equal(2, imm_count)
+      MockTime:increase(time.s(0.06))
       UIManager:_checkTasks()
     end)
 
