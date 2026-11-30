@@ -1659,17 +1659,39 @@ describe("FileManager module", function()
       -- FileManager class-level calls
       FileManager:showDeleteFileDialog("/nonexistent_item1_test")
       FileManager:deleteFile("/nonexistent_item1_test", true)
-      FileManager.file_chooser = { path = "/tmp" }
+      FileManager.file_chooser = {
+        path = "/proc/koreader_no_such_dir",
+        refreshPath = function() end,
+        changeToPath = function() end,
+      }
       FileManager:createFolder()
-      assert.are.equal(3, #shown)
+      local folder_dialog = shown[#shown]
+      folder_dialog:setInputText("x")
+      folder_dialog.buttons[1][2].callback()
+      assert.are.equal(4, #shown)
       assert.is_nil(rawget(FileManager, "_shown_widgets"))
 
       -- BookInfo class-level calls
+      local sample_pdf = "spec/unit/data/2col.pdf"
+      local sample_props = BookInfo.getDocProps(sample_pdf)
       local before_bookinfo = #shown
-      BookInfo:onShowBookDescription(nil, "spec/unit/data/2col.pdf")
-      BookInfo:onShowBookCover("spec/unit/data/2col.pdf")
-      BookInfo:show("spec/unit/data/2col.pdf")
-      assert.are.equal(before_bookinfo + 3, #shown)
+      BookInfo:onShowBookDescription(nil, sample_pdf)
+      BookInfo:onShowBookCover(sample_pdf)
+      BookInfo:onShowBookCover("spec/unit/data/sample.txt")
+      BookInfo:show(sample_pdf)
+      BookInfo:showBookProp("title", "A title")
+      assert.are.equal(before_bookinfo + 5, #shown)
+
+      local before_cover = #shown
+      BookInfo:setCustomCover(sample_pdf, sample_props)
+      assert.is_true(#shown > before_cover)
+
+      local before_custom = #shown
+      BookInfo:showCustomEditDialog(sample_pdf, sample_props, "title")
+      BookInfo:showCustomDialog(sample_pdf, sample_props, "title")
+      shown[#shown].buttons[2][1].callback()
+      BookInfo:editSummary(sample_pdf, sample_props)
+      assert.are.equal(before_custom + 4, #shown)
       assert.is_nil(rawget(BookInfo, "_shown_widgets"))
 
       -- FileManagerShortcuts class-level call (PathChooser select_callback mode)

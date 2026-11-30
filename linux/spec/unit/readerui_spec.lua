@@ -194,6 +194,61 @@ describe("Readerui module", function()
   )
 
   it(
+    "shows error and password dialogs via class-level ReaderUI helpers without asserting",
+    function()
+      local UIManager = require("ui/uimanager")
+      local shown = {}
+      local orig_show = UIManager.show
+      local orig_show_fm = ReaderUI.showFileManager
+      local orig_do_show = ReaderUI._doShowReader
+      local orig_open = DocumentRegistry.openDocument
+      local tmp_base = os.tmpname()
+      os.remove(tmp_base)
+      local unknown_file = tmp_base .. ".koreader_unknown_ext"
+      local fh = assert(io.open(unknown_file, "w"))
+      fh:close()
+      finally(function()
+        os.remove(unknown_file)
+        UIManager.show = orig_show
+        ReaderUI.showFileManager = orig_show_fm
+        ReaderUI._doShowReader = orig_do_show
+        DocumentRegistry.openDocument = orig_open
+        ReaderUI.password_dialog = nil
+      end)
+
+      UIManager.show = function(_, widget)
+        table.insert(shown, widget)
+      end
+      ReaderUI.showFileManager = function() end
+
+      local sample_pdf = "spec/unit/data/2col.pdf"
+      ReaderUI:showReader(unknown_file)
+      assert.are.equal(1, #shown)
+
+      ReaderUI:showReader(sample_pdf, {})
+      assert.are.equal(2, #shown)
+
+      ReaderUI._doShowReader = function()
+        error("simulated open failure")
+      end
+      ReaderUI:_showReaderCoroutine(sample_pdf, {}, true)
+      ReaderUI._doShowReader = orig_do_show
+      assert.are.equal(3, #shown)
+
+      DocumentRegistry.openDocument = function()
+        return nil
+      end
+      ReaderUI:_doShowReader(sample_pdf, {})
+      DocumentRegistry.openDocument = orig_open
+      assert.are.equal(4, #shown)
+
+      ReaderUI:unlockDocumentWithPassword({})
+      assert.are.equal(5, #shown)
+      assert.is_nil(rawget(ReaderUI, "_shown_widgets"))
+    end
+  )
+
+  it(
     "shows missing-file error via class-level ReaderUI:showReader without asserting",
     function()
       local UIManager = require("ui/uimanager")
