@@ -31,6 +31,8 @@ describe("assistant.koplugin conversation", function()
         system_prompt = "Be concise.",
         title = "Dune",
         authors = "Frank Herbert",
+        language = "  en  ",
+        chapters = { "  Book I ", "   ", "Part 2", "Chapter 3  " },
         highlighted_text = "Fear is the mind-killer.",
       })
       assert.is_false(conv:hasAnswer())
@@ -38,12 +40,36 @@ describe("assistant.koplugin conversation", function()
       local msgs = conv:buildMessages("Explain this.")
       assert.are.equal(2, #msgs)
       assert.are.equal("system", msgs[1].role)
+      local lang_pos = msgs[1].content:find("Language: en", 1, true)
+      local chap_pos =
+        msgs[1].content:find("Chapter: Book I > Part 2 > Chapter 3", 1, true)
+      local passage_pos =
+        msgs[1].content:find("Highlighted passage:\nFear is the mind-killer.", 1, true)
       assert.is_truthy(msgs[1].content:find('Book: "Dune" by Frank Herbert', 1, true))
-      assert.is_truthy(msgs[1].content:find("Fear is the mind-killer.", 1, true))
+      assert.is_truthy(lang_pos)
+      assert.is_truthy(chap_pos)
+      assert.is_truthy(passage_pos)
+      assert.is_true(lang_pos < chap_pos and chap_pos < passage_pos)
       assert.are.equal("user", msgs[2].role)
       assert.are.equal("Explain this.", msgs[2].content)
       -- Failed/pending calls must not leave uncommitted turns behind.
       assert.are.equal(0, #conv.turns)
+
+      local single_chapter_conv = Conversation:new({
+        mode = "highlight",
+        system_prompt = "Be concise.",
+        chapters = { "Prologue" },
+      })
+      assert.are.equal("Chapter: Prologue", single_chapter_conv:buildContextText())
+
+      local blank_chapter_conv = Conversation:new({
+        mode = "highlight",
+        system_prompt = "Be concise.",
+        title = "Dune",
+        chapters = { "   ", "" },
+      })
+      assert.are.equal('Book: "Dune"', blank_chapter_conv:buildContextText())
+      assert.is_nil(blank_chapter_conv:buildContextText():find("Chapter:", 1, true))
 
       conv:addExchange("Explain this.", "It is the Bene Gesserit litany.", "Explain")
       assert.is_true(conv:hasAnswer())
@@ -61,11 +87,27 @@ describe("assistant.koplugin conversation", function()
         mode = "book",
         system_prompt = "Be concise.",
         title = "Solaris",
+        language = "   ",
         highlighted_text = "ignored in book mode",
       })
       local book_ctx = book_conv:buildContextText()
       assert.are.equal('Book: "Solaris"', book_ctx)
+      assert.is_nil(book_ctx:find("Language:", 1, true))
+      assert.is_nil(book_ctx:find("Chapter:", 1, true))
       assert.is_nil(book_ctx:find("ignored", 1, true))
+
+      local chapter_book_conv = Conversation:new({
+        mode = "book",
+        system_prompt = "Be concise.",
+        title = "Solaris",
+        language = "pl",
+        chapters = { "  Book One ", "Part II  " },
+        highlighted_text = "ignored in book mode",
+      })
+      assert.are.equal(
+        'Book: "Solaris"\n\nLanguage: pl\n\nChapter: Book One > Part II',
+        chapter_book_conv:buildContextText()
+      )
     end
   )
 

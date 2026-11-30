@@ -1,5 +1,5 @@
 describe("assistant.koplugin settings", function()
-  local DataStorage, LuaSettings, Settings, T, gettext, lfs, logger, util
+  local DataStorage, Language, LuaSettings, Settings, T, gettext, lfs, logger, util
   local keys_dir, settings_file
 
   local function clean_keys_dir()
@@ -19,6 +19,7 @@ describe("assistant.koplugin settings", function()
     require("document/canvascontext"):init(require("device"))
 
     DataStorage = require("datastorage")
+    Language = require("ui/language")
     LuaSettings = require("luasettings")
     Settings = require("plugins/assistant.koplugin/settings")
     T = require("ffi/util").template
@@ -257,11 +258,17 @@ describe("assistant.koplugin settings", function()
       assert.is_nil(long_p)
       assert.are.equal(gettext("Provider name is too long."), long_e)
 
+      local gemini_preset
       for _, preset in ipairs(Settings.PRESETS) do
         local preset_full, preset_rel = Settings.getKeyFilePath(preset.name)
         assert.is_string(preset_full)
         assert.is_string(preset_rel)
+        if preset.name == "Gemini" then
+          gemini_preset = preset
+        end
       end
+      assert.is_not_nil(gemini_preset)
+      assert.are.equal("gemini-flash-lite-latest", gemini_preset.model)
     end)
 
     it("writes, reads with BOM stripping, validates override and disk keys, and handles HTTPS vs HTTP and bad stored names", function()
@@ -582,7 +589,14 @@ describe("assistant.koplugin settings", function()
       local s = Settings:new()
       assert.is_truthy(s:getSystemPrompt():find("concise sentences"))
       assert.is_truthy(s:getSystemPrompt():find("without bullet points"))
+      assert.is_truthy(
+        s:getSystemPrompt():find("language of the book or passage", 1, true)
+      )
       assert.is_truthy(s:getAnnotatePrompt():find("plain%-text sentences"))
+      assert.is_truthy(
+        s:getAnnotatePrompt()
+          :find("same language as the book or passage", 1, true)
+      )
 
       s:setSystemPrompt("  Custom system  ")
       s:setAnnotatePrompt("  Custom annotate  ")
@@ -602,6 +616,32 @@ describe("assistant.koplugin settings", function()
       hl[1].text = "Mutated"
       assert.are_not.equal("Mutated", s:getHighlightPrompts()[1].text)
 
+      local orig_lang = G_reader_settings:read("language")
+      local lang_ok, lang_err = pcall(function()
+        G_reader_settings:delete("language")
+        assert.are.equal(
+          "Translate the highlighted passage from the book's language into English naturally and concisely.",
+          s:getHighlightPrompts()[2].prompt
+        )
+        G_reader_settings:save("language", "C")
+        assert.are.equal(
+          "Translate the highlighted passage from the book's language into English naturally and concisely.",
+          s:getHighlightPrompts()[2].prompt
+        )
+        G_reader_settings:save("language", "en")
+        assert.are.equal(
+          "Translate the highlighted passage from the book's language into English naturally and concisely.",
+          s:getHighlightPrompts()[2].prompt
+        )
+        G_reader_settings:save("language", "zh_CN")
+        assert.are.equal(
+          "Translate the highlighted passage from the book's language into 简体中文 naturally and concisely.",
+          s:getHighlightPrompts()[2].prompt
+        )
+      end)
+      G_reader_settings:save("language", orig_lang)
+      assert.is_true(lang_ok, lang_err)
+
       s:setHighlightPrompts({
         { text = "Define", prompt = "Define it." },
         { text = "", prompt = "Ignored" },
@@ -615,8 +655,11 @@ describe("assistant.koplugin settings", function()
       local reloaded = Settings:new()
       assert.are.equal(0, #reloaded:getHighlightPrompts())
 
-      -- Passing nil resets back to defaults.
+      -- Passing nil resets back to defaults without building the default list.
+      local lang_spy = spy.on(Language, "getLanguageName")
       reloaded:setHighlightPrompts(nil)
+      lang_spy:revert()
+      assert.spy(lang_spy).was_not_called()
       assert.are.equal(3, #reloaded:getHighlightPrompts())
 
       local book = reloaded:getBookPrompts()
@@ -628,6 +671,50 @@ describe("assistant.koplugin settings", function()
       assert.are.equal(0, #reloaded:getBookPrompts())
       reloaded:setBookPrompts(nil)
       assert.are.equal(2, #reloaded:getBookPrompts())
+    end)
+
+    it("omits unchanged default prompts when saving while persisting modified values and empty lists", function()
+      local s = Settings:new()
+
+      -- Saving a custom prompt persists it; re-saving the unchanged default removes the key from disk.
+      s:setSystemPrompt("Custom system")
+      s:setAnnotatePrompt("Custom annotate")
+      s:flush()
+      local saved_store = LuaSettings:open(settings_file)
+      assert.are.equal("Custom system", saved_store:read("system_prompt"))
+      assert.are.equal("Custom annotate", saved_store:read("annotate_prompt"))
+
+      s:setSystemPrompt("  " .. Settings.DEFAULT_SYSTEM_PROMPT .. "  ")
+      s:setAnnotatePrompt("  " .. Settings.DEFAULT_ANNOTATE_PROMPT .. "  ")
+      s:flush()
+      saved_store = LuaSettings:open(settings_file)
+      assert.is_nil(saved_store:read("system_prompt"))
+      assert.is_nil(saved_store:read("annotate_prompt"))
+
+      -- Saving modified quick prompt lists persists them; saving unchanged defaults omits them.
+      local default_hl = s:getHighlightPrompts()
+      local default_book = s:getBookPrompts()
+      s:setHighlightPrompts({ { text = "Define", prompt = "Define it." } })
+      s:setBookPrompts({ { text = "Cast", prompt = "List the characters." } })
+      s:flush()
+      saved_store = LuaSettings:open(settings_file)
+      assert.are.equal(1, #saved_store:readTable("highlight_prompts"))
+      assert.are.equal(1, #saved_store:readTable("book_prompts"))
+
+      s:setHighlightPrompts(default_hl)
+      s:setBookPrompts(default_book)
+      s:flush()
+      saved_store = LuaSettings:open(settings_file)
+      assert.is_nil(saved_store:readTable("highlight_prompts"))
+      assert.is_nil(saved_store:readTable("book_prompts"))
+
+      -- Saving explicit empty prompt lists still persists {} (distinguished from nil reset).
+      s:setHighlightPrompts({})
+      s:setBookPrompts({})
+      s:flush()
+      saved_store = LuaSettings:open(settings_file)
+      assert.are.same({}, saved_store:readTable("highlight_prompts"))
+      assert.are.same({}, saved_store:readTable("book_prompts"))
     end)
   end)
 end)

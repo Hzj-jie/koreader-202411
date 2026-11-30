@@ -85,6 +85,11 @@ function Assistant:openHighlightViewer(highlight, index)
       system_prompt = settings:getSystemPrompt(),
       title = self.ui.doc_props.display_title,
       authors = self.ui.doc_props.authors,
+      language = self.ui.doc_props.language,
+      chapters = self.ui.toc:getFullTocTitleByPage(
+        self.ui.paging and highlight.selected_text.pos0.page
+          or highlight.selected_text.pos0
+      ),
       highlighted_text = util.cleanupSelectedText(highlight.selected_text.text),
     }),
     quick_prompts = settings:getHighlightPrompts(),
@@ -109,7 +114,13 @@ function Assistant:openBookViewer(file, book_props)
   local ResultViewer = require("plugins/assistant.koplugin/resultviewer")
   local UIManager = require("ui/uimanager")
   local settings = self:getSettings()
-  local props = self.ui.bookinfo.getDocProps(file, book_props)
+  local props, chapters
+  if file then
+    props = self.ui.bookinfo.getDocProps(file, book_props)
+  else
+    props = self.ui.doc_props
+    chapters = self.ui.toc:getFullTocTitleByPage(self.ui:getCurrentPage())
+  end
   local viewer = ResultViewer:new({
     provider = provider,
     conversation = Conversation:new({
@@ -117,6 +128,8 @@ function Assistant:openBookViewer(file, book_props)
       system_prompt = settings:getSystemPrompt(),
       title = props.display_title,
       authors = props.authors,
+      language = props.language,
+      chapters = chapters,
     }),
     quick_prompts = settings:getBookPrompts(),
   })
@@ -322,7 +335,7 @@ end
 
 function Assistant:buildMenuItems()
   local settings = self:getSettings()
-  return {
+  local items = {
     {
       text = gettext("Providers"),
       callback = function()
@@ -388,6 +401,20 @@ function Assistant:buildMenuItems()
       end,
     },
   }
+  local provider = self.ui.document and settings:getActiveProvider()
+  if provider then
+    table.insert(items, 1, {
+      text = require("ffi/util").template(
+        gettext("Ask %1 about this book"),
+        provider.name
+      ),
+      separator = true,
+      callback = function()
+        self:openBookViewer()
+      end,
+    })
+  end
+  return items
 end
 
 function Assistant:addToMainMenu(menu_items)

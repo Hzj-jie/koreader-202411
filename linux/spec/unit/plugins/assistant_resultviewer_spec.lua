@@ -217,11 +217,20 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
           viewer.scroll_html.html_body:find("<strong>bold</strong>", 1, true)
         )
 
-        -- Open Ask… dialog, verify blank Send notifies and keeps dialog, then send follow-up.
+        -- Open Ask… dialog, verify proportional height leaving answer visible above keyboard, blank Send notice, then send follow-up.
         ask_btn.callback()
         local ask_dialog = top_titled_widget()
         assert.are.equal(gettext("Ask"), ask_dialog.title)
+        assert.is_false(ask_dialog.use_available_height)
         assert.is_true(ask_dialog:isKeyboardVisible())
+        assert.are.equal(
+          math.floor(Screen:getHeight() * 0.2),
+          ask_dialog.text_height
+        )
+        assert.is_true(
+          ask_dialog.dialog_frame:getSize().h
+            < Screen:getHeight() - ask_dialog._input_widget:getKeyboardDimen().h
+        )
 
         ask_dialog:setInputText("   ")
         find_button(ask_dialog, gettext("Send")).callback()
@@ -581,13 +590,22 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         assert.is_not_nil(readerui.highlight.selected_text)
         UIManager:close(missing_msg)
 
-        -- Once the key file exists, tapping Ask <Provider> opens ResultViewer with cleaned passage and keeps selection.
+        -- Once the key file exists, tapping Ask <Provider> opens ResultViewer with cleaned passage, book language, TOC hierarchy, and keeps selection.
         assert.is_true(Settings.writeKeyFile("Claude", "sk-ant"))
         ask_btn.callback()
         local viewer = top_titled_widget()
         assert.are.equal("Claude (claude-sonnet-4-5)", viewer.title)
         assert.is_nil(viewer.provider.api_key)
         assert.is_not_nil(readerui.highlight.selected_text)
+        local viewer_ctx = viewer.conversation:buildContextText()
+        assert.is_truthy(viewer_ctx:find("Language: en", 1, true))
+        assert.is_truthy(
+          viewer_ctx:find(
+            "Chapter: Act I > SCENE I. Verona. A public place.",
+            1,
+            true
+          )
+        )
         assert.is_truthy(
           viewer.scroll_html.html_body:find(
             "Two households,<br/>both alike in dignity",
@@ -600,7 +618,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         )
         UIManager:close(viewer)
 
-        -- Titleless document uses doc_props.display_title in highlight mode.
+        -- Titleless document uses doc_props.display_title and omits Language when doc_props.language is absent.
         local orig_props = readerui.doc_props
         readerui.doc_props = { display_title = "untitled-scan" }
         ask_btn.callback()
@@ -608,13 +626,74 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         assert.is_truthy(
           titleless_viewer.scroll_html.html_body:find("untitled-scan", 1, true)
         )
+        assert.is_nil(
+          titleless_viewer.conversation
+            :buildContextText()
+            :find("Language:", 1, true)
+        )
         UIManager:close(titleless_viewer)
+
+        -- Non-English doc_props.language is forwarded into the highlight system prompt.
+        readerui.doc_props = {
+          display_title = "三体",
+          language = "zh-CN",
+        }
+        ask_btn.callback()
+        local zh_viewer = top_titled_widget()
+        assert.is_truthy(
+          zh_viewer.conversation
+            :buildMessages("Explain.")[1].content
+            :find("Language: zh-CN", 1, true)
+        )
+        UIManager:close(zh_viewer)
         readerui.doc_props = orig_props
         readerui.highlight:onExit()
       end)
 
       readerui:onExit()
       assert.is_true(ok, err)
+
+      -- Paging document passes numeric pos0.page (not the pos0 table) to ReaderToc:getFullTocTitleByPage.
+      local pdf_base = os.tmpname()
+      os.remove(pdf_base)
+      local sample_pdf = pdf_base .. ".pdf"
+      ffiUtil.copyFile("spec/front/unit/data/sample.pdf", sample_pdf)
+      local pdf_ui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(sample_pdf),
+      })
+      pdf_ui.status.enabled = false
+      local pdf_ok, pdf_err = pcall(function()
+        assert.is_not_nil(pdf_ui.paging)
+        local pdf_plugin = Assistant:new({ ui = pdf_ui })
+        local toc_arg
+        local orig_full_toc = pdf_ui.toc.getFullTocTitleByPage
+        pdf_ui.toc.getFullTocTitleByPage = function(self_toc, pn_or_xp)
+          toc_arg = pn_or_xp
+          orig_full_toc(self_toc, pn_or_xp)
+          return { "Volume 2", "Chapter 4" }
+        end
+        pdf_ui.highlight.selected_text = {
+          text = "PDF excerpt",
+          pos0 = { x = 10, y = 10, page = 2 },
+          pos1 = { x = 50, y = 20, page = 2 },
+          sboxes = {
+            require("ui/geometry"):new({ x = 10, y = 10, w = 50, h = 20 }),
+          },
+        }
+        local pdf_viewer = pdf_plugin:openHighlightViewer(pdf_ui.highlight, nil)
+        assert.are.equal(2, toc_arg)
+        assert.is_truthy(
+          pdf_viewer.conversation
+            :buildContextText()
+            :find("Chapter: Volume 2 > Chapter 4", 1, true)
+        )
+        UIManager:close(pdf_viewer)
+      end)
+      pdf_ui:onExit()
+      require("docsettings"):open(sample_pdf):purge()
+      os.remove(sample_pdf)
+      assert.is_true(pdf_ok, pdf_err)
     end
   )
 
@@ -910,6 +989,126 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       NetworkMgr.runWhenOnline = orig_run
       Request.send = orig_send
       assert.is_true(ok, err)
+    end
+  )
+
+  it(
+    "opens book-mode ResultViewer from ReaderUI AI Assistant menu with doc_props, book prompts, and current TOC hierarchy",
+    function()
+      local s = Settings:new()
+      assert(s:saveProvider({
+        name = "Claude",
+        protocol = "anthropic",
+        base_url = "https://api.anthropic.com/v1",
+        model = "claude-sonnet-4-5",
+      }))
+      s:flush()
+      assert.is_true(Settings.writeKeyFile("Claude", "sk-ant"))
+
+      -- 1. Reflowable EPUB: uses current XPointer TOC hierarchy and doc_props.
+      local readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(sample_epub),
+      })
+      readerui.status.enabled = false
+      local ok, err = pcall(function()
+        readerui.rolling:onGotoPage(10)
+        local plugin = Assistant:new({ ui = readerui })
+        local menu_items = {}
+        plugin:addToMainMenu(menu_items)
+        local sub = menu_items.ai_assistant.sub_item_table_func()
+        assert.are.equal(
+          T(gettext("Ask %1 about this book"), "Claude"),
+          sub[1].text
+        )
+        assert.is_true(sub[1].separator)
+        assert.are.equal(gettext("Providers"), sub[2].text)
+
+        sub[1].callback()
+        local viewer = top_titled_widget()
+        assert.are.equal("Claude (claude-sonnet-4-5)", viewer.title)
+        assert.are.equal("book", viewer.conversation.mode)
+        assert.is_nil(viewer.on_annotate)
+        assert.are.equal(gettext("About"), viewer.quick_prompts[1].text)
+        assert.are.equal(gettext("Themes"), viewer.quick_prompts[2].text)
+        local ctx = viewer.conversation:buildContextText()
+        assert.is_truthy(ctx:find(readerui.doc_props.display_title, 1, true))
+        assert.is_truthy(ctx:find("Language: en", 1, true))
+        assert.is_truthy(
+          ctx:find(
+            "Chapter: Act I > SCENE I. Verona. A public place.",
+            1,
+            true
+          )
+        )
+        UIManager:close(viewer)
+      end)
+      readerui:onExit()
+      assert.is_true(ok, err)
+
+      -- 2. Page-based DjVu: uses current page TOC hierarchy with accurate ancestors on page 3.
+      local djvu_copy = DataStorage:getDataDir() .. "/assistant_djvu3spec.djvu"
+      ffiUtil.copyFile("spec/front/unit/data/djvu3spec.djvu", djvu_copy)
+      local djvu_ui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(djvu_copy),
+      })
+      djvu_ui.status.enabled = false
+      local djvu_ok, djvu_err = pcall(function()
+        djvu_ui.paging:onGotoPage(3)
+        local plugin = Assistant:new({ ui = djvu_ui })
+        local menu_items = {}
+        plugin:addToMainMenu(menu_items)
+        local sub = menu_items.ai_assistant.sub_item_table_func()
+        assert.are.equal(
+          T(gettext("Ask %1 about this book"), "Claude"),
+          sub[1].text
+        )
+        sub[1].callback()
+        local viewer = top_titled_widget()
+        assert.are.equal("book", viewer.conversation.mode)
+        local ctx = viewer.conversation:buildContextText()
+        assert.is_truthy(
+          ctx:find(
+            "Chapter: 3 Overview > 3.2 DjVu Documents > 3.2.2 Indirect multi-page documents",
+            1,
+            true
+          )
+        )
+        UIManager:close(viewer)
+      end)
+      djvu_ui:onExit()
+      os.remove(djvu_copy)
+      os.execute("rm -rf " .. djvu_copy:gsub("%.djvu$", ".sdr"))
+      assert.is_true(djvu_ok, djvu_err)
+
+      -- 3. Reflowable EPUB page where document:getXPointer() is empty still resolves chapter via current page.
+      local leaves_copy = DataStorage:getDataDir() .. "/assistant_leaves.epub"
+      ffiUtil.copyFile("spec/front/unit/data/leaves.epub", leaves_copy)
+      local leaves_ui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(leaves_copy),
+      })
+      leaves_ui.status.enabled = false
+      local leaves_ok, leaves_err = pcall(function()
+        leaves_ui.rolling:onGotoPage(540)
+        assert.are.equal("", leaves_ui.document:getXPointer())
+        local plugin = Assistant:new({ ui = leaves_ui })
+        local menu_items = {}
+        plugin:addToMainMenu(menu_items)
+        menu_items.ai_assistant.sub_item_table_func()[1].callback()
+        local viewer = top_titled_widget()
+        assert.is_truthy(
+          viewer.conversation
+            :buildContextText()
+            :find("Chapter: A Hand-Mirror", 1, true)
+        )
+        UIManager:close(viewer)
+      end)
+      leaves_ui:onExit()
+      os.remove(leaves_copy)
+      os.execute("rm -rf " .. leaves_copy:gsub("%.epub$", ".sdr"))
+      assert.is_true(leaves_ok, leaves_err)
     end
   )
 end)

@@ -279,6 +279,7 @@ function ResultViewer:openAskDialog()
     title = gettext("Ask"),
     input = "",
     allow_newline = true,
+    text_height = math.floor(Screen:getHeight() * 0.2),
     buttons = {
       {
         {

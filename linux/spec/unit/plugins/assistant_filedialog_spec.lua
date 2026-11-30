@@ -257,13 +257,16 @@ describe("assistant.koplugin FileManager long-press integration", function()
             true
           )
         )
+        assert.is_truthy(
+          body.messages[1].content:find("Language: en", 1, true)
+        )
         assert.are.equal(
           s:getBookPrompts()[1].prompt,
           body.messages[2].content
         )
         UIManager:close(viewer)
 
-        -- 6. Titleless PDF uses BookInfo display_title (filename stem) in book mode.
+        -- 6. Titleless PDF uses BookInfo display_title (filename stem) and omits Language when absent.
         fm.file_chooser:showFileDialog({
           path = titleless_pdf_path,
           is_file = true,
@@ -275,6 +278,11 @@ describe("assistant.koplugin FileManager long-press integration", function()
         local pdf_viewer = UIManager:getTopmostVisibleWidget()
         assert.is_truthy(
           pdf_viewer.scroll_html.html_body:find("scan-notes", 1, true)
+        )
+        assert.is_nil(
+          pdf_viewer.conversation
+            :buildContextText()
+            :find("Language:", 1, true)
         )
         UIManager:close(pdf_viewer)
 
@@ -310,6 +318,7 @@ describe("assistant.koplugin FileManager long-press integration", function()
           return {
             title = "Custom Indexed Title",
             authors = "Custom Author",
+            language = "ja",
           }
         end,
       }
@@ -334,6 +343,9 @@ describe("assistant.koplugin FileManager long-press integration", function()
       )
       assert.is_truthy(
         viewer.scroll_html.html_body:find("Custom Author", 1, true)
+      )
+      assert.is_truthy(
+        viewer.conversation:buildContextText():find("Language: ja", 1, true)
       )
       UIManager:close(viewer)
 

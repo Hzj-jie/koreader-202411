@@ -1,4 +1,5 @@
 local DataStorage = require("datastorage")
+local Language = require("ui/language")
 local LuaSettings = require("luasettings")
 local T = require("ffi/util").template
 local Utf8Proc = require("ffi/utf8proc")
@@ -14,13 +15,15 @@ local ENDPOINT_SUFFIXES = {
 
 local DEFAULT_SYSTEM_PROMPT =
   "Answer in several concise sentences of plain prose without bullet points, "
-  .. "numbered lists, or tables. Reply directly without preamble, and rely "
+  .. "numbered lists, or tables. Reply directly without preamble, respond in "
+  .. "the language of the book or passage unless asked otherwise, and rely "
   .. "only on the provided book or passage context for book-specific claims."
 
 local DEFAULT_ANNOTATE_PROMPT =
   "Summarize our conversation above about the highlighted passage in two or "
-  .. "three concise plain-text sentences suitable as a book annotation. "
-  .. "Output plain text only, without markdown, headings, bullet points, or lists."
+  .. "three concise plain-text sentences suitable as a book annotation, in the "
+  .. "same language as the book or passage. Output plain text only, without "
+  .. "markdown, headings, bullet points, or lists."
 
 local function defaultHighlightPrompts()
   return {
@@ -30,7 +33,9 @@ local function defaultHighlightPrompts()
     },
     {
       text = gettext("Translate"),
-      prompt = "Translate the highlighted passage naturally and concisely.",
+      prompt = "Translate the highlighted passage from the book's language into "
+        .. Language:getLanguageName()
+        .. " naturally and concisely.",
     },
     {
       text = gettext("Summarize"),
@@ -75,7 +80,7 @@ local PRESETS = {
     name = "Gemini",
     protocol = "gemini",
     base_url = "https://generativelanguage.googleapis.com/v1beta/models",
-    model = "gemini-2.5-flash",
+    model = "gemini-flash-lite-latest",
   },
   {
     name = "OpenRouter",
@@ -406,7 +411,7 @@ function Settings:setSystemPrompt(text)
   if type(text) ~= "string" or util.trim(text) == "" then
     self.store:delete("system_prompt")
   else
-    self.store:save("system_prompt", util.trim(text))
+    self.store:save("system_prompt", util.trim(text), DEFAULT_SYSTEM_PROMPT)
   end
 end
 
@@ -422,21 +427,21 @@ function Settings:setAnnotatePrompt(text)
   if type(text) ~= "string" or util.trim(text) == "" then
     self.store:delete("annotate_prompt")
   else
-    self.store:save("annotate_prompt", util.trim(text))
+    self.store:save("annotate_prompt", util.trim(text), DEFAULT_ANNOTATE_PROMPT)
   end
 end
 
-local function readPrompts(store, key, defaults_fn)
-  local saved = store:readTable(key)
+function Settings:_readPrompts(key, defaults_fn)
+  local saved = self.store:readTable(key)
   if type(saved) == "table" then
     return clonePromptList(saved)
   end
   return defaults_fn()
 end
 
-local function savePrompts(store, key, list)
+function Settings:_savePrompts(key, list, defaults_fn)
   if list == nil then
-    store:delete(key)
+    self.store:delete(key)
     return
   end
   assert(type(list) == "table", "prompt list must be a table")
@@ -449,23 +454,23 @@ local function savePrompts(store, key, list)
       table.insert(cleaned, { text = text, prompt = prompt })
     end
   end
-  store:save(key, cleaned)
+  self.store:save(key, cleaned, defaults_fn())
 end
 
 function Settings:getHighlightPrompts()
-  return readPrompts(self.store, "highlight_prompts", defaultHighlightPrompts)
+  return self:_readPrompts("highlight_prompts", defaultHighlightPrompts)
 end
 
 function Settings:setHighlightPrompts(list)
-  savePrompts(self.store, "highlight_prompts", list)
+  self:_savePrompts("highlight_prompts", list, defaultHighlightPrompts)
 end
 
 function Settings:getBookPrompts()
-  return readPrompts(self.store, "book_prompts", defaultBookPrompts)
+  return self:_readPrompts("book_prompts", defaultBookPrompts)
 end
 
 function Settings:setBookPrompts(list)
-  savePrompts(self.store, "book_prompts", list)
+  self:_savePrompts("book_prompts", list, defaultBookPrompts)
 end
 
 return Settings
