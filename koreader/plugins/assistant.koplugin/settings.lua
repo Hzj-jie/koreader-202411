@@ -34,7 +34,7 @@ local function defaultHighlightPrompts()
     {
       text = gettext("Translate"),
       prompt = "Translate the highlighted passage from the book's language into "
-        .. Language:getLanguageName(Language:getCurrentLanguage())
+        .. Language:getLanguageName()
         .. " naturally and concisely.",
     },
     {
