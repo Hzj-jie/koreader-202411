@@ -615,6 +615,32 @@ describe("assistant.koplugin settings", function()
       hl[1].text = "Mutated"
       assert.are_not.equal("Mutated", s:getHighlightPrompts()[1].text)
 
+      local orig_lang = G_reader_settings:read("language")
+      local lang_ok, lang_err = pcall(function()
+        G_reader_settings:delete("language")
+        assert.are.equal(
+          "Translate the highlighted passage from the book's language into English naturally and concisely.",
+          s:getHighlightPrompts()[2].prompt
+        )
+        G_reader_settings:save("language", "C")
+        assert.are.equal(
+          "Translate the highlighted passage from the book's language into English naturally and concisely.",
+          s:getHighlightPrompts()[2].prompt
+        )
+        G_reader_settings:save("language", "en")
+        assert.are.equal(
+          "Translate the highlighted passage from the book's language into English naturally and concisely.",
+          s:getHighlightPrompts()[2].prompt
+        )
+        G_reader_settings:save("language", "zh_CN")
+        assert.are.equal(
+          "Translate the highlighted passage from the book's language into 简体中文 naturally and concisely.",
+          s:getHighlightPrompts()[2].prompt
+        )
+      end)
+      G_reader_settings:save("language", orig_lang)
+      assert.is_true(lang_ok, lang_err)
+
       s:setHighlightPrompts({
         { text = "Define", prompt = "Define it." },
         { text = "", prompt = "Ignored" },
