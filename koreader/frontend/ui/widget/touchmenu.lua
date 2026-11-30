@@ -197,19 +197,6 @@ function TouchMenuItem:onUnfocus()
   return true
 end
 
-function TouchMenuItem:showHelpText()
-  local help_text
-  if self.item.help_text then
-    help_text = self.item.help_text
-  elseif type(self.item.help_text_func) == "function" then
-    help_text = self.item.help_text_func()
-  else
-    return false
-  end
-  self:showWidget(InfoMessage:new({ text = help_text }))
-  return true
-end
-
 function TouchMenuItem:_tapEventHandler(f)
   assert(f ~= nil)
   local enabled = self.item.enabled
@@ -217,7 +204,7 @@ function TouchMenuItem:_tapEventHandler(f)
     enabled = self.item.enabled_func()
   end
   if enabled == false then
-    self:showHelpText()
+    self.menu:showHelpText(self.item)
     return true
   end -- don't propagate
 
@@ -1060,7 +1047,7 @@ function TouchMenu:onMenuHold(item, text_truncated) --> None
     end
     return
   end
-  if TouchMenuItem:extend({ item = item, menu = self }):showHelpText() then
+  if self:showHelpText(item) then
     return
   end
   if text_truncated then
@@ -1070,6 +1057,19 @@ function TouchMenu:onMenuHold(item, text_truncated) --> None
     }))
     return
   end
+end
+
+function TouchMenu:showHelpText(item)
+  local help_text
+  if item.help_text then
+    help_text = item.help_text
+  elseif type(item.help_text_func) == "function" then
+    help_text = item.help_text_func()
+  else
+    return false
+  end
+  self:showWidget(InfoMessage:new({ text = help_text }))
+  return true
 end
 
 function TouchMenu:onTapCloseAllMenus(arg, ges_ev)
