@@ -1457,10 +1457,10 @@ function ReaderHighlight:onShowHighlightDialog(index)
       {
         text = "…",
         callback = function()
-          self.selected_text = util.tableDeepCopy(item)
-          self:onShowHighlightMenu(index)
           UIManager:close(self.edit_highlight_dialog)
           self.edit_highlight_dialog = nil
+          self.selected_text = util.tableDeepCopy(item)
+          self:onShowHighlightMenu(index)
         end,
       },
     },

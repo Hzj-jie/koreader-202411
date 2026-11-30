@@ -256,6 +256,78 @@ describe("Readertoc module", function()
     )
   end)
 
+  describe("getFullTocTitleByPage", function()
+    it(
+      "should return ancestor headings for page-based TOCs with later shallower entries on the same page",
+      function()
+        local ReaderToc = require("apps/reader/modules/readertoc")
+        local doc =
+          DocumentRegistry:openDocument("spec/front/unit/data/djvu3spec.djvu")
+        local djvu_toc = ReaderToc:new({
+          ui = {
+            document = doc,
+            doc_settings = require("docsettings"):open(
+              "spec/front/unit/data/djvu3spec.djvu"
+            ),
+            menu = { registerToMainMenu = function() end },
+          },
+        })
+        assert.are.same({
+          "3 Overview",
+          "3.2 DjVu Documents",
+          "3.2.2 Indirect multi-page documents",
+        }, djvu_toc:getFullTocTitleByPage(3))
+        doc:close()
+      end
+    )
+
+    it(
+      "should respect ignored intermediate TOC levels without leaking earlier siblings",
+      function()
+        local ReaderToc = require("apps/reader/modules/readertoc")
+        local sample_toc = {
+          { title = "Part 1", page = 2, depth = 1 },
+          { title = "Section 1.1", page = 3, depth = 2 },
+          { title = "Sub 1.1.1", page = 3, depth = 3 },
+          { title = "Section 1.2", page = 4, depth = 2 },
+          { title = "Sub 1.2.1", page = 5, depth = 3 },
+        }
+        local test_toc = ReaderToc:new({
+          ui = {
+            document = {
+              canHaveAlternativeToc = function()
+                return false
+              end,
+              getToc = function()
+                return sample_toc
+              end,
+              getPageCount = function()
+                return 10
+              end,
+            },
+            menu = { registerToMainMenu = function() end },
+          },
+        })
+        test_toc.toc_chapter_title_bind_to_ticks = true
+        test_toc.toc_ticks_ignored_levels = { [2] = true }
+
+        assert.are.same(
+          { "Part 1", "Sub 1.2.1" },
+          test_toc:getFullTocTitleByPage(5)
+        )
+        assert.are.same({ [2] = true }, test_toc.toc_ticks_ignored_levels)
+        assert.is_true(test_toc.toc_chapter_title_bind_to_ticks)
+
+        test_toc.toc_ticks_ignored_levels = { [3] = true }
+        assert.are.same(
+          { "Part 1", "Section 1.2" },
+          test_toc:getFullTocTitleByPage(5)
+        )
+        assert.are.same({}, test_toc:getFullTocTitleByPage(1))
+      end
+    )
+  end)
+
   describe("getTitle", function()
     it(
       "should return standard and formatted titles depending on TOC state",
