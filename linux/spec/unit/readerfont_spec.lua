@@ -313,6 +313,7 @@ describe("ReaderFont module", function()
       local mock_ui = create_mock_ui()
       local font_mod = ReaderFont:new({
         font_face = "Noto Serif",
+        font_family_fonts = {},
         ui = mock_ui,
         configurable = create_default_configurable(),
       })
@@ -332,13 +333,13 @@ describe("ReaderFont module", function()
       local settings = font_mod:getFontSettingsTable()
       for _, item in ipairs(settings) do
         if item.checked_func then
-          pcall(item.checked_func)
+          item.checked_func()
         end
         if item.enabled_func then
-          pcall(item.enabled_func)
+          item.enabled_func()
         end
         if item.text_func then
-          pcall(item.text_func)
+          assert.is_string(item.text_func())
         end
       end
 
@@ -346,10 +347,10 @@ describe("ReaderFont module", function()
       local families = font_mod:getFontFamiliesTable()
       for _, item in ipairs(families) do
         if item.checked_func then
-          pcall(item.checked_func)
+          item.checked_func()
         end
         if item.text_func then
-          pcall(item.text_func)
+          assert.is_string(item.text_func())
         end
       end
     end)
@@ -363,10 +364,18 @@ describe("ReaderFont module", function()
 
       local font_mod = ReaderFont:new({
         font_face = "Noto Serif",
+        font_family_fonts = {},
         ui = mock_ui,
         configurable = create_default_configurable(),
       })
       font_mod:setupFaceMenuTable()
+      finally(function()
+        while #UIManager._window_stack > 0 do
+          UIManager:close(
+            UIManager._window_stack[#UIManager._window_stack].widget
+          )
+        end
+      end)
 
       -- onReaderInited and onSetDimensions
       font_mod:onReaderInited()
@@ -377,34 +386,40 @@ describe("ReaderFont module", function()
       local menu_items = {}
       font_mod:addToMainMenu(menu_items)
       assert.is_table(menu_items.change_font)
-      local title = menu_items.change_font.text_func()
-      assert.is_string(title)
+      assert.is_string(menu_items.change_font.text_func())
 
       font_mod.face_table.needs_refresh = true
-      local tbl = menu_items.change_font.sub_item_table_func()
-      assert.is_table(tbl)
+      assert.is_table(menu_items.change_font.sub_item_table_func())
 
       -- Iterate through all items in face_table
       for _, item in ipairs(font_mod.face_table) do
         if item.text_func then
-          local t = item.text_func()
-          assert.is_string(t)
+          assert.is_string(item.text_func())
         end
         if item.font_func then
-          pcall(item.font_func, 20)
+          item.font_func(20)
         end
         if item.checked_func then
-          pcall(item.checked_func)
+          item.checked_func()
         end
         if item.callback then
-          pcall(item.callback)
+          item.callback()
+          while #UIManager._window_stack > 0 do
+            UIManager:close(
+              UIManager._window_stack[#UIManager._window_stack].widget
+            )
+          end
         end
         if item.hold_callback then
-          pcall(item.hold_callback, { updateItems = function() end })
+          item.hold_callback({ updateItems = function() end })
+          while #UIManager._window_stack > 0 do
+            UIManager:close(
+              UIManager._window_stack[#UIManager._window_stack].widget
+            )
+          end
         end
         if item.sub_item_table_func then
-          local sub = item.sub_item_table_func()
-          assert.is_table(sub)
+          assert.is_table(item.sub_item_table_func())
         end
       end
     end)
@@ -419,6 +434,14 @@ describe("ReaderFont module", function()
           ui = mock_ui,
           configurable = create_default_configurable(),
         })
+        finally(function()
+          while #UIManager._window_stack > 0 do
+            UIManager:close(
+              UIManager._window_stack[#UIManager._window_stack].widget
+            )
+          end
+          G_reader_settings:delete("cre_font_family_fonts")
+        end)
 
         G_reader_settings:save("cre_font_family_fonts", {
           ["serif"] = "Noto Serif",
@@ -433,10 +456,10 @@ describe("ReaderFont module", function()
         for i = 2, #fam_table do
           local fam_item = fam_table[i]
           if fam_item.text_func then
-            fam_item.text_func()
+            assert.is_string(fam_item.text_func())
           end
           if fam_item.font_func then
-            pcall(fam_item.font_func, 20)
+            fam_item.font_func(20)
           end
           if fam_item.checked_func then
             fam_item.checked_func()
@@ -451,19 +474,29 @@ describe("ReaderFont module", function()
             end
             for _, sub in ipairs(fam_item.sub_item_table) do
               if sub.text_func then
-                sub.text_func()
+                assert.is_string(sub.text_func())
               end
               if sub.font_func then
-                pcall(sub.font_func, 20)
+                sub.font_func(20)
               end
               if sub.checked_func then
                 sub.checked_func()
               end
               if sub.callback then
-                pcall(sub.callback)
+                sub.callback()
+                while #UIManager._window_stack > 0 do
+                  UIManager:close(
+                    UIManager._window_stack[#UIManager._window_stack].widget
+                  )
+                end
               end
               if sub.hold_callback then
-                pcall(sub.hold_callback, { updateItems = function() end })
+                sub.hold_callback({ updateItems = function() end })
+                while #UIManager._window_stack > 0 do
+                  UIManager:close(
+                    UIManager._window_stack[#UIManager._window_stack].widget
+                  )
+                end
               end
             end
           end
@@ -541,10 +574,10 @@ describe("ReaderFont module", function()
       -- Verify widgets triggered and test their callbacks
       for _, w in ipairs(shown_widgets) do
         if w.ok_callback then
-          pcall(w.ok_callback)
+          w.ok_callback()
         end
         if w.callback then
-          pcall(w.callback, { value = 110 })
+          w.callback({ value = 110 })
         end
       end
     end)
