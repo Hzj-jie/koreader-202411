@@ -20,8 +20,8 @@ local DEFAULT_SYSTEM_PROMPT =
   .. "only on the provided book or passage context for book-specific claims."
 
 local DEFAULT_ANNOTATE_PROMPT =
-  "Summarize our conversation above about the highlighted passage in two or "
-  .. "three concise plain-text sentences suitable as a book annotation, in the "
+  "Summarize our conversation above about the highlighted passage in five to "
+  .. "eight concise plain-text sentences suitable as a book annotation, in the "
   .. "same language as the book or passage. Output plain text only, without "
   .. "markdown, headings, bullet points, or lists."
 

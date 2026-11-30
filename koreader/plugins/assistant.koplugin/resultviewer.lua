@@ -139,7 +139,7 @@ function ResultViewer:init()
     table.insert(rows, {
       {
         id = "annotate",
-        text = gettext("Summarize and annotate"),
+        text = gettext("Save conversation as note"),
         enabled = self.conversation:hasAnswer(),
         callback = function()
           self:summarizeAndAnnotate()
@@ -392,7 +392,7 @@ function ResultViewer:summarizeAndAnnotate()
   assert(self.conversation:hasAnswer(), "cannot annotate without an answer")
   self:runRequest(
     self.annotate_prompt,
-    gettext("Summarize and annotate"),
+    gettext("Save conversation as note"),
     function(summary)
       self.on_annotate(summary)
       self:onExit()

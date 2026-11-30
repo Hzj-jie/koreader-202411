@@ -797,7 +797,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         local Geom = require("ui/geometry")
         readerui.rolling:onGotoPage(10)
 
-        -- 1. Fresh real selection via onHold/onHoldPan/onHoldRelease: Summarize and annotate creates highlight + note and closes.
+        -- 1. Fresh real selection via onHold/onHoldPan/onHoldRelease: Save conversation as note creates highlight + note and closes.
         readerui.highlight:onHold(nil, { pos = Geom:new({ x = 260, y = 60 }) })
         readerui.highlight:onHoldPan(
           nil,
@@ -813,7 +813,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         local viewer = top_titled_widget()
         local annotate_btn = viewer.button_table:getButtonById("annotate")
         assert.is_not_nil(annotate_btn)
-        assert.are.equal(gettext("Summarize and annotate"), annotate_btn.text)
+        assert.are.equal(gettext("Save conversation as note"), annotate_btn.text)
         assert.is_true(viewer.in_flight)
         assert.is_false(annotate_btn.enabled)
         assert.are.equal(1, #sent_reqs)
@@ -837,6 +837,13 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         annotate_btn.callback()
         assert.is_true(viewer.in_flight)
         assert.is_false(annotate_btn.enabled)
+        assert.is_truthy(
+          viewer.scroll_html.html_body:find(
+            gettext("Save conversation as note"),
+            1,
+            true
+          )
+        )
         local body_ann = json.decode(sent_reqs[#sent_reqs].body)
         assert.are.equal(
           s:getAnnotatePrompt(),
