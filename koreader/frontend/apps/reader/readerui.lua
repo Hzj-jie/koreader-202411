@@ -96,6 +96,8 @@ function ReaderUI:registerModule(name, ui_module)
 end
 
 function ReaderUI:init()
+  assert(ReaderUI.instance == nil, "Multiple ReaderUI instances detected!")
+
   -- Default size
   self:mergeSize(Screen:getSize())
 
@@ -556,7 +558,6 @@ function ReaderUI:init()
   --   print("  "..tzone.def.id)
   -- end
 
-  assert(ReaderUI.instance == nil)
   ReaderUI.instance = self
 end
 
