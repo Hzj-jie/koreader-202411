@@ -1098,9 +1098,9 @@ describe("Readerhighlight module", function()
                 top.widget.ok_callback()
               end
               if top.widget.callback then
-                pcall(top.widget.callback, top.widget)
+                top.widget.callback(top.widget)
               end
-              UIManager:close(top.widget)
+              UIManager:closeIfShown(top.widget)
             end
           end
           if item.hold_callback then
@@ -1126,9 +1126,9 @@ describe("Readerhighlight module", function()
               local top = UIManager._window_stack[#UIManager._window_stack]
               if top and top.widget and top.widget ~= readerui then
                 if top.widget.callback then
-                  pcall(top.widget.callback, top.widget)
+                  top.widget.callback(top.widget)
                 end
-                UIManager:close(top.widget)
+                UIManager:closeIfShown(top.widget)
               end
             end
             if item.sub_item_table then
@@ -1328,18 +1328,45 @@ describe("Readerhighlight module", function()
         }
 
         -- Show highlight note dialog with note content
+        local gettext = require("gettext")
         highlight:showHighlightNoteOrDialog(1)
-        local top = UIManager._window_stack[#UIManager._window_stack]
-        assert.is_not_nil(top)
-        if top and top.widget and top.widget.buttons_table then
-          for _, row in ipairs(top.widget.buttons_table) do
-            for _, btn in ipairs(row) do
-              if btn.callback then
-                pcall(btn.callback)
-              end
+        local note_dlg = UIManager:getTopmostVisibleWidget()
+        assert.is_table(note_dlg)
+        assert.is_table(note_dlg.buttons_table)
+
+        -- Trigger Edit highlight first so the annotation still exists
+        local edit_btn, delete_btn
+        for _, row in ipairs(note_dlg.buttons_table) do
+          for _, btn in ipairs(row) do
+            if btn.text == gettext("Edit highlight") then
+              edit_btn = btn
+            elseif btn.text == gettext("Delete highlight") then
+              delete_btn = btn
             end
           end
         end
+        assert.is_table(edit_btn)
+        assert.is_table(delete_btn)
+
+        edit_btn.callback()
+        assert.is_false(UIManager:isWindowWidget(note_dlg))
+        assert.is_table(highlight.edit_highlight_dialog)
+        UIManager:close(highlight.edit_highlight_dialog)
+        highlight.edit_highlight_dialog = nil
+
+        -- Re-open note dialog and trigger Delete highlight
+        highlight:showHighlightNoteOrDialog(1)
+        note_dlg = UIManager:getTopmostVisibleWidget()
+        for _, row in ipairs(note_dlg.buttons_table) do
+          for _, btn in ipairs(row) do
+            if btn.text == gettext("Delete highlight") then
+              btn.callback()
+            end
+          end
+        end
+        assert.is_false(UIManager:isWindowWidget(note_dlg))
+        assert.are.equal(0, #readerui.annotation.annotations)
+
         while #UIManager._window_stack > 0 do
           local w = UIManager._window_stack[#UIManager._window_stack]
           if w and w.widget and w.widget ~= readerui then

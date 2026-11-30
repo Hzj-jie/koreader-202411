@@ -117,8 +117,8 @@ local function setupSunxiLayer(layer, finfo, vinfo)
   layer.info.fb.crop.y = 0
   -- Don't ask me why this needs to be shifted 32 bits to the left... ¯\_(ツ)_/¯
   -- Although it apparently behaves without it, too...
-  layer.info.fb.crop.width = bit.lshift(ffi.cast("uint64_t", vinfo.xres), 32)
-  layer.info.fb.crop.height = bit.lshift(ffi.cast("uint64_t", vinfo.yres), 32)
+  layer.info.fb.crop.width = vinfo.xres * 0x100000000
+  layer.info.fb.crop.height = vinfo.yres * 0x100000000
   layer.info.fb.flags = C.DISP_BF_NORMAL
   layer.info.fb.scan = C.DISP_SCAN_PROGRESSIVE
   layer.info.fb.eotf = C.DISP_EOTF_GAMMA22 -- SDR
@@ -219,7 +219,7 @@ function framebuffer:init()
 
   -- Make sure we never try to map a larger memory region than the fb reports
   assert(
-    self.fb_size <= self._finfo.smem_len or self._finfo.smem <= 0x1000,
+    self.fb_size <= self._finfo.smem_len or self._finfo.smem_len <= 0x1000,
     "computed fb memory region too large"
   )
 
