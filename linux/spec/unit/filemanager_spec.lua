@@ -1219,6 +1219,32 @@ describe("FileManager module", function()
     FileManager.instance:onExit()
   end)
 
+  it(
+    "should reject a second FileManager instance before showing it",
+    function()
+      local filemanager = FileManager:new({
+        dimen = Screen:getSize(),
+        root_path = "spec/unit/data",
+      })
+      finally(function()
+        if FileManager.instance == filemanager then
+          filemanager:onExit()
+        end
+      end)
+
+      local stack_size_before = #UIManager._window_stack
+      assert.error_matches(function()
+        FileManager:new({
+          dimen = Screen:getSize(),
+          root_path = "spec/unit/data",
+        })
+      end, "Multiple FileManager instances detected!")
+
+      assert.are.equal(stack_size_before, #UIManager._window_stack)
+      assert.are.equal(filemanager, FileManager.instance)
+    end
+  )
+
   it("should keep the focused file on restart", function()
     local focused_file = util.realpath("spec/unit/data") .. "/2col.pdf"
     local filemanager = FileManager:new({
