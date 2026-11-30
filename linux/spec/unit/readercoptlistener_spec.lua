@@ -17,13 +17,22 @@ describe("ReaderCoptListener module", function()
   end)
 
   it("should update view_mode using self.ui.view on read settings", function()
+    local view_mode_arg
+    local page_info_arg
+    local int_props = {}
     local mock_doc = {
-      configurable = { view_mode = 0, status_line = 0 },
-      setViewMode = function() end,
-      setPageInfoOverride = function() end,
+      configurable = { view_mode = 1, status_line = 0 },
+      setViewMode = function(_self, mode)
+        view_mode_arg = mode
+      end,
+      setPageInfoOverride = function(_self, info)
+        page_info_arg = info
+      end,
       prop_to_cre_prop = {},
       _document = {
-        setIntProperty = function() end,
+        setIntProperty = function(_self, key, val)
+          int_props[key] = val
+        end,
         setStringProperty = function() end,
       },
     }
@@ -45,9 +54,12 @@ describe("ReaderCoptListener module", function()
       ui = mock_ui,
     })
 
-    if type(listener.onReadSettings) == "function" then
-      listener:onReadSettings({})
-    end
+    listener:onReadSettings({})
+    assert.are.equal("scroll", view_mode_arg)
+    assert.are.equal("scroll", mock_ui.view.view_mode)
+    assert.are.equal("", page_info_arg)
+    assert.are.equal(listener.title, int_props["window.status.title"])
+    assert.are.equal(100, listener.old_battery_level)
   end)
 
   it("should instantiate copt listener module", function()
@@ -64,46 +76,27 @@ describe("ReaderCoptListener module", function()
     doc:close()
   end)
 
-  it("should handle event propagation methods safely", function()
-    local sample_epub = "spec/front/unit/data/leaves.epub"
-    local doc = DocumentRegistry:openDocument(sample_epub)
-    local listener = ReaderCoptListener:new({
-      document = doc,
-      view = {},
-    })
-
-    if type(listener.onSetCreFont) == "function" then
-      listener:onSetCreFont("Noto Sans", 100)
-    end
-
-    if type(listener.onCoptChanged) == "function" then
-      listener:onCoptChanged("copt_key", "copt_val")
-    end
-
-    if type(listener.onSetInterlineSpace) == "function" then
-      listener:onSetInterlineSpace(120)
-    end
-
-    if type(listener.onSetGammaIndex) == "function" then
-      listener:onSetGammaIndex(15)
-    end
-
-    doc:close()
-  end)
-
   it("should handle reader ready and settings callbacks", function()
+    local view_mode_arg
+    local alt_props = {}
     local mock_doc = {
       configurable = { view_mode = 0, status_line = 0 },
-      setViewMode = function() end,
+      setViewMode = function(_self, mode)
+        view_mode_arg = mode
+      end,
       setPageInfoOverride = function() end,
-      prop_to_cre_prop = {},
+      setAltDocumentProp = function(_self, key, val)
+        alt_props[key] = val
+      end,
+      prop_to_cre_prop = { title = "doc.title" },
       _document = {
         setIntProperty = function() end,
         setStringProperty = function() end,
       },
     }
     local mock_ui = {
-      view = { view_mode = "page" },
+      view = { view_mode = "scroll" },
+      doc_props = { display_title = "Custom Title" },
       rolling = {
         updateBatteryState = function()
           return 100
@@ -120,12 +113,13 @@ describe("ReaderCoptListener module", function()
       ui = mock_ui,
     })
 
-    if type(listener.onReadSettings) == "function" then
-      listener:onReadSettings({})
-    end
-    if type(listener.onReaderReady) == "function" then
-      listener:onReaderReady()
-    end
+    listener:onReadSettings({})
+    assert.are.equal("page", view_mode_arg)
+    assert.are.equal("page", mock_ui.view.view_mode)
+    assert.are.equal(100, listener.old_battery_level)
+
+    listener:onReaderReady()
+    assert.are.equal("Custom Title", alt_props.title)
   end)
 
   describe("getAltStatusBarMenu and Header lifecycle", function()

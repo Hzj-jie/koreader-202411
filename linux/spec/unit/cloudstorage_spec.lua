@@ -733,47 +733,40 @@ describe("CloudStorage", function()
         { name = "Server B", type = "webdav", password = "pass" },
       }
 
-      if type(cs.deleteCloudServer) == "function" then
-        cs:deleteCloudServer({
-          text = "Server A",
-          type = "ftp",
-          password = "pass",
-        })
-        assert.are.equal(#mock_settings_obj.cs_servers, 1)
-        assert.are.equal(mock_settings_obj.cs_servers[1].name, "Server B")
-      end
-    end)
-
-    it("should handle setting custom download directory", function()
-      local cs = CloudStorage:new()
-
-      if type(cs.setDownloadDir) == "function" then
-        cs:setDownloadDir("/my/custom/downloads")
-        assert.are.equal(cs.download_dir, "/my/custom/downloads")
-      end
+      cs:deleteCloudServer({
+        text = "Server A",
+        type = "ftp",
+        password = "pass",
+      })
+      assert.are.equal(1, #mock_settings_obj.cs_servers)
+      assert.are.equal("Server B", mock_settings_obj.cs_servers[1].name)
     end)
 
     it("should handle folder creation and file upload", function()
+      local gettext = require("gettext")
       local cs = CloudStorage:new()
       cs.type = "webdav"
       cs.address = "http://example.com"
       cs.username = "user"
       cs.password = "pass"
 
-      if type(cs.createFolder) == "function" then
-        cs:createFolder("/wd_url", "NewFolder")
-      end
+      cs:createFolder("/wd_url")
+      assert.are.equal(1, #mock_uimanager.shown_widgets)
+      local input_dialog = mock_uimanager.shown_widgets[1]
+      assert.is_true(input_dialog.is_input_dialog)
+      assert.are.equal(gettext("New folder"), input_dialog.title)
+      input_dialog.input_text = "NewFolder"
+      input_dialog.buttons[1][2].callback()
+      assert.is_true(mock_webdav.create_folder_called)
 
-      if type(cs.uploadFile) == "function" then
-        cs:uploadFile("/wd_url", "/tmp/local.epub")
-      end
-    end)
-
-    it("should handle dispatcher registration and menu creation", function()
-      local cs = CloudStorage:new()
-      if type(cs.onDispatcherRegisterActions) == "function" then
-        cs:onDispatcherRegisterActions()
-      end
+      mock_uimanager.shown_widgets = {}
+      mock_lfs.files["/tmp/local.epub"] = { size = 100 }
+      cs:uploadFile("/wd_url")
+      assert.are.equal(1, #mock_uimanager.shown_widgets)
+      local path_chooser = mock_uimanager.shown_widgets[1]
+      assert.is_true(path_chooser.is_path_chooser)
+      path_chooser.onConfirm("/tmp/local.epub")
+      assert.is_true(mock_webdav.upload_called)
     end)
   end)
 
