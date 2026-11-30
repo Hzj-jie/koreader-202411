@@ -1081,6 +1081,34 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       os.remove(djvu_copy)
       os.execute("rm -rf " .. djvu_copy:gsub("%.djvu$", ".sdr"))
       assert.is_true(djvu_ok, djvu_err)
+
+      -- 3. Reflowable EPUB page where document:getXPointer() is empty still resolves chapter via current page.
+      local leaves_copy = DataStorage:getDataDir() .. "/assistant_leaves.epub"
+      ffiUtil.copyFile("spec/front/unit/data/leaves.epub", leaves_copy)
+      local leaves_ui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(leaves_copy),
+      })
+      leaves_ui.status.enabled = false
+      local leaves_ok, leaves_err = pcall(function()
+        leaves_ui.rolling:onGotoPage(540)
+        assert.are.equal("", leaves_ui.document:getXPointer())
+        local plugin = Assistant:new({ ui = leaves_ui })
+        local menu_items = {}
+        plugin:addToMainMenu(menu_items)
+        menu_items.ai_assistant.sub_item_table_func()[1].callback()
+        local viewer = top_titled_widget()
+        assert.is_truthy(
+          viewer.conversation
+            :buildContextText()
+            :find("Chapter: A Hand-Mirror", 1, true)
+        )
+        UIManager:close(viewer)
+      end)
+      leaves_ui:onExit()
+      os.remove(leaves_copy)
+      os.execute("rm -rf " .. leaves_copy:gsub("%.epub$", ".sdr"))
+      assert.is_true(leaves_ok, leaves_err)
     end
   )
 end)

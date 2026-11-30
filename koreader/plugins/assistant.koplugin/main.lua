@@ -114,10 +114,7 @@ function Assistant:openBookViewer(file, book_props)
     props = self.ui.bookinfo.getDocProps(file, book_props)
   else
     props = self.ui.doc_props
-    chapters = self.ui.toc:getFullTocTitleByPage(
-      self.ui.paging and self.ui:getCurrentPage()
-        or self.ui.document:getXPointer()
-    )
+    chapters = self.ui.toc:getFullTocTitleByPage(self.ui:getCurrentPage())
   end
   local viewer = ResultViewer:new({
     provider = provider,
