@@ -471,6 +471,7 @@ describe("VocabBuilder plugin", function()
         vb:onShowVocabBuilder()
 
         local sort_widget = nil
+        local toggle_stub = nil
         local orig_show = UIManager.show
         UIManager.show = function(self, widget)
           if widget.title == "Filter words from books" then
@@ -479,6 +480,9 @@ describe("VocabBuilder plugin", function()
           return orig_show(self, widget)
         end
         finally(function()
+          if toggle_stub then
+            toggle_stub:revert()
+          end
           UIManager.show = orig_show
           if sort_widget then
             UIManager:close(sort_widget)
@@ -491,10 +495,7 @@ describe("VocabBuilder plugin", function()
         vb.widget:onShowFilter()
         assert.is_table(sort_widget)
 
-        local toggle_stub = stub(DB, "toggleBookFilter")
-        finally(function()
-          toggle_stub:revert()
-        end)
+        toggle_stub = stub(DB, "toggleBookFilter")
 
         sort_widget.callback()
 
