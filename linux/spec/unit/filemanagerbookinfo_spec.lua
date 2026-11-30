@@ -1,3 +1,100 @@
+describe("BookInfo editSummary real InputDialog layout", function()
+  local BookInfo, Screen, UIManager, gettext
+
+  setup(function()
+    require("commonrequire")
+    BookInfo = require("apps/filemanager/filemanagerbookinfo")
+    Screen = require("device").screen
+    UIManager = require("ui/uimanager")
+    gettext = require("gettext")
+  end)
+
+  it(
+    "uses 30% of screen height in portrait and clamps cleanly above the keyboard in landscape",
+    function()
+      local orig_w = Screen:getWidth()
+      local orig_h = Screen:getHeight()
+      local orig_getWidth = Screen.getWidth
+      local orig_getHeight = Screen.getHeight
+      local shown_dialog
+
+      finally(function()
+        Screen.getWidth = orig_getWidth
+        Screen.getHeight = orig_getHeight
+        if shown_dialog then
+          UIManager:closeIfShown(shown_dialog)
+        end
+        UIManager:quit()
+      end)
+
+      local function open_edit_summary()
+        local instance = BookInfo:new({})
+        instance:editSummary({
+          readTableRef = function(_, key)
+            if key == "summary" then
+              return { rating = 3, note = "Initial Note" }
+            end
+            return {}
+          end,
+        }, {})
+        for i = #UIManager._window_stack, 1, -1 do
+          local w = UIManager._window_stack[i].widget
+          if w.title == gettext("Edit book review") then
+            return w
+          end
+        end
+      end
+
+      -- Portrait (600x800): 30% height fits above the keyboard verbatim.
+      shown_dialog = open_edit_summary()
+      assert.is_not_nil(shown_dialog)
+      assert.are.equal(
+        math.floor(Screen:getHeight() * 0.3),
+        shown_dialog.text_height
+      )
+      assert.are.equal(2, #shown_dialog.buttons)
+      assert.are.equal(
+        gettext("Save review"),
+        shown_dialog.buttons[2][2].text
+      )
+      assert.is_true(
+        shown_dialog.dialog_frame:getSize().h
+          <= Screen:getHeight() - shown_dialog._input_widget:getKeyboardDimen().h
+      )
+      UIManager:close(shown_dialog)
+      shown_dialog = nil
+
+      -- Landscape (800x600): 30% height overflows with rating + action rows, so InputDialog clamps it above the keyboard.
+      Screen.getWidth = function()
+        return orig_h
+      end
+      Screen.getHeight = function()
+        return orig_w
+      end
+      shown_dialog = open_edit_summary()
+      assert.is_not_nil(shown_dialog)
+      assert.are.equal(
+        math.floor(Screen:getHeight() * 0.3),
+        shown_dialog.orig_text_height
+      )
+      assert.is_true(
+        shown_dialog.text_height < math.floor(Screen:getHeight() * 0.3)
+      )
+      assert.are.equal(2, #shown_dialog.buttons)
+      assert.are.equal(
+        gettext("Save review"),
+        shown_dialog.buttons[2][2].text
+      )
+      assert.is_true(
+        shown_dialog.dialog_frame:getSize().h
+          <= Screen:getHeight() - shown_dialog._input_widget:getKeyboardDimen().h
+      )
+      UIManager:close(shown_dialog)
+      shown_dialog = nil
+    end
+  )
+end)
+
 describe("BookInfo", function()
   local BookInfo
   local mock_widget_container = {}
@@ -1337,6 +1434,10 @@ describe("BookInfo", function()
         local dialog_args = mock_input_dialog.new.calls[1].refs[2]
         assert.are.equal("Edit book review", dialog_args.title)
         assert.are.equal("Initial Note", dialog_args.input)
+        assert.are.equal(
+          math.floor(require("device").screen:getHeight() * 0.3),
+          dialog_args.text_height
+        )
 
         local row = dialog_args.buttons[1]
         assert.are.equal(9, #row)
