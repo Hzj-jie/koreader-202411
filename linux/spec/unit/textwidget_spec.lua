@@ -230,8 +230,25 @@ describe("TextWidget", function()
     })
 
     local bb = Blitbuffer.new(200, 50)
+    finally(function()
+      bb:free()
+    end)
+    bb:fill(Blitbuffer.COLOR_WHITE)
     tw:paintTo(bb, 0, 0)
-    bb:free()
+    local size = tw:getSize()
+    local has_drawn_pixel = false
+    for x = 0, math.min(size.w, 200) - 1 do
+      for y = 0, math.min(size.h, 50) - 1 do
+        if bb:getPixel(x, y) ~= Blitbuffer.COLOR_WHITE then
+          has_drawn_pixel = true
+          break
+        end
+      end
+      if has_drawn_pixel then
+        break
+      end
+    end
+    assert.is_true(has_drawn_pixel)
   end)
 
   it("should paint to blitbuffer with xtext", function()
@@ -244,8 +261,25 @@ describe("TextWidget", function()
     })
 
     local bb = Blitbuffer.new(200, 50)
+    finally(function()
+      bb:free()
+    end)
+    bb:fill(Blitbuffer.COLOR_WHITE)
     tw:paintTo(bb, 0, 0)
-    bb:free()
+    local size = tw:getSize()
+    local has_drawn_pixel = false
+    for x = 0, math.min(size.w, 200) - 1 do
+      for y = 0, math.min(size.h, 50) - 1 do
+        if bb:getPixel(x, y) ~= Blitbuffer.COLOR_WHITE then
+          has_drawn_pixel = true
+          break
+        end
+      end
+      if has_drawn_pixel then
+        break
+      end
+    end
+    assert.is_true(has_drawn_pixel)
   end)
 
   it("should free and onClose cleanly", function()

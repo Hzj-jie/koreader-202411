@@ -21,7 +21,15 @@ describe("Cache module", function()
   end)
 
   it("should clear cache", function()
+    local CacheItem = require("cacheitem")
+    DocCache:insert("clear_test_key", CacheItem:new({ size = 16 }))
+    assert.is_not_nil(DocCache:check("clear_test_key"))
+    assert.is_true(DocCache.cache:used_slots() >= 1)
+
     DocCache:clear()
+    assert.is_nil(DocCache:check("clear_test_key"))
+    assert.are.equal(0, DocCache.cache:used_slots())
+    assert.are.equal(0, DocCache.cache:used_size())
   end)
 
   it(
@@ -33,36 +41,62 @@ describe("Cache module", function()
   )
 
   it("should serialize blitbuffer", function()
+    finally(function()
+      DocCache:clear()
+    end)
     for pageno = 1, math.min(max_page, doc.info.number_of_pages) do
-      doc:renderPage(pageno, nil, 1, 0, 1.0)
+      local tile = doc:renderPage(pageno, nil, 1, 0, 1.0)
+      assert.is_not_nil(tile)
+      assert.is_true(DocCache.cache:used_slots() >= 1)
+      assert.is_true(DocCache.cache:used_size() > 0)
       DocCache:serialize()
     end
     DocCache:clear()
+    assert.are.equal(0, DocCache.cache:used_slots())
   end)
 
   it("should deserialize blitbuffer", function()
+    finally(function()
+      DocCache:clear()
+    end)
     for pageno = 1, math.min(max_page, doc.info.number_of_pages) do
       doc:hintPage(pageno, 1, 0, 1.0, 0)
+      assert.is_true(DocCache.cache:used_slots() >= 1)
     end
     DocCache:clear()
+    assert.are.equal(0, DocCache.cache:used_slots())
   end)
 
   it("should serialize koptcontext", function()
     doc.configurable.text_wrap = 1
+    finally(function()
+      doc.configurable.text_wrap = 0
+      DocCache:clear()
+    end)
     for pageno = 1, math.min(max_page, doc.info.number_of_pages) do
-      doc:renderPage(pageno, nil, 1, 0, 1.0)
-      doc:getPageDimensions(pageno)
+      local tile = doc:renderPage(pageno, nil, 1, 0, 1.0)
+      local dim = doc:getPageDimensions(pageno)
+      assert.is_not_nil(tile)
+      assert.is_table(dim)
+      assert.is_true(dim.w > 0 and dim.h > 0)
+      assert.is_true(DocCache.cache:used_slots() >= 1)
       DocCache:serialize()
     end
     DocCache:clear()
-    doc.configurable.text_wrap = 0
+    assert.are.equal(0, DocCache.cache:used_slots())
   end)
 
   it("should deserialize koptcontext", function()
+    finally(function()
+      DocCache:clear()
+    end)
     for pageno = 1, math.min(max_page, doc.info.number_of_pages) do
-      doc:renderPage(pageno, nil, 1, 0, 1.0)
+      local tile = doc:renderPage(pageno, nil, 1, 0, 1.0)
+      assert.is_not_nil(tile)
+      assert.is_true(DocCache.cache:used_slots() >= 1)
     end
     DocCache:clear()
+    assert.are.equal(0, DocCache.cache:used_slots())
   end)
 
   describe("disk cache fallback", function()
@@ -625,19 +659,22 @@ describe("Cache unit behavior", function()
     local cached_filename = tmp_dir .. "/" .. md5(test_key)
     assert.is_not_nil(item:dump(cached_filename))
 
+    local loaded
     finally(function()
+      if loaded and loaded.bb then
+        loaded.bb:free()
+      end
       bb:free()
       os.remove(cached_filename)
       lfs.rmdir(tmp_dir)
     end)
 
     c:refreshSnapshot()
-    local loaded = c:check(test_key, TileCacheItem)
+    loaded = c:check(test_key, TileCacheItem)
     assert.is_not_nil(loaded)
     assert.are.equal(1, loaded.pageno)
     assert.are.same({ x = 0, y = 0, w = 10, h = 10 }, loaded.excerpt)
     assert.is_not_nil(loaded.bb)
-    loaded.bb:free()
   end)
 
   it("purges truncated zstd on-disk cache file and returns nil", function()

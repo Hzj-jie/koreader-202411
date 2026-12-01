@@ -80,6 +80,7 @@ describe("ReaderWikipedia module", function()
     it(
       "should open lookup input dialog and handle cancel and search buttons",
       function()
+        local UIManager = require("ui/uimanager")
         local mock_ui = {
           menu = {
             registerToMainMenu = function() end,
@@ -88,6 +89,12 @@ describe("ReaderWikipedia module", function()
         local wiki = ReaderWikipedia:new({
           ui = mock_ui,
         })
+        finally(function()
+          while #UIManager._window_stack > 0 do
+            local top = UIManager._window_stack[#UIManager._window_stack].widget
+            UIManager:close(top)
+          end
+        end)
 
         wiki:lookupInput()
         assert.is_not_nil(wiki.input_dialog)
@@ -96,11 +103,7 @@ describe("ReaderWikipedia module", function()
 
         wiki:lookupInput()
         local search_btn = wiki.input_dialog.buttons[1][2]
-        wiki.input_dialog._input_widget = {
-          getText = function()
-            return ""
-          end,
-        }
+        wiki.input_dialog:setInputText("")
         search_btn.callback()
       end
     )
@@ -108,6 +111,31 @@ describe("ReaderWikipedia module", function()
     it(
       "should exercise wikipedia settings submenus and widget callbacks",
       function()
+        local UIManager = require("ui/uimanager")
+        local setting_keys = {
+          "wikipedia_languages",
+          "wikipedia_save_dir",
+          "wikipedia_save_in_book_dir",
+          "wikipedia_epub_include_images",
+          "wikipedia_epub_highres_images",
+          "wikipedia_disable_history",
+          "wikipedia_show_image",
+          "wikipedia_show_more_images",
+        }
+        local orig_settings = {}
+        for _, key in ipairs(setting_keys) do
+          orig_settings[key] = G_reader_settings:read(key)
+        end
+        finally(function()
+          while #UIManager._window_stack > 0 do
+            local top = UIManager._window_stack[#UIManager._window_stack].widget
+            UIManager:close(top)
+          end
+          for _, key in ipairs(setting_keys) do
+            G_reader_settings:save(key, orig_settings[key])
+          end
+        end)
+
         local shown_widgets = {}
         local mock_ui = {
           menu = {
@@ -119,6 +147,7 @@ describe("ReaderWikipedia module", function()
         })
         wiki.showWidget = function(self, w)
           table.insert(shown_widgets, w)
+          UIManager:show(w)
         end
 
         local menu_items = {}
@@ -126,45 +155,67 @@ describe("ReaderWikipedia module", function()
 
         local settings = menu_items.wikipedia_settings.sub_item_table
         assert.is_table(settings)
-        local mock_menu = { updateItems = function() end }
+        local update_calls = 0
+        local mock_menu = {
+          updateItems = function()
+            update_calls = update_calls + 1
+          end,
+        }
+        local callbacks_run = 0
+        local sub_callbacks_run = 0
 
         for _, item in ipairs(settings) do
           if item.text_func then
-            pcall(item.text_func)
+            local text = item.text_func()
+            assert.is_string(text)
+            assert.is_true(#text > 0)
           end
           if item.enabled_func then
-            pcall(item.enabled_func)
+            assert.is_boolean(item.enabled_func())
           end
           if item.checked_func then
-            pcall(item.checked_func)
+            assert.is_boolean(item.checked_func())
           end
           if item.callback then
-            pcall(item.callback, mock_menu)
+            callbacks_run = callbacks_run + 1
+            item.callback(mock_menu)
           end
           if item.sub_item_table then
             for _, sub in ipairs(item.sub_item_table) do
               if sub.checked_func then
-                pcall(sub.checked_func)
+                assert.is_boolean(sub.checked_func())
               end
               if sub.callback then
-                pcall(sub.callback)
+                sub_callbacks_run = sub_callbacks_run + 1
+                sub.callback()
               end
             end
           end
         end
 
+        assert.is_true(callbacks_run >= 5)
+        assert.are.equal(6, sub_callbacks_run)
+        assert.are.equal(2, #shown_widgets)
+        assert.is_false(G_reader_settings:read("wikipedia_show_image"))
+        assert.is_false(G_reader_settings:read("wikipedia_show_more_images"))
+        assert.is_true(G_reader_settings:read("wikipedia_save_in_book_dir"))
+        assert.is_true(G_reader_settings:read("wikipedia_disable_history"))
+
+        local widget_actions = 0
         for _, w in ipairs(shown_widgets) do
           if w.ok_callback then
-            pcall(w.ok_callback)
+            widget_actions = widget_actions + 1
+            w.ok_callback()
+            UIManager:close(w)
           end
-          if w.buttons and w.buttons[1] then
-            for _, btn in ipairs(w.buttons[1]) do
-              if btn.callback then
-                pcall(btn.callback)
-              end
-            end
+          if w.buttons and w.buttons[1] and w.buttons[1][2] then
+            widget_actions = widget_actions + 1
+            w.buttons[1][2].callback()
           end
         end
+        assert.are.equal(2, widget_actions)
+        assert.are.equal(1, update_calls)
+        assert.is_table(G_reader_settings:read("wikipedia_languages"))
       end
     )
   end)
