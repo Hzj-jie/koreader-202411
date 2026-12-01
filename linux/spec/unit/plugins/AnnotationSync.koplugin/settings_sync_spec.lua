@@ -596,6 +596,27 @@ describe("AnnotationSync Settings Synchronization", function()
         data.Me.settings["reader:auto_standby_timeout_seconds"]
       )
     end)
+
+    it("push: skips non-string or non-table entries from corrupted remote JSON", function()
+      finally(function()
+        G_reader_settings:delete("auto_standby_timeout_seconds")
+      end)
+      G_reader_settings:save("auto_standby_timeout_seconds", 42)
+      sync_instance.settings.selected_settings =
+        { ["reader:auto_standby_timeout_seconds"] = true }
+
+      local uploads = with_cloud(200, '[123, {"settings":{"reader:x":1}}]', nil, function()
+        sync_instance.manager:pushSettings()
+      end)
+
+      assert.is_equal(1, #uploads)
+      local data = json.decode(uploads[1])
+      assert.is_not_nil(data.Me)
+      assert.is_nil(data[1])
+      assert.is_nil(data["1"])
+      assert.is_nil(data[2])
+      assert.is_nil(data["2"])
+    end)
   end)
 
   describe("settings pull menus keep open during interaction", function()
@@ -693,5 +714,75 @@ describe("AnnotationSync Settings Synchronization", function()
         end
       end
     )
+
+    it("tolerates corrupted remote settings_sync.json arrays, timestamps, and setting keys", function()
+      local gettext = require("gettext")
+      local utils = require("plugins/AnnotationSync.koplugin/utils")
+      local shown_menus = {}
+      local shown_msgs = {}
+      local old_show = UIManager.show
+      local old_show_msg = utils.show_msg
+      finally(function()
+        UIManager.show = old_show
+        utils.show_msg = old_show_msg
+        G_reader_settings:delete("test_pull_w14")
+        for _, m in ipairs(shown_menus) do
+          UIManager:closeIfShown(m)
+        end
+      end)
+
+      UIManager.show = function(this, widget)
+        if widget.item_table then
+          table.insert(shown_menus, widget)
+        end
+        return old_show(this, widget)
+      end
+      utils.show_msg = function(msg)
+        table.insert(shown_msgs, msg)
+      end
+
+      assert.is_nil(sync_instance.manager:parseSettingKey(123))
+
+      -- Non-table settings_map or array with only invalid entries falls back cleanly.
+      menus.show_devices_menu(sync_instance, "bad")
+      menus.show_devices_menu(sync_instance, { 1, 2 })
+      menus.show_differing_settings_menu(sync_instance, "Other", "bad", nil)
+      assert.are.same({
+        gettext("No other devices found in cloud settings."),
+        gettext("No other devices found in cloud settings."),
+        gettext("No differing settings found for this device."),
+      }, shown_msgs)
+
+      -- Corrupted sibling device entry, table timestamp, and numeric setting key array entry.
+      menus.show_devices_menu(sync_instance, {
+        123,
+        bad_num = 123,
+        other_bad_settings = {
+          timestamp = "2026-10-09",
+          settings = "bad",
+        },
+        other_dev = {
+          timestamp = { bad = true },
+          settings = {
+            [1] = "reader:foo",
+            ["reader:test_pull_w14"] = 99,
+          },
+        },
+      })
+      assert.are.equal(1, #shown_menus)
+      local devices_menu = shown_menus[1]
+      assert.are.equal(2, #devices_menu.item_table)
+      assert.are.equal("other_bad_settings (2026-10-09)", devices_menu.item_table[1].text)
+      assert.are.equal("other_dev (unknown)", devices_menu.item_table[2].text)
+
+      devices_menu:onMenuSelect(devices_menu.item_table[1])
+      assert.are.equal(
+        gettext("No differing settings found for this device."),
+        shown_msgs[#shown_msgs]
+      )
+
+      devices_menu:onMenuSelect(devices_menu.item_table[2])
+      assert.are.equal(2, #shown_menus)
+    end)
   end)
 end)
