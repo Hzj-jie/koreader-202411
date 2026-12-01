@@ -1211,7 +1211,7 @@ describe("BackgroundRunner widget tests", function()
       assert.are.equal(orig_standby, UIManager._prevent_standby_count)
 
       ffiUtil.runInSubProcess = function()
-        return 7777, 101
+        return 7777, nil
       end
       ffiUtil.isSubProcessDone = function()
         return true
