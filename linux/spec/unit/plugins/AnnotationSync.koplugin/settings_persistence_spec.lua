@@ -180,4 +180,54 @@ describe("AnnotationSync Settings Persistence", function()
       sync_instance.settings.sync_server.url
     )
   end)
+
+  it(
+    "sanitizes corrupted selected_settings, sync_server, and device_name on init",
+    function()
+      G_reader_settings:save(sync_instance.plugin_id, {
+        selected_settings = "not-a-table",
+        sync_server = 123,
+        device_name = { "corrupted" },
+      })
+
+      sync_instance:init()
+
+      assert.are.same({}, sync_instance.settings.selected_settings)
+      assert.is_nil(sync_instance.settings.sync_server)
+      assert.is_nil(sync_instance.settings.device_name)
+
+      local Device = require("device")
+      assert.are.equal(
+        Device.model or "unknown",
+        sync_instance.manager:getDeviceName()
+      )
+
+      local menu_items = {}
+      sync_instance:addToMainMenu(menu_items)
+      local settings_menu = menu_items.annotation_sync_plugin.sub_item_table[1]
+      local last_item =
+        settings_menu.sub_item_table[#settings_menu.sub_item_table]
+      assert.has_no.errors(function()
+        last_item.text_func()
+      end)
+    end
+  )
+
+  it(
+    "ignores non-table and non-string legacy cloud_server_object values on init",
+    function()
+      local plugin_settings = G_reader_settings:read(sync_instance.plugin_id)
+        or {}
+      plugin_settings.sync_server = nil
+      G_reader_settings:save(sync_instance.plugin_id, plugin_settings)
+
+      G_reader_settings:save("cloud_server_object", '"123"')
+      sync_instance:init()
+      assert.is_nil(sync_instance.settings.sync_server)
+
+      G_reader_settings:save("cloud_server_object", 123)
+      sync_instance:init()
+      assert.is_nil(sync_instance.settings.sync_server)
+    end
+  )
 end)

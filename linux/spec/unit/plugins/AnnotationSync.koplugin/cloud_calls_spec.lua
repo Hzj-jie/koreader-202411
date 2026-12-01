@@ -434,4 +434,43 @@ describe("AnnotationSync cloud calls and remote operations", function()
     assert.is_false(res_success)
     assert.is_nil(res_data)
   end)
+
+  it(
+    "aborts settings push without crashing when writing merged settings fails",
+    function()
+      local json_path = test_data_dir .. "/settings_push_disk_full.json"
+      local initial_data = { Me = { settings = { x = 2 } } }
+      util.writeToFile(json.encode(initial_data), json_path)
+
+      local orig_write = util.writeToFile
+      finally(function()
+        util.writeToFile = orig_write
+      end)
+
+      SyncService.sync = function(_, path, sync_cb, _, finish_cb)
+        local income_path =
+          test_data_dir .. "/settings_push_disk_full_income.json"
+        orig_write(
+          json.encode({ Other = { timestamp = "t", settings = { y = 1 } } }),
+          income_path
+        )
+        util.writeToFile = function()
+          return false, "No space left on device"
+        end
+        local sync_res = sync_cb(path, nil, income_path, 200)
+        util.writeToFile = orig_write
+        os.remove(income_path)
+        finish_cb(sync_res)
+      end
+
+      local completed_res = nil
+      remote.push_settings(widget(), json_path, function(res)
+        completed_res = res
+      end)
+
+      assert.is_false(completed_res)
+      local preserved = utils.read_json(json_path)
+      assert.are.same(initial_data, preserved)
+    end
+  )
 end)

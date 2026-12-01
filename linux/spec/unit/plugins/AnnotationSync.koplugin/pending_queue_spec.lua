@@ -470,4 +470,76 @@ describe("AnnotationSync pending queue", function()
       assert.is_nil(menu.item_table[2].dim)
     end
   )
+
+  it(
+    "filters non-string and empty entries from corrupted changed_documents array",
+    function()
+      local valid_path = test_data_dir .. "/valid_arr.epub"
+      local fh = assert(io.open(manager:changedDocumentsFile(), "w"))
+      fh:write(
+        string.format(
+          "return { 123, false, '', {}, %q }\n",
+          valid_path
+        )
+      )
+      fh:close()
+
+      assert.are.same({ valid_path }, manager:_loadChangedDocuments())
+
+      local shown_widgets = {}
+      local orig_show = UIManager.show
+      UIManager.show = function(ui_mgr, widget, ...)
+        table.insert(shown_widgets, widget)
+        return orig_show(ui_mgr, widget, ...)
+      end
+      finally(function()
+        UIManager.show = orig_show
+        for _, w in ipairs(shown_widgets) do
+          UIManager:closeIfShown(w)
+        end
+      end)
+
+      menus.show_pending_documents(sync_instance)
+      local menu = shown_widgets[1]
+      assert.is_not_nil(menu)
+      assert.are.equal(1, #menu.item_table)
+      assert.are.equal("valid_arr.epub", menu.item_table[1].text)
+    end
+  )
+
+  it(
+    "filters non-string and falsy entries from corrupted legacy changed_documents map",
+    function()
+      local valid_path = test_data_dir .. "/valid_map.epub"
+      local fh = assert(io.open(manager:changedDocumentsFile(), "w"))
+      fh:write(
+        string.format(
+          "return { [2] = true, [''] = true, ['/ignored.epub'] = false, [%q] = true }\n",
+          valid_path
+        )
+      )
+      fh:close()
+
+      assert.are.same({ valid_path }, manager:_loadChangedDocuments())
+
+      local shown_widgets = {}
+      local orig_show = UIManager.show
+      UIManager.show = function(ui_mgr, widget, ...)
+        table.insert(shown_widgets, widget)
+        return orig_show(ui_mgr, widget, ...)
+      end
+      finally(function()
+        UIManager.show = orig_show
+        for _, w in ipairs(shown_widgets) do
+          UIManager:closeIfShown(w)
+        end
+      end)
+
+      menus.show_pending_documents(sync_instance)
+      local menu = shown_widgets[1]
+      assert.is_not_nil(menu)
+      assert.are.equal(1, #menu.item_table)
+      assert.are.equal("valid_map.epub", menu.item_table[1].text)
+    end
+  )
 end)

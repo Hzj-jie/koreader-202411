@@ -68,11 +68,9 @@ function SyncManager:getRemainingCooldown(file)
 end
 
 function SyncManager:getDeviceName()
-  if
-    self.plugin.settings.device_name
-    and self.plugin.settings.device_name ~= ""
-  then
-    return self.plugin.settings.device_name
+  local device_name = self.plugin.settings.device_name
+  if type(device_name) == "string" and device_name ~= "" then
+    return device_name
   end
   return Device.model or "unknown"
 end
@@ -131,15 +129,22 @@ function SyncManager:_loadChangedDocuments()
   if not ok or type(docs) ~= "table" then
     return {}
   end
+  local list = {}
   if docs[1] == nil then
     -- Older versions wrote a map: { [file] = true }.
-    local list = {}
-    for file in pairs(docs) do
-      table.insert(list, file)
+    for file, enabled in pairs(docs) do
+      if enabled and type(file) == "string" and file ~= "" then
+        table.insert(list, file)
+      end
     end
-    return list
+  else
+    for _, file in ipairs(docs) do
+      if type(file) == "string" and file ~= "" then
+        table.insert(list, file)
+      end
+    end
   end
-  return docs
+  return list
 end
 
 function SyncManager:_movePendingDocumentToBack(file)
@@ -206,14 +211,32 @@ function SyncManager:_startSync(file, trigger, trash)
       end
       local snapshot_path = json_path .. SNAPSHOT_SUFFIX
       local snapshot_content = assert(util.readFromFile(json_path, "r"))
-      assert(util.writeToFile(snapshot_content, snapshot_path))
+      local ok_snap, snap_err =
+        util.writeToFile(snapshot_content, snapshot_path)
+      if not ok_snap then
+        logger.warn(
+          "AnnotationSync: Failed to write snapshot cache",
+          snapshot_path,
+          snap_err
+        )
+        return { file = file, json_path = json_path, success = false }
+      end
 
       if trash then
         local payload = json.decode(snapshot_content)
         for _, tomb in ipairs(trash) do
           table.insert(payload, tomb)
         end
-        assert(util.writeToFile(json.encode(payload), json_path))
+        local ok_trash, trash_err =
+          util.writeToFile(json.encode(payload), json_path)
+        if not ok_trash then
+          logger.warn(
+            "AnnotationSync: Failed to write trash payload to",
+            json_path,
+            trash_err
+          )
+          return { file = file, json_path = json_path, success = false }
+        end
       end
 
       local sync_success = false
@@ -226,10 +249,20 @@ function SyncManager:_startSync(file, trigger, trash)
           function(success, _, uploaded_json)
             sync_success = success
             if uploaded_json then
-              uploaded = true
-              assert(
-                util.writeToFile(uploaded_json, json_path .. UPLOADED_SUFFIX)
-              )
+              local uploaded_path = json_path .. UPLOADED_SUFFIX
+              local ok_up, up_err =
+                util.writeToFile(uploaded_json, uploaded_path)
+              if ok_up then
+                uploaded = true
+              else
+                logger.warn(
+                  "AnnotationSync: Failed to write uploaded cache",
+                  uploaded_path,
+                  up_err
+                )
+                sync_success = false
+                uploaded = false
+              end
             end
           end,
           cached_path
@@ -264,6 +297,7 @@ function SyncManager:_startSync(file, trigger, trash)
           or nil
       end
       if item.json_path then
+        os.remove(item.json_path)
         os.remove(item.json_path .. SNAPSHOT_SUFFIX)
         os.remove(item.json_path .. UPLOADED_SUFFIX)
       end
@@ -442,7 +476,7 @@ function SyncManager:_applyBackgroundSync(
         local sync_base = utils.read_json(self:getSyncCachePath(file))
         if sync_base then
           for _, v in ipairs(sync_base) do
-            if not v.deleted then
+            if ReaderAnnotation.isValidItem(v) and not v.deleted then
               had_annotations = true
               break
             end
@@ -509,10 +543,11 @@ end
 
 function SyncManager:getSyncCachePath(file)
   local cand = docsettings:getCustomLocationCandidate(file)
-  if not cand then
+  local filename = cand and self:_getAnnotationFilename(file)
+  if not filename then
     return nil
   end
-  return cand.dir .. "/" .. self:_getAnnotationFilename(file) .. ".sync"
+  return cand.dir .. "/" .. filename .. ".sync"
 end
 
 -- Refreshes the local sync JSON file with latest memory/sidecar state in /tmp
@@ -522,11 +557,11 @@ function SyncManager:_writeAnnotationsJSON(document)
   assert(file, "document and document.file must exist")
 
   local tmp_dir = DataStorage:getTmpDir()
-  if not tmp_dir then
+  local filename = tmp_dir and self:_getAnnotationFilename(file)
+  if not filename then
     return false
   end
 
-  local filename = self:_getAnnotationFilename(file)
   return annotations.write_annotations_json(
     self:getAnnotationsForDocument(document),
     tmp_dir,
@@ -634,7 +669,7 @@ function SyncManager:getDeletedAnnotations(document)
 
   local deleted = {}
   for _, v in pairs(map) do
-    if v.deleted and not is_active(v) then
+    if ReaderAnnotation.isValidItem(v) and v.deleted and not is_active(v) then
       table.insert(deleted, v)
     end
   end
@@ -745,16 +780,18 @@ function SyncManager:pushSettings()
 end
 
 function SyncManager:parseSettingKey(key)
+  if type(key) ~= "string" then
+    return nil
+  end
   local domain, full_key = key:match("^([^:]+):(.*)$")
-  if
-    domain
-    and full_key ~= ""
-    and (
-      domain == "reader"
-      or domain == "defaults"
-      or domain:match("^settings/")
-    )
-  then
+  if not domain or not full_key:find("[^.]") then
+    return nil
+  end
+  if domain == "reader" or domain == "defaults" then
+    return domain, full_key
+  end
+  local name = domain:match("^settings/([^/\\]+)$")
+  if name and name ~= "." and name ~= ".." and not name:find("%z") then
     return domain, full_key
   end
   return nil
@@ -769,7 +806,9 @@ function SyncManager:getLocalSettingValue(key, caches)
       local active_reader_path = DataStorage:getDataDir()
         .. READER_SETTINGS_FILE
       local ok, active_reader = pcall(dofile, active_reader_path)
-      caches.reader = ok and active_reader or {}
+      caches.reader = (ok and type(active_reader) == "table")
+          and active_reader
+        or {}
     end
     return utils.get_nested_value(caches.reader, full_key)
   elseif domain == "defaults" then
@@ -778,20 +817,22 @@ function SyncManager:getLocalSettingValue(key, caches)
       local active_defaults_path = DataStorage:getDataDir()
         .. CUSTOM_DEFAULTS_FILE
       local ok, active_defaults = pcall(dofile, active_defaults_path)
-      caches.defaults = ok and active_defaults or {}
+      caches.defaults = (ok and type(active_defaults) == "table")
+          and active_defaults
+        or {}
     end
     return utils.get_nested_value(caches.defaults, full_key)
   else
-    local settings_name = domain:sub(10)
-    if caches[settings_name] == nil then
+    if caches[domain] == nil then
+      local settings_name = domain:sub(10)
       local filepath = DataStorage:getSettingsDir()
         .. "/"
         .. settings_name
         .. ".lua"
       local ok, a_tbl = pcall(dofile, filepath)
-      caches[settings_name] = ok and a_tbl or false
+      caches[domain] = (ok and type(a_tbl) == "table") and a_tbl or false
     end
-    local tbl = caches[settings_name]
+    local tbl = caches[domain]
     if tbl then
       return utils.get_nested_value(tbl, full_key)
     end

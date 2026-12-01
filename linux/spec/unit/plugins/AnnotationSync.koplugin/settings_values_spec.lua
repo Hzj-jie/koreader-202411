@@ -712,4 +712,65 @@ describe("AnnotationSync settings values and pull menus", function()
       )
     end
   )
+
+  it(
+    "rejects traversal or empty settings filenames and dot-only keys, and isolates caches by domain",
+    function()
+      local escaped_path = DataStorage:getDataDir() .. "/escaped_w14.lua"
+      local settings_reader_path = DataStorage:getSettingsDir() .. "/reader.lua"
+      local settings_bad_path = DataStorage:getSettingsDir() .. "/corrupt_non_tbl.lua"
+      finally(function()
+        os.remove(escaped_path)
+        os.remove(settings_reader_path)
+        os.remove(settings_bad_path)
+        G_reader_settings:delete("zz_w14_font")
+        G_reader_settings:flush()
+      end)
+
+      for _, bad_key in ipairs({
+        "settings/:foo",
+        "settings/.:foo",
+        "settings/..:foo",
+        "settings/../escaped_w14:k",
+        "settings/nested/sub:k",
+        "settings/nested\\sub:k",
+        "settings/zero\0name:k",
+        "reader:.",
+        "reader:...",
+        "reader:",
+      }) do
+        assert.is_nil(manager:parseSettingKey(bad_key))
+      end
+
+      assert.are.same(
+        { "settings/foo.bar", "k" },
+        { manager:parseSettingKey("settings/foo.bar:k") }
+      )
+
+      -- Writing via traversal path must error and never create files outside settings/.
+      assert.has_error(function()
+        manager:writeLocalSettingValue("settings/../escaped_w14:k", 1)
+      end)
+      assert.is_nil(
+        require("libs/libkoreader-lfs").attributes(escaped_path, "mode")
+      )
+
+      -- Missing settings/reader must not poison caches.reader.
+      G_reader_settings:save("zz_w14_font", 42)
+      G_reader_settings:flush()
+      local caches = {}
+      assert.is_nil(
+        manager:getLocalSettingValue("settings/reader:zz_w14_font", caches)
+      )
+      assert.are.equal(42, manager:getLocalSettingValue("reader:zz_w14_font", caches))
+
+      -- Corrupted non-table plugin settings file returns nil safely.
+      local f = assert(io.open(settings_bad_path, "w"))
+      f:write("return 123")
+      f:close()
+      assert.is_nil(
+        manager:getLocalSettingValue("settings/corrupt_non_tbl:k", {})
+      )
+    end
+  )
 end)
