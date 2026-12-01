@@ -523,9 +523,10 @@ end
 
 function VirtualKeyPopup:onClose()
   self:free()
-  UIManager:setDirty(nil, function()
-    return "ui", self.dimen
-  end)
+end
+
+function VirtualKeyPopup:paintTo(bb, x, y)
+  self[1]:paintTo(bb, x + self.dimen.x, y + self.dimen.y)
 end
 
 function VirtualKeyPopup:init()
@@ -727,7 +728,6 @@ function VirtualKeyPopup:init()
     }),
   })
   keyboard_frame.dimen = keyboard_frame:getSize()
-  self.dimen = keyboard_frame.dimen
 
   self.ges_events.TapClose = {
     GestureRange:new({
@@ -757,23 +757,25 @@ function VirtualKeyPopup:init()
   end
 
   self[1] = keyboard_frame
-  self:mergeSize(Screen:getSize())
-  self.dimen.x = parent_key:getSize().x - offset_x
-  self.dimen.y = parent_key:getSize().y - offset_y
+  self:mergeSize(keyboard_frame:getSize())
+  self:mergePosition(
+    parent_key:getSize().x - offset_x,
+    parent_key:getSize().y - offset_y
+  )
   if self.dimen.x < 0 then
     self.dimen.x = 0
     -- We effectively move the popup, which means the key underneath our finger may no longer *exactly* be parent_key.
     -- Make sure we won't close the popup right away, as that would risk being a *different* key, in order to make that less confusing.
     parent_key.ignore_key_release = true
-  elseif self.dimen.x + keyboard_frame:getSize().w > Screen:getWidth() then
-    self.dimen.x = Screen:getWidth() - keyboard_frame:getSize().w
+  elseif self.dimen.x + self.dimen.w > Screen:getWidth() then
+    self.dimen.x = Screen:getWidth() - self.dimen.w
     parent_key.ignore_key_release = true
   end
   if self.dimen.y < 0 then
     self.dimen.y = 0
     parent_key.ignore_key_release = true
-  elseif self.dimen.y + keyboard_frame:getSize().h > Screen:getHeight() then
-    self.dimen.y = Screen:getHeight() - keyboard_frame:getSize().h
+  elseif self.dimen.y + self.dimen.h > Screen:getHeight() then
+    self.dimen.y = Screen:getHeight() - self.dimen.h
     parent_key.ignore_key_release = true
   end
 

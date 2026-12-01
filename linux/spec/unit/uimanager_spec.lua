@@ -1566,4 +1566,116 @@ describe("UIManager spec", function()
       assert.is_nil(UIManager._entered_poweroff_stage)
     end)
   end)
+
+  describe("window paint coordinates and refresh scheduling", function()
+    it(
+      "paints top-level windows at window origin even when getSize has moved coordinates",
+      function()
+        local Geom = require("ui/geometry")
+        local paint_coords = {}
+        local child_paint_coords = {}
+        local child = Widget:new({
+          dimen = Geom:new({ x = 30, y = 40, w = 20, h = 20 }),
+          paintTo = function(_, _, x, y)
+            table.insert(child_paint_coords, { x = x, y = y })
+          end,
+        })
+        local moved_dimen = Geom:new({ x = 50, y = 80, w = 100, h = 60 })
+        local win = Widget:new({
+          child,
+          getSize = function()
+            return moved_dimen
+          end,
+          paintTo = function(_, _, x, y)
+            table.insert(paint_coords, { x = x, y = y })
+          end,
+        })
+        UIManager:show(win)
+        finally(function()
+          UIManager:close(win)
+          UIManager:clearRenderStack()
+        end)
+
+        UIManager:_repaintDirtyWidgets()
+        UIManager._dirty[win] = true
+        UIManager:_repaintDirtyWidgets()
+        UIManager._dirty[child] = true
+        UIManager:_repaintDirtyWidgets()
+
+        assert.are.same({
+          { x = 0, y = 0 },
+          { x = 0, y = 0 },
+        }, paint_coords)
+        assert.are.same({
+          { x = 30, y = 40 },
+        }, child_paint_coords)
+      end
+    )
+
+    it("snapshots region Geom passed to scheduleRefresh", function()
+      local Geom = require("ui/geometry")
+      UIManager:clearRenderStack()
+      finally(function()
+        UIManager:clearRenderStack()
+      end)
+
+      local rect = Geom:new({ x = 10, y = 20, w = 100, h = 50 })
+      UIManager:scheduleRefresh("ui", rect)
+      rect.x = 200
+      rect.y = 300
+
+      assert.are.equal(1, #UIManager._refresh_stack)
+      assert.are.equal(10, UIManager._refresh_stack[1].region.x)
+      assert.are.equal(20, UIManager._refresh_stack[1].region.y)
+    end)
+
+    it(
+      "defers widget:dirtyRegion until after paintTo for setDirty with nil region",
+      function()
+        local Geom = require("ui/geometry")
+        local Screen = require("device").screen
+        local scheduled = {}
+        local orig_schedule = UIManager.scheduleRefresh
+        local orig_refresh_rect = Screen.refreshUI
+        Screen.refreshUI = function() end
+        UIManager.scheduleRefresh = function(_, mode, region, dither)
+          table.insert(scheduled, {
+            mode = mode,
+            region = region:copy(),
+            dither = dither,
+          })
+        end
+
+        local win = Widget:new({
+          dimen = Geom:new({ x = 0, y = 0, w = 150, h = 80 }),
+          onShow = function(self)
+            self:setDirty("flashui")
+          end,
+          paintTo = function(self, _, x, y)
+            self.dimen.x = x + 120
+            self.dimen.y = y + 240
+          end,
+        })
+        finally(function()
+          UIManager.scheduleRefresh = orig_schedule
+          Screen.refreshUI = orig_refresh_rect
+          if UIManager:isWindowWidget(win) then
+            UIManager:close(win)
+          end
+          UIManager:clearRenderStack()
+        end)
+
+        UIManager:clearRenderStack()
+        UIManager:show(win)
+        UIManager:forceRepaint()
+
+        assert.are.equal(1, #scheduled)
+        assert.are.equal("flashui", scheduled[1].mode)
+        assert.are.equal(120, scheduled[1].region.x)
+        assert.are.equal(240, scheduled[1].region.y)
+        assert.are.equal(150, scheduled[1].region.w)
+        assert.are.equal(80, scheduled[1].region.h)
+      end
+    )
+  end)
 end)

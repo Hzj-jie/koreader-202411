@@ -665,6 +665,12 @@ function UIManager:setDirty(widget, refreshMode, region)
   end
   widget.delay_refresh = true
   self:scheduleWidgetRepaint(widget)
+  if region == nil then
+    table.insert(self._refresh_func_stack, function()
+      self:_scheduleWidgetRefresh(widget, refreshMode)
+    end)
+    return
+  end
   self:_scheduleWidgetRefresh(widget, refreshMode, region)
 end
 --[[
@@ -1002,8 +1008,8 @@ function UIManager:scheduleRefresh(mode, region, dither)
 
   assert(refresh_modes[mode] ~= nil, "Unknown refresh mode " .. tostring(mode))
 
-  -- if no region is specified, use the screen's dimensions
-  region = region
+  -- Snapshot region so subsequent in-place widget.dimen updates do not overwrite queued refreshes.
+  region = region and region:copy()
     or Geom:new({ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() })
 
   -- if no dithering hint was specified, don't request dithering
@@ -1130,9 +1136,13 @@ function UIManager:_repaintDirtyWidgets()
     local window = self._window_stack[i]
     for _, widget in ipairs(dirty_widgets[i]) do
       logger.dbg("painting widget:", _widgetDebugStr(widget))
-      local paint_region = self:cropping_region(widget)
-      assert(paint_region ~= nil)
-      widget:paintTo(Screen.bb, paint_region.x, paint_region.y)
+      if widget == window.widget then
+        widget:paintTo(Screen.bb, window.x, window.y)
+      else
+        local paint_region = self:cropping_region(widget)
+        assert(paint_region ~= nil)
+        widget:paintTo(Screen.bb, paint_region.x, paint_region.y)
+      end
       self:_scheduleRefreshWindowWidget(window, widget)
     end
   end

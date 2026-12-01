@@ -60,10 +60,10 @@ function WidgetContainer:dirtyRegion()
   if self.dirty_dimen then
     return self.dirty_dimen
   end
-  if self[1] == nil or self[1].dirty_dimen == nil then
-    return Widget.dirtyRegion(self)
+  if #self == 1 and self.paintTo == WidgetContainer.paintTo then
+    return self[1]:dirtyRegion()
   end
-  return self[1]:dirtyRegion()
+  return Widget.dirtyRegion(self)
 end
 
 function WidgetContainer:paintTo(bb, x, y)
