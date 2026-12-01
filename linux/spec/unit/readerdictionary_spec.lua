@@ -27,11 +27,21 @@ describe("Readerdictionary module", function()
   end)
 
   it("should show quick lookup window", function()
+    local lookup_widget
+    finally(function()
+      if lookup_widget and UIManager:isWindowWidget(lookup_widget) then
+        UIManager:close(lookup_widget)
+      end
+      if UIManager:isWindowWidget(readerui) then
+        UIManager:close(readerui)
+      end
+    end)
+
     UIManager:quit()
     UIManager:show(readerui)
     rolling:onGotoPage(100)
     assert.is_true(dictionary:onLookupWord("test"))
-    local lookup_widget = dictionary.dict_window
+    lookup_widget = dictionary.dict_window
     assert.is_not_nil(lookup_widget)
     assert.are.equal("test", lookup_widget.word)
     assert.is_true(UIManager:isWindowWidget(lookup_widget))
@@ -42,12 +52,6 @@ describe("Readerdictionary module", function()
     end)
     UIManager:run()
     Screen:shot("screenshots/reader_dictionary.png")
-    if UIManager:isWindowWidget(lookup_widget) then
-      UIManager:close(lookup_widget)
-    end
-    if UIManager:isWindowWidget(readerui) then
-      UIManager:close(readerui)
-    end
   end)
 
   it("should attempt to deinflect (Japanese) word on lookup", function()
