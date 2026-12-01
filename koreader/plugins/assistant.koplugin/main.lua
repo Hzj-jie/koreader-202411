@@ -63,7 +63,7 @@ function Assistant:resolveActiveProvider()
   return provider
 end
 
-function Assistant:openHighlightViewer(highlight, index)
+function Assistant:openHighlightViewer(highlight, index, on_annotated)
   local provider = self:resolveActiveProvider()
   if not provider then
     return nil
@@ -91,6 +91,9 @@ function Assistant:openHighlightViewer(highlight, index)
     annotate_prompt = settings:getAnnotatePrompt(),
     on_annotate = function(summary)
       self:saveSummaryAnnotation(highlight, index, summary)
+      if on_annotated then
+        on_annotated()
+      end
     end,
   })
   if index then
@@ -98,6 +101,27 @@ function Assistant:openHighlightViewer(highlight, index)
   end
   UIManager:show(viewer)
   return viewer
+end
+
+function Assistant:onDictButtonsReady(dict_popup, buttons)
+  if not dict_popup.highlight then
+    return
+  end
+  local provider = self:getSettings():getActiveProvider()
+  if not provider then
+    return
+  end
+  table.insert(buttons, 1, {
+    {
+      id = "assistant",
+      text = require("ffi/util").template(gettext("Ask %1"), provider.name),
+      callback = function()
+        self:openHighlightViewer(dict_popup.highlight, nil, function()
+          dict_popup:onExit(true)
+        end)
+      end,
+    },
+  })
 end
 
 function Assistant:openBookViewer(file, book_props)

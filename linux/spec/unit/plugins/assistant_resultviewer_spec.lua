@@ -1229,4 +1229,170 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       assert.is_true(leaves_ok, leaves_err)
     end
   )
+
+  it(
+    "adds Ask button to DictQuickLookup on single-word hold and ignores non-highlight, Wikipedia, docless, and unconfigured lookups",
+    function()
+      local DictQuickLookup = require("ui/widget/dictquicklookup")
+      local Geom = require("ui/geometry")
+      local orig_run = NetworkMgr.runWhenOnline
+      local orig_send = Request.send
+      local sent_reqs = {}
+      local finish_cb
+      local readerui
+
+      NetworkMgr.runWhenOnline = function(_, cb)
+        cb()
+        return true
+      end
+      Request.send = function(req, cb)
+        table.insert(sent_reqs, req)
+        finish_cb = cb
+        return { cancel = function() end }
+      end
+
+      finally(function()
+        NetworkMgr.runWhenOnline = orig_run
+        Request.send = orig_send
+        if readerui then
+          readerui:onExit()
+        end
+      end)
+
+      local s = Settings:new()
+      assert.is_truthy(s:saveProvider({
+        name = "OpenAI",
+        protocol = "openai",
+        base_url = "https://api.openai.com/v1",
+        model = "gpt-5-mini",
+      }))
+      s:flush()
+      assert.is_true(Settings.writeKeyFile("OpenAI", "sk-1"))
+
+      require("docsettings"):open(sample_epub):purge()
+      readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(sample_epub),
+      })
+      readerui.status.enabled = false
+      readerui.dictionary.startSdcv = function(_, word)
+        return {
+          { dict = "MockDict", word = word, definition = "Definition of " .. word },
+        }
+      end
+
+      local plugin = Assistant:new({ ui = readerui })
+      table.insert(readerui, plugin)
+      readerui.rolling:onGotoPage(10)
+
+      -- 1. Real single-word hold + release opens DictQuickLookup with Ask button.
+      assert.are.equal(0, #readerui.annotation.annotations)
+      assert.is_true(
+        readerui.highlight:onHold(nil, { pos = Geom:new({ x = 260, y = 60 }) })
+      )
+      assert.is_true(readerui.highlight.is_word_selection)
+      local expected_word =
+        require("util").cleanupSelectedText(readerui.highlight.selected_text.text)
+      assert.is_true(expected_word ~= "")
+      readerui.highlight:onHoldRelease()
+
+      local dict_popup = readerui.dictionary.dict_window
+      assert.is_not_nil(dict_popup)
+      assert.is_true(UIManager:isWindowWidget(dict_popup))
+
+      local ask_btn = dict_popup.button_table:getButtonById("assistant")
+      assert.is_not_nil(ask_btn)
+      assert.are.equal(T(gettext("Ask %1"), "OpenAI"), ask_btn.text)
+
+      -- Toggle Highlight in DictQuickLookup before opening Assistant to verify
+      -- closing DictQuickLookup after annotating does not save a duplicate highlight.
+      dict_popup.button_table:getButtonById("highlight").callback()
+      assert.is_true(dict_popup.save_highlight)
+
+      ask_btn.callback()
+      local viewer = top_titled_widget()
+      assert.is_not_nil(viewer)
+      assert.are.equal("highlight", viewer.conversation.mode)
+      assert.are.equal(expected_word, viewer.conversation.highlighted_text)
+      assert.are.same(
+        { "Act I", "SCENE I. Verona. A public place." },
+        viewer.conversation.chapters
+      )
+      assert.is_true(UIManager:isWindowWidget(dict_popup))
+      assert.are.equal(1, #sent_reqs)
+
+      finish_cb(
+        200,
+        json.encode({
+          choices = {
+            { message = { content = "Explains the selected word." } },
+          },
+        })
+      )
+      local annotate_btn = viewer.button_table:getButtonById("annotate")
+      assert.is_true(annotate_btn.enabled)
+      annotate_btn.callback()
+      finish_cb(
+        200,
+        json.encode({
+          choices = {
+            { message = { content = "Concise word note." } },
+          },
+        })
+      )
+
+      assert.are.equal(1, #readerui.annotation.annotations)
+      assert.are.equal(
+        "Concise word note.",
+        readerui.annotation.annotations[1].note
+      )
+      assert.is_false(UIManager:isWindowWidget(viewer))
+      assert.is_false(UIManager:isWindowWidget(dict_popup))
+
+      -- 2. Non-highlight dictionary lookup (menu/nested lookup): no Ask button.
+      readerui.dictionary:onLookupWord("Verona", true)
+      local no_hl_popup = readerui.dictionary.dict_window
+      assert.is_not_nil(no_hl_popup)
+      assert.is_nil(no_hl_popup.button_table:getButtonById("assistant"))
+      no_hl_popup:onExit()
+
+      -- 3. Wikipedia popup: no Ask button.
+      local wiki_popup = DictQuickLookup:new({
+        ui = readerui,
+        is_wiki = true,
+        word = "Verona",
+        results = {
+          { dict = "Wikipedia", word = "Verona", definition = "Italian city" },
+        },
+      })
+      UIManager:show(wiki_popup)
+      assert.is_nil(wiki_popup.button_table:getButtonById("assistant"))
+      wiki_popup:onExit()
+
+      -- 4. Docless FileManager lookup: no Ask button.
+      local docless_popup = DictQuickLookup:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+        word = "Verona",
+        results = {
+          { dict = "MockDict", word = "Verona", definition = "Italian city" },
+        },
+      })
+      UIManager:show(docless_popup)
+      assert.is_nil(docless_popup.button_table:getButtonById("assistant"))
+      docless_popup:onExit()
+
+      -- 5. No active provider configured: single-word hold shows no Ask button.
+      os.remove(settings_file)
+      plugin._settings = nil
+      assert.is_true(
+        readerui.highlight:onHold(nil, { pos = Geom:new({ x = 260, y = 60 }) })
+      )
+      readerui.highlight:onHoldRelease()
+      local no_prov_popup = readerui.dictionary.dict_window
+      assert.is_not_nil(no_prov_popup)
+      assert.is_nil(no_prov_popup.button_table:getButtonById("assistant"))
+      no_prov_popup:onExit(true)
+      readerui.highlight:clear()
+    end
+  )
 end)
