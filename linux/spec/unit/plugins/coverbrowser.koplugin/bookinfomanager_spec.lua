@@ -224,7 +224,28 @@ describe("Coverbrowser BookInfoManager module", function()
         fake_info,
         { max_cover_w = 200, max_cover_h = 300 }
       )
-      assert.truthy(invalid == nil or type(invalid) == "boolean")
+      assert.is_nil(invalid)
+
+      assert.is_true(BookInfoManager.isCachedCoverInvalid({
+        has_cover = "Y",
+        cover_w = 100,
+        cover_h = 150,
+        cover_sizetag = "400x600",
+      }, { max_cover_w = 200, max_cover_h = 300 }))
+
+      assert.is_true(BookInfoManager.isCachedCoverInvalid({
+        has_cover = "Y",
+        cover_w = nil,
+        cover_h = 150,
+        cover_sizetag = "100x150",
+      }, { max_cover_w = 200, max_cover_h = 300 }))
+
+      assert.is_true(BookInfoManager.isCachedCoverInvalid({
+        has_cover = "Y",
+        cover_w = 100,
+        cover_h = 150,
+        cover_sizetag = "invalid",
+      }, { max_cover_w = 200, max_cover_h = 300 }))
     end)
 
     it(
@@ -240,6 +261,13 @@ describe("Coverbrowser BookInfoManager module", function()
         local dir, fn = util.splitFilePathName(dummy_file)
 
         local sample_bb = Blitbuffer.new(20, 30, Blitbuffer.TYPE_BB8)
+        local info_with_cover
+        finally(function()
+          if info_with_cover and info_with_cover.cover_bb then
+            info_with_cover.cover_bb:free()
+          end
+          sample_bb:free()
+        end)
         local cover_size = sample_bb.stride * sample_bb.h
         local comp_data, comp_size =
           zstd.zstd_compress(sample_bb.data, cover_size)
@@ -305,17 +333,12 @@ describe("Coverbrowser BookInfoManager module", function()
         BookInfoManager.set_stmt:clearbind():reset()
 
         -- Query with get_cover = true
-        local info_with_cover = BookInfoManager:getBookInfo(dummy_file, true)
+        info_with_cover = BookInfoManager:getBookInfo(dummy_file, true)
         assert.is_table(info_with_cover)
         assert.are.equal("Cover Book", info_with_cover.title)
         assert.is_not_nil(info_with_cover.cover_bb)
         assert.are.equal(20, info_with_cover.cover_bb.w)
         assert.are.equal(30, info_with_cover.cover_bb.h)
-
-        sample_bb:free()
-        if info_with_cover.cover_bb then
-          info_with_cover.cover_bb:free()
-        end
       end
     )
 
@@ -510,28 +533,36 @@ describe("Coverbrowser BookInfoManager module", function()
         BookInfoManager.set_stmt:step()
         BookInfoManager.set_stmt:clearbind():reset()
 
-        -- Ignore cover
-        if BookInfoManager.ignoreCover then
-          BookInfoManager:ignoreCover(dummy_file, true)
-          assert.is_true(BookInfoManager:isCoverIgnored(dummy_file))
-          BookInfoManager:ignoreCover(dummy_file, false)
-          assert.is_false(BookInfoManager:isCoverIgnored(dummy_file))
-        end
+        -- Ignore cover via setBookInfoProperties
+        BookInfoManager:setBookInfoProperties(
+          dummy_file,
+          { ignore_cover = "Y" }
+        )
+        local info = BookInfoManager:getBookInfo(dummy_file, false)
+        assert.are.equal("Y", info.ignore_cover)
 
-        -- Ignore meta
-        if BookInfoManager.ignoreBookInfo then
-          BookInfoManager:ignoreBookInfo(dummy_file, true)
-          assert.is_true(BookInfoManager:isBookInfoIgnored(dummy_file))
-          BookInfoManager:ignoreBookInfo(dummy_file, false)
-          assert.is_false(BookInfoManager:isBookInfoIgnored(dummy_file))
-        end
+        BookInfoManager:setBookInfoProperties(
+          dummy_file,
+          { ignore_cover = false }
+        )
+        info = BookInfoManager:getBookInfo(dummy_file, false)
+        assert.is_nil(info.ignore_cover)
 
-        -- Delete cover
-        if BookInfoManager.deleteCover then
-          BookInfoManager:deleteCover(dummy_file)
-          local info = BookInfoManager:getBookInfo(dummy_file, false)
-          assert.is_nil(info.has_cover)
-        end
+        -- Ignore meta via setBookInfoProperties
+        BookInfoManager:setBookInfoProperties(dummy_file, { ignore_meta = "Y" })
+        info = BookInfoManager:getBookInfo(dummy_file, false)
+        assert.are.equal("Y", info.ignore_meta)
+
+        BookInfoManager:setBookInfoProperties(
+          dummy_file,
+          { ignore_meta = false }
+        )
+        info = BookInfoManager:getBookInfo(dummy_file, false)
+        assert.is_nil(info.ignore_meta)
+
+        -- Delete bookinfo row
+        BookInfoManager:deleteBookInfo(dummy_file)
+        assert.is_nil(BookInfoManager:getBookInfo(dummy_file, false))
       end
     )
   end)
