@@ -53,18 +53,36 @@ function ReadCollection:_read()
   self.coll = {}
   self.coll_order = {}
   for coll_name, collection in pairs(collections.data) do
-    local coll = {}
-    for _, v in ipairs(collection) do
-      local item = buildEntry(v.file, v.order)
-      if item then -- exclude deleted files
-        coll[item.file] = item
+    if type(coll_name) == "string" and type(collection) == "table" then
+      local coll = {}
+      for _, v in ipairs(collection) do
+        if
+          type(v) == "table"
+          and type(v.file) == "string"
+          and v.file ~= ""
+          and type(v.order) == "number"
+          and v.order == v.order
+        then
+          local item = buildEntry(v.file, v.order)
+          if item then -- exclude deleted files
+            coll[item.file] = item
+          end
+        end
       end
+      self.coll[coll_name] = coll
+      if
+        type(collection.settings) ~= "table"
+        or type(collection.settings.order) ~= "number"
+        or collection.settings.order ~= collection.settings.order
+      then -- favorites, first run, or corrupted settings
+        collection.settings = { order = 1 }
+      end
+      self.coll_order[coll_name] = collection.settings.order
     end
-    self.coll[coll_name] = coll
-    if not collection.settings then -- favorites, first run
-      collection.settings = { order = 1 }
-    end
-    self.coll_order[coll_name] = collection.settings.order
+  end
+  if not self.coll[self.default_collection_name] then
+    self.coll[self.default_collection_name] = {}
+    self.coll_order[self.default_collection_name] = 1
   end
 end
 

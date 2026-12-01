@@ -326,5 +326,76 @@ describe("ReadCollection module", function()
       )
     end)
   end)
+
+  describe("Corrupted Persistence", function()
+    it("recovers from corrupted collection.lua entries and settings on reload", function()
+      local DataStorage = require("datastorage")
+      local util = require("util")
+      local base = DataStorage:getSettingsDir() .. "/corrupt_coll_test"
+      local valid_book = base .. "/valid.epub"
+      FFIUtil.purgeDir(base)
+      assert.is_true(util.makePath(base))
+      local bf = assert(io.open(valid_book, "w"))
+      bf:write("book")
+      bf:close()
+      local valid_real = assert(orig_realpath(valid_book))
+
+      finally(function()
+        FFIUtil.purgeDir(base)
+      end)
+
+      local function reload_with(content)
+        local cf = assert(io.open(collection_file, "w"))
+        cf:write(content)
+        cf:close()
+        package.loaded["readcollection"] = nil
+        ReadCollection = require("readcollection")
+        return ReadCollection
+      end
+
+      -- Syntax error in collection.lua still initializes default favorites collection.
+      local rc_syntax = reload_with("not valid lua @@")
+      assert.are.same({}, rc_syntax.coll["favorites"])
+      assert.are.equal(1, rc_syntax.coll_order["favorites"])
+
+      -- Corrupted non-table favorites entry must not leave ReadCollection.coll.favorites nil.
+      local rc_bad_fav = reload_with('return { favorites = "bad", [123] = "bad_key" }')
+      assert.are.same({}, rc_bad_fav.coll["favorites"])
+      assert.are.equal(1, rc_bad_fav.coll_order["favorites"])
+      assert.is_false(rc_bad_fav:isFileInCollection(valid_real, "favorites"))
+      rc_bad_fav:addItem(valid_real, "favorites")
+      assert.is_true(rc_bad_fav:isFileInCollection(valid_real, "favorites"))
+
+      -- Mixed valid/malformed entries and corrupted settings.order recover cleanly.
+      local rc_mixed = reload_with(
+        "return {\n"
+          .. "  favorites = { settings = 'bad' },\n"
+          .. '  bad_coll = "not-a-table",\n'
+          .. "  [42] = { { file = "
+          .. string.format("%q", valid_real)
+          .. ", order = 1 } },\n"
+          .. "  good_coll = {\n"
+          .. '    settings = { order = "bad" },\n'
+          .. '    "bad_row",\n'
+          .. "    {},\n"
+          .. string.format("    { file = %q },\n", valid_real)
+          .. '    { file = "", order = 1 },\n'
+          .. "    { file = 999, order = 1 },\n"
+          .. string.format('    { file = %q, order = "bad" },\n', valid_real)
+          .. string.format("    { file = %q, order = 2 },\n", valid_real)
+          .. "  },\n"
+          .. "}\n"
+      )
+      assert.is_nil(rc_mixed.coll["bad_coll"])
+      assert.is_nil(rc_mixed.coll[42])
+      assert.are.equal(1, rc_mixed.coll_order["favorites"])
+      assert.are.equal(1, rc_mixed.coll_order["good_coll"])
+      assert.are.equal(2, rc_mixed:getCollectionMaxOrder("good_coll"))
+      local ordered = rc_mixed:getOrderedCollection("good_coll")
+      assert.are.equal(1, #ordered)
+      assert.are.equal(valid_real, ordered[1].file)
+      assert.are.equal(2, ordered[1].order)
+    end)
+  end)
 end)
 
