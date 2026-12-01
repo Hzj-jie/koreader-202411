@@ -2,6 +2,7 @@ describe("CalculatorUnitsDialog widget", function()
   local CalculatorUnitsDialog
   local CanvasContext
   local Device
+  local Geom
   local UIManager
 
   setup(function()
@@ -9,6 +10,7 @@ describe("CalculatorUnitsDialog widget", function()
     CanvasContext = require("document/canvascontext")
     Device = require("device")
     CanvasContext:init(Device)
+    Geom = require("ui/geometry")
     UIManager = require("ui/uimanager")
 
     CalculatorUnitsDialog =
@@ -84,17 +86,21 @@ describe("CalculatorUnitsDialog widget", function()
     it(
       "should trigger onShow and onClose handlers updating UIManager dirty state",
       function()
+        local old_set_dirty = UIManager.setDirty
+        finally(function()
+          UIManager.setDirty = old_set_dirty
+        end)
+
         local dialog = CalculatorUnitsDialog:new({
           units = {
             { "m", 1, true },
             { "km", 1000 },
           },
         })
-        dialog.dialog_frame.dimen = { x = 0, y = 0, w = 200, h = 300 }
-        dialog[1][1].dimen = { x = 0, y = 0, w = 200, h = 300 }
+        dialog.dialog_frame.dimen = Geom:new({ x = 0, y = 0, w = 200, h = 300 })
+        dialog[1][1].dimen = Geom:new({ x = 0, y = 0, w = 200, h = 300 })
 
         local set_dirty_calls = 0
-        local old_set_dirty = UIManager.setDirty
         UIManager.setDirty = function(_self, _target, func)
           set_dirty_calls = set_dirty_calls + 1
           local mode, dimen = func()
@@ -107,8 +113,6 @@ describe("CalculatorUnitsDialog widget", function()
 
         dialog:onClose()
         assert.are.equal(2, set_dirty_calls)
-
-        UIManager.setDirty = old_set_dirty
       end
     )
   end)
