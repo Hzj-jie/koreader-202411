@@ -750,15 +750,14 @@ function SyncManager:parseSettingKey(key)
     return nil
   end
   local domain, full_key = key:match("^([^:]+):(.*)$")
-  if
-    domain
-    and full_key ~= ""
-    and (
-      domain == "reader"
-      or domain == "defaults"
-      or domain:match("^settings/")
-    )
-  then
+  if not domain or not full_key:find("[^.]") then
+    return nil
+  end
+  if domain == "reader" or domain == "defaults" then
+    return domain, full_key
+  end
+  local name = domain:match("^settings/([^/\\]+)$")
+  if name and name ~= "." and name ~= ".." and not name:find("%z") then
     return domain, full_key
   end
   return nil
@@ -773,7 +772,9 @@ function SyncManager:getLocalSettingValue(key, caches)
       local active_reader_path = DataStorage:getDataDir()
         .. READER_SETTINGS_FILE
       local ok, active_reader = pcall(dofile, active_reader_path)
-      caches.reader = ok and active_reader or {}
+      caches.reader = (ok and type(active_reader) == "table")
+          and active_reader
+        or {}
     end
     return utils.get_nested_value(caches.reader, full_key)
   elseif domain == "defaults" then
@@ -782,20 +783,22 @@ function SyncManager:getLocalSettingValue(key, caches)
       local active_defaults_path = DataStorage:getDataDir()
         .. CUSTOM_DEFAULTS_FILE
       local ok, active_defaults = pcall(dofile, active_defaults_path)
-      caches.defaults = ok and active_defaults or {}
+      caches.defaults = (ok and type(active_defaults) == "table")
+          and active_defaults
+        or {}
     end
     return utils.get_nested_value(caches.defaults, full_key)
   else
-    local settings_name = domain:sub(10)
-    if caches[settings_name] == nil then
+    if caches[domain] == nil then
+      local settings_name = domain:sub(10)
       local filepath = DataStorage:getSettingsDir()
         .. "/"
         .. settings_name
         .. ".lua"
       local ok, a_tbl = pcall(dofile, filepath)
-      caches[settings_name] = ok and a_tbl or false
+      caches[domain] = (ok and type(a_tbl) == "table") and a_tbl or false
     end
-    local tbl = caches[settings_name]
+    local tbl = caches[domain]
     if tbl then
       return utils.get_nested_value(tbl, full_key)
     end
