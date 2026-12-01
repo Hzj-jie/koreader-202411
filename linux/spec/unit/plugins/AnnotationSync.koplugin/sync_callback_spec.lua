@@ -157,6 +157,34 @@ describe("AnnotationSync sync_callback (7-case 3-way merge)", function()
     assert.are.equal("local newer", active[1].note)
   end)
 
+  it(
+    "returns false without crashing when writing merged annotations fails",
+    function()
+      local util = require("util")
+      local h_local = create_highlight(1, 10, 20, 100, 40, "local note")
+      write_json(local_file, { ["1|10|20||100|40"] = h_local })
+      write_json(last_sync_file, {})
+      write_json(income_file, {})
+
+      local orig_write = util.writeToFile
+      finally(function()
+        util.writeToFile = orig_write
+      end)
+      util.writeToFile = function()
+        return false, "No space left on device"
+      end
+
+      local success, active = annotations_mod.sync_callback(
+        local_file,
+        last_sync_file,
+        income_file,
+        false
+      )
+      assert.is_false(success)
+      assert.is_nil(active)
+    end
+  )
+
   it("keeps local additions and prepares them for upload", function()
     local h_new = create_highlight(2, 5, 10, 50, 30, "added locally")
     write_json(local_file, { ["2|5|10||50|30"] = h_new })

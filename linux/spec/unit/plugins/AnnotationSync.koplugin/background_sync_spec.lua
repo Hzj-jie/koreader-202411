@@ -3984,5 +3984,128 @@ describe("Background Sync Behavior", function()
         assert.is_false(is_pending(doc))
       end
     )
+
+    it(
+      "returns failure and cleans temp files when snapshot, trash, or uploaded cache write fails",
+      function()
+        local util = require("util")
+        local lfs = require("libs/libkoreader-lfs")
+        local remote = require("plugins/AnnotationSync.koplugin/remote")
+        local SyncService = require("apps/cloudstorage/syncservice")
+        local jobs = require("pluginshare").backgroundJobs
+
+        local orig_write = util.writeToFile
+        local orig_sync_annotations = remote.sync_annotations
+        local orig_sync = SyncService.sync
+        local created_docs = {}
+        finally(function()
+          util.writeToFile = orig_write
+          remote.sync_annotations = orig_sync_annotations
+          SyncService.sync = orig_sync
+          sync_manager.running = nil
+          sync_manager.last_sync_time = {}
+          for _, d in ipairs(created_docs) do
+            os.remove(d)
+          end
+        end)
+
+        -- Case 1: snapshot_path write failure (manager.lua)
+        local doc1 = new_doc("disk_full_snapshot")
+        table.insert(created_docs, doc1)
+        local sync_calls = 0
+        SyncService.sync = function()
+          sync_calls = sync_calls + 1
+        end
+        util.writeToFile = function(content, path, ...)
+          if type(path) == "string" and path:sub(-9) == ".snapshot" then
+            return false, "No space left on device"
+          end
+          return orig_write(content, path, ...)
+        end
+
+        sync_manager:syncNow(doc1)
+        assert.is_true(sync_manager:dispatchNextSync())
+        local job1 = jobs[#jobs]
+        local res1 = job1.action()
+        assert.is_table(res1)
+        assert.is_false(res1.success)
+        assert.is_equal(0, sync_calls)
+        job1.result = res1
+        job1.callback(job1)
+        assert.is_nil(lfs.attributes(res1.json_path))
+        assert.is_true(is_pending(doc1))
+
+        -- Case 2: trash payload write failure (manager.lua)
+        util.writeToFile = orig_write
+        local doc2 = new_doc("disk_full_trash")
+        table.insert(created_docs, doc2)
+        local trash2 = {
+          {
+            page = "/body/DocFragment[1]/body/p[1]",
+            pos0 = "/body/DocFragment[1]/body/p[1]/text().0",
+            pos1 = "/body/DocFragment[1]/body/p[1]/text().5",
+            drawer = "lighten",
+            text = "deleted",
+            deleted = true,
+            datetime = "2026-01-01 10:00:00",
+            datetime_updated = "2026-01-02 10:00:00",
+          },
+        }
+
+        local snap_written = false
+        util.writeToFile = function(content, path, ...)
+          if type(path) == "string" and path:sub(-9) == ".snapshot" then
+            snap_written = true
+          elseif
+            snap_written
+            and type(path) == "string"
+            and path:match("%.json$")
+          then
+            return false, "No space left on device"
+          end
+          return orig_write(content, path, ...)
+        end
+
+        sync_manager:addToChangedDocumentsFile(doc2)
+        sync_manager.running = doc2
+        sync_manager:_startSync(doc2, nil, trash2)
+        local job2 = jobs[#jobs]
+        local res2 = job2.action()
+        assert.is_table(res2)
+        assert.is_false(res2.success)
+        assert.is_equal(0, sync_calls)
+        job2.result = res2
+        job2.callback(job2)
+        assert.is_nil(lfs.attributes(res2.json_path))
+        assert.is_nil(lfs.attributes(res2.json_path .. ".snapshot"))
+        assert.is_true(is_pending(doc2))
+
+        -- Case 3: UPLOADED_SUFFIX write failure (manager.lua)
+        util.writeToFile = function(content, path, ...)
+          if type(path) == "string" and path:sub(-9) == ".uploaded" then
+            return false, "No space left on device"
+          end
+          return orig_write(content, path, ...)
+        end
+        remote.sync_annotations = function(_, _, on_done)
+          on_done(true, {}, '[{"text":"uploaded"}]')
+        end
+        local doc3 = new_doc("disk_full_uploaded")
+        table.insert(created_docs, doc3)
+        sync_manager:syncNow(doc3)
+        assert.is_true(sync_manager:dispatchNextSync())
+        local job3 = jobs[#jobs]
+        local res3 = job3.action()
+        assert.is_table(res3)
+        assert.is_false(res3.success)
+        assert.is_false(res3.uploaded)
+        job3.result = res3
+        job3.callback(job3)
+        assert.is_nil(lfs.attributes(res3.json_path))
+        assert.is_nil(lfs.attributes(res3.json_path .. ".snapshot"))
+        assert.is_nil(lfs.attributes(res3.json_path .. ".uploaded"))
+        assert.is_true(is_pending(doc3))
+      end
+    )
   end)
 end)

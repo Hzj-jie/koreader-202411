@@ -245,7 +245,15 @@ function M.sync_callback(local_file, last_sync_file, income_file, code_response)
     return nil, active
   end
 
-  assert(util.writeToFile(json.encode(merged), local_file))
+  local ok, write_err = util.writeToFile(json.encode(merged), local_file)
+  if not ok then
+    logger.warn(
+      "AnnotationSync: Failed to write merged annotations to",
+      local_file,
+      write_err
+    )
+    return false
+  end
   return true, active
 end
 

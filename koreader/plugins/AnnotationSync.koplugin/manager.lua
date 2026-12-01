@@ -211,14 +211,32 @@ function SyncManager:_startSync(file, trigger, trash)
       end
       local snapshot_path = json_path .. SNAPSHOT_SUFFIX
       local snapshot_content = assert(util.readFromFile(json_path, "r"))
-      assert(util.writeToFile(snapshot_content, snapshot_path))
+      local ok_snap, snap_err =
+        util.writeToFile(snapshot_content, snapshot_path)
+      if not ok_snap then
+        logger.warn(
+          "AnnotationSync: Failed to write snapshot cache",
+          snapshot_path,
+          snap_err
+        )
+        return { file = file, json_path = json_path, success = false }
+      end
 
       if trash then
         local payload = json.decode(snapshot_content)
         for _, tomb in ipairs(trash) do
           table.insert(payload, tomb)
         end
-        assert(util.writeToFile(json.encode(payload), json_path))
+        local ok_trash, trash_err =
+          util.writeToFile(json.encode(payload), json_path)
+        if not ok_trash then
+          logger.warn(
+            "AnnotationSync: Failed to write trash payload to",
+            json_path,
+            trash_err
+          )
+          return { file = file, json_path = json_path, success = false }
+        end
       end
 
       local sync_success = false
@@ -231,10 +249,20 @@ function SyncManager:_startSync(file, trigger, trash)
           function(success, _, uploaded_json)
             sync_success = success
             if uploaded_json then
-              uploaded = true
-              assert(
-                util.writeToFile(uploaded_json, json_path .. UPLOADED_SUFFIX)
-              )
+              local uploaded_path = json_path .. UPLOADED_SUFFIX
+              local ok_up, up_err =
+                util.writeToFile(uploaded_json, uploaded_path)
+              if ok_up then
+                uploaded = true
+              else
+                logger.warn(
+                  "AnnotationSync: Failed to write uploaded cache",
+                  uploaded_path,
+                  up_err
+                )
+                sync_success = false
+                uploaded = false
+              end
             end
           end,
           cached_path
@@ -269,6 +297,7 @@ function SyncManager:_startSync(file, trigger, trash)
           or nil
       end
       if item.json_path then
+        os.remove(item.json_path)
         os.remove(item.json_path .. SNAPSHOT_SUFFIX)
         os.remove(item.json_path .. UPLOADED_SUFFIX)
       end
