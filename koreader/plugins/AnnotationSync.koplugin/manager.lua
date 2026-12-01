@@ -442,7 +442,7 @@ function SyncManager:_applyBackgroundSync(
         local sync_base = utils.read_json(self:getSyncCachePath(file))
         if sync_base then
           for _, v in ipairs(sync_base) do
-            if not v.deleted then
+            if ReaderAnnotation.isValidItem(v) and not v.deleted then
               had_annotations = true
               break
             end
@@ -635,7 +635,7 @@ function SyncManager:getDeletedAnnotations(document)
 
   local deleted = {}
   for _, v in pairs(map) do
-    if v.deleted and not is_active(v) then
+    if ReaderAnnotation.isValidItem(v) and v.deleted and not is_active(v) then
       table.insert(deleted, v)
     end
   end

@@ -106,7 +106,8 @@ describe("AnnotationSync deleted annotations list", function()
   it("labels an annotation without text or note as Highlight", function()
     local tombstones = {
       {
-        page = 1,
+        drawer = "lighten",
+        page = "1",
         pos0 = "d1",
         pos1 = "e1",
         text = "",
@@ -125,7 +126,8 @@ describe("AnnotationSync deleted annotations list", function()
     local long_text = string.rep("a", 60)
     local tombstones = {
       {
-        page = 1,
+        drawer = "lighten",
+        page = "1",
         pos0 = "d1",
         pos1 = "e1",
         text = long_text,
@@ -144,7 +146,8 @@ describe("AnnotationSync deleted annotations list", function()
     local text_utf8 = string.rep("中", 20)
     local tombstones = {
       {
-        page = 1,
+        drawer = "lighten",
+        page = "1",
         pos0 = "d1",
         pos1 = "e1",
         text = text_utf8,
@@ -166,6 +169,7 @@ describe("AnnotationSync deleted annotations list", function()
     function()
       local tombstones = {
         {
+          drawer = "lighten",
           page = "/body/DocFragment[2]/body/p[3]/text().0",
           pos0 = "/body/DocFragment[2]/body/p[3]/text().0",
           pos1 = "/body/DocFragment[2]/body/p[3]/text().10",
@@ -192,7 +196,8 @@ describe("AnnotationSync deleted annotations list", function()
   it("Restore All of one annotation uses the singular", function()
     local tombstones = {
       {
-        page = 1,
+        drawer = "lighten",
+        page = "1",
         pos0 = "d1",
         pos1 = "e1",
         text = "Sample",
@@ -226,4 +231,38 @@ describe("AnnotationSync deleted annotations list", function()
 
     assert.are.equal("Restored 1 annotation.", captured_msg)
   end)
+
+  it(
+    "skips non-table and malformed entries in corrupted .sync cache files",
+    function()
+      local tombstones = {
+        123,
+        "bad-entry",
+        { deleted = true, text = "orphan without page or pos0" },
+        { page = "", deleted = true, text = "empty page" },
+        {
+          drawer = "lighten",
+          page = "/body/DocFragment[2]/body/p[3]/text().0",
+          pos0 = "/body/DocFragment[2]/body/p[3]/text().0",
+          pos1 = "/body/DocFragment[2]/body/p[3]/text().10",
+          pageno = 7,
+          text = "Valid Deleted",
+          deleted = true,
+        },
+      }
+      local deleted = manager:getDeletedAnnotations(readerui.document)
+      assert.are.same({}, deleted)
+
+      local shown_widgets, _, cleanup = open_deleted_annotations(tombstones)
+      finally(cleanup)
+
+      local valid_deleted = manager:getDeletedAnnotations(readerui.document)
+      assert.are.equal(1, #valid_deleted)
+      assert.are.equal("Valid Deleted", valid_deleted[1].text)
+      local menu = shown_widgets[1]
+      assert.is_not_nil(menu)
+      assert.are.equal(2, #menu.item_table)
+      assert.are.equal("Valid Deleted", menu.item_table[2].text)
+    end
+  )
 end)

@@ -268,9 +268,13 @@ function M.sort(array)
   assert(type(array) == "table", "sort requires a table argument")
 
   local function get_page(item)
-    return item.page
-      or (type(item.pos0) == "table" and item.pos0.page)
-      or (type(item.pos0) == "string" and item.pos0)
+    if item.page ~= nil then
+      return item.page
+    elseif type(item.pos0) == "table" then
+      return item.pos0.page
+    elseif type(item.pos0) == "string" then
+      return item.pos0
+    end
   end
 
   local function get_pos(item)

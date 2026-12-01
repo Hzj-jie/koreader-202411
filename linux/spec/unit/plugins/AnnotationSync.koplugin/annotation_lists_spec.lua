@@ -335,6 +335,17 @@ describe(
       assert.are.equal("p1x0", active[1].text)
     end)
 
+    it("sort asserts when an element lacks page and valid pos0", function()
+      local ok, err = pcall(annotations.sort, {
+        hl(1, 0),
+        { deleted = true, text = "orphan" },
+      })
+      assert.is_false(ok)
+      assert.is_truthy(
+        tostring(err):find("sort requires page or pos0 in elements", 1, true)
+      )
+    end)
+
     it(
       "orders PDF annotations by page, bookmarks first on a page, then top to bottom and left to right",
       function()

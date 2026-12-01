@@ -3326,6 +3326,49 @@ describe("Background Sync Behavior", function()
         }, toasts)
       end)
     end)
+
+    it(
+      "skips non-table and invalid entries in .sync base when checking ask prompt",
+      function()
+        local doc = new_doc("corrupt_sync_base_ask")
+        local cache_path = sync_manager:getSyncCachePath(doc)
+        finally(function()
+          os.remove(cache_path)
+          DocSettings:open(doc):purge()
+          os.remove(doc)
+        end)
+
+        util.writeToFile(
+          encode({ 123, { text = "missing page and pos0" } }),
+          cache_path
+        )
+        assert.is_nil(
+          sync_manager:_applyBackgroundSync(
+            doc,
+            encode({}),
+            encode({ mk(1, "Cloud") }),
+            true
+          )
+        )
+
+        local ds = DocSettings:open(doc)
+        ds:save("annotations", {})
+        ds:flush()
+        util.writeToFile(
+          encode({ 123, { text = "invalid" }, mk(1, "ValidBase") }),
+          cache_path
+        )
+        assert.are.equal(
+          1,
+          sync_manager:_applyBackgroundSync(
+            doc,
+            encode({}),
+            encode({ mk(1, "Cloud") }),
+            true
+          )
+        )
+      end
+    )
   end)
 
   describe("Manual Sync, Sync now and Sync All", function()
