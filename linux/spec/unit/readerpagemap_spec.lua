@@ -18,14 +18,16 @@ describe("ReaderPageMap module", function()
       dimen = Screen:getSize(),
       document = DocumentRegistry:openDocument(sample_epub),
     })
+    finally(function()
+      readerui:onExit()
+      readerui:onClose()
+    end)
 
     local pagemap = readerui.pagemap
     assert.is_table(pagemap)
 
     pagemap:resetLayout()
-
-    readerui:onExit()
-    readerui:onClose()
+    assert.are.equal(pagemap.container, pagemap[1])
   end)
 
   describe("Settings and Toggles", function()
@@ -139,6 +141,10 @@ describe("ReaderPageMap module", function()
 
     it("should clean page labels and verify page label preferences", function()
       local readerui = createReaderUI()
+      finally(function()
+        readerui:onExit()
+        readerui:onClose()
+      end)
       local pagemap = readerui.pagemap
 
       assert.is.same("123", pagemap:cleanPageLabel("Page 123"))
@@ -146,15 +152,16 @@ describe("ReaderPageMap module", function()
 
       pagemap.use_page_labels = true
       assert.is_true(pagemap:wantsPageLabels())
-
-      readerui:onExit()
-      readerui:onClose()
     end)
 
     it(
       "should retrieve formatted and raw page labels from document pagemap",
       function()
         local readerui = createReaderUI()
+        finally(function()
+          readerui:onExit()
+          readerui:onClose()
+        end)
         local pagemap = readerui.pagemap
 
         readerui.document.getPageMapCurrentPageLabel = function()
@@ -190,9 +197,6 @@ describe("ReaderPageMap module", function()
         assert.is.same(1, pagemap:getRenderedPageNumber("1", true))
         assert.is.same(2, pagemap:getRenderedPageNumber("Page 2", false))
         assert.is_nil(pagemap:getRenderedPageNumber("999", true))
-
-        readerui:onExit()
-        readerui:onClose()
       end
     )
 
@@ -200,14 +204,24 @@ describe("ReaderPageMap module", function()
       "should update visible page labels and handle position updates",
       function()
         local readerui = createReaderUI()
+        finally(function()
+          readerui:onExit()
+          readerui:onClose()
+        end)
         local pagemap = readerui.pagemap
 
         pagemap:onSetPageMargins({ 15, 10, 15, 10 })
+        assert.is_true(pagemap.max_left_label_width > 0)
+        assert.is_true(pagemap.max_right_label_width > 0)
 
         pagemap.show_page_labels = true
         pagemap.initialized = true
         pagemap.has_pagemap = true
         pagemap:resetLayout()
+        assert.is_table(pagemap.container)
+        assert.are.equal(pagemap.container, pagemap[1])
+        assert.is_true(pagemap.space_width > 0)
+        assert.is_true(pagemap.number_width > 0)
 
         readerui.document.getPageMapVisiblePageLabels = function()
           return {
@@ -222,101 +236,171 @@ describe("ReaderPageMap module", function()
         readerui.view.footer_visible = true
         readerui.view.footer.settings.reclaim_height = false
         pagemap:updateVisibleLabels()
+        assert.are.equal(3, #pagemap.container)
 
         pagemap:onPageUpdate()
+        assert.are.equal(3, #pagemap.container)
         pagemap:onPosUpdate()
+        assert.are.equal(3, #pagemap.container)
         pagemap:onChangeViewMode()
+        assert.are.equal(3, #pagemap.container)
         pagemap:onSetStatusLine()
-
-        readerui:onExit()
-        readerui:onClose()
+        assert.are.equal(3, #pagemap.container)
       end
     )
 
     it("should build main menu items and handle settings callbacks", function()
+      local setting_keys = {
+        "pagemap_label_font_size",
+        "pagemap_show_page_labels",
+        "pagemap_use_page_labels",
+      }
+      local orig_settings = {}
+      for _, key in ipairs(setting_keys) do
+        orig_settings[key] = G_reader_settings:read(key)
+      end
       local readerui = createReaderUI()
+      finally(function()
+        while #UIManager._window_stack > 0 do
+          local top = UIManager._window_stack[#UIManager._window_stack].widget
+          if top and top ~= readerui then
+            UIManager:close(top)
+          else
+            break
+          end
+        end
+        for _, key in ipairs(setting_keys) do
+          G_reader_settings:save(key, orig_settings[key])
+        end
+        readerui:onExit()
+        readerui:onClose()
+      end)
       local pagemap = readerui.pagemap
 
       local menu_items = {}
       pagemap:addToMainMenu(menu_items)
       assert.truthy(menu_items.page_map)
-      local mock_menu = { updateItems = function() end }
+      local update_calls = 0
+      local mock_menu = {
+        updateItems = function()
+          update_calls = update_calls + 1
+        end,
+      }
+      local callbacks_run = 0
+      local hold_callbacks_run = 0
+      local dialogs_opened = 0
       for _, item in ipairs(menu_items.page_map.sub_item_table) do
         if item.text_func then
-          item:text_func()
+          local text = item:text_func()
+          assert.is_string(text)
+          assert.is_true(#text > 0)
         end
         if item.enabled_func then
-          item:enabled_func()
+          assert.is_boolean(item:enabled_func())
         end
         if item.checked_func then
-          item:checked_func()
+          assert.is_boolean(item:checked_func())
         end
         if item.callback then
+          callbacks_run = callbacks_run + 1
           item.callback(mock_menu)
           local top = UIManager:getTopmostVisibleWidget()
-          if top and top.ok_callback then
-            top.ok_callback()
+          if top and top ~= readerui then
+            dialogs_opened = dialogs_opened + 1
+            if top.ok_callback then
+              top.ok_callback()
+            end
+            if top.callback then
+              top.callback({ value = 12 })
+            end
+            UIManager:close(top)
           end
-          if top and top.callback then
-            top.callback({ value = 12 })
-          end
-          UIManager:close(top)
         end
         if item.hold_callback then
+          hold_callbacks_run = hold_callbacks_run + 1
           item.hold_callback(mock_menu)
           local confirm = UIManager:getTopmostVisibleWidget()
-          if confirm and confirm.choice1_callback then
-            confirm.choice1_callback()
+          if confirm and confirm ~= readerui then
+            dialogs_opened = dialogs_opened + 1
+            if confirm.choice1_callback then
+              confirm.choice1_callback()
+            end
+            if confirm.choice2_callback then
+              confirm.choice2_callback()
+            end
+            UIManager:close(confirm)
           end
-          if confirm and confirm.choice2_callback then
-            confirm.choice2_callback()
-          end
-          UIManager:close(confirm)
         end
       end
-
-      readerui:onExit()
-      readerui:onClose()
+      assert.is_true(callbacks_run >= 4)
+      assert.is_true(hold_callbacks_run >= 2)
+      assert.is_true(dialogs_opened >= 3)
+      assert.is_true(update_calls >= 1)
+      assert.are.equal(12, pagemap.label_font_size)
+      assert.are.equal(12, G_reader_settings:read("pagemap_label_font_size"))
     end)
 
     it("should handle page list dialog and selection", function()
       local readerui = createReaderUI()
+      finally(function()
+        if readerui.pagemap.pagelist_menu then
+          UIManager:close(readerui.pagemap.pagelist_menu)
+        end
+        readerui:onExit()
+        readerui:onClose()
+      end)
       local pagemap = readerui.pagemap
 
-      pagemap:onShowPageList()
+      assert.is_true(pagemap:onShowPageList())
       local list_container = pagemap.pagelist_menu
       assert.is_not_nil(list_container)
       local pl_menu = list_container[1]
-      if pl_menu and pl_menu.onMenuChoice then
-        pl_menu:onMenuChoice({ xpointer = "/1", page = 1 })
-      end
-      if pagemap.refresh then
-        pagemap.refresh()
-      end
-      if pl_menu and pl_menu.close_callback then
-        pl_menu.close_callback()
-      end
-
-      readerui:onExit()
-      readerui:onClose()
+      local goto_spy = spy.on(readerui.rolling, "onGotoXPointer")
+      finally(function()
+        goto_spy:revert()
+      end)
+      pl_menu:onMenuChoice({ xpointer = "/1", page = 1 })
+      assert.spy(goto_spy).was_called_with(match.ref(readerui.rolling), "/1")
+      pagemap.refresh()
+      pl_menu.close_callback()
+      assert.are_not.equal(list_container, UIManager:getTopmostVisibleWidget())
     end)
 
     it(
       "should handle post-initialization with various document capabilities",
       function()
         local readerui = createReaderUI()
+        finally(function()
+          readerui:onExit()
+          readerui:onClose()
+        end)
         local pagemap = readerui.pagemap
 
+        pagemap.initialized = false
+        pagemap.has_pagemap = false
         readerui.document.info.has_pages = true
         pagemap:_postInit()
+        assert.is_true(pagemap.initialized)
+        assert.is_false(pagemap.has_pagemap)
+
+        pagemap.initialized = false
+        pagemap.has_pagemap = false
         readerui.document.info.has_pages = false
         readerui.document.hasPageMap = function()
           return false
         end
         pagemap:_postInit()
+        assert.is_true(pagemap.initialized)
+        assert.is_false(pagemap.has_pagemap)
 
-        readerui:onExit()
-        readerui:onClose()
+        pagemap.initialized = false
+        pagemap.has_pagemap = false
+        readerui.document.hasPageMap = function()
+          return true
+        end
+        pagemap:_postInit()
+        assert.is_true(pagemap.initialized)
+        assert.is_true(pagemap.has_pagemap)
       end
     )
   end)
