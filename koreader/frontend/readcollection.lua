@@ -333,6 +333,9 @@ function ReadCollection:addCollection(coll_name)
 end
 
 function ReadCollection:renameCollection(coll_name, new_name)
+  if coll_name == new_name or not self.coll[coll_name] then
+    return
+  end
   self.coll_order[new_name] = self.coll_order[coll_name]
   self.coll[new_name] = self.coll[coll_name]
   self.coll_order[coll_name] = nil

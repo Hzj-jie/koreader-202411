@@ -77,6 +77,23 @@ describe("ReadCollection module", function()
       assert.are.same({}, ReadCollection.coll["read_later"])
     end)
 
+    it("should preserve collection on same-name or missing rename", function()
+      ReadCollection:addCollection("my_books")
+      ReadCollection:addItem("mock-same.epub", "my_books")
+      local orig_order = ReadCollection.coll_order["my_books"]
+
+      ReadCollection:renameCollection("my_books", "my_books")
+      assert.truthy(ReadCollection.coll["my_books"])
+      assert.are.equal(orig_order, ReadCollection.coll_order["my_books"])
+      assert.is_true(
+        ReadCollection:isFileInCollection("mock-same.epub", "my_books")
+      )
+
+      ReadCollection:renameCollection("nonexistent_coll", "other_coll")
+      assert.is_nil(ReadCollection.coll["other_coll"])
+      assert.is_nil(ReadCollection.coll_order["other_coll"])
+    end)
+
     it("should remove a collection", function()
       ReadCollection:addCollection("my_books")
       ReadCollection:removeCollection("my_books")
