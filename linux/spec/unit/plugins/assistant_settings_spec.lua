@@ -582,6 +582,86 @@ describe("assistant.koplugin settings", function()
       local bad_settings = Settings:new()
       assert.is_nil(bad_settings:getProvider("bad_entry"))
     end)
+
+    it("sanitizes corrupted providers, active_provider, and next_provider_id from persisted assistant.lua", function()
+      local corrupt_store = LuaSettings:open(settings_file)
+      corrupt_store:save("active_provider", 123)
+      corrupt_store:save("next_provider_id", "bad")
+      corrupt_store:save("providers", {
+        bad_num = 123,
+        [99] = {
+          id = 99,
+          name = "NumericKey",
+          protocol = "openai",
+          base_url = "https://num.example/v1",
+          model = "m",
+        },
+        bad_no_name = {
+          id = "bad_no_name",
+          protocol = "openai",
+          base_url = "https://noname.example/v1",
+          model = "m",
+        },
+        bad_proto = {
+          id = "bad_proto",
+          name = "BadProto",
+          protocol = "unknown",
+          base_url = "https://proto.example/v1",
+          model = "m",
+        },
+        bad_no_model = {
+          id = "bad_no_model",
+          name = "NoModel",
+          protocol = "openai",
+          base_url = "https://nomodel.example/v1",
+        },
+        p_ok = {
+          name = "ValidOne",
+          protocol = "openai",
+          base_url = "https://valid.example/v1/",
+          model = "gpt-5",
+        },
+      })
+      corrupt_store:flush()
+
+      local s = Settings:new()
+      assert.is_nil(s:getActiveProviderId())
+      assert.is_nil(s:getActiveProvider())
+      assert.is_nil(s:getProvider(123))
+      assert.is_nil(s:getProvider(""))
+      assert.is_nil(s:getProvider("bad_num"))
+      assert.is_nil(s:getProvider("bad_no_name"))
+      assert.is_nil(s:getProvider("bad_no_model"))
+
+      local providers = s:getProviders()
+      assert.is_not_nil(providers.p_ok)
+      assert.are.equal("p_ok", providers.p_ok.id)
+      assert.are.equal("https://valid.example/v1", providers.p_ok.base_url)
+      assert.is_nil(providers.bad_num)
+      assert.is_nil(providers[99])
+      assert.is_nil(providers.bad_no_name)
+      assert.is_nil(providers.bad_proto)
+      assert.is_nil(providers.bad_no_model)
+
+      local saved = assert(s:saveProvider({
+        name = "Fresh",
+        protocol = "openai",
+        base_url = "https://fresh.example/v1",
+        model = "gpt-5-mini",
+      }))
+      assert.are.equal("provider_1", saved.id)
+      assert.are.equal("provider_1", s:getActiveProviderId())
+
+      -- Negative next_provider_id resets cleanly instead of producing provider_-2.
+      s.store:save("next_provider_id", -3)
+      local reset_saved = assert(s:saveProvider({
+        name = "ResetId",
+        protocol = "openai",
+        base_url = "https://reset.example/v1",
+        model = "gpt-5-mini",
+      }))
+      assert.are.equal("provider_2", reset_saved.id)
+    end)
   end)
 
   describe("prompts", function()

@@ -300,17 +300,33 @@ function Settings:flush()
 end
 
 function Settings:getProviders()
-  return self.store:readTable("providers") or {}
+  local raw = self.store:readTable("providers")
+  local clean = {}
+  if type(raw) ~= "table" then
+    return clean
+  end
+  for id, entry in pairs(raw) do
+    if type(id) == "string" and id ~= "" and type(entry) == "table" then
+      local normalized = Settings.validateProvider(entry)
+      if normalized then
+        normalized.id = id
+        clean[id] = normalized
+      end
+    end
+  end
+  return clean
 end
 
 function Settings:getProvider(id)
-  local p = self:getProviders()[id]
-  return type(p) == "table" and p or nil
+  if type(id) ~= "string" or id == "" then
+    return nil
+  end
+  return self:getProviders()[id]
 end
 
 function Settings:getActiveProviderId()
   local id = self.store:read("active_provider")
-  if self:getProvider(id) then
+  if type(id) == "string" and self:getProvider(id) then
     return id
   end
   return nil
@@ -367,7 +383,14 @@ function Settings:saveProvider(record)
   local providers = util.tableDeepCopy(self:getProviders())
   local id = normalized.id
   if type(id) ~= "string" or id == "" then
-    local next_id = (self.store:read("next_provider_id") or 0) + 1
+    local raw_next_id = self.store:read("next_provider_id")
+    local next_id = (
+      type(raw_next_id) == "number"
+      and raw_next_id >= 0
+      and raw_next_id < math.huge
+      and math.floor(raw_next_id)
+      or 0
+    ) + 1
     while providers["provider_" .. next_id] do
       next_id = next_id + 1
     end
