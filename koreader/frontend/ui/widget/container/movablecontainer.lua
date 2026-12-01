@@ -343,7 +343,8 @@ function MovableContainer:_moveBy(dx, dy, restrict_to_screen)
 end
 
 function MovableContainer:getMovedDimen()
-  return self.dimen:copy():offsetBy(self._moved_offset_x, self._moved_offset_y)
+  return self.dimen
+    and self.dimen:copy():offsetBy(self._moved_offset_x, self._moved_offset_y)
 end
 
 function MovableContainer:onMovableSwipe(_, ges)
