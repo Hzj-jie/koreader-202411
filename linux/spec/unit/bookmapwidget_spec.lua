@@ -137,12 +137,21 @@ describe("BookMapWidget ReaderUI Integration", function()
         dimen = Screen:getSize(),
         document = DocumentRegistry:openDocument(sample_epub),
       })
+      local bookmap
+      finally(function()
+        if bookmap and UIManager:isWindowWidget(bookmap) then
+          UIManager:close(bookmap)
+        end
+        if UIManager:isWindowWidget(readerui) then
+          UIManager:close(readerui)
+        end
+        UIManager:quit()
+      end)
       readerui.status.enabled = false
 
       assert.truthy(UIManager:isWindowWidget(readerui))
 
       readerui.thumbnail:onShowBookMap()
-      local bookmap
       for i = #UIManager._window_stack, 1, -1 do
         local w = UIManager._window_stack[i].widget
         if getmetatable(w) == BookMapWidget then
@@ -154,10 +163,6 @@ describe("BookMapWidget ReaderUI Integration", function()
       assert.falsy(bookmap.on_exit)
       assert.falsy(bookmap.on_update)
       assert.truthy(bookmap.on_root_exit)
-
-      UIManager:close(bookmap)
-      UIManager:close(readerui)
-      UIManager:quit()
     end
   )
 
@@ -169,10 +174,24 @@ describe("BookMapWidget ReaderUI Integration", function()
         dimen = Screen:getSize(),
         document = DocumentRegistry:openDocument(sample_epub),
       })
+      local original_settings_nilOrTrue = G_reader_settings.nilOrTrue
+      local bookmap, pagebrowser
+      finally(function()
+        G_reader_settings.nilOrTrue = original_settings_nilOrTrue
+        if pagebrowser and UIManager:isWindowWidget(pagebrowser) then
+          UIManager:close(pagebrowser)
+        end
+        if bookmap and UIManager:isWindowWidget(bookmap) then
+          UIManager:close(bookmap)
+        end
+        if UIManager:isWindowWidget(readerui) then
+          UIManager:close(readerui)
+        end
+        UIManager:quit()
+      end)
       readerui.status.enabled = false
 
       readerui.thumbnail:onShowBookMap()
-      local bookmap
       for i = #UIManager._window_stack, 1, -1 do
         local w = UIManager._window_stack[i].widget
         if getmetatable(w) == BookMapWidget then
@@ -191,7 +210,6 @@ describe("BookMapWidget ReaderUI Integration", function()
         }
       end
 
-      local original_settings_nilOrTrue = G_reader_settings.nilOrTrue
       G_reader_settings.nilOrTrue = function()
         return true
       end
@@ -199,7 +217,6 @@ describe("BookMapWidget ReaderUI Integration", function()
       local Geom = require("ui/geometry")
       bookmap:onTap(nil, { pos = Geom:new({ x = 100, y = 100 }) })
 
-      local pagebrowser
       for i = #UIManager._window_stack, 1, -1 do
         local w = UIManager._window_stack[i].widget
         if getmetatable(w) == PageBrowserWidget then
@@ -222,11 +239,6 @@ describe("BookMapWidget ReaderUI Integration", function()
         end
       end
       assert.is_true(found_bookmap)
-
-      G_reader_settings.nilOrTrue = original_settings_nilOrTrue
-      UIManager:close(bookmap)
-      UIManager:close(readerui)
-      UIManager:quit()
     end
   )
 end)
@@ -488,7 +500,24 @@ describe("BookMapWidget widget", function()
       })
 
       local bb = Blitbuffer.new(400, 60)
+      finally(function()
+        bb:free()
+      end)
+      bb:fill(Blitbuffer.COLOR_WHITE)
       row:paintTo(bb, 0, 0)
+      local painted_non_white = false
+      for y = 0, 59, 4 do
+        for x = 0, 399, 8 do
+          if bb:getPixel(x, y) ~= Blitbuffer.COLOR_WHITE then
+            painted_non_white = true
+            break
+          end
+        end
+        if painted_non_white then
+          break
+        end
+      end
+      assert.is_true(painted_non_white)
     end)
   end)
 
@@ -774,27 +803,49 @@ describe("BookMapWidget widget", function()
         ui = mock_ui,
       })
       make_mock_window(widget)
+      local opened_dialogs = {}
+      finally(function()
+        for i = #opened_dialogs, 1, -1 do
+          if UIManager:isWindowWidget(opened_dialogs[i]) then
+            UIManager:close(opened_dialogs[i])
+          end
+        end
+        if UIManager:isWindowWidget(widget) then
+          UIManager:close(widget)
+        end
+      end)
 
-      widget:onShowBookMapMenu()
-      if #UIManager._window_stack > 1 then
-        UIManager:close(
-          UIManager._window_stack[#UIManager._window_stack].widget
-        )
+      local function assertTopDialogClosed(trigger_fn, verify_fn)
+        local base_depth = #UIManager._window_stack
+        trigger_fn()
+        assert.are.equal(base_depth + 1, #UIManager._window_stack)
+        local top_widget = UIManager._window_stack[#UIManager._window_stack].widget
+        table.insert(opened_dialogs, top_widget)
+        assert.are_not.equal(widget, top_widget)
+        verify_fn(top_widget)
+        UIManager:close(top_widget)
+        assert.are.equal(base_depth, #UIManager._window_stack)
       end
 
-      widget:showAbout()
-      if #UIManager._window_stack > 1 then
-        UIManager:close(
-          UIManager._window_stack[#UIManager._window_stack].widget
-        )
-      end
+      assertTopDialogClosed(function()
+        widget:onShowBookMapMenu()
+      end, function(dlg)
+        assert.is_table(dlg.buttons)
+      end)
 
-      widget:showGestures()
-      if #UIManager._window_stack > 1 then
-        UIManager:close(
-          UIManager._window_stack[#UIManager._window_stack].widget
-        )
-      end
+      local gettext = require("gettext")
+      assertTopDialogClosed(function()
+        widget:showAbout()
+      end, function(dlg)
+        assert.is_string(dlg.text)
+        assert.is_truthy(dlg.text:find(gettext("Book map provides"), 1, true))
+      end)
+
+      assertTopDialogClosed(function()
+        widget:showGestures()
+      end, function(dlg)
+        assert.is_string(dlg.text)
+      end)
     end)
 
     it("should paint BookMapWidget and hints without errors", function()
@@ -802,7 +853,24 @@ describe("BookMapWidget widget", function()
         ui = mock_ui,
       })
       local bb = Blitbuffer.new(600, 800)
+      finally(function()
+        bb:free()
+      end)
+      bb:fill(Blitbuffer.COLOR_WHITE)
       widget:paintTo(bb, 0, 0)
+      local painted_non_white = false
+      for y = 0, 799, 10 do
+        for x = 0, 599, 10 do
+          if bb:getPixel(x, y) ~= Blitbuffer.COLOR_WHITE then
+            painted_non_white = true
+            break
+          end
+        end
+        if painted_non_white then
+          break
+        end
+      end
+      assert.is_true(painted_non_white)
     end)
   end)
 
@@ -842,7 +910,24 @@ describe("BookMapWidget widget", function()
         assert.is_table(widget.page_labels)
 
         local bb = Blitbuffer.new(600, 800)
+        finally(function()
+          bb:free()
+        end)
+        bb:fill(Blitbuffer.COLOR_WHITE)
         widget:paintTo(bb, 0, 0)
+        local painted_non_white = false
+        for y = 0, 799, 10 do
+          for x = 0, 599, 10 do
+            if bb:getPixel(x, y) ~= Blitbuffer.COLOR_WHITE then
+              painted_non_white = true
+              break
+            end
+          end
+          if painted_non_white then
+            break
+          end
+        end
+        assert.is_true(painted_non_white)
       end
     )
   end)
@@ -955,7 +1040,24 @@ describe("BookMapWidget widget", function()
         assert.is_number(page_at_x)
 
         local bb = Blitbuffer.new(400, 60)
+        finally(function()
+          bb:free()
+        end)
+        bb:fill(Blitbuffer.COLOR_WHITE)
         row:paintTo(bb, 0, 0)
+        local painted_row = false
+        for y = 0, 59, 4 do
+          for x = 0, 399, 8 do
+            if bb:getPixel(x, y) ~= Blitbuffer.COLOR_WHITE then
+              painted_row = true
+              break
+            end
+          end
+          if painted_row then
+            break
+          end
+        end
+        assert.is_true(painted_row)
       end
     )
 
@@ -966,6 +1068,10 @@ describe("BookMapWidget widget", function()
           ui = mock_ui,
         })
         local bb = Blitbuffer.new(600, 800)
+        finally(function()
+          bb:free()
+        end)
+        bb:fill(Blitbuffer.COLOR_WHITE)
         widget:paintTo(bb, 0, 0)
 
         -- Test last unit in vertical swipe hint
@@ -974,6 +1080,20 @@ describe("BookMapWidget widget", function()
         widget.vs_hint_info = nil
         widget:paintLeftVerticalSwipeHint(bb)
         widget:paintBottomHorizontalSwipeHint(bb)
+
+        local painted_rtl = false
+        for y = 0, 799, 10 do
+          for x = 0, 599, 10 do
+            if bb:getPixel(x, y) ~= Blitbuffer.COLOR_WHITE then
+              painted_rtl = true
+              break
+            end
+          end
+          if painted_rtl then
+            break
+          end
+        end
+        assert.is_true(painted_rtl)
       end
     )
 
