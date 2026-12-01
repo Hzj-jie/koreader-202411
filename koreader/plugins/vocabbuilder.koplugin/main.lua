@@ -728,15 +728,7 @@ function WordInfoDialog:setTitle(title)
 end
 
 function WordInfoDialog:onShow()
-  UIManager:setDirty(self, function()
-    return "flashui", self.movable:getSize()
-  end)
-end
-
-function WordInfoDialog:onClose()
-  UIManager:setDirty(nil, function()
-    return "ui", self.movable:getSize()
-  end)
+  self:setDirty("flashui")
 end
 
 function WordInfoDialog:onExit()

@@ -52,7 +52,21 @@ describe("OpenWithDialog widget", function()
     end
   )
 
-  it("should mark dirty on close", function()
+  it("refreshes dialog bounds on close via UIManager without manual setDirty", function()
+    local Geom = require("ui/geometry")
+    local orig_schedule = UIManager.scheduleRefresh
+    local orig_setDirty = UIManager.setDirty
+    local set_dirty_calls = 0
+    local scheduled = {}
+    UIManager.setDirty = function(self_uim, ...)
+      set_dirty_calls = set_dirty_calls + 1
+      return orig_setDirty(self_uim, ...)
+    end
+    UIManager.scheduleRefresh = function(self_uim, mode, region, dither)
+      table.insert(scheduled, { mode = mode, region = region and region:copy() })
+      return orig_schedule(self_uim, mode, region, dither)
+    end
+
     local dialog = OpenWithDialog:new({
       file = "sample.pdf",
       radio_buttons = {
@@ -64,23 +78,28 @@ describe("OpenWithDialog widget", function()
         },
       },
     })
+    finally(function()
+      UIManager.setDirty = orig_setDirty
+      UIManager.scheduleRefresh = orig_schedule
+      if UIManager:isWindowWidget(dialog) then
+        UIManager:close(dialog)
+      end
+      UIManager:clearRenderStack()
+    end)
 
-    local dirty_widget = nil
-    local dirty_func = nil
-    local orig_setDirty = UIManager.setDirty
-    UIManager.setDirty = function(self, widget, func)
-      dirty_widget = widget
-      dirty_func = func
-    end
+    assert.are.equal(require("ui/widget/inputdialog").onClose, OpenWithDialog.onClose)
 
+    UIManager:clearRenderStack()
+    dialog.movable:setMovedOffset(Geom:new({ x = 0, y = -60 }))
     UIManager:show(dialog)
-    UIManager:close(dialog)
-    assert.is_nil(dirty_widget)
-    assert.truthy(dirty_func)
-    local mode, region = dirty_func()
-    assert.are.equal("ui", mode)
-    assert.are.equal(dialog.dialog_frame.dimen, region)
+    UIManager:forceRepaint()
 
-    UIManager.setDirty = orig_setDirty
+    scheduled = {}
+    set_dirty_calls = 0
+    UIManager:close(dialog)
+    UIManager:_refreshScreen()
+    assert.are.equal(0, set_dirty_calls)
+    assert.are.same("ui", scheduled[#scheduled].mode)
+    assert.are.same(dialog:getSize(), scheduled[#scheduled].region)
   end)
 end)

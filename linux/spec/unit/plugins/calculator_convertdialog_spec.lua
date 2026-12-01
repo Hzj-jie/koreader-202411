@@ -1,9 +1,10 @@
 describe("CalculatorConvertDialog widget", function()
-  local CalculatorConvertDialog, CalculatorUnitsDialog, UIManager
+  local CalculatorConvertDialog, CalculatorUnitsDialog, Geom, UIManager
 
   setup(function()
     require("commonrequire")
     require("document/canvascontext"):init(require("device"))
+    Geom = require("ui/geometry")
     UIManager = require("ui/uimanager")
     CalculatorUnitsDialog =
       require("plugins/calculator.koplugin/calculatorunitsdialog")
@@ -119,19 +120,55 @@ describe("CalculatorConvertDialog widget", function()
     assert.are.equal(dialog, closed_widgets[1])
   end)
 
-  it("should trigger UIManager:setDirty onShow and onExit", function()
-    local dialog = CalculatorConvertDialog:new({
-      insert_callback = function() end,
-    })
-    dialog.dimen = { x = 0, y = 0, w = 100, h = 100 }
-    dialog[1][1] = { dimen = { x = 0, y = 0, w = 100, h = 100 } }
+  it(
+    "refreshes moved dialog bounds on show and close without setDirty handlers",
+    function()
+      local orig_schedule = UIManager.scheduleRefresh
+      local set_dirty_calls = 0
+      local scheduled = {}
+      UIManager.setDirty = function(self_uim, ...)
+        set_dirty_calls = set_dirty_calls + 1
+        return orig_setDirty(self_uim, ...)
+      end
+      UIManager.show = orig_show
+      UIManager.close = orig_close
+      UIManager.scheduleRefresh = function(self_uim, mode, region, dither)
+        table.insert(scheduled, {
+          mode = mode,
+          region = region and region:copy(),
+        })
+        return orig_schedule(self_uim, mode, region, dither)
+      end
 
-    dialog:onShow()
-    assert.are.equal(1, #dirtied_calls)
-    assert.are.equal(dialog, dirtied_calls[1].widget)
+      local dialog = CalculatorConvertDialog:new({
+        insert_callback = function() end,
+      })
+      finally(function()
+        UIManager.scheduleRefresh = orig_schedule
+        if UIManager:isWindowWidget(dialog) then
+          UIManager:close(dialog)
+        end
+        UIManager:clearRenderStack()
+      end)
 
-    dialog:onExit()
-    assert.are.equal(2, #dirtied_calls)
-    assert.is_nil(dirtied_calls[2].widget)
-  end)
+      assert.is_nil(CalculatorConvertDialog.onShow)
+      assert.is_nil(CalculatorConvertDialog.onClose)
+      assert.is_nil(CalculatorConvertDialog.onExit)
+
+      UIManager:clearRenderStack()
+      dialog[1].movable:setMovedOffset(Geom:new({ x = 0, y = -60 }))
+      UIManager:show(dialog)
+      UIManager:forceRepaint()
+      assert.are.equal(0, set_dirty_calls)
+      assert.are.same("ui", scheduled[#scheduled].mode)
+      assert.are.same(dialog:getSize(), scheduled[#scheduled].region)
+
+      scheduled = {}
+      UIManager:close(dialog)
+      UIManager:_refreshScreen()
+      assert.are.equal(0, set_dirty_calls)
+      assert.are.same("ui", scheduled[#scheduled].mode)
+      assert.are.same(dialog:getSize(), scheduled[#scheduled].region)
+    end
+  )
 end)

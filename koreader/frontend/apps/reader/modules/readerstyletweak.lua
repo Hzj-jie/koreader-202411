@@ -200,18 +200,6 @@ function TweakInfoWidget:getSize()
   return self.movable:getSize()
 end
 
-function TweakInfoWidget:onShow()
-  UIManager:setDirty(self, function()
-    return "ui", self.movable:getSize()
-  end)
-end
-
-function TweakInfoWidget:onClose()
-  UIManager:setDirty(nil, function()
-    return "ui", self.movable:getSize()
-  end)
-end
-
 function TweakInfoWidget:onExit()
   UIManager:close(self)
   return true

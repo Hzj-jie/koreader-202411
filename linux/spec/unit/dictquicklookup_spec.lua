@@ -291,22 +291,43 @@ describe("DictQuickLookup", function()
   end)
 
   describe("Lifecycle events (onShow, onClose, onExit, onHoldClose)", function()
-    it("should set dirty on onShow and onClose", function()
-      local dirty_called = false
-      UIManager.setDirty = function()
-        dirty_called = true
+    it("should set dirty on onShow and onClose without manual dict_frame closures", function()
+      local dirty_calls = {}
+      UIManager.setDirty = function(_, widget, mode, region)
+        table.insert(dirty_calls, { widget = widget, mode = mode, region = region })
       end
 
       local lookup = DictQuickLookup:new({
         word = "test",
         results = createDummyResults(),
       })
+      finally(function()
+        UIManager._window_stack = {}
+      end)
 
+      table.insert(UIManager._window_stack, { x = 0, y = 0, widget = lookup })
       assert.is_true(lookup:onShow())
-      assert.is_true(dirty_called)
+      assert.are.equal(1, #dirty_calls)
+      assert.are.equal(lookup, dirty_calls[1].widget)
+      assert.are.equal("flashui", dirty_calls[1].mode)
+      assert.is_nil(dirty_calls[1].region)
 
+      lookup:changeDictionary(2)
+      assert.are.equal(3, #dirty_calls)
+      assert.are.equal(lookup.dict_title, dirty_calls[2].widget)
+      assert.are.equal("ui", dirty_calls[2].mode)
+      assert.is_nil(dirty_calls[2].region)
+      assert.are.equal(lookup, dirty_calls[3].widget)
+      assert.are.equal("partial", dirty_calls[3].mode)
+      assert.is_nil(dirty_calls[3].region)
+
+      UIManager._window_stack = {}
       lookup:onClose()
       assert.are.equal(0, #DictQuickLookup.window_list)
+      assert.are.equal(4, #dirty_calls)
+      assert.is_nil(dirty_calls[4].widget)
+      assert.are.equal("flashui", dirty_calls[4].mode)
+      assert.is_nil(dirty_calls[4].region)
     end)
 
     it("should cleanup image blitbuffers on onClose", function()

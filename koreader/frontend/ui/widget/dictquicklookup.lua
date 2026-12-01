@@ -916,9 +916,7 @@ function DictQuickLookup:update()
     self.movable.alpha = nil
   end
 
-  UIManager:setDirty(self, function()
-    return "partial", self.dict_frame.dimen
-  end)
+  self:setDirty("partial")
 end
 
 function DictQuickLookup:onClose()
@@ -955,15 +953,11 @@ function DictQuickLookup:onClose()
   end
 
   -- NOTE: Drop region to make it a full-screen flash
-  UIManager:setDirty(nil, function()
-    return "flashui", nil
-  end)
+  UIManager:setDirty(nil, "flashui")
 end
 
 function DictQuickLookup:onShow()
-  UIManager:setDirty(self, function()
-    return "flashui", self.dict_frame.dimen
-  end)
+  self:setDirty("flashui")
   return true
 end
 

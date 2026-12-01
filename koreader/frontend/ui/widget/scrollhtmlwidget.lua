@@ -127,6 +127,18 @@ function ScrollHtmlWidget:resetScroll()
   self.v_scroll_bar.enable = self.htmlbox_widget.page_count > 1
 end
 
+function ScrollHtmlWidget:_markDialogDirty()
+  -- If our dialog is currently wrapped in a MovableContainer and that container has been made translucent,
+  -- reset the alpha and refresh the whole thing, because we assume that a scroll means the user actually wants to
+  -- *read* the content, which is kinda hard on a nearly transparent widget ;).
+  if self.dialog.movable and self.dialog.movable.alpha then
+    self.dialog.movable.alpha = nil
+    UIManager:setDirty(self.dialog, "partial")
+  else
+    UIManager:setDirty(self.dialog, "partial", self.dimen)
+  end
+end
+
 function ScrollHtmlWidget:scrollToRatio(ratio)
   ratio = math.max(0, math.min(1, ratio)) -- ensure ratio is between 0 and 1 (100%)
   local page_num = 1 + math.floor(self.htmlbox_widget.page_count * ratio)
@@ -142,19 +154,7 @@ function ScrollHtmlWidget:scrollToRatio(ratio)
   self.htmlbox_widget:freeBb()
   self.htmlbox_widget:_render()
 
-  -- If our dialog is currently wrapped in a MovableContainer and that container has been made translucent,
-  -- reset the alpha and refresh the whole thing, because we assume that a scroll means the user actually wants to
-  -- *read* the content, which is kinda hard on a nearly transparent widget ;).
-  if self.dialog.movable and self.dialog.movable.alpha then
-    self.dialog.movable.alpha = nil
-    UIManager:setDirty(self.dialog, function()
-      return "partial", self.dialog.movable:getSize()
-    end)
-  else
-    UIManager:setDirty(self.dialog, function()
-      return "partial", self.dimen
-    end)
-  end
+  self:_markDialogDirty()
 end
 
 function ScrollHtmlWidget:scrollText(direction)
@@ -180,17 +180,7 @@ function ScrollHtmlWidget:scrollText(direction)
   self.htmlbox_widget:freeBb()
   self.htmlbox_widget:_render()
 
-  -- Handle the container's alpha as above...
-  if self.dialog.movable and self.dialog.movable.alpha then
-    self.dialog.movable.alpha = nil
-    UIManager:setDirty(self.dialog, function()
-      return "partial", self.dialog.movable:getSize()
-    end)
-  else
-    UIManager:setDirty(self.dialog, function()
-      return "partial", self.dimen
-    end)
-  end
+  self:_markDialogDirty()
 end
 
 function ScrollHtmlWidget:onScrollText(arg, ges)

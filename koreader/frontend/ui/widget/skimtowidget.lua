@@ -435,17 +435,7 @@ function SkimToWidget:onClose()
   if self.ui.paging then
     self.ui.paging:exitSkimMode()
   end
-  UIManager:setDirty(nil, function()
-    return "ui", self.skimto_frame.dimen
-  end)
   self:free()
-end
-
-function SkimToWidget:onShow()
-  UIManager:setDirty(self, function()
-    return "ui", self.skimto_frame.dimen
-  end)
-  return true
 end
 
 function SkimToWidget:goToOrigPage()

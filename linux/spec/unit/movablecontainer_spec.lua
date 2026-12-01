@@ -1290,9 +1290,9 @@ describe("MovableContainer widget", function()
       local movable = get_movable(widget)
       movable:setMovedOffset(Geom:new({ x = 0, y = -120 }))
 
+      scheduled = {}
       UIManager:show(widget)
       UIManager:_repaintDirtyWidgets()
-      scheduled = {}
       UIManager:_refreshScreen()
 
       local moved = movable:getSize():copy()

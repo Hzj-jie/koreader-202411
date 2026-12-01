@@ -249,18 +249,19 @@ describe("SpinWidget", function()
       assert.are.equal(30, offset.y)
     end)
 
-    it("should handle onShow, onClose, and onTapClose", function()
+    it("should update via bare setDirty and handle onTapClose", function()
       local Blitbuffer = require("ffi/blitbuffer")
       local bb = Blitbuffer.new(600, 800)
-      local dirty_called = false
-      UIManager.setDirty = function()
-        dirty_called = true
+      local dirty_args = {}
+      UIManager.setDirty = function(_, widget, mode, region)
+        table.insert(dirty_args, { widget = widget, mode = mode, region = region })
       end
       local closed = false
       UIManager.close = function()
         closed = true
       end
       finally(function()
+        UIManager._window_stack = {}
         bb:free()
       end)
 
@@ -269,10 +270,16 @@ describe("SpinWidget", function()
         value = 1,
       })
 
-      assert.is_true(spin:onShow())
-      assert.is_true(dirty_called)
+      assert.is_nil(SpinWidget.onShow)
+      assert.is_nil(SpinWidget.onClose)
 
-      spin:onClose()
+      table.insert(UIManager._window_stack, { x = 0, y = 0, widget = spin })
+      spin:update(2)
+      assert.are.equal(1, #dirty_args)
+      assert.are.equal(spin, dirty_args[1].widget)
+      assert.is_nil(dirty_args[1].mode)
+      assert.is_nil(dirty_args[1].region)
+      UIManager._window_stack = {}
 
       -- Pre-paint tap closes instead of hitting (0, 0) default Geom.
       spin:getSize()

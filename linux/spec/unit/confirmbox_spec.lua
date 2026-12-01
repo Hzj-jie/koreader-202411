@@ -225,11 +225,17 @@ describe("ConfirmBox", function()
         timeout = 3,
       })
 
+      local set_dirty_calls = 0
+      UIManager.setDirty = function()
+        set_dirty_calls = set_dirty_calls + 1
+      end
       box:onShow()
       assert.truthy(box._timeout_func)
+      assert.are.equal(0, set_dirty_calls)
 
       box:onClose()
       assert.is_nil(box._timeout_func)
+      assert.are.equal(0, set_dirty_calls)
     end)
 
     it("should handle onExit and onTapClose", function()

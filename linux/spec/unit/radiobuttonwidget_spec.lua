@@ -133,18 +133,19 @@ describe("RadioButtonWidget", function()
   end)
 
   describe("lifecycle and tap close", function()
-    it("should handle onShow, onClose, and onTapClose", function()
+    it("should handle onShow mode setDirty without closure and onTapClose", function()
       local Blitbuffer = require("ffi/blitbuffer")
       local bb = Blitbuffer.new(600, 800)
-      local dirty_called = false
-      UIManager.setDirty = function()
-        dirty_called = true
+      local dirty_calls = {}
+      UIManager.setDirty = function(_, w, mode, region)
+        table.insert(dirty_calls, { widget = w, mode = mode, region = region })
       end
       local closed = false
       UIManager.close = function()
         closed = true
       end
       finally(function()
+        UIManager._window_stack = {}
         bb:free()
       end)
 
@@ -154,10 +155,15 @@ describe("RadioButtonWidget", function()
         radio_buttons = buttons,
       })
 
+      assert.is_nil(RadioButtonWidget.onClose)
+      table.insert(UIManager._window_stack, { x = 0, y = 0, widget = widget })
+      dirty_calls = {}
       assert.is_true(widget:onShow())
-      assert.is_true(dirty_called)
-
-      widget:onClose()
+      assert.are.equal(1, #dirty_calls)
+      assert.are.equal(widget, dirty_calls[1].widget)
+      assert.are.equal("ui", dirty_calls[1].mode)
+      assert.is_nil(dirty_calls[1].region)
+      UIManager._window_stack = {}
 
       widget:paintTo(bb, 0, 0)
       local moved = widget.movable:getSize()

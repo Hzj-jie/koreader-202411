@@ -158,28 +158,54 @@ describe("MultiConfirmBox", function()
   end)
 
   describe("lifecycle and event handlers", function()
-    it("should handle onShow and onClose setting dirty regions", function()
-      local dirty_regions = {}
-      UIManager.setDirty = function(_, widget, fn)
-        if type(widget) == "function" then
-          fn = widget
-        end
-        if type(fn) == "function" then
-          local _, region = fn()
-          table.insert(dirty_regions, region)
-        end
+    it("refreshes moved dialog bounds on show and close without setDirty handlers", function()
+      local orig_schedule = UIManager.scheduleRefresh
+      local set_dirty_calls = 0
+      local scheduled = {}
+      UIManager.setDirty = function(self_uim, ...)
+        set_dirty_calls = set_dirty_calls + 1
+        return orig_setDirty(self_uim, ...)
+      end
+      UIManager.show = orig_show
+      UIManager.close = orig_close
+      UIManager.scheduleRefresh = function(self_uim, mode, region, dither)
+        table.insert(scheduled, {
+          mode = mode,
+          region = region and region:copy(),
+        })
+        return orig_schedule(self_uim, mode, region, dither)
       end
 
       local box = MultiConfirmBox:new({
         text = "Lifecycle test",
       })
-      box[1][1].dimen = Geom:new({ x = 10, y = 10, w = 200, h = 100 })
+      finally(function()
+        UIManager.scheduleRefresh = orig_schedule
+        if UIManager:isWindowWidget(box) then
+          UIManager:close(box)
+        end
+        UIManager:clearRenderStack()
+      end)
 
-      box:onShow()
-      assert.are.equal(1, #dirty_regions)
+      assert.is_nil(MultiConfirmBox.onShow)
+      assert.is_nil(MultiConfirmBox.onClose)
 
-      box:onClose()
-      assert.are.equal(2, #dirty_regions)
+      UIManager:clearRenderStack()
+      box.movable:setMovedOffset(Geom:new({ x = 0, y = -80 }))
+      UIManager:show(box)
+      UIManager:forceRepaint()
+      assert.are.equal(0, set_dirty_calls)
+      local shown_rect = box:getSize():copy()
+      assert.are.same("ui", scheduled[#scheduled].mode)
+      assert.are.same(shown_rect, scheduled[#scheduled].region)
+
+      scheduled = {}
+      box.movable:setMovedOffset(Geom:new({ x = 0, y = -120 }))
+      UIManager:close(box)
+      UIManager:_refreshScreen()
+      assert.are.equal(0, set_dirty_calls)
+      assert.are.same("ui", scheduled[#scheduled].mode)
+      assert.are.same(box:getSize(), scheduled[#scheduled].region)
     end)
 
     it("should handle onExit", function()

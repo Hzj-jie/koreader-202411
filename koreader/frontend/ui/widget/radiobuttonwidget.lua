@@ -248,9 +248,7 @@ function RadioButtonWidget:update()
     self.colorful = false
   end
 
-  self:setDirty(function()
-    return self.colorful and "full" or "ui", self.widget_frame.dimen
-  end)
+  self:setDirty(self.colorful and "full" or "ui")
 end
 
 function RadioButtonWidget:getButtonIndex(provider)
@@ -272,16 +270,8 @@ function RadioButtonWidget:hasMoved()
   return offset.x ~= 0 or offset.y ~= 0
 end
 
-function RadioButtonWidget:onClose()
-  UIManager:setDirty(nil, function()
-    return "ui", self.widget_frame.dimen
-  end)
-end
-
 function RadioButtonWidget:onShow()
-  UIManager:setDirty(self, function()
-    return self.colorful and "full" or "ui", self.widget_frame.dimen
-  end)
+  self:setDirty(self.colorful and "full" or "ui")
   return true
 end
 

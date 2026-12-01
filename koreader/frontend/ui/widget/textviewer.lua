@@ -38,6 +38,7 @@ local Screen = Device.screen
 
 local TextViewer = InputContainer:extend({
   modal = true,
+  _refresh_mode = "partial",
   title = nil,
   text = nil,
   charlist = nil, -- internal
@@ -373,19 +374,6 @@ end
 
 function TextViewer:getSize()
   return self.movable:getSize()
-end
-
-function TextViewer:onClose()
-  UIManager:setDirty(nil, function()
-    return "partial", self.frame.dimen
-  end)
-end
-
-function TextViewer:onShow()
-  UIManager:setDirty(self, function()
-    return "partial", self.frame.dimen
-  end)
-  return true
 end
 
 function TextViewer:onTapClose(arg, ges_ev)

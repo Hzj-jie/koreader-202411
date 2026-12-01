@@ -334,9 +334,7 @@ function DoubleSpinWidget:update(
     self.movable:setMovedOffset(prev_movable_offset)
   end
   self:refocusWidget()
-  self:setDirty(function()
-    return "ui", self.widget_frame.dimen
-  end)
+  self:setDirty()
 end
 
 function DoubleSpinWidget:getSize()
@@ -346,19 +344,6 @@ end
 function DoubleSpinWidget:hasMoved()
   local offset = self.movable:getMovedOffset()
   return offset.x ~= 0 or offset.y ~= 0
-end
-
-function DoubleSpinWidget:onClose()
-  UIManager:setDirty(nil, function()
-    return "ui", self.widget_frame.dimen
-  end)
-end
-
-function DoubleSpinWidget:onShow()
-  UIManager:setDirty(self, function()
-    return "ui", self.widget_frame.dimen
-  end)
-  return true
 end
 
 function DoubleSpinWidget:onTapClose(arg, ges_ev)

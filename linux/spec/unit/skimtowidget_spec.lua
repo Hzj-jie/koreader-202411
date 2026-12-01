@@ -385,15 +385,25 @@ describe("SkimToWidget widget", function()
     assert.are.equal(5, widget.curr_page)
   end)
 
-  it("should handle show, close, and exit lifecycle methods", function()
+  it("should handle close and exit lifecycle methods without redundant setDirty", function()
+    local set_dirty_calls = 0
+    local orig_setDirty = UIManager.setDirty
+    UIManager.setDirty = function()
+      set_dirty_calls = set_dirty_calls + 1
+    end
+    finally(function()
+      UIManager.setDirty = orig_setDirty
+    end)
+
     local widget = SkimToWidget:new({
       ui = mock_ui,
     })
 
-    assert.is_true(widget:onShow())
+    assert.is_nil(SkimToWidget.onShow)
 
     widget:onClose()
     assert.is_true(mock_ui._state.get_exited_skim())
+    assert.are.equal(0, set_dirty_calls)
 
     local exit_result = widget:onExit()
     assert.is_true(exit_result)

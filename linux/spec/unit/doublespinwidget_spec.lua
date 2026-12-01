@@ -199,18 +199,19 @@ describe("DoubleSpinWidget", function()
       assert.are.equal(25, offset.y)
     end)
 
-    it("should handle onShow, onClose, and onTapClose", function()
+    it("should update via bare setDirty and handle onTapClose", function()
       local Blitbuffer = require("ffi/blitbuffer")
       local bb = Blitbuffer.new(600, 800)
-      local dirty_called = false
-      UIManager.setDirty = function()
-        dirty_called = true
+      local dirty_args = {}
+      UIManager.setDirty = function(_, widget, mode, region)
+        table.insert(dirty_args, { widget = widget, mode = mode, region = region })
       end
       local closed = false
       UIManager.close = function()
         closed = true
       end
       finally(function()
+        UIManager._window_stack = {}
         bb:free()
       end)
 
@@ -220,10 +221,16 @@ describe("DoubleSpinWidget", function()
         right_value = 2,
       })
 
-      assert.is_true(dspin:onShow())
-      assert.is_true(dirty_called)
+      assert.is_nil(DoubleSpinWidget.onShow)
+      assert.is_nil(DoubleSpinWidget.onClose)
 
-      dspin:onClose()
+      table.insert(UIManager._window_stack, { x = 0, y = 0, widget = dspin })
+      dspin:update(3, 4)
+      assert.are.equal(1, #dirty_args)
+      assert.are.equal(dspin, dirty_args[1].widget)
+      assert.is_nil(dirty_args[1].mode)
+      assert.is_nil(dirty_args[1].region)
+      UIManager._window_stack = {}
 
       dspin:paintTo(bb, 0, 0)
       local moved = dspin.movable:getSize()

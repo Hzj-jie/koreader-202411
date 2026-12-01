@@ -179,16 +179,7 @@ function KeyboardLayoutDialog:getSize()
   return self.movable:getSize()
 end
 
-function KeyboardLayoutDialog:onShow()
-  UIManager:setDirty(self, function()
-    return "ui", self.dialog_frame.dimen
-  end)
-end
-
 function KeyboardLayoutDialog:onClose()
-  UIManager:setDirty(nil, function()
-    return "ui", self.movable:getSize()
-  end)
   if self.parent then
     self.parent.keyboard_layout_dialog = nil
   end

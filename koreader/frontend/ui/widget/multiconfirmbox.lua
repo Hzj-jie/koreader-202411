@@ -149,18 +149,6 @@ function MultiConfirmBox:getSize()
   return self.movable:getSize()
 end
 
-function MultiConfirmBox:onShow()
-  UIManager:setDirty(self, function()
-    return "ui", self.movable:getSize()
-  end)
-end
-
-function MultiConfirmBox:onClose()
-  UIManager:setDirty(nil, function()
-    return "ui", self.movable:getSize()
-  end)
-end
-
 function MultiConfirmBox:onExit()
   UIManager:close(self)
   return true
