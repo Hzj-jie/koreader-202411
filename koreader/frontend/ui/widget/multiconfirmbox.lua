@@ -146,13 +146,13 @@ end
 
 function MultiConfirmBox:onShow()
   UIManager:setDirty(self, function()
-    return "ui", self[1][1].dimen -- i.e., MovableContainer
+    return "ui", self[1][1]:getMovedDimen() -- i.e., MovableContainer
   end)
 end
 
 function MultiConfirmBox:onClose()
   UIManager:setDirty(nil, function()
-    return "ui", self[1][1].dimen
+    return "ui", self[1][1]:getMovedDimen()
   end)
 end
 
@@ -162,7 +162,7 @@ function MultiConfirmBox:onExit()
 end
 
 function MultiConfirmBox:onTapClose(arg, ges)
-  if ges.pos:notIntersectWith(self[1][1].dimen) then
+  if ges.pos:notIntersectWith(self[1][1]:getMovedDimen()) then
     self:onExit()
     return true
   end
