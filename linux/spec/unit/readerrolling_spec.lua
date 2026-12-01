@@ -53,6 +53,7 @@ describe("Readerrolling module", function()
       readerui:handleEvent(
         Event:new("SetRotationMode", Screen.DEVICE_ROTATED_UPRIGHT)
       )
+      assert.are.equal("portrait", Screen:getScreenMode())
     end)
 
     it("should goto certain page", function()
@@ -129,9 +130,26 @@ describe("Readerrolling module", function()
 
     it("should emit EndOfBook event at the end sample txt", function()
       local sample_txt = "spec/front/unit/data/sample.txt"
+      local orig_instance = ReaderUI.instance
+      local txt_readerui
+      finally(function()
+        while #UIManager._window_stack > 0 do
+          local top = UIManager._window_stack[#UIManager._window_stack].widget
+          if top and top.name == "end_document" then
+            UIManager:close(top)
+          else
+            break
+          end
+        end
+        if txt_readerui then
+          txt_readerui:onExit()
+          txt_readerui:onClose()
+        end
+        ReaderUI.instance = orig_instance
+      end)
       -- Unsafe second // ReaderUI instance!
       ReaderUI.instance = nil
-      local txt_readerui = ReaderUI:new({
+      txt_readerui = ReaderUI:new({
         dimen = Screen:getSize(),
         document = DocumentRegistry:openDocument(sample_txt),
       })
@@ -156,15 +174,6 @@ describe("Readerrolling module", function()
       assert.is.falsy(called)
       txt_rolling:onGotoViewRel(1)
       assert.is.truthy(called)
-      local dialog = UIManager._window_stack[#UIManager._window_stack].widget
-      if dialog.name == "end_document" then
-        UIManager:close(dialog)
-      end
-      readerui.onEndOfBook = nil
-      txt_readerui:onExit()
-      txt_readerui:onClose()
-      -- Restore the ref to the original ReaderUI instance
-      ReaderUI.instance = readerui
     end)
   end)
 
@@ -173,6 +182,7 @@ describe("Readerrolling module", function()
       readerui:handleEvent(
         Event:new("SetRotationMode", Screen.DEVICE_ROTATED_CLOCKWISE)
       )
+      assert.are.equal("landscape", Screen:getScreenMode())
     end)
     it("should goto certain page", function()
       for i = 1, 10, 5 do
@@ -455,11 +465,21 @@ describe("Readerrolling module", function()
 
   describe("test document events and settings persistence", function()
     it("should handle zoom event", function()
+      local update_spy = spy.on(rolling, "updatePos")
+      finally(function()
+        update_spy:revert()
+      end)
       rolling:onZoom()
+      assert.spy(update_spy).was_called(1)
     end)
 
     it("should handle color rendering update event", function()
+      local color_spy = spy.on(readerui.document, "updateColorRendering")
+      finally(function()
+        color_spy:revert()
+      end)
       rolling:onColorRenderingUpdate()
+      assert.spy(color_spy).was_called(1)
     end)
 
     it("should save settings correctly", function()
@@ -488,10 +508,19 @@ describe("Readerrolling module", function()
     end)
 
     it("should handle swipe gestures in various directions", function()
-      rolling:onSwipe(nil, { direction = "west", distance = 120 })
-      rolling:onSwipe(nil, { direction = "east", distance = 120 })
-      rolling:onSwipe(nil, { direction = "north", distance = 120 })
-      rolling:onSwipe(nil, { direction = "south", distance = 120 })
+      local orig_page = rolling.current_page
+      finally(function()
+        rolling:onGotoPage(orig_page)
+      end)
+      rolling:onGotoPage(5)
+      assert.is_true(rolling:onSwipe(nil, { direction = "west", distance = 120 }))
+      assert.is_true(rolling.current_page > 5)
+      assert.is_true(rolling:onSwipe(nil, { direction = "east", distance = 120 }))
+      assert.are.equal(5, rolling.current_page)
+      local res_n = rolling:onSwipe(nil, { direction = "north", distance = 120 })
+      local res_s = rolling:onSwipe(nil, { direction = "south", distance = 120 })
+      assert.is_true(res_n == nil or type(res_n) == "boolean")
+      assert.is_true(res_s == nil or type(res_s) == "boolean")
     end)
 
     it("should handle visible pages and dimensions update", function()
@@ -599,6 +628,17 @@ describe("Readerrolling module", function()
 
       it("should check DOM style coherence and confirm box", function()
         local orig_isBuiltDomStale = readerui.document.isBuiltDomStale
+        finally(function()
+          while #UIManager._window_stack > 0 do
+            local top = UIManager._window_stack[#UIManager._window_stack].widget
+            if top and top ~= readerui then
+              UIManager:close(top)
+            else
+              break
+            end
+          end
+          readerui.document.isBuiltDomStale = orig_isBuiltDomStale
+        end)
         readerui.document.isBuiltDomStale = function()
           return true
         end
@@ -606,25 +646,51 @@ describe("Readerrolling module", function()
         local top = UIManager._window_stack[#UIManager._window_stack]
         if top and top.widget and top.widget ~= readerui then
           assert.is_not_nil(top.widget.ok_callback)
-          UIManager:close(top.widget)
         end
-        readerui.document.isBuiltDomStale = orig_isBuiltDomStale
       end)
 
       it("should handle DOM version upgrade checks and proposal", function()
         local orig_isBuiltDomStale = readerui.document.isBuiltDomStale
+        local orig_read = readerui.doc_settings.read
+        local orig_dom = readerui.document.dom_version
+        local orig_show = rolling.showWidget
+        finally(function()
+          while #UIManager._window_stack > 0 do
+            local top = UIManager._window_stack[#UIManager._window_stack].widget
+            if top and top ~= readerui then
+              UIManager:close(top)
+            else
+              break
+            end
+          end
+          readerui.document.isBuiltDomStale = orig_isBuiltDomStale
+          readerui.doc_settings.read = orig_read
+          readerui.document.dom_version = orig_dom
+          rolling.showWidget = orig_show
+        end)
+
+        local stale_checked = 0
         readerui.document.isBuiltDomStale = function()
+          stale_checked = stale_checked + 1
           return false
         end
-
-        -- Call checkXPointersAndProposeDOMVersionUpgrade
-        rolling:checkXPointersAndProposeDOMVersionUpgrade()
-        local top = UIManager._window_stack[#UIManager._window_stack]
-        if top and top.widget and top.widget ~= readerui then
-          UIManager:close(top.widget)
+        readerui.doc_settings.read = function(self, key)
+          if key == "cre_dom_version" then
+            return 1
+          end
+          return orig_read(self, key)
+        end
+        readerui.document.dom_version = 2
+        local shown_confirmbox
+        rolling.showWidget = function(self, w)
+          shown_confirmbox = w
+          orig_show(self, w)
         end
 
-        readerui.document.isBuiltDomStale = orig_isBuiltDomStale
+        rolling:checkXPointersAndProposeDOMVersionUpgrade()
+        assert.is_true(stale_checked >= 1)
+        assert.is_not_nil(shown_confirmbox)
+        assert.is_function(shown_confirmbox.ok_callback)
       end)
 
       it("should exercise touch zones and gesture handlers", function()
@@ -641,59 +707,66 @@ describe("Readerrolling module", function()
       it(
         "should exercise all main menu items and hold callbacks in ReaderRolling",
         function()
+          local orig_hnf = rolling.hide_nonlinear_flows
+          local orig_pr = rolling.partial_rerendering
+          local orig_pr_enabled =
+            readerui.document:isPartialRerenderingEnabled()
+          local orig_g_hnf = G_reader_settings:read("hide_nonlinear_flows")
+          local orig_g_cre_pr = G_reader_settings:read("cre_partial_rerendering")
+          finally(function()
+            while #UIManager._window_stack > 0 do
+              local top = UIManager._window_stack[#UIManager._window_stack].widget
+              if top and top ~= readerui then
+                UIManager:close(top)
+              else
+                break
+              end
+            end
+            rolling.hide_nonlinear_flows = orig_hnf
+            rolling.partial_rerendering = orig_pr
+            readerui.document:enablePartialRerendering(orig_pr_enabled)
+            G_reader_settings:save("hide_nonlinear_flows", orig_g_hnf)
+            G_reader_settings:save("cre_partial_rerendering", orig_g_cre_pr)
+          end)
+
           local menu_items = {}
           rolling:addToMainMenu(menu_items)
 
           -- Exercise hide_nonlinear_flows
           if menu_items.hide_nonlinear_flows then
             local hnf = menu_items.hide_nonlinear_flows
-            if hnf.enabled_func then
-              hnf.enabled_func()
-            end
-            if hnf.checked_func then
-              hnf.checked_func()
-            end
-            if hnf.callback then
-              hnf.callback()
-            end
-            if hnf.hold_callback then
-              hnf.hold_callback()
-              local top = UIManager._window_stack[#UIManager._window_stack]
-              if top and top.widget and top.widget ~= readerui then
-                if top.widget.ok_callback then
-                  top.widget.ok_callback()
-                end
-                UIManager:close(top.widget)
-              end
-            end
+            assert.is_boolean(hnf.enabled_func())
+            local initial_hnf = hnf.checked_func()
+            hnf.callback()
+            assert.are_not.equal(initial_hnf, hnf.checked_func())
+            hnf.hold_callback()
+            local top = UIManager._window_stack[#UIManager._window_stack]
+            assert.is_not_nil(top and top.widget)
+            assert.is_not.equal(readerui, top.widget)
+            assert.is_function(top.widget.ok_callback)
+            top.widget.ok_callback()
+            UIManager:close(top.widget)
           end
 
           -- Exercise partial_rerendering
-          if menu_items.partial_rerendering then
-            local pr = menu_items.partial_rerendering
-            if pr.enabled_func then
-              pr.enabled_func()
-            end
-            if pr.checked_func then
-              pr.checked_func()
-            end
-            if pr.callback then
-              pr.callback()
-            end
-            if pr.hold_callback then
-              pr.hold_callback()
-              local top = UIManager._window_stack[#UIManager._window_stack]
-              if top and top.widget and top.widget ~= readerui then
-                if top.widget.choice1_callback then
-                  top.widget.choice1_callback()
-                end
-                if top.widget.choice2_callback then
-                  top.widget.choice2_callback()
-                end
-                UIManager:close(top.widget)
-              end
-            end
-          end
+          assert.is_table(menu_items.partial_rerendering)
+          local pr = menu_items.partial_rerendering
+          assert.is_boolean(pr.enabled_func())
+          local initial_pr = pr.checked_func()
+          assert.is_boolean(initial_pr)
+          pr.callback()
+          assert.are_not.equal(initial_pr, pr.checked_func())
+          pr.hold_callback()
+          local top = UIManager._window_stack[#UIManager._window_stack]
+          assert.is_not_nil(top and top.widget)
+          assert.is_not.equal(readerui, top.widget)
+          assert.is_function(top.widget.choice1_callback)
+          assert.is_function(top.widget.choice2_callback)
+          top.widget.choice1_callback()
+          assert.is_false(G_reader_settings:read("cre_partial_rerendering"))
+          top.widget.choice2_callback()
+          assert.is_true(G_reader_settings:read("cre_partial_rerendering"))
+          UIManager:close(top.widget)
         end
       )
 
@@ -744,6 +817,19 @@ describe("Readerrolling module", function()
       it(
         "should exercise scroll panning with all methods and mousewheel",
         function()
+          local orig_view_mode = readerui.view.view_mode
+          local orig_scroll_method = rolling.scroll_method
+          local orig_pos = rolling.current_pos
+          local orig_page = rolling.current_page
+          finally(function()
+            readerui.view.view_mode = orig_view_mode
+            rolling.scroll_method = orig_scroll_method
+            rolling:onGotoPage(orig_page)
+            if orig_view_mode == "scroll" and orig_pos then
+              rolling:onPosUpdate(orig_pos)
+            end
+          end)
+
           readerui.view.view_mode = "scroll"
 
           -- Classic scroll method
@@ -755,6 +841,7 @@ describe("Readerrolling module", function()
             time = 100,
           })
           rolling:onPanRelease(nil, { from_mousewheel = false })
+          assert.is_false(rolling._pan_started)
 
           -- Turbo scroll method
           rolling.scroll_method = readerui.scrolling.SCROLL_METHOD_TURBO
@@ -765,33 +852,37 @@ describe("Readerrolling module", function()
             time = 100,
           })
           rolling:onPanRelease(nil, { from_mousewheel = false })
+          assert.is_false(rolling._pan_started)
 
           -- On release scroll method
           rolling.scroll_method = readerui.scrolling.SCROLL_METHOD_ON_RELEASE
           rolling._pan_started = false
+          local pos_before_release = rolling.current_pos
           rolling:onPan(nil, {
             direction = "north",
             relative = { y = -50 },
             time = 100,
           })
           rolling:onPanRelease(nil, { from_mousewheel = false })
+          assert.is_false(rolling._pan_started)
+          assert.is_true(rolling.current_pos >= pos_before_release)
 
           -- Mousewheel in scroll mode
-          rolling:onPan(nil, {
+          assert.is_true(rolling:onPan(nil, {
             direction = "north",
             mousewheel_direction = 1,
             relative = { y = -20 },
             time = 100,
-          })
+          }))
 
           -- Mousewheel in page mode
           readerui.view.view_mode = "page"
-          rolling:onPan(nil, {
+          assert.is_true(rolling:onPan(nil, {
             direction = "north",
             mousewheel_direction = 1,
             relative = { y = -20 },
             time = 100,
-          })
+          }))
         end
       )
 
@@ -827,6 +918,14 @@ describe("Readerrolling module", function()
       it(
         "should exercise handlePartialRerendering and setupRerenderingAutomation",
         function()
+          local orig_view_mode = readerui.view.view_mode
+          local orig_state = rolling.rendering_state
+          finally(function()
+            rolling:tearDownRerenderingAutomation()
+            rolling.rendering_state = orig_state
+            readerui.view.view_mode = orig_view_mode
+          end)
+
           readerui.view.view_mode = "page"
           rolling:handlePartialRerendering()
 
@@ -836,11 +935,11 @@ describe("Readerrolling module", function()
 
           -- setupRerenderingAutomation
           rolling:setupRerenderingAutomation()
-          if rolling._stepRerenderingAutomation then
-            rolling.rendering_state = "rendering"
-            rolling._stepRerenderingAutomation()
-          end
+          assert.is_function(rolling._stepRerenderingAutomation)
+          rolling.rendering_state = "rendering"
+          rolling._stepRerenderingAutomation()
           rolling:tearDownRerenderingAutomation()
+          assert.is_nil(rolling._stepRerenderingAutomation)
         end
       )
 
@@ -848,6 +947,11 @@ describe("Readerrolling module", function()
         "should exercise addToMainMenu hide_nonlinear_flows enabled_func",
         function()
           local orig_hasNonLinear = readerui.document.hasNonLinearFlows
+          local orig_view_mode = readerui.view.view_mode
+          finally(function()
+            readerui.document.hasNonLinearFlows = orig_hasNonLinear
+            readerui.view.view_mode = orig_view_mode
+          end)
           readerui.document.hasNonLinearFlows = function()
             return true
           end
@@ -855,29 +959,33 @@ describe("Readerrolling module", function()
           local menu_items = {}
           rolling:addToMainMenu(menu_items)
           assert.is_not_nil(menu_items.hide_nonlinear_flows)
-          if
-            menu_items.hide_nonlinear_flows
-            and menu_items.hide_nonlinear_flows.enabled_func
-          then
-            readerui.view.view_mode = "page"
-            local enabled = menu_items.hide_nonlinear_flows.enabled_func()
-            assert.is_boolean(enabled)
-          end
-
-          readerui.document.hasNonLinearFlows = orig_hasNonLinear
+          assert.is_function(menu_items.hide_nonlinear_flows.enabled_func)
+          readerui.view.view_mode = "page"
+          local enabled = menu_items.hide_nonlinear_flows.enabled_func()
+          assert.is_boolean(enabled)
         end
       )
 
       it(
         "should exercise setupXpointer in page and scroll view modes",
         function()
+          local orig_view_mode = readerui.view.view_mode
+          local orig_read = readerui.doc_settings.read
+          local orig_page = rolling.current_page
+          local orig_setup = rolling.setupXpointer
+          finally(function()
+            readerui.doc_settings.read = orig_read
+            readerui.view.view_mode = orig_view_mode
+            rolling.setupXpointer = orig_setup
+            rolling:onGotoPage(orig_page)
+          end)
+
           readerui.view.view_mode = "page"
-          if rolling.setupXpointer then
-            rolling.setupXpointer()
-          end
+          assert.is_function(rolling.setupXpointer)
+          rolling.setupXpointer()
+          assert.is_string(rolling.xpointer)
 
           -- Test with last_percent setting branch in onReadSettings
-          local orig_read = readerui.doc_settings.read
           readerui.doc_settings.read = function(self, key)
             if key == "last_percent" then
               return 0.5
@@ -888,15 +996,17 @@ describe("Readerrolling module", function()
           end
           rolling:onReadSettings(readerui.doc_settings)
           rolling.ui.view.view_mode = "page"
-          if rolling.setupXpointer then
-            rolling.setupXpointer()
-          end
-          readerui.doc_settings.read = orig_read
+          rolling.setupXpointer()
+          assert.is_string(rolling.xpointer)
+          assert.is_true(rolling.current_page > 1)
         end
       )
 
       it("should exercise document close lifecycle", function()
+        rolling.current_header_height = 20
         rolling:onCloseDocument()
+        assert.is_nil(rolling.current_header_height)
+        assert.is_nil(rolling._stepRerenderingAutomation)
       end)
 
       it(
@@ -906,6 +1016,22 @@ describe("Readerrolling module", function()
           local orig_rename = os.rename
           local orig_warn = logger.warn
           local orig_scheduleIn = UIManager.scheduleIn
+          local orig_filepath = readerui.doc_settings.filepath
+          local orig_read = readerui.doc_settings.read
+          local orig_dom = readerui.document.dom_version
+          local orig_show = rolling.showWidget
+          local orig_reload = readerui.reloadDocument
+          finally(function()
+            os.rename = orig_rename -- luacheck: ignore 122
+            logger.warn = orig_warn
+            UIManager.scheduleIn = orig_scheduleIn
+            rolling.showWidget = orig_show
+            readerui.reloadDocument = orig_reload
+            readerui.doc_settings.filepath = orig_filepath
+            readerui.doc_settings.read = orig_read
+            readerui.document.dom_version = orig_dom
+          end)
+
           local warned = false
           logger.warn = function(...)
             warned = true
@@ -924,20 +1050,16 @@ describe("Readerrolling module", function()
             end
           end
 
-          local orig_filepath = readerui.doc_settings.filepath
           readerui.doc_settings.filepath = "/tmp/test_backup_metadata.lua"
-          local orig_read = readerui.doc_settings.read
           readerui.doc_settings.read = function(self, key)
             if key == "cre_dom_version" then
               return 1
             end
             return orig_read(self, key)
           end
-          local orig_dom = readerui.document.dom_version
           readerui.document.dom_version = 2
 
           local shown_confirmbox = nil
-          local orig_show = rolling.showWidget
           rolling.showWidget = function(self, w)
             if w.ok_callback then
               shown_confirmbox = w
@@ -946,7 +1068,6 @@ describe("Readerrolling module", function()
             end
           end
 
-          local orig_reload = readerui.reloadDocument
           readerui.reloadDocument = function() end
 
           rolling:checkXPointersAndProposeDOMVersionUpgrade()
@@ -957,15 +1078,6 @@ describe("Readerrolling module", function()
           end
 
           assert.is_true(warned)
-
-          os.rename = orig_rename -- luacheck: ignore 122
-          logger.warn = orig_warn
-          UIManager.scheduleIn = orig_scheduleIn
-          rolling.showWidget = orig_show
-          readerui.reloadDocument = orig_reload
-          readerui.doc_settings.filepath = orig_filepath
-          readerui.doc_settings.read = orig_read
-          readerui.document.dom_version = orig_dom
         end
       )
     end
