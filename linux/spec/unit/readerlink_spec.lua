@@ -509,13 +509,29 @@ describe("ReaderLink module", function()
     it("should execute built-in external link buttons", function()
       local link_mod = readerui.link
       local Device = require("device")
-      local opened_url = nil
       local orig_openLink = Device.openLink
+      local orig_setClip = Device.input.setClipboardText
+      finally(function()
+        Device.openLink = orig_openLink
+        Device.input.setClipboardText = orig_setClip
+        while #UIManager._window_stack > 0 do
+          local top = UIManager._window_stack[#UIManager._window_stack].widget
+          if top and top ~= readerui then
+            UIManager:close(top)
+          else
+            break
+          end
+        end
+      end)
+
+      local opened_url = nil
       Device.openLink = function(self_dev, link)
         opened_url = link
       end
-      local orig_setClip = Device.input.setClipboardText
-      Device.input.setClipboardText = function() end
+      local clipped_text = nil
+      Device.input.setClipboardText = function(text)
+        clipped_text = text
+      end
 
       local url = "https://en.wikipedia.org/wiki/Test"
       local buttons, _ = link_mod:getButtonsForExternalLinkDialog(url)
@@ -528,11 +544,20 @@ describe("ReaderLink module", function()
       -- Test 10_copy
       local copy_btn = link_mod._external_link_buttons["10_copy"](link_mod, url)
       copy_btn.callback()
+      assert.are.equal(url, clipped_text)
 
       -- Test 20_qrcode
       link_mod:onGoToExternalLink(url)
+      local dlg = link_mod.external_link_dialog
       local qr_btn = link_mod._external_link_buttons["20_qrcode"](link_mod, url)
+      local stack_before_qr = #UIManager._window_stack
       qr_btn.callback()
+      assert.are.equal(stack_before_qr, #UIManager._window_stack)
+      local qr_widget =
+        UIManager._window_stack[#UIManager._window_stack].widget
+      assert.is_not.equal(dlg, qr_widget)
+      assert.are.equal(url, qr_widget.text)
+      UIManager:close(qr_widget)
 
       -- Test 30_browser
       link_mod:onGoToExternalLink(url)
@@ -543,65 +568,141 @@ describe("ReaderLink module", function()
 
       -- Test 90_cancel
       link_mod:onGoToExternalLink(url)
+      local cancel_dlg = link_mod.external_link_dialog
+      assert.is_not_nil(cancel_dlg)
+      local stack_before_cancel = #UIManager._window_stack
       local cancel_btn =
         link_mod._external_link_buttons["90_cancel"](link_mod, url)
       cancel_btn.callback()
-
-      Device.openLink = orig_openLink
-      Device.input.setClipboardText = orig_setClip
+      assert.are.equal(stack_before_cancel - 1, #UIManager._window_stack)
+      assert.are_not.equal(cancel_dlg, UIManager:getTopmostVisibleWidget())
     end)
 
     it("should test isXpointerCoherent and onGoToInternalPageLink", function()
       local link_mod = readerui.link
-      local coherent =
+      assert.is_false(
         link_mod:isXpointerCoherent("/body/DocFragment/body/div/p[1]")
-      assert.truthy(coherent == true or coherent == false)
+      )
 
-      link_mod:onGoToInternalPageLink({ pos = { x = 320, y = 190 } })
+      readerui.rolling:onGotoPage(5)
+      local link_pos = { x = 320, y = 190 }
+      local _, link_xpointer = readerui.document:getLinkFromPosition(link_pos)
+      assert.is_string(link_xpointer)
+      assert.is_true(link_mod:isXpointerCoherent(link_xpointer))
+
+      local stack_before = #link_mod.location_stack
+      link_mod:onGoToInternalPageLink({ pos = link_pos })
+      assert.are.equal(stack_before + 1, #link_mod.location_stack)
+      assert.are.equal(35, readerui.rolling.current_page)
     end)
 
     it(
       "should exercise main menu items, settings sub-menus, and spin widgets",
       function()
+        local setting_keys = {
+          "footnote_popup_absolute_font_size",
+          "footnote_popup_relative_font_size",
+          "footnote_popup_use_book_font",
+          "footnote_link_in_popup",
+          "link_prefer_footnote",
+          "swipe_link_footnote_popup",
+          "swipe_to_follow_nearest_link",
+          "swipe_to_go_back",
+          "swipe_to_jump_to_latest_bookmark",
+          "tap_ignore_external_links",
+          "tap_link_footnote_popup",
+          "swipe_ignore_external_links",
+          "tap_to_follow_links",
+          "larger_tap_area_to_follow_links",
+        }
+        local orig_settings = {}
+        for _, key in ipairs(setting_keys) do
+          orig_settings[key] = G_reader_settings:read(key)
+        end
+        finally(function()
+          while #UIManager._window_stack > 0 do
+            local top = UIManager._window_stack[#UIManager._window_stack].widget
+            if top and top ~= readerui then
+              UIManager:close(top)
+            else
+              break
+            end
+          end
+          for _, key in ipairs(setting_keys) do
+            G_reader_settings:save(key, orig_settings[key])
+          end
+        end)
+
         local link_mod = readerui.link
         local menu_items = {}
         link_mod:addToMainMenu(menu_items)
 
+        local callbacks_run = 0
+        local hold_callbacks_run = 0
+        local dialogs_opened = 0
+
+        local function close_dialogs()
+          while #UIManager._window_stack > 0 do
+            local top = UIManager._window_stack[#UIManager._window_stack].widget
+            if top and top ~= readerui then
+              UIManager:close(top)
+            else
+              break
+            end
+          end
+        end
+
         local function walk_menu(tbl)
           for _, item in ipairs(tbl) do
             if item.text_func then
-              pcall(item.text_func)
+              local text = item.text_func()
+              assert.is_string(text)
+              assert.is_true(#text > 0)
             end
             if item.checked_func then
-              pcall(item.checked_func)
+              assert.is_boolean(item.checked_func())
             end
             if item.enabled_func then
-              pcall(item.enabled_func)
+              assert.is_boolean(item.enabled_func())
             end
             if item.callback then
-              pcall(item.callback, { closeMenu = function() end })
+              callbacks_run = callbacks_run + 1
+              item.callback({ closeMenu = function() end })
               local top = UIManager._window_stack[#UIManager._window_stack]
               if top and top.widget and top.widget ~= readerui then
+                dialogs_opened = dialogs_opened + 1
                 if top.widget.ok_callback then
-                  pcall(top.widget.ok_callback)
+                  top.widget.ok_callback()
                 end
                 if top.widget.callback then
-                  pcall(top.widget.callback, top.widget)
+                  top.widget.callback(top.widget)
                 end
                 if top.widget.extra_callback then
-                  pcall(top.widget.extra_callback)
+                  top.widget.extra_callback()
+                  local toggled =
+                    UIManager._window_stack[#UIManager._window_stack]
+                  if
+                    toggled
+                    and toggled.widget
+                    and toggled.widget ~= readerui
+                    and toggled.widget.callback
+                  then
+                    toggled.widget.callback(toggled.widget)
+                  end
                 end
-                UIManager:close(top.widget)
+                close_dialogs()
               end
             end
             if item.hold_callback then
-              pcall(item.hold_callback, { closeMenu = function() end })
+              hold_callbacks_run = hold_callbacks_run + 1
+              item.hold_callback({ closeMenu = function() end })
               local top = UIManager._window_stack[#UIManager._window_stack]
               if top and top.widget and top.widget ~= readerui then
+                dialogs_opened = dialogs_opened + 1
                 if top.widget.ok_callback then
-                  pcall(top.widget.ok_callback)
+                  top.widget.ok_callback()
                 end
-                UIManager:close(top.widget)
+                close_dialogs()
               end
             end
             if item.sub_item_table then
@@ -610,11 +711,16 @@ describe("ReaderLink module", function()
           end
         end
 
-        if
-          menu_items.follow_links and menu_items.follow_links.sub_item_table
-        then
-          walk_menu(menu_items.follow_links.sub_item_table)
-        end
+        assert.is_table(menu_items.follow_links)
+        assert.is_table(menu_items.follow_links.sub_item_table)
+        walk_menu(menu_items.follow_links.sub_item_table)
+        assert.is_true(callbacks_run >= 8)
+        assert.is_true(hold_callbacks_run >= 1 or dialogs_opened >= 1)
+        assert.is_true(
+          G_reader_settings:read("footnote_popup_absolute_font_size") ~= nil
+            or G_reader_settings:read("footnote_popup_relative_font_size")
+              ~= nil
+        )
       end
     )
 

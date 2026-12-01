@@ -528,6 +528,12 @@ describe("dispatcher", function()
     end)
 
     it("builds menus with addSubMenu and _addItem callbacks", function()
+      local gettext = require("gettext")
+      local orig_show = UIManager.show
+      finally(function()
+        UIManager.show = orig_show
+      end)
+
       local caller = { updated = false }
       local menus = {}
       local location = {
@@ -542,67 +548,74 @@ describe("dispatcher", function()
 
       -- Find Nothing item
       local nothing_item = menus[1]
-      assert.are.equal("Nothing", nothing_item.text)
+      assert.are.equal(gettext("Nothing"), nothing_item.text)
       nothing_item.callback({ updateItems = function() end })
       assert.is_true(caller.updated)
       assert.are.equal(0, Dispatcher:_itemsCount(location.my_prof))
 
       -- Trigger section submenu callbacks and checked_func
+      local sub_callbacks = 0
+      local arrange_opened = false
       for _, m in ipairs(menus) do
         if m.sub_item_table then
           if m.checked_func then
-            m.checked_func()
+            local checked = m.checked_func()
+            assert.is_true(checked == nil or type(checked) == "boolean")
           end
           if m.hold_callback then
             m.hold_callback({ updateItems = function() end })
           end
           for _, sub in ipairs(m.sub_item_table) do
             if sub.checked_func then
-              sub.checked_func()
+              local checked = sub.checked_func()
+              assert.is_true(checked == nil or type(checked) == "boolean")
             end
             if sub.callback then
               -- mock UIManager:show for spin/sort widgets
-              local old_show = UIManager.show
               UIManager.show = function(_, widget)
                 if widget and widget.callback then
                   widget.value = widget.value or 10
                   widget.callback(widget)
                 end
               end
-              pcall(sub.callback, { updateItems = function() end })
-              UIManager.show = old_show
+              sub_callbacks = sub_callbacks + 1
+              sub.callback({ updateItems = function() end })
+              UIManager.show = orig_show
             end
             if sub.hold_callback then
-              pcall(sub.hold_callback, { updateItems = function() end })
+              sub.hold_callback({ updateItems = function() end })
             end
             if sub.sub_item_table then
               for _, subsub in ipairs(sub.sub_item_table) do
                 if subsub.checked_func then
-                  subsub.checked_func()
+                  local checked = subsub.checked_func()
+                  assert.is_true(checked == nil or type(checked) == "boolean")
                 end
                 if subsub.callback then
-                  pcall(subsub.callback)
+                  sub_callbacks = sub_callbacks + 1
+                  subsub.callback()
                 end
               end
             end
           end
         end
-        if m.text == "Arrange actions" then
+        if m.text == gettext("Arrange actions") then
           if m.checked_func then
-            m.checked_func()
+            local checked = m.checked_func()
+            assert.is_true(checked == nil or type(checked) == "boolean")
           end
-          local old_show = UIManager.show
           UIManager.show = function(_, widget)
             if widget and widget.callback then
+              arrange_opened = true
               widget.callback()
             end
           end
-          pcall(m.callback, { updateItems = function() end })
+          m.callback({ updateItems = function() end })
           if m.hold_callback then
-            pcall(m.hold_callback, { updateItems = function() end })
+            m.hold_callback({ updateItems = function() end })
           end
-          UIManager.show = old_show
-        elseif m.text == "Show as QuickMenu" then
+          UIManager.show = orig_show
+        elseif m.text == gettext("Show as QuickMenu") then
           m.callback()
           assert.is_true(location.my_prof.settings.show_as_quickmenu)
           m.callback()
@@ -610,7 +623,7 @@ describe("dispatcher", function()
             location.my_prof.settings
               and location.my_prof.settings.show_as_quickmenu
           )
-        elseif m.text == "Keep QuickMenu open" then
+        elseif m.text == gettext("Keep QuickMenu open") then
           m.callback()
           assert.is_true(location.my_prof.settings.keep_open_on_apply)
           m.callback()
@@ -620,12 +633,18 @@ describe("dispatcher", function()
           )
         end
       end
+      assert.is_true(sub_callbacks >= 5)
+      assert.is_true(arrange_opened)
     end)
 
     it("_showAsMenu opens QuickMenu and executes actions", function()
       local shown_dialog
       local old_show = UIManager.show
       local old_close = UIManager.close
+      finally(function()
+        UIManager.show = old_show
+        UIManager.close = old_close
+      end)
       UIManager.show = function(_, w)
         shown_dialog = w
       end
@@ -648,9 +667,6 @@ describe("dispatcher", function()
       assert.is_truthy(#shown_dialog.buttons >= 1)
       local exec_all_btn = shown_dialog.buttons[1][1]
       exec_all_btn.callback()
-
-      UIManager.show = old_show
-      UIManager.close = old_close
     end)
   end)
 
