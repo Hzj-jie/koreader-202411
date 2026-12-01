@@ -509,10 +509,11 @@ end
 
 function SyncManager:getSyncCachePath(file)
   local cand = docsettings:getCustomLocationCandidate(file)
-  if not cand then
+  local filename = cand and self:_getAnnotationFilename(file)
+  if not filename then
     return nil
   end
-  return cand.dir .. "/" .. self:_getAnnotationFilename(file) .. ".sync"
+  return cand.dir .. "/" .. filename .. ".sync"
 end
 
 -- Refreshes the local sync JSON file with latest memory/sidecar state in /tmp
@@ -522,11 +523,11 @@ function SyncManager:_writeAnnotationsJSON(document)
   assert(file, "document and document.file must exist")
 
   local tmp_dir = DataStorage:getTmpDir()
-  if not tmp_dir then
+  local filename = tmp_dir and self:_getAnnotationFilename(file)
+  if not filename then
     return false
   end
 
-  local filename = self:_getAnnotationFilename(file)
   return annotations.write_annotations_json(
     self:getAnnotationsForDocument(document),
     tmp_dir,
