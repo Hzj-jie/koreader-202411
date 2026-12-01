@@ -347,10 +347,11 @@ describe("CalendarView widget", function()
         width = 600,
         height = 800,
       })
-      if type(view.onSwipe) == "function" then
-        view:onSwipe(nil, { direction = "west" })
-        view:onSwipe(nil, { direction = "east" })
-      end
+      assert.are.equal("2024-05", view.cur_month)
+      assert.is_true(view:onSwipe(nil, { direction = "west" }))
+      assert.are.equal("2024-06", view.cur_month)
+      assert.is_true(view:onSwipe(nil, { direction = "east" }))
+      assert.are.equal("2024-05", view.cur_month)
     end)
   end)
 end)

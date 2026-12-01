@@ -1116,10 +1116,21 @@ describe("Terminal plugin button tap integration", function()
   end)
 
   it("should register dispatcher actions for terminal plugin", function()
+    local Dispatcher = require("dispatcher")
+    local gettext = require("gettext")
+    local register_stub = stub(Dispatcher, "registerAction")
+    finally(function()
+      register_stub:revert()
+    end)
+
     local Terminal = require("plugins/terminal.koplugin/main")
-    if type(Terminal.onDispatcherRegisterActions) == "function" then
-      Terminal:onDispatcherRegisterActions()
-    end
+    Terminal:onDispatcherRegisterActions()
+    assert.stub(register_stub).was_called_with(Dispatcher, "terminal", {
+      category = "none",
+      event = "TerminalStart",
+      title = gettext("Terminal emulator"),
+      device = true,
+    })
   end)
 
   it("should initialize terminputtext widget safely", function()

@@ -38,9 +38,7 @@ describe("Legacy Terminal plugin main module", function()
         Dispatcher.registerAction = orig_registerAction
       end)
 
-      if type(LegacyTerminal.onDispatcherRegisterActions) == "function" then
-        LegacyTerminal:onDispatcherRegisterActions()
-      end
+      LegacyTerminal:onDispatcherRegisterActions()
       assert.is_not_nil(registered["show_terminal"])
       assert.are.equal("TerminalStart", registered["show_terminal"].event)
     end)
