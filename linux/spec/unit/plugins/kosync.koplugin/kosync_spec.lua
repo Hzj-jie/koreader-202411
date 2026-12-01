@@ -1829,26 +1829,51 @@ describe("KOSync plugin tests", function()
 
     it("handles onKOSyncPushProgress and onKOSyncPullProgress", function()
       kosync:init()
-      stub(kosync, "_updateProgress")
-      stub(kosync, "_getProgress")
+      local push_stub = stub(kosync, "_updateProgress")
+      local pull_stub = stub(kosync, "_getProgress")
+      finally(function()
+        push_stub:revert()
+        pull_stub:revert()
+      end)
 
       kosync:onKOSyncPushProgress()
-      assert
-        .stub(kosync._updateProgress)
-        .was_called_with(match.is_table(), true)
+      assert.stub(push_stub).was_called_with(match.is_table(), true)
 
       kosync:onKOSyncPullProgress()
-      assert.stub(kosync._getProgress).was_called_with(match.is_table(), true)
-
-      kosync._updateProgress:revert()
-      kosync._getProgress:revert()
+      assert.stub(pull_stub).was_called_with(match.is_table(), true)
     end)
 
     it("registers dispatcher actions safely", function()
+      local register_stub = stub(Dispatcher, "registerAction")
+      finally(function()
+        register_stub:revert()
+      end)
+
       kosync:init()
-      if type(kosync.onDispatcherRegisterActions) == "function" then
-        kosync:onDispatcherRegisterActions()
-      end
+      register_stub:clear()
+      kosync:onDispatcherRegisterActions()
+      assert.stub(register_stub).was_called(2)
+      assert.stub(register_stub).was_called_with(
+        Dispatcher,
+        "kosync_push_progress",
+        {
+          category = "none",
+          event = "KOSyncPushProgress",
+          title = gettext("Push progress from this device"),
+          reader = true,
+        }
+      )
+      assert.stub(register_stub).was_called_with(
+        Dispatcher,
+        "kosync_pull_progress",
+        {
+          category = "none",
+          event = "KOSyncPullProgress",
+          title = gettext("Pull progress from other devices"),
+          reader = true,
+          separator = true,
+        }
+      )
     end)
 
     it(

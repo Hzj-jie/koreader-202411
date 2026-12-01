@@ -873,9 +873,61 @@ describe("ReaderStatistics plugin main spec", function()
   end)
 
   it("should register dispatcher actions safely", function()
-    if type(ReaderStatistics.onDispatcherRegisterActions) == "function" then
-      ReaderStatistics:onDispatcherRegisterActions()
-    end
+    local gettext = require("gettext")
+    Dispatcher.registerAction:clear()
+    ReaderStatistics:onDispatcherRegisterActions()
+    assert.stub(Dispatcher.registerAction).was_called(5)
+    assert.stub(Dispatcher.registerAction).was_called_with(
+      Dispatcher,
+      "toggle_statistics",
+      {
+        category = "none",
+        event = "ToggleStatistics",
+        title = gettext("Toggle statistics"),
+        general = true,
+      }
+    )
+    assert.stub(Dispatcher.registerAction).was_called_with(
+      Dispatcher,
+      "stats_calendar_view",
+      {
+        category = "none",
+        event = "ShowCalendarView",
+        title = gettext("Statistics calendar view"),
+        general = true,
+      }
+    )
+    assert.stub(Dispatcher.registerAction).was_called_with(
+      Dispatcher,
+      "stats_calendar_day_view",
+      {
+        category = "none",
+        event = "ShowCalendarDayView",
+        title = gettext("Statistics today's timeline"),
+        general = true,
+      }
+    )
+    assert.stub(Dispatcher.registerAction).was_called_with(
+      Dispatcher,
+      "stats_sync",
+      {
+        category = "none",
+        event = "SyncBookStats",
+        title = gettext("Synchronize book statistics"),
+        general = true,
+        separator = true,
+      }
+    )
+    assert.stub(Dispatcher.registerAction).was_called_with(
+      Dispatcher,
+      "book_statistics",
+      {
+        category = "none",
+        event = "ShowBookStats",
+        title = gettext("Book statistics"),
+        reader = true,
+      }
+    )
   end)
 
   it(

@@ -22,10 +22,8 @@ describe("ProgressWidget widget", function()
       height = Screen:scaleBySize(50),
       percentage = 0.1,
     })
-    if type(progress.setPercentage) == "function" then
-      progress:setPercentage(0.5)
-      progress:paintTo(Screen.bb, 0, 0)
-    end
-    assert.is_table(progress)
+    progress:setPercentage(0.5)
+    progress:paintTo(Screen.bb, 0, 0)
+    assert.are.equal(0.5, progress.percentage)
   end)
 end)

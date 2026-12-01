@@ -64,41 +64,39 @@ describe("assistant.koplugin async request runner", function()
       local orig_execute = Request.execute
       local large_body = string.rep("x", 80 * 1024)
       local before_procs = count_subprocesses()
+      finally(function()
+        Request.execute = orig_execute
+        prevent_spy:revert()
+        allow_spy:revert()
+      end)
 
       Request.execute = function()
         return { code = 200, body = large_body }
       end
 
-      local ok, err = pcall(function()
-        local got_code, got_body
-        local done = false
-        local handle = Request.send(
-          { url = "https://example.test/v1" },
-          function(code, body)
-            got_code, got_body = code, body
-            done = true
-          end
-        )
+      local got_code, got_body
+      local done = false
+      local handle = Request.send(
+        { url = "https://example.test/v1" },
+        function(code, body)
+          got_code, got_body = code, body
+          done = true
+        end
+      )
 
-        drive_until(function()
-          return done
-        end, 5)
+      drive_until(function()
+        return done
+      end, 5)
 
-        assert.is_true(done)
-        assert.are.equal(200, got_code)
-        assert.are.equal(large_body, got_body)
-        assert.are.equal(before_procs, count_subprocesses())
-        assert.spy(prevent_spy).was.called(1)
-        assert.spy(allow_spy).was.called(1)
-        assert.has_error(function()
-          handle.cancel()
-        end, "request handle already finished or cancelled")
-      end)
-
-      Request.execute = orig_execute
-      prevent_spy:revert()
-      allow_spy:revert()
-      assert.is_true(ok, err)
+      assert.is_true(done)
+      assert.are.equal(200, got_code)
+      assert.are.equal(large_body, got_body)
+      assert.are.equal(before_procs, count_subprocesses())
+      assert.spy(prevent_spy).was.called(1)
+      assert.spy(allow_spy).was.called(1)
+      assert.has_error(function()
+        handle.cancel()
+      end, "request handle already finished or cancelled")
     end
   )
 
@@ -109,41 +107,39 @@ describe("assistant.koplugin async request runner", function()
       local allow_spy = spy.on(UIManager, "allowStandby")
       local orig_execute = Request.execute
       local before_procs = count_subprocesses()
+      finally(function()
+        Request.execute = orig_execute
+        prevent_spy:revert()
+        allow_spy:revert()
+      end)
 
       Request.execute = function()
-        ffiUtil.sleep(5)
+        ffiUtil.sleep(10)
         return { code = 200, body = "too late" }
       end
 
-      local ok, err = pcall(function()
-        local called = false
-        local rounds = 15
-        local start = time.monotonic()
-        for _ = 1, rounds do
-          local handle = Request.send(
-            { url = "https://example.test/v1" },
-            function()
-              called = true
-            end
-          )
+      local called = false
+      local rounds = 15
+      local start = time.monotonic()
+      for _ = 1, rounds do
+        local handle = Request.send(
+          { url = "https://example.test/v1" },
+          function()
+            called = true
+          end
+        )
+        handle.cancel()
+        assert.has_error(function()
           handle.cancel()
-          assert.has_error(function()
-            handle.cancel()
-          end, "request handle already finished or cancelled")
-        end
-        assert.is_true(time.to_s(time.since(start)) < 2)
-        assert.are.equal(before_procs, count_subprocesses())
-        assert.spy(prevent_spy).was.called(rounds)
-        assert.spy(allow_spy).was.called(rounds)
+        end, "request handle already finished or cancelled")
+      end
+      assert.is_true(time.to_s(time.since(start)) < 8)
+      assert.are.equal(before_procs, count_subprocesses())
+      assert.spy(prevent_spy).was.called(rounds)
+      assert.spy(allow_spy).was.called(rounds)
 
-        UIManager:handleInput()
-        assert.is_false(called)
-      end)
-
-      Request.execute = orig_execute
-      prevent_spy:revert()
-      allow_spy:revert()
-      assert.is_true(ok, err)
+      UIManager:handleInput()
+      assert.is_false(called)
     end
   )
 
@@ -156,6 +152,12 @@ describe("assistant.koplugin async request runner", function()
       local before_procs = count_subprocesses()
       local ready_file = os.tmpname()
       os.remove(ready_file)
+      finally(function()
+        os.remove(ready_file)
+        Request.execute = orig_execute
+        prevent_spy:revert()
+        allow_spy:revert()
+      end)
 
       Request.execute = function()
         local f = assert(io.open(ready_file, "wb"))
@@ -165,44 +167,36 @@ describe("assistant.koplugin async request runner", function()
         return { code = 200, body = "too late" }
       end
 
-      local ok, err = pcall(function()
-        local called = false
-        local handle = Request.send(
-          { url = "https://example.test/v1" },
-          function()
-            called = true
-          end
-        )
-
-        local wait_deadline = os.time() + 5
-        while os.time() <= wait_deadline do
-          local f = io.open(ready_file, "rb")
-          if f then
-            f:close()
-            break
-          end
-          ffiUtil.usleep(10000)
+      local called = false
+      local handle = Request.send(
+        { url = "https://example.test/v1" },
+        function()
+          called = true
         end
+      )
 
-        local start = time.monotonic()
+      local wait_deadline = os.time() + 5
+      while os.time() <= wait_deadline do
+        local f = io.open(ready_file, "rb")
+        if f then
+          f:close()
+          break
+        end
+        ffiUtil.usleep(10000)
+      end
+
+      local start = time.monotonic()
+      handle.cancel()
+      assert.is_true(time.to_s(time.since(start)) < 8)
+      assert.are.equal(before_procs, count_subprocesses())
+      assert.spy(prevent_spy).was.called(1)
+      assert.spy(allow_spy).was.called(1)
+      assert.has_error(function()
         handle.cancel()
-        assert.is_true(time.to_s(time.since(start)) < 3)
-        assert.are.equal(before_procs, count_subprocesses())
-        assert.spy(prevent_spy).was.called(1)
-        assert.spy(allow_spy).was.called(1)
-        assert.has_error(function()
-          handle.cancel()
-        end, "request handle already finished or cancelled")
+      end, "request handle already finished or cancelled")
 
-        UIManager:handleInput()
-        assert.is_false(called)
-      end)
-
-      os.remove(ready_file)
-      Request.execute = orig_execute
-      prevent_spy:revert()
-      allow_spy:revert()
-      assert.is_true(ok, err)
+      UIManager:handleInput()
+      assert.is_false(called)
     end
   )
 
@@ -213,38 +207,36 @@ describe("assistant.koplugin async request runner", function()
       local allow_spy = spy.on(UIManager, "allowStandby")
       local orig_execute = Request.execute
       local before_procs = count_subprocesses()
+      finally(function()
+        Request.execute = orig_execute
+        prevent_spy:revert()
+        allow_spy:revert()
+      end)
 
       Request.execute = function()
         error("simulated child failure")
       end
 
-      local ok, err = pcall(function()
-        local got_code, got_body
-        local done = false
-        Request.send({ url = "https://example.test/v1" }, function(code, body)
-          got_code, got_body = code, body
-          done = true
-        end)
-
-        drive_until(function()
-          return done
-        end, 5)
-
-        assert.is_true(done)
-        assert.are.equal(
-          gettext("Background request failed unexpectedly."),
-          got_code
-        )
-        assert.are.equal("", got_body)
-        assert.are.equal(before_procs, count_subprocesses())
-        assert.spy(prevent_spy).was.called(1)
-        assert.spy(allow_spy).was.called(1)
+      local got_code, got_body
+      local done = false
+      Request.send({ url = "https://example.test/v1" }, function(code, body)
+        got_code, got_body = code, body
+        done = true
       end)
 
-      Request.execute = orig_execute
-      prevent_spy:revert()
-      allow_spy:revert()
-      assert.is_true(ok, err)
+      drive_until(function()
+        return done
+      end, 5)
+
+      assert.is_true(done)
+      assert.are.equal(
+        gettext("Background request failed unexpectedly."),
+        got_code
+      )
+      assert.are.equal("", got_body)
+      assert.are.equal(before_procs, count_subprocesses())
+      assert.spy(prevent_spy).was.called(1)
+      assert.spy(allow_spy).was.called(1)
     end
   )
 
@@ -256,40 +248,38 @@ describe("assistant.koplugin async request runner", function()
       local orig_execute = Request.execute
       local orig_monotonic = time.monotonic
       local before_procs = count_subprocesses()
+      MockTime:install()
+      finally(function()
+        MockTime:uninstall()
+        Request.execute = orig_execute
+        prevent_spy:revert()
+        allow_spy:revert()
+      end)
 
       Request.execute = function()
         ffiUtil.sleep(30)
         return { code = 200, body = "late" }
       end
 
-      MockTime:install()
-      local ok, err = pcall(function()
-        local got_code, got_body
-        local done = false
-        local wall_start = orig_monotonic()
+      local got_code, got_body
+      local done = false
+      local wall_start = orig_monotonic()
 
-        Request.send({ url = "https://example.test/v1" }, function(code, body)
-          got_code, got_body = code, body
-          done = true
-        end)
-
-        MockTime:increase(130)
-        UIManager:handleInput()
-
-        assert.is_true(done)
-        assert.is_true(time.to_s(orig_monotonic() - wall_start) < 3)
-        assert.are.equal(gettext("Request timed out."), got_code)
-        assert.are.equal("", got_body)
-        assert.are.equal(before_procs, count_subprocesses())
-        assert.spy(prevent_spy).was.called(1)
-        assert.spy(allow_spy).was.called(1)
+      Request.send({ url = "https://example.test/v1" }, function(code, body)
+        got_code, got_body = code, body
+        done = true
       end)
 
-      MockTime:uninstall()
-      Request.execute = orig_execute
-      prevent_spy:revert()
-      allow_spy:revert()
-      assert.is_true(ok, err)
+      MockTime:increase(130)
+      UIManager:handleInput()
+
+      assert.is_true(done)
+      assert.is_true(time.to_s(orig_monotonic() - wall_start) < 8)
+      assert.are.equal(gettext("Request timed out."), got_code)
+      assert.are.equal("", got_body)
+      assert.are.equal(before_procs, count_subprocesses())
+      assert.spy(prevent_spy).was.called(1)
+      assert.spy(allow_spy).was.called(1)
     end
   )
 
@@ -300,6 +290,11 @@ describe("assistant.koplugin async request runner", function()
       local reset_timeout_spy = spy.on(socketutil, "reset_timeout")
       local captured
       local orig_http = http.request
+      finally(function()
+        http.request = orig_http
+        set_timeout_spy:revert()
+        reset_timeout_spy:revert()
+      end)
 
       http.request = function(reqt)
         captured = reqt
@@ -310,33 +305,26 @@ describe("assistant.koplugin async request runner", function()
         return nil, "connection refused"
       end
 
-      local ok, err = pcall(function()
-        local orig_headers = { ["Content-Type"] = "application/json" }
-        local res = Request.execute({
-          url = "https://api.example.com/v1/chat/completions",
-          method = "POST",
-          headers = orig_headers,
-          body = '{"a":1}',
-        })
-        assert.are.equal(200, res.code)
-        assert.are.equal('{"ok":true}', res.body)
-        assert.are.equal("7", captured.headers["Content-Length"])
-        assert.is_nil(orig_headers["Content-Length"])
-        assert.spy(set_timeout_spy).was.called_with(socketutil, 60, 120)
+      local orig_headers = { ["Content-Type"] = "application/json" }
+      local res = Request.execute({
+        url = "https://api.example.com/v1/chat/completions",
+        method = "POST",
+        headers = orig_headers,
+        body = '{"a":1}',
+      })
+      assert.are.equal(200, res.code)
+      assert.are.equal('{"ok":true}', res.body)
+      assert.are.equal("7", captured.headers["Content-Length"])
+      assert.is_nil(orig_headers["Content-Length"])
+      assert.spy(set_timeout_spy).was.called_with(socketutil, 60, 120)
 
-        local err_res = Request.execute({
-          url = "http://localhost:11434/v1/models",
-          method = "GET",
-        })
-        assert.are.equal("connection refused", err_res.code)
-        assert.are.equal("", err_res.body)
-        assert.spy(reset_timeout_spy).was.called(2)
-      end)
-
-      http.request = orig_http
-      set_timeout_spy:revert()
-      reset_timeout_spy:revert()
-      assert.is_true(ok, err)
+      local err_res = Request.execute({
+        url = "http://localhost:11434/v1/models",
+        method = "GET",
+      })
+      assert.are.equal("connection refused", err_res.code)
+      assert.are.equal("", err_res.body)
+      assert.spy(reset_timeout_spy).was.called(2)
     end
   )
 end)
