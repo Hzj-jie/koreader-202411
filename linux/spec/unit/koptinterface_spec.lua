@@ -234,16 +234,40 @@ describe("Koptinterface module", function()
     local Geom = require("ui/geometry")
     local canvas_size = require("document/canvascontext"):getSize()
     local target = Blitbuffer.new(canvas_size.w, canvas_size.h)
+    local orig_text_wrap = doc.configurable.text_wrap
+    local orig_page_opt = doc.configurable.page_opt
+    local orig_straighten = doc.configurable.auto_straighten
+    finally(function()
+      target:free()
+      doc.configurable.text_wrap = orig_text_wrap
+      doc.configurable.page_opt = orig_page_opt
+      doc.configurable.auto_straighten = orig_straighten
+    end)
     local rect =
       Geom:new({ x = 0, y = 0, w = canvas_size.w, h = canvas_size.h })
+
+    local function hasNonWhitePixel(bb)
+      for x = 0, bb:getWidth() - 1, 8 do
+        for y = 0, bb:getHeight() - 1, 8 do
+          if bb:getPixel(x, y) ~= Blitbuffer.COLOR_WHITE then
+            return true
+          end
+        end
+      end
+      return false
+    end
 
     doc.configurable.text_wrap = 0
     doc.configurable.page_opt = 0
     doc.configurable.auto_straighten = 0
+    target:fill(Blitbuffer.COLOR_WHITE)
     Koptinterface:drawPage(doc, target, 0, 0, rect, 1, 1.0, 0, 1.0)
+    assert.is_true(hasNonWhitePixel(target))
 
     doc.configurable.text_wrap = 1
+    target:fill(Blitbuffer.COLOR_WHITE)
     Koptinterface:drawPage(doc, target, 0, 0, rect, 1, 1.0, 0, 1.0)
+    assert.is_true(hasNonWhitePixel(target))
   end)
 
   it("should get text boxes with or without forced OCR", function()
@@ -263,8 +287,7 @@ describe("Koptinterface module", function()
       distance = { x = 50, y = 50 },
     }
     local panel = Koptinterface:getPanelFromPage(doc, 1, ges)
-    -- panel can be nil or box table depending on k2pdfopt panel detection
-    assert.is_true(panel == nil or type(panel) == "table")
+    assert.is_nil(panel)
   end)
 
   it("should clip page PNG string", function()
@@ -415,13 +438,21 @@ describe("Koptinterface module", function()
   )
 
   it("should handle OCR word extraction", function()
+    local orig_text_wrap = paper_doc.configurable.text_wrap
+    finally(function()
+      paper_doc.configurable.text_wrap = orig_text_wrap
+    end)
+
     paper_doc.configurable.text_wrap = 0
     local wbox = { sbox = { x = 10, y = 10, w = 50, h = 20 } }
-    Koptinterface:getOCRWord(paper_doc, 1, wbox)
+    local word1 = Koptinterface:getOCRWord(paper_doc, 1, wbox)
+    assert.is_string(word1)
+    assert.is_not_nil(DocCache:check(Koptinterface.ocrengine))
 
     paper_doc.configurable.text_wrap = 1
-    Koptinterface:getOCRWord(paper_doc, 1, wbox)
+    local word2 = Koptinterface:getOCRWord(paper_doc, 1, wbox)
+    assert.is_string(word2)
 
-    Koptinterface:getOCRText(paper_doc, 1, nil)
+    assert.is_nil(Koptinterface:getOCRText(paper_doc, 1, nil))
   end)
 end)
