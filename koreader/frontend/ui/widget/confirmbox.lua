@@ -232,7 +232,7 @@ end
 
 function ConfirmBox:onShow()
   UIManager:setDirty(self, function()
-    return "ui", self.movable.dimen
+    return "ui", self.movable:getMovedDimen()
   end)
   if self.timeout then
     self._timeout_func = function()
@@ -249,7 +249,7 @@ function ConfirmBox:onClose()
     self._timeout_func = nil
   end
   UIManager:setDirty(nil, function()
-    return "ui", self.movable.dimen
+    return "ui", self.movable:getMovedDimen()
   end)
 end
 
@@ -261,7 +261,7 @@ function ConfirmBox:onExit()
 end
 
 function ConfirmBox:onTapClose(arg, ges)
-  if ges.pos:notIntersectWith(self.movable.dimen) then
+  if ges.pos:notIntersectWith(self.movable:getMovedDimen()) then
     self:onExit()
   end
   -- Don't let it propagate to underlying widgets

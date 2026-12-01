@@ -293,7 +293,7 @@ function ButtonDialog:onExit()
 end
 
 function ButtonDialog:onTapClose(arg, ges)
-  if ges.pos:notIntersectWith(self.movable.dimen) then
+  if ges.pos:notIntersectWith(self.movable:getMovedDimen()) then
     self:onExit()
   end
   return true
