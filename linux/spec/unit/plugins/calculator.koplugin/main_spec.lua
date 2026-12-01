@@ -59,6 +59,13 @@ describe("Calculator plugin main module", function()
     end)
 
     it("should register dispatcher actions", function()
+      local Dispatcher = require("dispatcher")
+      local gettext = require("gettext")
+      local register_stub = stub(Dispatcher, "registerAction")
+      finally(function()
+        register_stub:revert()
+      end)
+
       local mock_ui = {
         menu = {
           registerToMainMenu = function() end,
@@ -67,9 +74,17 @@ describe("Calculator plugin main module", function()
       local calc = Calculator:new({
         ui = mock_ui,
       })
-      if type(calc.onDispatcherRegisterActions) == "function" then
-        calc:onDispatcherRegisterActions()
-      end
+      calc:onDispatcherRegisterActions()
+      assert.stub(register_stub).was_called_with(
+        Dispatcher,
+        "show_calculator",
+        {
+          category = "none",
+          event = "CalculatorStart",
+          title = gettext("Calculator"),
+          device = true,
+        }
+      )
     end)
   end)
 end)
