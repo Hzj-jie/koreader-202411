@@ -462,6 +462,30 @@ describe("Readersearch module", function()
     end)
 
     it("should handle main menu settings callbacks and spin widgets", function()
+      local setting_keys = {
+        "fulltext_search_find_all",
+        "fulltext_search_nb_context_words",
+        "fulltext_search_results_max_lines",
+        "fulltext_search_results_per_page",
+      }
+      local orig_settings = {}
+      for _, key in ipairs(setting_keys) do
+        orig_settings[key] = G_reader_settings:read(key)
+      end
+      local orig_show = search.showWidget
+      local orig_context = search.findall_nb_context_words
+      local orig_max_lines = search.findall_results_max_lines
+      local orig_per_page = search.findall_results_per_page
+      finally(function()
+        search.showWidget = orig_show
+        search.findall_nb_context_words = orig_context
+        search.findall_results_max_lines = orig_max_lines
+        search.findall_results_per_page = orig_per_page
+        for _, key in ipairs(setting_keys) do
+          G_reader_settings:save(key, orig_settings[key])
+        end
+      end)
+
       local menu_items = {}
       search:addToMainMenu(menu_items)
       assert.is_table(menu_items.fulltext_search_settings)
@@ -470,38 +494,61 @@ describe("Readersearch module", function()
       assert.is_table(settings)
 
       local shown_widgets = {}
-      local orig_show = search.showWidget
       search.showWidget = function(self, w)
         table.insert(shown_widgets, w)
       end
 
-      local mock_menu = { updateItems = function() end }
+      local update_calls = 0
+      local mock_menu = {
+        updateItems = function()
+          update_calls = update_calls + 1
+        end,
+      }
 
       for _, item in ipairs(settings) do
         if item.text_func then
-          item.text_func()
+          local text = item.text_func()
+          assert.is_string(text)
+          assert.is_true(#text > 0)
         end
         if item.enabled_func then
-          item.enabled_func()
+          assert.is_boolean(item.enabled_func())
         end
         if item.checked_func then
-          item.checked_func()
+          assert.is_boolean(item.checked_func())
         end
         if item.callback then
           item.callback(mock_menu)
         end
       end
 
+      assert.are.equal(3, #shown_widgets)
+      assert.is_true(G_reader_settings:isTrue("fulltext_search_find_all"))
+
       for _, w in ipairs(shown_widgets) do
         if w.callback then
-          pcall(w.callback, { value = 6 })
+          w.callback({ value = 6 })
         end
         if w.extra_callback then
-          pcall(w.extra_callback)
+          w.extra_callback()
         end
       end
 
-      search.showWidget = orig_show
+      assert.are.equal(4, update_calls)
+      assert.are.equal(6, search.findall_nb_context_words)
+      assert.are.equal(
+        6,
+        G_reader_settings:read("fulltext_search_nb_context_words")
+      )
+      assert.is_nil(search.findall_results_max_lines)
+      assert.is_nil(
+        G_reader_settings:read("fulltext_search_results_max_lines")
+      )
+      assert.are.equal(6, search.findall_results_per_page)
+      assert.are.equal(
+        6,
+        G_reader_settings:read("fulltext_search_results_per_page")
+      )
     end)
 
     it(
