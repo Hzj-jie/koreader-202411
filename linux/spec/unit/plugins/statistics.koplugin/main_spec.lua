@@ -755,7 +755,7 @@ describe("ReaderStatistics plugin main spec", function()
       local conn
       finally(function()
         if conn then
-          pcall(conn.close, conn)
+          conn:close()
         end
         os.remove(test_db)
         BookStatusWidget.getStats = orig_bs_getstats
