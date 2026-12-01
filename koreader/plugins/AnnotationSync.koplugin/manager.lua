@@ -746,6 +746,9 @@ function SyncManager:pushSettings()
 end
 
 function SyncManager:parseSettingKey(key)
+  if type(key) ~= "string" then
+    return nil
+  end
   local domain, full_key = key:match("^([^:]+):(.*)$")
   if
     domain

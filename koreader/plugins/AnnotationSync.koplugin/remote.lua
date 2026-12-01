@@ -109,7 +109,11 @@ function M.push_settings(widget, json_path, on_complete)
     local local_data = assert(utils.read_json(local_file))
     -- Merge incoming settings from other devices
     for device_id, data in pairs(income_data) do
-      if device_id ~= widget.manager:getDeviceName() then
+      if
+        type(device_id) == "string"
+        and device_id ~= widget.manager:getDeviceName()
+        and type(data) == "table"
+      then
         local_data[device_id] = data
       end
     end

@@ -110,9 +110,15 @@ function M.show_devices_menu(plugin, settings_map)
 
   -- Sort devices alphabetically by name
   local devices = {}
-  for dev_id, data in pairs(settings_map) do
-    if dev_id ~= current_device then
-      table.insert(devices, { id = dev_id, data = data })
+  if type(settings_map) == "table" then
+    for dev_id, data in pairs(settings_map) do
+      if
+        type(dev_id) == "string"
+        and dev_id ~= current_device
+        and type(data) == "table"
+      then
+        table.insert(devices, { id = dev_id, data = data })
+      end
     end
   end
   table.sort(devices, function(a, b)
@@ -120,8 +126,14 @@ function M.show_devices_menu(plugin, settings_map)
   end)
 
   for __, dev in ipairs(devices) do
-    local timestamp = dev.data.timestamp or "unknown"
+    local timestamp = type(dev.data.timestamp) == "string"
+        and dev.data.timestamp ~= ""
+        and dev.data.timestamp
+      or "unknown"
     local text = string.format("%s (%s)", dev.id, timestamp)
+    local remote_settings = type(dev.data.settings) == "table"
+        and dev.data.settings
+      or {}
     table.insert(menu_items, {
       text = text,
       keep_menu_open = true,
@@ -129,7 +141,7 @@ function M.show_devices_menu(plugin, settings_map)
         M.show_differing_settings_menu(
           plugin,
           dev.id,
-          dev.data.settings or {},
+          remote_settings,
           devices_menu
         )
       end,
@@ -160,34 +172,36 @@ function M.show_differing_settings_menu(
   -- Identify differing settings
   local differing = {}
   local caches = {}
-  for key, r_val in pairs(remote_settings) do
-    if not plugin.manager:parseSettingKey(key) then
-      logger.warn(
-        "AnnotationSync: skipping malformed or unknown-domain remote setting key:",
-        key
-      )
-    else
-      local l_val = plugin.manager:getLocalSettingValue(key, caches)
-      if not util.tableEquals(l_val, r_val) then
-        -- Format values for display
-        local function format_val(val)
-          if val == nil then
-            return "nil"
+  if type(remote_settings) == "table" then
+    for key, r_val in pairs(remote_settings) do
+      if not plugin.manager:parseSettingKey(key) then
+        logger.warn(
+          "AnnotationSync: skipping malformed or unknown-domain remote setting key:",
+          key
+        )
+      else
+        local l_val = plugin.manager:getLocalSettingValue(key, caches)
+        if not util.tableEquals(l_val, r_val) then
+          -- Format values for display
+          local function format_val(val)
+            if val == nil then
+              return "nil"
+            end
+            if type(val) == "boolean" then
+              return val and "true" or "false"
+            end
+            if type(val) == "table" then
+              return "{...}"
+            end
+            return tostring(val)
           end
-          if type(val) == "boolean" then
-            return val and "true" or "false"
-          end
-          if type(val) == "table" then
-            return "{...}"
-          end
-          return tostring(val)
+          table.insert(differing, {
+            key = key,
+            local_val_str = format_val(l_val),
+            remote_val_str = format_val(r_val),
+            remote_val = r_val,
+          })
         end
-        table.insert(differing, {
-          key = key,
-          local_val_str = format_val(l_val),
-          remote_val_str = format_val(r_val),
-          remote_val = r_val,
-        })
       end
     end
   end
