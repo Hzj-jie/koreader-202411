@@ -206,10 +206,11 @@ function ReadCollection:removeItems(files) -- FM: delete files
 end
 
 function ReadCollection:removeItemsByPath(path) -- FM: delete folder
+  local prefix = path:gsub("/+$", "") .. "/"
   local do_write
   for coll_name, coll in pairs(self.coll) do
     for file_name in pairs(coll) do
-      if util.stringStartsWith(file_name, path) then
+      if util.stringStartsWith(file_name, prefix) then
         coll[file_name] = nil
         do_write = true
       end
@@ -232,7 +233,9 @@ function ReadCollection:_updateItem(
   new_filepath = new_filepath or new_path .. "/" .. item_old.text
   coll[file_name] = nil
   local item = buildEntry(new_filepath, order, mandatory) -- no lfs call
-  coll[item.file] = item
+  if item then
+    coll[item.file] = item
+  end
 end
 
 function ReadCollection:updateItem(file, new_filepath) -- FM: rename file, move file
@@ -266,18 +269,29 @@ function ReadCollection:updateItems(files, new_path) -- FM: move files
 end
 
 function ReadCollection:updateItemsByPath(path, new_path) -- FM: rename folder, move folder
-  local len = #path
+  local old_prefix = path:gsub("/+$", "") .. "/"
+  local new_prefix = new_path:gsub("/+$", "") .. "/"
+  local len = #old_prefix
   local do_write
   for coll_name, coll in pairs(self.coll) do
+    local to_update
     for file_name in pairs(coll) do
-      if file_name:sub(1, len) == path then
+      if file_name:sub(1, len) == old_prefix then
+        if not to_update then
+          to_update = {}
+        end
+        table.insert(to_update, file_name)
+      end
+    end
+    if to_update then
+      for _, file_name in ipairs(to_update) do
         self:_updateItem(
           coll_name,
           file_name,
-          new_path .. file_name:sub(len + 1)
+          new_prefix .. file_name:sub(len + 1)
         )
-        do_write = true
       end
+      do_write = true
     end
   end
   if do_write then

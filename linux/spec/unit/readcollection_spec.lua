@@ -210,5 +210,104 @@ describe("ReadCollection module", function()
       ReadCollection:updateItemsByPath("/mock/path", "/mock/folder_path")
     end)
   end)
+
+  describe("Prefix Boundaries", function()
+    it("does not collide with sibling folders or crash on missing targets in updateItemsByPath and removeItemsByPath", function()
+      local DataStorage = require("datastorage")
+      local util = require("util")
+      local base = DataStorage:getSettingsDir() .. "/prefix_coll_test"
+      local sci_dir = base .. "/sci"
+      local sci_sub = sci_dir .. "/sub"
+      local scifi_dir = base .. "/scifi"
+      local short_dir = base .. "/short"
+      local shortly_dir = base .. "/shortly"
+      local sci_book = sci_dir .. "/a.epub"
+      local sci_sub_book = sci_sub .. "/b.epub"
+      local scifi_book = scifi_dir .. "/c.epub"
+      local shortly_book = shortly_dir .. "/d.epub"
+
+      FFIUtil.purgeDir(base)
+      assert.is_true(util.makePath(sci_sub))
+      assert.is_true(util.makePath(scifi_dir))
+      assert.is_true(util.makePath(shortly_dir))
+      for _, path in ipairs({ sci_book, sci_sub_book, scifi_book, shortly_book }) do
+        local f = assert(io.open(path, "w"))
+        f:write("book")
+        f:close()
+      end
+
+      finally(function()
+        FFIUtil.purgeDir(base)
+      end)
+
+      local sci_real = assert(orig_realpath(sci_dir))
+      local scifi_book_real = assert(orig_realpath(scifi_book))
+      local shortly_book_real = assert(orig_realpath(shortly_book))
+
+      ReadCollection:addItem(sci_book, "favorites")
+      ReadCollection:addItem(sci_sub_book, "favorites")
+      ReadCollection:addItem(scifi_book, "favorites")
+      ReadCollection:addItem(shortly_book, "favorites")
+
+      -- Rename sci -> short (no trailing slash); scifi/c.epub must stay untouched.
+      assert.is_true(os.rename(sci_real, short_dir))
+      local short_real = assert(orig_realpath(short_dir))
+      ReadCollection:updateItemsByPath(sci_real, short_real)
+
+      assert.is_true(
+        ReadCollection:isFileInCollection(short_real .. "/a.epub", "favorites")
+      )
+      assert.is_true(
+        ReadCollection:isFileInCollection(
+          short_real .. "/sub/b.epub",
+          "favorites"
+        )
+      )
+      assert.is_true(
+        ReadCollection:isFileInCollection(scifi_book_real, "favorites")
+      )
+      assert.is_nil(ReadCollection.coll["favorites"][base .. "/shortfi/c.epub"])
+
+      -- removeItemsByPath after folder purge must handle missing directory on disk
+      -- and leave sibling shortly/d.epub untouched.
+      FFIUtil.purgeDir(short_real)
+      ReadCollection:removeItemsByPath(short_real)
+      assert.is_false(
+        ReadCollection:isFileInCollection(short_real .. "/a.epub", "favorites")
+      )
+      assert.is_false(
+        ReadCollection:isFileInCollection(
+          short_real .. "/sub/b.epub",
+          "favorites"
+        )
+      )
+      assert.is_true(
+        ReadCollection:isFileInCollection(shortly_book_real, "favorites")
+      )
+
+      -- Trailing slash normalization in removeItemsByPath and nil buildEntry guard in _updateItem.
+      assert.is_true(util.makePath(sci_dir))
+      local f2 = assert(io.open(sci_book, "w"))
+      f2:write("book2")
+      f2:close()
+      ReadCollection:addItem(sci_book, "favorites")
+      ReadCollection:removeItemsByPath(sci_real .. "/")
+      assert.is_false(
+        ReadCollection:isFileInCollection(sci_book, "favorites")
+      )
+      assert.is_true(
+        ReadCollection:isFileInCollection(scifi_book_real, "favorites")
+      )
+
+      local f3 = assert(io.open(sci_book, "w"))
+      f3:write("book3")
+      f3:close()
+      ReadCollection:addItem(sci_book, "favorites")
+      ReadCollection:updateItemsByPath(sci_real, base .. "/does_not_exist")
+      assert.is_false(
+        ReadCollection:isFileInCollection(sci_book, "favorites")
+      )
+    end)
+  end)
 end)
 
