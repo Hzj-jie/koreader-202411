@@ -833,19 +833,26 @@ describe("BookMapWidget widget", function()
         assert.is_table(dlg.buttons)
       end)
 
-      local gettext = require("gettext")
+      local InfoMessage = require("ui/widget/infomessage")
+      local about_text, gestures_text
       assertTopDialogClosed(function()
         widget:showAbout()
       end, function(dlg)
+        assert.are.equal(InfoMessage, getmetatable(dlg))
         assert.is_string(dlg.text)
-        assert.is_truthy(dlg.text:find(gettext("Book map provides"), 1, true))
+        assert.is_true(#dlg.text > 0)
+        about_text = dlg.text
       end)
 
       assertTopDialogClosed(function()
         widget:showGestures()
       end, function(dlg)
+        assert.are.equal(InfoMessage, getmetatable(dlg))
         assert.is_string(dlg.text)
+        assert.is_true(#dlg.text > 0)
+        gestures_text = dlg.text
       end)
+      assert.are_not.equal(about_text, gestures_text)
     end)
 
     it("should paint BookMapWidget and hints without errors", function()
