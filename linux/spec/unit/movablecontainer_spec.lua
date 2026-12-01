@@ -268,5 +268,310 @@ describe("MovableContainer widget", function()
       }))
       assert.is_true(closed)
     end)
+
+    local function assertMovedDialogTapOutside(
+      create_widget,
+      get_movable,
+      tap_method
+    )
+      local bb =
+        Blitbuffer.new(Screen:getWidth(), Screen:getHeight(), Blitbuffer.TYPE_BB8)
+      local closed = false
+      local orig_close = UIManager.close
+      UIManager.close = function()
+        closed = true
+      end
+      finally(function()
+        UIManager.close = orig_close
+        bb:free()
+      end)
+
+      -- Pre-paint tap closes without crashing.
+      local pre_paint = create_widget()
+      assert.is_nil(get_movable(pre_paint).dimen)
+      pre_paint[tap_method](pre_paint, nil, {
+        pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }),
+      })
+      assert.is_true(closed)
+
+      -- Painted + moved dialog: border stays open, phantom unmoved center closes.
+      closed = false
+      local widget = create_widget()
+      widget:paintTo(bb, 0, 0)
+      local movable = get_movable(widget)
+      local unmoved = movable.dimen
+      assert.is_true(movable:onMovableSwipe(nil, {
+        pos = Geom:new({
+          x = unmoved.x + 10,
+          y = unmoved.y + 10,
+          w = 1,
+          h = 1,
+        }),
+        direction = "north",
+        distance = 250,
+      }))
+      widget:paintTo(bb, 0, 0)
+
+      local moved = movable:getMovedDimen()
+      assert.is_true(moved.y + moved.h < unmoved.y + unmoved.h)
+
+      local moved_border = {
+        pos = Geom:new({ x = moved.x + 1, y = moved.y + 1, w = 1, h = 1 }),
+      }
+      assert.is_true(moved_border.pos:notIntersectWith(unmoved))
+      widget[tap_method](widget, nil, moved_border)
+      assert.is_false(closed)
+
+      local old_area = {
+        pos = Geom:new({
+          x = unmoved.x + 10,
+          y = unmoved.y + unmoved.h - 5,
+          w = 1,
+          h = 1,
+        }),
+      }
+      assert.is_true(old_area.pos:notIntersectWith(moved))
+      assert.is_true(old_area.pos:intersectWith(unmoved))
+      widget[tap_method](widget, nil, old_area)
+      assert.is_true(closed)
+    end
+
+    it("uses moved bounds for ConfirmBox onTapClose", function()
+      local ConfirmBox = require("ui/widget/confirmbox")
+      assertMovedDialogTapOutside(function()
+        return ConfirmBox:new({ text = "Confirm?" })
+      end, function(w)
+        return w.movable
+      end, "onTapClose")
+    end)
+
+    it("uses moved bounds for MultiConfirmBox onTapClose", function()
+      local MultiConfirmBox = require("ui/widget/multiconfirmbox")
+      assertMovedDialogTapOutside(function()
+        return MultiConfirmBox:new({ text = "Choose?" })
+      end, function(w)
+        return w[1][1]
+      end, "onTapClose")
+    end)
+
+    it("uses moved bounds for TweakInfoWidget onTap", function()
+      local ReaderStyleTweak = require("apps/reader/modules/readerstyletweak")
+      local mock_ui = {
+        document = {
+          info = { has_crengine = true },
+          setStyleTweaks = function() end,
+        },
+        menu = { registerToMainMenu = function() end },
+        doc_settings = {
+          readTableRef = function()
+            return {}
+          end,
+          readTable = function()
+            return {}
+          end,
+          read = function() end,
+          nilOrTrue = function()
+            return true
+          end,
+          save = function() end,
+          delete = function() end,
+        },
+      }
+      local tweak = ReaderStyleTweak:new({ ui = mock_ui })
+      tweak:onReadSettings(mock_ui.doc_settings)
+
+      local best_item
+      local function findTweakItem(menu_table)
+        for _, item in ipairs(menu_table) do
+          if item.tweak_id and item.hold_callback then
+            if not best_item or item.tweak_id < best_item.tweak_id then
+              best_item = item
+            end
+          elseif item.sub_item_table then
+            findTweakItem(item.sub_item_table)
+          end
+        end
+      end
+      findTweakItem(tweak.tweaks_table)
+      local tweak_item = assert(best_item)
+
+      local orig_show = UIManager.show
+      local shown
+      UIManager.show = function(_, w)
+        shown = w
+      end
+      local bb =
+        Blitbuffer.new(Screen:getWidth(), Screen:getHeight(), Blitbuffer.TYPE_BB8)
+      local closed = false
+      local orig_close = UIManager.close
+      UIManager.close = function()
+        closed = true
+      end
+      finally(function()
+        UIManager.show = orig_show
+        UIManager.close = orig_close
+        bb:free()
+      end)
+
+      local function createInfoWidget()
+        shown = nil
+        tweak_item.hold_callback({})
+        return assert(shown)
+      end
+
+      -- Pre-paint tap outside css_frame closes without crashing.
+      local pre_paint = createInfoWidget()
+      assert.is_nil(pre_paint.movable.dimen)
+      local pre_paint_pos = Geom:new({ x = 590, y = 790, w = 1, h = 1 })
+      assert.is_true(pre_paint_pos:notIntersectWith(pre_paint.css_frame.dimen))
+      assert.is_true(pre_paint:onTap(nil, { pos = pre_paint_pos }))
+      assert.is_true(closed)
+
+      -- Painted + moved dialog: border stays open, unmoved center closes.
+      closed = false
+      local info = createInfoWidget()
+      info:paintTo(bb, 0, 0)
+      local unmoved = info.movable.dimen
+      assert.is_true(info.movable:onMovableSwipe(nil, {
+        pos = Geom:new({
+          x = unmoved.x + 10,
+          y = unmoved.y + 10,
+          w = 1,
+          h = 1,
+        }),
+        direction = "north",
+        distance = 250,
+      }))
+      info:paintTo(bb, 0, 0)
+
+      local moved = info.movable:getMovedDimen()
+      assert.is_true(moved.y + moved.h < unmoved.y + unmoved.h)
+
+      local moved_border = {
+        pos = Geom:new({ x = moved.x + 1, y = moved.y + 1, w = 1, h = 1 }),
+      }
+      assert.is_true(moved_border.pos:notIntersectWith(unmoved))
+      assert.is_true(moved_border.pos:notIntersectWith(info.css_frame.dimen))
+      assert.is_false(info:onTap(nil, moved_border))
+      assert.is_false(closed)
+
+      local old_area = {
+        pos = Geom:new({
+          x = unmoved.x + 10,
+          y = unmoved.y + unmoved.h - 5,
+          w = 1,
+          h = 1,
+        }),
+      }
+      assert.is_true(old_area.pos:notIntersectWith(moved))
+      assert.is_true(old_area.pos:intersectWith(unmoved))
+      assert.is_true(info:onTap(nil, old_area))
+      assert.is_true(closed)
+    end)
+
+    it("uses moved bounds for VocabBuilder WordInfoDialog onTap", function()
+      local DataStorage = require("datastorage")
+      local db_location = DataStorage:getSettingsDir()
+        .. "/vocabulary_builder.sqlite3"
+      local DB = require("plugins/vocabbuilder.koplugin/db")
+      local VocabBuilder = require("plugins/vocabbuilder.koplugin/main")
+      local orig_show = UIManager.show
+      local orig_close = UIManager.close
+      local bb =
+        Blitbuffer.new(Screen:getWidth(), Screen:getHeight(), Blitbuffer.TYPE_BB8)
+      local shown
+      local closed = false
+      UIManager.show = function(_, w)
+        shown = w
+      end
+      UIManager.close = function()
+        closed = true
+      end
+      finally(function()
+        UIManager.show = orig_show
+        UIManager.close = orig_close
+        bb:free()
+        os.remove(db_location)
+      end)
+
+      os.remove(db_location)
+      DB:init()
+      DB:insertOrUpdate({
+        word = "testword",
+        book_title = "Test Book",
+        time = os.time() - 100,
+        due_time = os.time() - 100,
+        prev_context = "prefix ",
+        next_context = " suffix",
+        highlight = "testword",
+      })
+      local builder = VocabBuilder:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+      })
+      builder:onShowVocabBuilder()
+      local item_widget
+      for _, entry in ipairs(builder.widget.main_content) do
+        if entry.showMore then
+          item_widget = entry
+          break
+        end
+      end
+      assert.is_not_nil(item_widget)
+
+      local function createWordInfo()
+        shown = nil
+        item_widget:showMore()
+        return assert(shown)
+      end
+
+      -- Pre-paint tap closes without crashing.
+      local pre_paint = createWordInfo()
+      assert.is_nil(pre_paint[1][1].dimen)
+      assert.is_true(pre_paint:onTap(nil, {
+        pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }),
+      }))
+      assert.is_true(closed)
+
+      -- Painted + moved dialog: border stays open, unmoved center closes.
+      closed = false
+      local word_info = createWordInfo()
+      word_info:paintTo(bb, 0, 0)
+      local movable = word_info[1][1]
+      local unmoved = movable.dimen
+      assert.is_true(movable:onMovableSwipe(nil, {
+        pos = Geom:new({
+          x = unmoved.x + 10,
+          y = unmoved.y + 10,
+          w = 1,
+          h = 1,
+        }),
+        direction = "north",
+        distance = 250,
+      }))
+      word_info:paintTo(bb, 0, 0)
+
+      local moved = movable:getMovedDimen()
+      assert.is_true(moved.y + moved.h < unmoved.y + unmoved.h)
+
+      local moved_border = {
+        pos = Geom:new({ x = moved.x + 1, y = moved.y + 1, w = 1, h = 1 }),
+      }
+      assert.is_true(moved_border.pos:notIntersectWith(unmoved))
+      word_info:onTap(nil, moved_border)
+      assert.is_false(closed)
+
+      local old_area = {
+        pos = Geom:new({
+          x = unmoved.x + 10,
+          y = unmoved.y + unmoved.h - 5,
+          w = 1,
+          h = 1,
+        }),
+      }
+      assert.is_true(old_area.pos:notIntersectWith(moved))
+      assert.is_true(old_area.pos:intersectWith(unmoved))
+      assert.is_true(word_info:onTap(nil, old_area))
+      assert.is_true(closed)
+    end)
   end)
 end)

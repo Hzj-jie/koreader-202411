@@ -162,7 +162,7 @@ function MultiConfirmBox:onExit()
 end
 
 function MultiConfirmBox:onTapClose(arg, ges)
-  if ges.pos:notIntersectWith(self[1][1].dimen) then
+  if ges.pos:notIntersectWith(self[1][1]:getMovedDimen()) then
     self:onExit()
     return true
   end

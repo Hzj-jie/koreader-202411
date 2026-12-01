@@ -741,7 +741,7 @@ function WordInfoDialog:onExit()
 end
 
 function WordInfoDialog:onTap(_, ges)
-  if ges.pos:notIntersectWith(self[1][1].dimen) then
+  if ges.pos:notIntersectWith(self[1][1]:getMovedDimen()) then
     -- Tap outside closes widget
     self:onExit()
     return true

@@ -223,7 +223,7 @@ function TweakInfoWidget:onTap(arg, ges)
       text = gettext("CSS text copied to clipboard"),
     }))
     return true
-  elseif ges.pos:notIntersectWith(self.movable.dimen) then
+  elseif ges.pos:notIntersectWith(self.movable:getMovedDimen()) then
     -- Tap outside closes widget
     self:onExit()
     return true
