@@ -51,21 +51,32 @@ function AnnotationSyncPlugin:init()
     self.plugin_id,
     util.tableDeepCopy(self.default_settings)
   )
-  self.settings.selected_settings = self.settings.selected_settings or {}
+  -- Sanitize corrupted settings
+  if type(self.settings) ~= "table" then
+    self.settings = util.tableDeepCopy(self.default_settings)
+  end
+  if type(self.settings.selected_settings) ~= "table" then
+    self.settings.selected_settings = {}
+  end
+  if type(self.settings.sync_server) ~= "table" then
+    self.settings.sync_server = nil
+  end
+  if type(self.settings.device_name) ~= "string" then
+    self.settings.device_name = nil
+  end
 
   -- Fallback/migration for legacy cloud_server_object
   if not self.settings.sync_server then
     local server_json = G_reader_settings:read("cloud_server_object")
-    if server_json and server_json ~= "" then
+    if type(server_json) == "string" and server_json ~= "" then
       local ok, server = pcall(json.decode, server_json)
-      if ok and server then
+      if ok and type(server) == "table" then
         self.settings.sync_server = server
         self:saveSettings()
       end
     end
   end
 
-  -- Sanitize corrupted settings
   self.manager = SyncManager
   self.manager:setPlugin(self)
   self.manager:cleanOrphanSyncFiles()
