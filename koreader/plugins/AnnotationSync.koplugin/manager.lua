@@ -68,11 +68,9 @@ function SyncManager:getRemainingCooldown(file)
 end
 
 function SyncManager:getDeviceName()
-  if
-    self.plugin.settings.device_name
-    and self.plugin.settings.device_name ~= ""
-  then
-    return self.plugin.settings.device_name
+  local device_name = self.plugin.settings.device_name
+  if type(device_name) == "string" and device_name ~= "" then
+    return device_name
   end
   return Device.model or "unknown"
 end
@@ -131,15 +129,22 @@ function SyncManager:_loadChangedDocuments()
   if not ok or type(docs) ~= "table" then
     return {}
   end
+  local list = {}
   if docs[1] == nil then
     -- Older versions wrote a map: { [file] = true }.
-    local list = {}
-    for file in pairs(docs) do
-      table.insert(list, file)
+    for file, enabled in pairs(docs) do
+      if enabled and type(file) == "string" and file ~= "" then
+        table.insert(list, file)
+      end
     end
-    return list
+  else
+    for _, file in ipairs(docs) do
+      if type(file) == "string" and file ~= "" then
+        table.insert(list, file)
+      end
+    end
   end
-  return docs
+  return list
 end
 
 function SyncManager:_movePendingDocumentToBack(file)
