@@ -51,16 +51,23 @@ function M.show_deleted_annotations(plugin, document)
     })
 
     for i, ann in ipairs(deleted) do
-      local text = ann.text or ann.note or gettext("Highlight")
-      if text == "" then
-        text = gettext("Highlight")
+      local full_text = ""
+      if type(ann.text) == "string" and ann.text ~= "" then
+        full_text = ann.text
+      elseif type(ann.note) == "string" and ann.note ~= "" then
+        full_text = ann.note
       end
+      local text = full_text ~= "" and full_text or gettext("Highlight")
       -- Truncate long text
       if #text > 50 then
         -- Don't cut a multi-byte character: back up while the byte after the
         -- cut continues one (10xxxxxx).
         local cut = 47
-        while text:byte(cut + 1) >= 0x80 and text:byte(cut + 1) < 0xC0 do
+        while
+          cut > 0
+          and text:byte(cut + 1) >= 0x80
+          and text:byte(cut + 1) < 0xC0
+        do
           cut = cut - 1
         end
         text = text:sub(1, cut) .. "..."
@@ -73,7 +80,7 @@ function M.show_deleted_annotations(plugin, document)
             text = T(
               gettext("Do you want to restore this annotation?\n\nPage %1: %2"),
               ann.pageno,
-              ann.text or ann.note or ""
+              full_text
             ),
             ok_text = gettext("Restore"),
             cancel_text = gettext("Close"),

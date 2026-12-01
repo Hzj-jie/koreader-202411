@@ -265,4 +265,44 @@ describe("AnnotationSync deleted annotations list", function()
       assert.are.equal("Valid Deleted", menu.item_table[2].text)
     end
   )
+
+  it(
+    "handles long UTF-8 continuation bytes and non-string annotation text safely",
+    function()
+      local gettext = require("gettext")
+      local tombstones = {
+        {
+          drawer = "lighten",
+          page = "1",
+          pos0 = "d1",
+          pos1 = "e1",
+          text = string.rep("\128", 51),
+          deleted = true,
+        },
+        {
+          drawer = "lighten",
+          page = "2",
+          pos0 = "d2",
+          pos1 = "e2",
+          text = 123,
+          note = true,
+          pageno = 2,
+          deleted = true,
+        },
+      }
+      local shown_widgets, _, cleanup = open_deleted_annotations(tombstones)
+      finally(cleanup)
+
+      local menu = shown_widgets[1]
+      assert.is_not_nil(menu)
+      assert.are.equal(3, #menu.item_table)
+      assert.are.equal("...", menu.item_table[2].text)
+      assert.are.equal(gettext("Highlight"), menu.item_table[3].text)
+
+      menu.item_table[3].callback()
+      local confirm_box = shown_widgets[#shown_widgets]
+      assert.is_not_nil(confirm_box)
+      assert.is_string(confirm_box.text)
+    end
+  )
 end)
