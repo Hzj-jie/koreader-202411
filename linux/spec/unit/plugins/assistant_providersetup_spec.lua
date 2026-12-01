@@ -620,4 +620,36 @@ describe("assistant.koplugin provider setup", function()
       assert.is_true(ok, err)
     end
   )
+
+  it(
+    "renders ProviderSetup.showMenu safely when assistant.lua contains corrupted providers",
+    function()
+      local LuaSettings = require("frontend/luasettings")
+      local store = LuaSettings:open(settings_file)
+      store:save("active_provider", 123)
+      store:save("providers", {
+        bad_num = 123,
+        bad_partial = {
+          id = "bad_partial",
+          protocol = "openai",
+          base_url = "https://partial.example/v1",
+        },
+        p_ok = {
+          id = "p_ok",
+          name = "OpenAI",
+          protocol = "openai",
+          base_url = "https://api.openai.com/v1",
+          model = "gpt-5",
+        },
+      })
+      store:flush()
+
+      local assistant = make_assistant()
+      local menu = ProviderSetup.showMenu(assistant)
+      assert.are.equal(2, #menu.item_table)
+      assert.are.equal("OpenAI (gpt-5)", menu.item_table[1].text)
+      assert.are.equal("openai", menu.item_table[1].mandatory)
+      assert.are.equal(gettext("Add provider"), menu.item_table[2].text)
+    end
+  )
 end)
