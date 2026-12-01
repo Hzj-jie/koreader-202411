@@ -77,6 +77,23 @@ describe("ReadCollection module", function()
       assert.are.same({}, ReadCollection.coll["read_later"])
     end)
 
+    it("should preserve collection on same-name or missing rename", function()
+      ReadCollection:addCollection("my_books")
+      ReadCollection:addItem("mock-same.epub", "my_books")
+      local orig_order = ReadCollection.coll_order["my_books"]
+
+      ReadCollection:renameCollection("my_books", "my_books")
+      assert.truthy(ReadCollection.coll["my_books"])
+      assert.are.equal(orig_order, ReadCollection.coll_order["my_books"])
+      assert.is_true(
+        ReadCollection:isFileInCollection("mock-same.epub", "my_books")
+      )
+
+      ReadCollection:renameCollection("nonexistent_coll", "other_coll")
+      assert.is_nil(ReadCollection.coll["other_coll"])
+      assert.is_nil(ReadCollection.coll_order["other_coll"])
+    end)
+
     it("should remove a collection", function()
       ReadCollection:addCollection("my_books")
       ReadCollection:removeCollection("my_books")
@@ -260,6 +277,176 @@ describe("ReadCollection module", function()
           "batch_coll1"
         )
       )
+    end)
+  end)
+
+  describe("Prefix Boundaries", function()
+    it("does not collide with sibling folders or crash on missing targets in updateItemsByPath and removeItemsByPath", function()
+      local DataStorage = require("datastorage")
+      local util = require("util")
+      local base = DataStorage:getSettingsDir() .. "/prefix_coll_test"
+      local sci_dir = base .. "/sci"
+      local sci_sub = sci_dir .. "/sub"
+      local scifi_dir = base .. "/scifi"
+      local short_dir = base .. "/short"
+      local shortly_dir = base .. "/shortly"
+      local sci_book = sci_dir .. "/a.epub"
+      local sci_sub_book = sci_sub .. "/b.epub"
+      local scifi_book = scifi_dir .. "/c.epub"
+      local shortly_book = shortly_dir .. "/d.epub"
+
+      FFIUtil.purgeDir(base)
+      assert.is_true(util.makePath(sci_sub))
+      assert.is_true(util.makePath(scifi_dir))
+      assert.is_true(util.makePath(shortly_dir))
+      for _, path in ipairs({ sci_book, sci_sub_book, scifi_book, shortly_book }) do
+        local f = assert(io.open(path, "w"))
+        f:write("book")
+        f:close()
+      end
+
+      finally(function()
+        FFIUtil.purgeDir(base)
+      end)
+
+      local sci_real = assert(orig_realpath(sci_dir))
+      local scifi_book_real = assert(orig_realpath(scifi_book))
+      local shortly_book_real = assert(orig_realpath(shortly_book))
+
+      ReadCollection:addItem(sci_book, "favorites")
+      ReadCollection:addItem(sci_sub_book, "favorites")
+      ReadCollection:addItem(scifi_book, "favorites")
+      ReadCollection:addItem(shortly_book, "favorites")
+
+      -- Rename sci -> short (no trailing slash); scifi/c.epub must stay untouched.
+      assert.is_true(os.rename(sci_real, short_dir))
+      local short_real = assert(orig_realpath(short_dir))
+      ReadCollection:updateItemsByPath(sci_real, short_real)
+
+      assert.is_true(
+        ReadCollection:isFileInCollection(short_real .. "/a.epub", "favorites")
+      )
+      assert.is_true(
+        ReadCollection:isFileInCollection(
+          short_real .. "/sub/b.epub",
+          "favorites"
+        )
+      )
+      assert.is_true(
+        ReadCollection:isFileInCollection(scifi_book_real, "favorites")
+      )
+      assert.is_nil(ReadCollection.coll["favorites"][base .. "/shortfi/c.epub"])
+
+      -- removeItemsByPath after folder purge must handle missing directory on disk
+      -- and leave sibling shortly/d.epub untouched.
+      FFIUtil.purgeDir(short_real)
+      ReadCollection:removeItemsByPath(short_real)
+      assert.is_false(
+        ReadCollection:isFileInCollection(short_real .. "/a.epub", "favorites")
+      )
+      assert.is_false(
+        ReadCollection:isFileInCollection(
+          short_real .. "/sub/b.epub",
+          "favorites"
+        )
+      )
+      assert.is_true(
+        ReadCollection:isFileInCollection(shortly_book_real, "favorites")
+      )
+
+      -- Trailing slash normalization in removeItemsByPath and nil buildEntry guard in _updateItem.
+      assert.is_true(util.makePath(sci_dir))
+      local f2 = assert(io.open(sci_book, "w"))
+      f2:write("book2")
+      f2:close()
+      ReadCollection:addItem(sci_book, "favorites")
+      ReadCollection:removeItemsByPath(sci_real .. "/")
+      assert.is_false(
+        ReadCollection:isFileInCollection(sci_book, "favorites")
+      )
+      assert.is_true(
+        ReadCollection:isFileInCollection(scifi_book_real, "favorites")
+      )
+
+      local f3 = assert(io.open(sci_book, "w"))
+      f3:write("book3")
+      f3:close()
+      ReadCollection:addItem(sci_book, "favorites")
+      ReadCollection:updateItemsByPath(sci_real, base .. "/does_not_exist")
+      assert.is_false(
+        ReadCollection:isFileInCollection(sci_book, "favorites")
+      )
+    end)
+  end)
+
+  describe("Corrupted Persistence", function()
+    it("recovers from corrupted collection.lua entries and settings on reload", function()
+      local DataStorage = require("datastorage")
+      local util = require("util")
+      local base = DataStorage:getSettingsDir() .. "/corrupt_coll_test"
+      local valid_book = base .. "/valid.epub"
+      FFIUtil.purgeDir(base)
+      assert.is_true(util.makePath(base))
+      local bf = assert(io.open(valid_book, "w"))
+      bf:write("book")
+      bf:close()
+      local valid_real = assert(orig_realpath(valid_book))
+
+      finally(function()
+        FFIUtil.purgeDir(base)
+      end)
+
+      local function reload_with(content)
+        local cf = assert(io.open(collection_file, "w"))
+        cf:write(content)
+        cf:close()
+        package.loaded["readcollection"] = nil
+        ReadCollection = require("readcollection")
+        return ReadCollection
+      end
+
+      -- Syntax error in collection.lua still initializes default favorites collection.
+      local rc_syntax = reload_with("not valid lua @@")
+      assert.are.same({}, rc_syntax.coll["favorites"])
+      assert.are.equal(1, rc_syntax.coll_order["favorites"])
+
+      -- Corrupted non-table favorites entry must not leave ReadCollection.coll.favorites nil.
+      local rc_bad_fav = reload_with('return { favorites = "bad", [123] = "bad_key" }')
+      assert.are.same({}, rc_bad_fav.coll["favorites"])
+      assert.are.equal(1, rc_bad_fav.coll_order["favorites"])
+      assert.is_false(rc_bad_fav:isFileInCollection(valid_real, "favorites"))
+      rc_bad_fav:addItem(valid_real, "favorites")
+      assert.is_true(rc_bad_fav:isFileInCollection(valid_real, "favorites"))
+
+      -- Mixed valid/malformed entries and corrupted settings.order recover cleanly.
+      local rc_mixed = reload_with(
+        "return {\n"
+          .. "  favorites = { settings = 'bad' },\n"
+          .. '  bad_coll = "not-a-table",\n'
+          .. "  [42] = { { file = "
+          .. string.format("%q", valid_real)
+          .. ", order = 1 } },\n"
+          .. "  good_coll = {\n"
+          .. '    settings = { order = "bad" },\n'
+          .. '    "bad_row",\n'
+          .. "    {},\n"
+          .. string.format("    { file = %q },\n", valid_real)
+          .. '    { file = "", order = 1 },\n'
+          .. "    { file = 999, order = 1 },\n"
+          .. string.format('    { file = %q, order = "bad" },\n', valid_real)
+          .. string.format("    { file = %q, order = 2 },\n", valid_real)
+          .. "  },\n"
+          .. "}\n"
+      )
+      assert.is_nil(rc_mixed.coll["bad_coll"])
+      assert.is_nil(rc_mixed.coll[42])
+      assert.are.equal(1, rc_mixed.coll_order["favorites"])
+      assert.are.equal(1, rc_mixed.coll_order["good_coll"])
+      assert.are.equal(2, rc_mixed:getCollectionMaxOrder("good_coll"))
+      local ordered = rc_mixed:getOrderedCollection("good_coll")
+      assert.are.equal(1, #ordered)
+      assert.are.equal(valid_real, ordered[1].file)
+      assert.are.equal(2, ordered[1].order)
     end)
   end)
 end)

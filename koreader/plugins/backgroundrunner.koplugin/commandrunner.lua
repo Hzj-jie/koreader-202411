@@ -116,11 +116,15 @@ function CommandRunner:poll()
 end
 
 function CommandRunner:cleanup()
+  if #self.running_jobs == 0 then
+    return
+  end
   for i = #self.running_jobs, 1, -1 do
     local entry = self.running_jobs[i]
     entry:close()
     table.remove(self.running_jobs, i)
   end
+  UIManager:allowStandby()
 end
 
 --- Whether there are running jobs.

@@ -1083,17 +1083,26 @@ describe("BackgroundRunner widget tests", function()
       require("plugins/backgroundrunner.koplugin/commandrunner")
     local ffiUtil = require("ffi/util")
 
+    local orig_standby = UIManager._prevent_standby_count
+    local orig_terminateSubProcess = ffiUtil.terminateSubProcess
+    local orig_isSubProcessDone = ffiUtil.isSubProcessDone
+    finally(function()
+      ffiUtil.terminateSubProcess = orig_terminateSubProcess
+      ffiUtil.isSubProcessDone = orig_isSubProcessDone
+      CommandRunner.running_jobs = {}
+      PluginShare.stopBackgroundRunner = false
+      UIManager._prevent_standby_count = orig_standby
+    end)
+
     PluginShare.stopBackgroundRunner = false
     CommandRunner.running_jobs = {}
 
     local terminated_pids = {}
-    local old_terminateSubProcess = ffiUtil.terminateSubProcess
     ffiUtil.terminateSubProcess = function(pid)
       table.insert(terminated_pids, pid)
       return true
     end
 
-    local old_isSubProcessDone = ffiUtil.isSubProcessDone
     ffiUtil.isSubProcessDone = function(pid, blocking)
       return true
     end
@@ -1106,6 +1115,7 @@ describe("BackgroundRunner widget tests", function()
         closed_entries = closed_entries + 1
       end,
     }
+    UIManager:preventStandby()
     table.insert(CommandRunner.running_jobs, mock_entry)
 
     local widget = BackgroundRunnerWidget:new()
@@ -1117,10 +1127,7 @@ describe("BackgroundRunner widget tests", function()
     assert.are.equal(9999, terminated_pids[1])
     assert.are.equal(1, closed_entries)
     assert.are.equal(0, #CommandRunner.running_jobs)
-
-    ffiUtil.terminateSubProcess = old_terminateSubProcess
-    ffiUtil.isSubProcessDone = old_isSubProcessDone
-    CommandRunner.running_jobs = {}
+    assert.are.equal(orig_standby, UIManager._prevent_standby_count)
   end)
 
   it("cleans up running jobs on onRestart event", function()
@@ -1128,17 +1135,26 @@ describe("BackgroundRunner widget tests", function()
       require("plugins/backgroundrunner.koplugin/commandrunner")
     local ffiUtil = require("ffi/util")
 
+    local orig_standby = UIManager._prevent_standby_count
+    local orig_terminateSubProcess = ffiUtil.terminateSubProcess
+    local orig_isSubProcessDone = ffiUtil.isSubProcessDone
+    finally(function()
+      ffiUtil.terminateSubProcess = orig_terminateSubProcess
+      ffiUtil.isSubProcessDone = orig_isSubProcessDone
+      CommandRunner.running_jobs = {}
+      PluginShare.stopBackgroundRunner = false
+      UIManager._prevent_standby_count = orig_standby
+    end)
+
     PluginShare.stopBackgroundRunner = false
     CommandRunner.running_jobs = {}
 
     local terminated_pids = {}
-    local old_terminateSubProcess = ffiUtil.terminateSubProcess
     ffiUtil.terminateSubProcess = function(pid)
       table.insert(terminated_pids, pid)
       return true
     end
 
-    local old_isSubProcessDone = ffiUtil.isSubProcessDone
     ffiUtil.isSubProcessDone = function(pid, blocking)
       return true
     end
@@ -1151,6 +1167,7 @@ describe("BackgroundRunner widget tests", function()
         closed_entries = closed_entries + 1
       end,
     }
+    UIManager:preventStandby()
     table.insert(CommandRunner.running_jobs, mock_entry)
 
     local widget = requireBackgroundRunner():new()
@@ -1162,11 +1179,63 @@ describe("BackgroundRunner widget tests", function()
     assert.are.equal(8888, terminated_pids[1])
     assert.are.equal(1, closed_entries)
     assert.are.equal(0, #CommandRunner.running_jobs)
-
-    ffiUtil.terminateSubProcess = old_terminateSubProcess
-    ffiUtil.isSubProcessDone = old_isSubProcessDone
-    CommandRunner.running_jobs = {}
+    assert.are.equal(orig_standby, UIManager._prevent_standby_count)
   end)
+
+  it(
+    "releases standby lock in CommandRunner:cleanup only when jobs are active",
+    function()
+      local CommandRunner =
+        require("plugins/backgroundrunner.koplugin/commandrunner")
+      local ffiUtil = require("ffi/util")
+      local orig_standby = UIManager._prevent_standby_count
+      local orig_run = ffiUtil.runInSubProcess
+      local orig_terminate = ffiUtil.terminateSubProcess
+      local orig_done = ffiUtil.isSubProcessDone
+      local orig_read_all = ffiUtil.readAllFromFD
+      local allow_spy = spy.on(UIManager, "allowStandby")
+
+      finally(function()
+        allow_spy:revert()
+        ffiUtil.runInSubProcess = orig_run
+        ffiUtil.terminateSubProcess = orig_terminate
+        ffiUtil.isSubProcessDone = orig_done
+        ffiUtil.readAllFromFD = orig_read_all
+        CommandRunner.running_jobs = {}
+        UIManager._prevent_standby_count = orig_standby
+      end)
+
+      CommandRunner.running_jobs = {}
+      CommandRunner:cleanup()
+      assert.spy(allow_spy).was_not_called()
+      assert.are.equal(orig_standby, UIManager._prevent_standby_count)
+
+      ffiUtil.runInSubProcess = function()
+        return 7777, 101
+      end
+      ffiUtil.isSubProcessDone = function()
+        return true
+      end
+      ffiUtil.terminateSubProcess = function()
+        return true
+      end
+      ffiUtil.readAllFromFD = function()
+        return ""
+      end
+
+      CommandRunner:start({ executable = "fork", action = function() end })
+      assert.are.equal(1, #CommandRunner.running_jobs)
+      assert.are.equal(orig_standby + 1, UIManager._prevent_standby_count)
+
+      CommandRunner:cleanup()
+      assert.are.equal(0, #CommandRunner.running_jobs)
+      assert.spy(allow_spy).was_called(1)
+      assert.are.equal(orig_standby, UIManager._prevent_standby_count)
+
+      CommandRunner:cleanup()
+      assert.spy(allow_spy).was_called(1)
+    end
+  )
 
   it(
     "sets SCHED_IDLE and nice 19 for background subprocess on Linux",

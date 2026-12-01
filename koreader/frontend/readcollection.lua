@@ -53,18 +53,36 @@ function ReadCollection:_read()
   self.coll = {}
   self.coll_order = {}
   for coll_name, collection in pairs(collections.data) do
-    local coll = {}
-    for _, v in ipairs(collection) do
-      local item = buildEntry(v.file, v.order)
-      if item then -- exclude deleted files
-        coll[item.file] = item
+    if type(coll_name) == "string" and type(collection) == "table" then
+      local coll = {}
+      for _, v in ipairs(collection) do
+        if
+          type(v) == "table"
+          and type(v.file) == "string"
+          and v.file ~= ""
+          and type(v.order) == "number"
+          and v.order == v.order
+        then
+          local item = buildEntry(v.file, v.order)
+          if item then -- exclude deleted files
+            coll[item.file] = item
+          end
+        end
       end
+      self.coll[coll_name] = coll
+      if
+        type(collection.settings) ~= "table"
+        or type(collection.settings.order) ~= "number"
+        or collection.settings.order ~= collection.settings.order
+      then -- favorites, first run, or corrupted settings
+        collection.settings = { order = 1 }
+      end
+      self.coll_order[coll_name] = collection.settings.order
     end
-    self.coll[coll_name] = coll
-    if not collection.settings then -- favorites, first run
-      collection.settings = { order = 1 }
-    end
-    self.coll_order[coll_name] = collection.settings.order
+  end
+  if not self.coll[self.default_collection_name] then
+    self.coll[self.default_collection_name] = {}
+    self.coll_order[self.default_collection_name] = 1
   end
 end
 
@@ -206,10 +224,11 @@ function ReadCollection:removeItems(files) -- FM: delete files
 end
 
 function ReadCollection:removeItemsByPath(path) -- FM: delete folder
+  local prefix = path:gsub("/+$", "") .. "/"
   local do_write
   for coll_name, coll in pairs(self.coll) do
     for file_name in pairs(coll) do
-      if util.stringStartsWith(file_name, path) then
+      if util.stringStartsWith(file_name, prefix) then
         coll[file_name] = nil
         do_write = true
       end
@@ -232,7 +251,9 @@ function ReadCollection:_updateItem(
   new_filepath = new_filepath or new_path .. "/" .. item_old.text
   coll[file_name] = nil
   local item = buildEntry(new_filepath, order, mandatory) -- no lfs call
-  coll[item.file] = item
+  if item then
+    coll[item.file] = item
+  end
 end
 
 function ReadCollection:updateItem(file, new_filepath) -- FM: rename file, move file
@@ -266,12 +287,14 @@ function ReadCollection:updateItems(files, new_path) -- FM: move files
 end
 
 function ReadCollection:updateItemsByPath(path, new_path) -- FM: rename folder, move folder
-  local len = #path
+  local old_prefix = path:gsub("/+$", "") .. "/"
+  local new_prefix = new_path:gsub("/+$", "") .. "/"
+  local len = #old_prefix
   local do_write
   for coll_name, coll in pairs(self.coll) do
     local to_update
     for file_name in pairs(coll) do
-      if file_name:sub(1, len) == path then
+      if file_name:sub(1, len) == old_prefix then
         if not to_update then
           to_update = {}
         end
@@ -283,7 +306,7 @@ function ReadCollection:updateItemsByPath(path, new_path) -- FM: rename folder, 
         self:_updateItem(
           coll_name,
           file_name,
-          new_path .. file_name:sub(len + 1)
+          new_prefix .. file_name:sub(len + 1)
         )
       end
       do_write = true
@@ -328,6 +351,9 @@ function ReadCollection:addCollection(coll_name)
 end
 
 function ReadCollection:renameCollection(coll_name, new_name)
+  if coll_name == new_name or not self.coll[coll_name] then
+    return
+  end
   self.coll_order[new_name] = self.coll_order[coll_name]
   self.coll[new_name] = self.coll[coll_name]
   self.coll_order[coll_name] = nil
