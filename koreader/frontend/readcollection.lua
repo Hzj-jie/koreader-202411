@@ -292,16 +292,13 @@ function ReadCollection:updateItemsByPath(path, new_path) -- FM: rename folder, 
   local len = #old_prefix
   local do_write
   for coll_name, coll in pairs(self.coll) do
-    local to_update
+    local to_update = {}
     for file_name in pairs(coll) do
       if file_name:sub(1, len) == old_prefix then
-        if not to_update then
-          to_update = {}
-        end
         table.insert(to_update, file_name)
       end
     end
-    if to_update then
+    if #to_update > 0 then
       for _, file_name in ipairs(to_update) do
         self:_updateItem(
           coll_name,
