@@ -250,10 +250,19 @@ describe("SpinWidget", function()
     end)
 
     it("should handle onShow, onClose, and onTapClose", function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local bb = Blitbuffer.new(600, 800)
       local dirty_called = false
       UIManager.setDirty = function()
         dirty_called = true
       end
+      local closed = false
+      UIManager.close = function()
+        closed = true
+      end
+      finally(function()
+        bb:free()
+      end)
 
       local spin = SpinWidget:new({
         title_text = "Lifecycle",
@@ -265,14 +274,53 @@ describe("SpinWidget", function()
 
       spin:onClose()
 
-      -- Tap inside vs outside
-      spin.spin_frame.dimen = Geom:new({ x = 100, y = 100, w = 200, h = 200 })
+      -- Pre-paint tap closes instead of hitting (0, 0) default Geom.
+      spin:getSize()
+      assert.is_true(
+        spin:onTapClose(nil, { pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }) })
+      )
+      assert.is_true(closed)
 
-      local inside_ev = { pos = Geom:new({ x = 150, y = 150, w = 1, h = 1 }) }
+      -- Tap inside vs outside after paint and move
+      closed = false
+      spin:paintTo(bb, 0, 0)
+      local unmoved = spin:getSize():copy()
+      spin.movable:onMovableSwipe(nil, {
+        pos = Geom:new({
+          x = unmoved.x + 10,
+          y = unmoved.y + 10,
+          w = 1,
+          h = 1,
+        }),
+        direction = "north",
+        distance = 120,
+      })
+      spin:paintTo(bb, 0, 0)
+      local moved = spin.movable:getSize()
+      assert.are.same(moved, spin:getSize())
+
+      local inside_ev = {
+        pos = Geom:new({
+          x = moved.x + math.floor(moved.w / 2),
+          y = moved.y + 5,
+          w = 1,
+          h = 1,
+        }),
+      }
       assert.is_true(spin:onTapClose(nil, inside_ev))
+      assert.is_false(closed)
 
-      local outside_ev = { pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }) }
+      local outside_ev = {
+        pos = Geom:new({
+          x = unmoved.x + 10,
+          y = unmoved.y + unmoved.h - 5,
+          w = 1,
+          h = 1,
+        }),
+      }
+      assert.is_true(outside_ev.pos:notIntersectWith(moved))
       assert.is_true(spin:onTapClose(nil, outside_ev))
+      assert.is_true(closed)
     end)
   end)
 end)

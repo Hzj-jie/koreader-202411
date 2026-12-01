@@ -119,8 +119,8 @@ describe("ButtonDialog", function()
 
       assert.are.equal("Info Title", dialog.title)
       assert.truthy(dialog:getButtonById("btn1"))
-      dialog:getSize()
-      assert.truthy(dialog:getContentSize())
+      assert.are.same(dialog.movable:getSize(), dialog:getSize())
+      assert.is_nil(dialog.getContentSize)
     end)
 
     it("should instantiate with title and bold title style", function()
@@ -278,6 +278,9 @@ describe("ButtonDialog", function()
         })
         dialog:paintTo(bb, 0, 0)
         local moved = dialog.movable:getSize()
+        assert.are.same(moved, dialog:getSize())
+        assert.is_true(dialog:getSize().x > 0)
+        assert.is_true(dialog:getSize().y > 0)
 
         -- Tap inside
         local inside_ev = {

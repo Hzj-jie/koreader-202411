@@ -124,35 +124,40 @@ function MultiConfirmBox:init()
     zero_sep = true,
   })
 
-  self[1] = CenterContainer:new({
-    dimen = Screen:getSize(),
-    MovableContainer:new({
-      FrameContainer:new({
-        background = Blitbuffer.COLOR_WHITE,
-        radius = Size.radius.window,
-        padding = self.padding,
-        padding_bottom = 0, -- no padding below buttontable
-        VerticalGroup:new({
-          align = "left",
-          content,
-          -- Add same vertical space after than before content
-          VerticalSpan:new({ height = self.margin + self.padding }),
-          button_table,
-        }),
+  self.movable = MovableContainer:new({
+    FrameContainer:new({
+      background = Blitbuffer.COLOR_WHITE,
+      radius = Size.radius.window,
+      padding = self.padding,
+      padding_bottom = 0, -- no padding below buttontable
+      VerticalGroup:new({
+        align = "left",
+        content,
+        -- Add same vertical space after than before content
+        VerticalSpan:new({ height = self.margin + self.padding }),
+        button_table,
       }),
     }),
   })
+  self[1] = CenterContainer:new({
+    dimen = Screen:getSize(),
+    self.movable,
+  })
+end
+
+function MultiConfirmBox:getSize()
+  return self.movable:getSize()
 end
 
 function MultiConfirmBox:onShow()
   UIManager:setDirty(self, function()
-    return "ui", self[1][1]:getSize() -- i.e., MovableContainer
+    return "ui", self.movable:getSize()
   end)
 end
 
 function MultiConfirmBox:onClose()
   UIManager:setDirty(nil, function()
-    return "ui", self[1][1]:getSize()
+    return "ui", self.movable:getSize()
   end)
 end
 
@@ -163,8 +168,8 @@ end
 
 function MultiConfirmBox:onTapClose(arg, ges)
   if
-    not self[1][1]:isPainted()
-    or ges.pos:notIntersectWith(self[1][1]:getSize())
+    not self.movable:isPainted()
+    or ges.pos:notIntersectWith(self:getSize())
   then
     self:onExit()
     return true

@@ -320,6 +320,10 @@ function CalculatorSettingsDialog:init()
   })
 end
 
+function CalculatorSettingsDialog:getSize()
+  return self.movable:getSize()
+end
+
 function CalculatorSettingsDialog:onShow()
   UIManager:setDirty(self, function()
     return "ui", self.dialog_frame.dimen

@@ -252,12 +252,17 @@ describe("SkimToWidget widget", function()
   end)
 
   it("should handle tap gestures on progress bar and outside frame", function()
+    local Blitbuffer = require("ffi/blitbuffer")
+    local bb = Blitbuffer.new(600, 800)
+    finally(function()
+      bb:free()
+    end)
+
     local widget = SkimToWidget:new({
       ui = mock_ui,
     })
-
-    widget.progress_bar.dimen = Geom:new({ x = 10, y = 10, w = 100, h = 20 })
-    widget.skimto_frame.dimen = Geom:new({ x = 0, y = 0, w = 200, h = 200 })
+    widget:paintTo(bb, 0, 0)
+    assert.are.same(widget.movable:getSize(), widget:getSize())
 
     widget.progress_bar.getPercentageFromPosition = function(_, pos)
       if pos:intersectWith(widget.progress_bar.dimen) then
@@ -267,7 +272,13 @@ describe("SkimToWidget widget", function()
     end
 
     -- Tap inside progress bar
-    local ges_ev_bar = { pos = Geom:new({ x = 50, y = 15 }) }
+    local bar_dimen = widget.progress_bar.dimen
+    local ges_ev_bar = {
+      pos = Geom:new({
+        x = bar_dimen.x + math.floor(bar_dimen.w / 2),
+        y = bar_dimen.y + math.floor(bar_dimen.h / 2),
+      }),
+    }
     local res1 = widget:onTapProgress(nil, ges_ev_bar)
     assert.is_true(res1)
     assert.are.equal(60, widget.curr_page)
@@ -278,7 +289,8 @@ describe("SkimToWidget widget", function()
       closed = true
       return true
     end
-    local ges_ev_outside = { pos = Geom:new({ x = 300, y = 300 }) }
+    local ges_ev_outside = { pos = Geom:new({ x = 0, y = 0 }) }
+    assert.is_true(ges_ev_outside.pos:notIntersectWith(widget:getSize()))
     local res2 = widget:onTapProgress(nil, ges_ev_outside)
     assert.is_true(res2)
     assert.is_true(closed)

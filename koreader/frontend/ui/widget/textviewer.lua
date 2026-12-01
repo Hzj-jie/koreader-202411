@@ -371,6 +371,10 @@ function TextViewer:init(reinit)
   })
 end
 
+function TextViewer:getSize()
+  return self.movable:getSize()
+end
+
 function TextViewer:onClose()
   UIManager:setDirty(nil, function()
     return "partial", self.frame.dimen
@@ -385,7 +389,10 @@ function TextViewer:onShow()
 end
 
 function TextViewer:onTapClose(arg, ges_ev)
-  if ges_ev.pos:notIntersectWith(self.frame.dimen) then
+  if
+    not self.movable:isPainted()
+    or ges_ev.pos:notIntersectWith(self:getSize())
+  then
     self:onExit()
   end
   return true

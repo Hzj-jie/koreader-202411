@@ -91,7 +91,7 @@ describe("InputDialog widget", function()
     UIManager:show(dialog)
     UIManager:forceRepaint()
 
-    local old_width = dialog:getSize().w
+    local old_width = dialog[1]:getSize().w
 
     -- Simulate screen rotation (change screen size)
     local old_screen_w = Screen:getWidth()
@@ -116,7 +116,7 @@ describe("InputDialog widget", function()
     UIManager:forceRepaint()
 
     -- Check if dialog container width changed to match new screen width
-    local new_width = dialog:getSize().w
+    local new_width = dialog[1]:getSize().w
     assert.is_not.same(old_width, new_width)
     assert.is.same(old_screen_h, new_width) -- new screen width is old screen height
 
@@ -126,6 +126,49 @@ describe("InputDialog widget", function()
 
     UIManager:close(dialog)
   end)
+
+  it(
+    "returns moved dialog bounds from getSize for movable InputDialog and dialog_frame bounds when unmovable or MultiInputDialog",
+    function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local MultiInputDialog = require("ui/widget/multiinputdialog")
+      local bb = Blitbuffer.new(600, 800)
+      local dlg = InputDialog:new({
+        title = "Movable Size",
+        input = "abc",
+      })
+      local fixed_dlg = InputDialog:new({
+        title = "Fixed Size",
+        input = "abc",
+        is_movable = false,
+      })
+      local multi_dlg = MultiInputDialog:new({
+        title = "Multi",
+        fields = { { text = "a" } },
+      })
+      finally(function()
+        dlg._input_widget:onClose()
+        fixed_dlg._input_widget:onClose()
+        for _, f in ipairs(multi_dlg.input_fields) do
+          f:onClose()
+        end
+        bb:free()
+      end)
+
+      dlg:paintTo(bb, 0, 0)
+      assert.are.same(dlg.movable:getSize(), dlg:getSize())
+      assert.is_true(dlg:getSize().x > 0)
+
+      fixed_dlg:paintTo(bb, 0, 0)
+      assert.are.same(fixed_dlg.dialog_frame:getSize(), fixed_dlg:getSize())
+      assert.is_true(fixed_dlg:getSize().x > 0)
+
+      multi_dlg:paintTo(bb, 0, 0)
+      assert.is_not_nil(multi_dlg.movable)
+      assert.are.same(multi_dlg.movable:getSize(), multi_dlg:getSize())
+      assert.is_true(multi_dlg:getSize().x > 0)
+    end
+  )
 
   describe("disable_auto_keyboard configuration", function()
     it(

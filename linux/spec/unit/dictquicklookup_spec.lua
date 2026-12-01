@@ -638,10 +638,17 @@ describe("DictQuickLookup", function()
 
   describe("Gesture handlers", function()
     it("should handle onTap outside, title, and definition", function()
+      local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
+      finally(function()
+        bb:free()
+      end)
+
       local lookup = DictQuickLookup:new({
         word = "test",
         results = createDummyResults(),
       })
+      lookup:paintTo(bb, 0, 0)
+      assert.are.same(lookup.movable:getSize(), lookup:getSize())
 
       -- Tap outside window frame
       local outside_ev = { pos = Geom:new({ x = -10, y = -10, w = 1, h = 1 }) }

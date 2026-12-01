@@ -200,10 +200,19 @@ describe("DoubleSpinWidget", function()
     end)
 
     it("should handle onShow, onClose, and onTapClose", function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local bb = Blitbuffer.new(600, 800)
       local dirty_called = false
       UIManager.setDirty = function()
         dirty_called = true
       end
+      local closed = false
+      UIManager.close = function()
+        closed = true
+      end
+      finally(function()
+        bb:free()
+      end)
 
       local dspin = DoubleSpinWidget:new({
         title_text = "Lifecycle",
@@ -216,15 +225,25 @@ describe("DoubleSpinWidget", function()
 
       dspin:onClose()
 
-      -- Tap inside vs outside
-      dspin.widget_frame.dimen =
-        Geom:new({ x = 100, y = 100, w = 200, h = 200 })
+      dspin:paintTo(bb, 0, 0)
+      local moved = dspin.movable:getSize()
+      assert.are.same(moved, dspin:getSize())
 
-      local inside_ev = { pos = Geom:new({ x = 150, y = 150, w = 1, h = 1 }) }
+      local inside_ev = {
+        pos = Geom:new({
+          x = moved.x + math.floor(moved.w / 2),
+          y = moved.y + math.floor(moved.h / 2),
+          w = 1,
+          h = 1,
+        }),
+      }
       assert.is_true(dspin:onTapClose(nil, inside_ev))
+      assert.is_false(closed)
 
-      local outside_ev = { pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }) }
+      local outside_ev = { pos = Geom:new({ x = 0, y = 0, w = 1, h = 1 }) }
+      assert.is_true(outside_ev.pos:notIntersectWith(moved))
       assert.is_true(dspin:onTapClose(nil, outside_ev))
+      assert.is_true(closed)
     end)
   end)
 end)

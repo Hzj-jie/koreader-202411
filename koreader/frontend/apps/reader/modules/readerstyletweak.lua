@@ -196,6 +196,10 @@ end
 
 TweakInfoWidget.onPhysicalKeyboardConnected = TweakInfoWidget.registerKeyEvents
 
+function TweakInfoWidget:getSize()
+  return self.movable:getSize()
+end
+
 function TweakInfoWidget:onShow()
   UIManager:setDirty(self, function()
     return "ui", self.movable:getSize()
@@ -225,7 +229,7 @@ function TweakInfoWidget:onTap(arg, ges)
     return true
   elseif
     not self.movable:isPainted()
-    or ges.pos:notIntersectWith(self.movable:getSize())
+    or ges.pos:notIntersectWith(self:getSize())
   then
     -- Tap outside closes widget
     self:onExit()

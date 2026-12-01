@@ -1835,5 +1835,202 @@ describe("MovableContainer widget", function()
         assert.is_true(saw_new)
       end
     )
+
+    it(
+      "returns movable covered bounds from getSize() across all movable dialogs",
+      function()
+        local Screen = require("device").screen
+        local ConfirmBox = require("ui/widget/confirmbox")
+        local InfoMessage = require("ui/widget/infomessage")
+        local MultiConfirmBox = require("ui/widget/multiconfirmbox")
+        local TextViewer = require("ui/widget/textviewer")
+        local OpenWithDialog = require("ui/widget/openwithdialog")
+        local KeyboardLayoutDialog = require("ui/widget/keyboardlayoutdialog")
+        local Calculator = require("plugins/calculator.koplugin/main")
+        local CalculatorSettingsDialog =
+          require("plugins/calculator.koplugin/calculatorsettingsdialog")
+        local CalculatorUnitsDialog =
+          require("plugins/calculator.koplugin/calculatorunitsdialog")
+        local CalculatorConvertDialog =
+          require("plugins/calculator.koplugin/calculatorconvertdialog")
+        local DataStorage = require("datastorage")
+        local DB = require("plugins/vocabbuilder.koplugin/db")
+        local VocabBuilder = require("plugins/vocabbuilder.koplugin/main")
+        local ReaderStyleTweak =
+          require("apps/reader/modules/readerstyletweak")
+
+        local db_location = DataStorage:getSettingsDir()
+          .. "/vocabulary_builder.sqlite3"
+        local orig_layouts = G_reader_settings:read("keyboard_layouts")
+        local orig_show = UIManager.show
+        local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
+        local builder
+        local shown_dialogs = {}
+        finally(function()
+          UIManager.show = orig_show
+          for _, d in ipairs(shown_dialogs) do
+            if d._input_widget and d._input_widget.onClose then
+              d._input_widget:onClose()
+            end
+          end
+          if
+            builder
+            and builder.widget
+            and UIManager:isWindowWidget(builder.widget)
+          then
+            UIManager:close(builder.widget)
+          end
+          if orig_layouts ~= nil then
+            G_reader_settings:save("keyboard_layouts", orig_layouts)
+          else
+            G_reader_settings:delete("keyboard_layouts")
+          end
+          os.remove(db_location)
+          UIManager:clearRenderStack()
+          bb:free()
+        end)
+
+        local confirm = ConfirmBox:new({ text = "Size check" })
+        local info = InfoMessage:new({ text = "Info check" })
+        local multi = MultiConfirmBox:new({ text = "Multi check" })
+        local tv = TextViewer:new({
+          title = "TV",
+          text = "Body",
+          width = 300,
+          height = 200,
+        })
+        local ow = OpenWithDialog:new({
+          file = "sample.epub",
+          radio_buttons = {
+            {
+              {
+                text = "Engine",
+                provider = { disable_file = false, disable_type = false },
+              },
+            },
+          },
+        })
+        table.insert(shown_dialogs, ow)
+
+        G_reader_settings:save("keyboard_layouts", { "en_US" })
+        local kld = KeyboardLayoutDialog:new({
+          parent = {
+            keyboard = {
+              lang_to_keyboard_layout = { en_US = {} },
+              getKeyboardLayout = function()
+                return "en_US"
+              end,
+            },
+          },
+          keyboard_state = {},
+        })
+
+        local calc = Calculator:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+        local calc_settings = CalculatorSettingsDialog:new({ parent = calc })
+        local calc_units = CalculatorUnitsDialog:new({
+          parent = calc,
+          units = { { "cm", 0.01 }, { "inch", 254 } },
+        })
+        local calc_conv = CalculatorConvertDialog:new({
+          formula_parser = calc.formula_parser,
+          formula_text = "1",
+        })
+
+        local tweak_mock_ui = {
+          document = {
+            info = { has_crengine = true },
+            setStyleTweaks = function() end,
+          },
+          menu = { registerToMainMenu = function() end },
+          doc_settings = {
+            readTableRef = function()
+              return {}
+            end,
+            readTable = function()
+              return {}
+            end,
+            read = function() end,
+            nilOrTrue = function()
+              return true
+            end,
+            save = function() end,
+            delete = function() end,
+          },
+        }
+        local tweak = ReaderStyleTweak:new({ ui = tweak_mock_ui })
+        tweak:onReadSettings(tweak_mock_ui.doc_settings)
+        local best_item
+        local function findTweakItem(menu_table)
+          for _, item in ipairs(menu_table) do
+            if item.tweak_id and item.hold_callback then
+              if not best_item or item.tweak_id < best_item.tweak_id then
+                best_item = item
+              end
+            elseif item.sub_item_table then
+              findTweakItem(item.sub_item_table)
+            end
+          end
+        end
+        findTweakItem(tweak.tweaks_table)
+
+        local intercepted
+        UIManager.show = function(_, w)
+          intercepted = w
+        end
+        best_item.hold_callback({})
+        local tweak_info = assert(intercepted)
+
+        os.remove(db_location)
+        DB:init()
+        DB:insertOrUpdate({
+          word = "sizecheckword",
+          book_title = "Book",
+          time = os.time() - 100,
+          due_time = os.time() - 100,
+          prev_context = "p ",
+          next_context = " n",
+          highlight = "sizecheckword",
+        })
+        builder = VocabBuilder:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+        builder:onShowVocabBuilder()
+        local vocab_item
+        for _, entry in ipairs(builder.widget.main_content) do
+          if entry.showMore then
+            vocab_item = entry
+            break
+          end
+        end
+        intercepted = nil
+        assert(vocab_item):showMore()
+        local word_info = assert(intercepted)
+        UIManager.show = orig_show
+
+        local cases = {
+          { confirm, confirm.movable },
+          { info, info.movable },
+          { multi, multi.movable },
+          { tv, tv.movable },
+          { ow, ow.movable },
+          { kld, kld.movable },
+          { calc_settings, calc_settings.movable },
+          { calc_units, calc_units.movable },
+          { calc_conv, calc_conv[1].movable },
+          { tweak_info, tweak_info.movable },
+          { word_info, word_info.movable },
+        }
+        for _, entry in ipairs(cases) do
+          local widget, movable = entry[1], entry[2]
+          assert.is_not_nil(movable)
+          widget:paintTo(bb, 0, 0)
+          assert.are.same(movable:getSize(), widget:getSize())
+          assert.is_true(widget:getSize().w < Screen:getWidth())
+          assert.is_true(widget:getSize().h < Screen:getHeight())
+        end
+      end
+    )
   end)
 end)

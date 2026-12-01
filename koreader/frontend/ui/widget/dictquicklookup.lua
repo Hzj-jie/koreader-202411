@@ -1117,8 +1117,15 @@ function DictQuickLookup:onMenuKeyPress()
   return self.dict_title.left_icon_tap_callback()
 end
 
+function DictQuickLookup:getSize()
+  return self.movable:getSize()
+end
+
 function DictQuickLookup:onTap(arg, ges_ev)
-  if ges_ev.pos:notIntersectWith(self.dict_frame.dimen) then
+  if
+    not self.movable:isPainted()
+    or ges_ev.pos:notIntersectWith(self:getSize())
+  then
     self:onExit()
     return true
   end

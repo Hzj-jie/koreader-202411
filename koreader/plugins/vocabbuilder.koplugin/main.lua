@@ -642,77 +642,82 @@ function WordInfoDialog:init()
   self:mergeLayoutInVertical(focus_button)
 
   local has_context = self.prev_context or self.next_context
-  self[1] = CenterContainer:new({
-    dimen = Screen:getSize(),
-    MovableContainer:new({
-      FrameContainer:new({
-        VerticalGroup:new({
-          align = "center",
-          FrameContainer:new({
-            padding = self.padding,
-            padding_top = Size.padding.buttontable,
-            padding_bottom = Size.padding.buttontable,
-            margin = self.margin,
-            bordersize = 0,
-            VerticalGroup:new({
-              align = "left",
-              HorizontalGroup:new({
-                TextWidget:new({
-                  text = self.title,
-                  max_width = width
-                    - copy_button:getSize().w
-                    - Size.padding.default,
-                  face = word_face,
-                  bold = true,
-                  alignment = self.title_align or "left",
-                }),
-                HorizontalSpan:new({ width = Size.padding.default }),
-                copy_button,
-              }),
-              self.book_title_button,
-              VerticalSpan:new({ height = Size.padding.default }),
-              has_context and TextBoxWidget:new({
-                text = "..."
-                  .. (self.prev_context or ""):gsub("\n", " ")
-                  .. "【"
-                  .. (self.highlighted_word or self.title)
-                  .. "】"
-                  .. (self.next_context or ""):gsub("\n", " ")
-                  .. "...",
-                width = width,
-                face = Font:getFace("smallffont"),
+  self.movable = MovableContainer:new({
+    FrameContainer:new({
+      VerticalGroup:new({
+        align = "center",
+        FrameContainer:new({
+          padding = self.padding,
+          padding_top = Size.padding.buttontable,
+          padding_bottom = Size.padding.buttontable,
+          margin = self.margin,
+          bordersize = 0,
+          VerticalGroup:new({
+            align = "left",
+            HorizontalGroup:new({
+              TextWidget:new({
+                text = self.title,
+                max_width = width
+                  - copy_button:getSize().w
+                  - Size.padding.default,
+                face = word_face,
+                bold = true,
                 alignment = self.title_align or "left",
-              }) or VerticalSpan:new({
-                height = Size.padding.default,
               }),
-              VerticalSpan:new({
-                height = has_context and Size.padding.default or 0,
-              }),
-              TextBoxWidget:new({
-                text = self.dates,
-                width = width,
-                face = Font:getFace("cfont", 14),
-                alignment = self.title_align or "left",
-                fgcolor = dim_color,
-              }),
+              HorizontalSpan:new({ width = Size.padding.default }),
+              copy_button,
+            }),
+            self.book_title_button,
+            VerticalSpan:new({ height = Size.padding.default }),
+            has_context and TextBoxWidget:new({
+              text = "..."
+                .. (self.prev_context or ""):gsub("\n", " ")
+                .. "【"
+                .. (self.highlighted_word or self.title)
+                .. "】"
+                .. (self.next_context or ""):gsub("\n", " ")
+                .. "...",
+              width = width,
+              face = Font:getFace("smallffont"),
+              alignment = self.title_align or "left",
+            }) or VerticalSpan:new({
+              height = Size.padding.default,
+            }),
+            VerticalSpan:new({
+              height = has_context and Size.padding.default or 0,
+            }),
+            TextBoxWidget:new({
+              text = self.dates,
+              width = width,
+              face = Font:getFace("cfont", 14),
+              alignment = self.title_align or "left",
+              fgcolor = dim_color,
             }),
           }),
-          LineWidget:new({
-            background = Blitbuffer.COLOR_GRAY,
-            dimen = Geom:new({
-              w = width + self.padding + self.margin,
-              h = Screen:scaleBySize(1),
-            }),
-          }),
-          focus_button,
         }),
-        background = Blitbuffer.COLOR_WHITE,
-        bordersize = Size.border.window,
-        radius = Size.radius.window,
-        padding = 0,
+        LineWidget:new({
+          background = Blitbuffer.COLOR_GRAY,
+          dimen = Geom:new({
+            w = width + self.padding + self.margin,
+            h = Screen:scaleBySize(1),
+          }),
+        }),
+        focus_button,
       }),
+      background = Blitbuffer.COLOR_WHITE,
+      bordersize = Size.border.window,
+      radius = Size.radius.window,
+      padding = 0,
     }),
   })
+  self[1] = CenterContainer:new({
+    dimen = Screen:getSize(),
+    self.movable,
+  })
+end
+
+function WordInfoDialog:getSize()
+  return self.movable:getSize()
 end
 
 function WordInfoDialog:setTitle(title)
@@ -724,13 +729,13 @@ end
 
 function WordInfoDialog:onShow()
   UIManager:setDirty(self, function()
-    return "flashui", self[1][1]:getSize() -- i.e., MovableContainer
+    return "flashui", self.movable:getSize()
   end)
 end
 
 function WordInfoDialog:onClose()
   UIManager:setDirty(nil, function()
-    return "ui", self[1][1]:getSize()
+    return "ui", self.movable:getSize()
   end)
 end
 
@@ -744,18 +749,13 @@ end
 
 function WordInfoDialog:onTap(_, ges)
   if
-    not self[1][1]:isPainted()
-    or ges.pos:notIntersectWith(self[1][1]:getSize())
+    not self.movable:isPainted()
+    or ges.pos:notIntersectWith(self:getSize())
   then
     -- Tap outside closes widget
     self:onExit()
     return true
   end
-end
-
-function WordInfoDialog:paintTo(...)
-  InputContainer.paintTo(self, ...)
-  self:mergeSize(self[1][1].dimen) -- FrameContainer
 end
 
 -- values useful for item cells

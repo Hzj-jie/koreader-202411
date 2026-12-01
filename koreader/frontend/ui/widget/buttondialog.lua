@@ -244,7 +244,7 @@ function ButtonDialog:init()
   })
 end
 
-function ButtonDialog:getContentSize()
+function ButtonDialog:getSize()
   return self.movable:getSize()
 end
 
@@ -295,7 +295,7 @@ end
 function ButtonDialog:onTapClose(arg, ges)
   if
     not self.movable:isPainted()
-    or ges.pos:notIntersectWith(self.movable:getSize())
+    or ges.pos:notIntersectWith(self:getSize())
   then
     self:onExit()
   end
@@ -308,7 +308,7 @@ function ButtonDialog:onFocusMove(args)
   -- If we're using a ScrollableContainer, ask it to scroll to the focused item
   if self.cropping_widget then
     local focus = self:getFocusItem()
-    if self.dimen and focus and focus.dimen then
+    if self.movable:isPainted() and focus and focus.dimen then
       local button_y_offset = focus:getSize().y
         - self:getSize().y
         - self.top_to_content_offset

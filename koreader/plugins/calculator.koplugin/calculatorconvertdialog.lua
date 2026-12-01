@@ -279,6 +279,10 @@ function CalculatorConvertDialog:init()
   })
 end
 
+function CalculatorConvertDialog:getSize()
+  return self[1]:getSize()
+end
+
 function CalculatorConvertDialog:onShow()
   UIManager:setDirty(self, function()
     return "ui", self.dimen

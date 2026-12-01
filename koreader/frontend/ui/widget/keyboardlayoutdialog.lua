@@ -175,6 +175,10 @@ function KeyboardLayoutDialog:init()
   self.key_events.ExitDialog = { { Device.input.group.Back } }
 end
 
+function KeyboardLayoutDialog:getSize()
+  return self.movable:getSize()
+end
+
 function KeyboardLayoutDialog:onShow()
   UIManager:setDirty(self, function()
     return "ui", self.dialog_frame.dimen

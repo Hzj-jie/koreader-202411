@@ -400,6 +400,10 @@ function SkimToWidget:init()
   end
 end
 
+function SkimToWidget:getSize()
+  return self.movable:getSize()
+end
+
 function SkimToWidget:update()
   if self.curr_page <= 0 then
     self.curr_page = 1
@@ -480,7 +484,10 @@ function SkimToWidget:onTapProgress(arg, ges_ev)
       local page = Math.round(percent * self.page_count)
       self:goToPage(page)
     end
-  elseif not ges_ev.pos:intersectWith(self.skimto_frame.dimen) then
+  elseif
+    not self.movable:isPainted()
+    or not ges_ev.pos:intersectWith(self:getSize())
+  then
     -- close if tap outside
     self:onExit()
   end

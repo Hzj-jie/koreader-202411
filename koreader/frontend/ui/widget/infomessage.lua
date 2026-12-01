@@ -183,6 +183,10 @@ function InfoMessage:init()
   end
 end
 
+function InfoMessage:getSize()
+  return self.movable:getSize()
+end
+
 function InfoMessage:onClose()
   -- If we were closed early, drop the scheduled timeout
   if self._timeout_func then
