@@ -186,11 +186,14 @@ describe("ReaderProgress module", function()
       .was_called_with(match.ref(UIManager), match.ref(progress))
   end)
 
-  it("should handle custom stats_span setting gracefully", function()
+  it("should ignore west swipe and close on south swipe", function()
     local progress = createSampleProgress({ current_pages = 100 })
-    assert.is_table(progress)
-    if type(progress.onSwipe) == "function" then
-      progress:onSwipe(nil, { direction = "west" })
-    end
+    assert.are.equal("100", progress.current_pages)
+    assert.is_false(progress:onSwipe(nil, { direction = "west" }))
+    assert.stub(UIManager.scheduleRefresh).was_not_called()
+    assert.is_true(progress:onSwipe(nil, { direction = "south" }))
+    assert
+      .stub(UIManager.close)
+      .was_called_with(match.ref(UIManager), match.ref(progress))
   end)
 end)

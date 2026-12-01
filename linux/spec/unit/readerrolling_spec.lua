@@ -534,13 +534,6 @@ describe("Readerrolling module", function()
     end)
   end)
 
-  it("should check readerrolling instance state and save settings", function()
-    assert.is_table(rolling)
-    if type(rolling.onSaveSettings) == "function" then
-      rolling:onSaveSettings()
-    end
-  end)
-
   describe(
     "comprehensive tests for ReaderRolling lifecycle, DOM, and callbacks",
     function()
@@ -554,6 +547,32 @@ describe("Readerrolling module", function()
           })
           rolling = readerui.rolling
         end
+      end)
+
+      it("should check readerrolling instance state and save settings", function()
+        local orig_hide_nonlinear = rolling.hide_nonlinear_flows
+        local orig_partial = rolling.partial_rerendering
+        finally(function()
+          rolling.hide_nonlinear_flows = orig_hide_nonlinear
+          rolling.partial_rerendering = orig_partial
+          rolling:onSaveSettings()
+        end)
+
+        rolling:onGotoPage(3)
+        rolling.ui.doc_settings:save("last_percent", 0.25)
+        rolling.hide_nonlinear_flows = true
+        rolling.partial_rerendering = true
+
+        rolling:onSaveSettings()
+
+        assert.is_nil(rolling.ui.doc_settings:read("last_percent"))
+        assert.is_string(rolling.xpointer)
+        assert.are.equal(
+          rolling.xpointer,
+          rolling.ui.doc_settings:read("last_xpointer")
+        )
+        assert.is_true(rolling.ui.doc_settings:read("hide_nonlinear_flows"))
+        assert.is_true(rolling.ui.doc_settings:read("partial_rerendering"))
       end)
 
       it("should handle engine progress callbacks and events", function()
