@@ -198,13 +198,13 @@ TweakInfoWidget.onPhysicalKeyboardConnected = TweakInfoWidget.registerKeyEvents
 
 function TweakInfoWidget:onShow()
   UIManager:setDirty(self, function()
-    return "ui", self.movable:getMovedDimen()
+    return "ui", self.movable:getSize()
   end)
 end
 
 function TweakInfoWidget:onClose()
   UIManager:setDirty(nil, function()
-    return "ui", self.movable:getMovedDimen()
+    return "ui", self.movable:getSize()
   end)
 end
 
@@ -223,7 +223,10 @@ function TweakInfoWidget:onTap(arg, ges)
       text = gettext("CSS text copied to clipboard"),
     }))
     return true
-  elseif ges.pos:notIntersectWith(self.movable:getMovedDimen()) then
+  elseif
+    not self.movable:isPainted()
+    or ges.pos:notIntersectWith(self.movable:getSize())
+  then
     -- Tap outside closes widget
     self:onExit()
     return true

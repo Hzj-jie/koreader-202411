@@ -293,7 +293,10 @@ function ButtonDialog:onExit()
 end
 
 function ButtonDialog:onTapClose(arg, ges)
-  if ges.pos:notIntersectWith(self.movable:getMovedDimen()) then
+  if
+    not self.movable:isPainted()
+    or ges.pos:notIntersectWith(self.movable:getSize())
+  then
     self:onExit()
   end
   return true

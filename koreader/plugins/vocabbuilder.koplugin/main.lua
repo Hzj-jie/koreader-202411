@@ -724,13 +724,13 @@ end
 
 function WordInfoDialog:onShow()
   UIManager:setDirty(self, function()
-    return "flashui", self[1][1]:getMovedDimen() -- i.e., MovableContainer
+    return "flashui", self[1][1]:getSize() -- i.e., MovableContainer
   end)
 end
 
 function WordInfoDialog:onClose()
   UIManager:setDirty(nil, function()
-    return "ui", self[1][1]:getMovedDimen()
+    return "ui", self[1][1]:getSize()
   end)
 end
 
@@ -743,7 +743,10 @@ function WordInfoDialog:onExit()
 end
 
 function WordInfoDialog:onTap(_, ges)
-  if ges.pos:notIntersectWith(self[1][1]:getMovedDimen()) then
+  if
+    not self[1][1]:isPainted()
+    or ges.pos:notIntersectWith(self[1][1]:getSize())
+  then
     -- Tap outside closes widget
     self:onExit()
     return true

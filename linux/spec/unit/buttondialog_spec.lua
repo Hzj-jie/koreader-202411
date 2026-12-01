@@ -262,24 +262,38 @@ describe("ButtonDialog", function()
     it(
       "should handle onTapClose dismissing when tapped outside and ignoring inside",
       function()
+        local Blitbuffer = require("ffi/blitbuffer")
         local Geom = require("ui/geometry")
+        local bb = Blitbuffer.new(600, 800)
         local closed = false
         UIManager.close = function(_, widget)
           closed = true
         end
+        finally(function()
+          bb:free()
+        end)
 
         local dialog = ButtonDialog:new({
           buttons = { { { text = "Btn", id = "btn" } } },
         })
-        dialog.movable.dimen = Geom:new({ x = 100, y = 100, w = 200, h = 200 })
+        dialog:paintTo(bb, 0, 0)
+        local moved = dialog.movable:getSize()
 
         -- Tap inside
-        local inside_ev = { pos = Geom:new({ x = 150, y = 150, w = 1, h = 1 }) }
+        local inside_ev = {
+          pos = Geom:new({
+            x = moved.x + math.floor(moved.w / 2),
+            y = moved.y + math.floor(moved.h / 2),
+            w = 1,
+            h = 1,
+          }),
+        }
         assert.is_true(dialog:onTapClose(nil, inside_ev))
         assert.is_false(closed)
 
         -- Tap outside
-        local outside_ev = { pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }) }
+        local outside_ev = { pos = Geom:new({ x = 0, y = 0, w = 1, h = 1 }) }
+        assert.is_true(outside_ev.pos:notIntersectWith(moved))
         assert.is_true(dialog:onTapClose(nil, outside_ev))
         assert.is_true(closed)
       end

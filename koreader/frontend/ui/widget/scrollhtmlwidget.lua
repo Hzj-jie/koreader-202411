@@ -148,7 +148,7 @@ function ScrollHtmlWidget:scrollToRatio(ratio)
   if self.dialog.movable and self.dialog.movable.alpha then
     self.dialog.movable.alpha = nil
     UIManager:setDirty(self.dialog, function()
-      return "partial", self.dialog.movable:getMovedDimen()
+      return "partial", self.dialog.movable:getSize()
     end)
   else
     UIManager:setDirty(self.dialog, function()
@@ -184,7 +184,7 @@ function ScrollHtmlWidget:scrollText(direction)
   if self.dialog.movable and self.dialog.movable.alpha then
     self.dialog.movable.alpha = nil
     UIManager:setDirty(self.dialog, function()
-      return "partial", self.dialog.movable:getMovedDimen()
+      return "partial", self.dialog.movable:getSize()
     end)
   else
     UIManager:setDirty(self.dialog, function()

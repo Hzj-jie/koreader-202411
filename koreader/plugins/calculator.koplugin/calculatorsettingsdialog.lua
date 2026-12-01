@@ -328,7 +328,7 @@ end
 
 function CalculatorSettingsDialog:onClose()
   UIManager:setDirty(nil, function()
-    return "ui", self.movable:getMovedDimen()
+    return "ui", self.movable:getSize()
   end)
 end
 

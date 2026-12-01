@@ -233,11 +233,16 @@ describe("ConfirmBox", function()
     end)
 
     it("should handle onExit and onTapClose", function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local bb = Blitbuffer.new(600, 800)
       local cancel_called = false
       local closed = false
       UIManager.close = function(_, widget)
         closed = true
       end
+      finally(function()
+        bb:free()
+      end)
 
       local box = ConfirmBox:new({
         text = "Tap test",
@@ -246,15 +251,24 @@ describe("ConfirmBox", function()
         end,
       })
 
-      box.movable.dimen = Geom:new({ x = 100, y = 100, w = 200, h = 200 })
+      box:paintTo(bb, 0, 0)
+      local moved = box.movable:getSize()
 
       -- Tap inside
-      local inside_ev = { pos = Geom:new({ x = 150, y = 150, w = 1, h = 1 }) }
+      local inside_ev = {
+        pos = Geom:new({
+          x = moved.x + math.floor(moved.w / 2),
+          y = moved.y + math.floor(moved.h / 2),
+          w = 1,
+          h = 1,
+        }),
+      }
       assert.is_true(box:onTapClose(nil, inside_ev))
       assert.is_false(closed)
 
       -- Tap outside
-      local outside_ev = { pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }) }
+      local outside_ev = { pos = Geom:new({ x = 0, y = 0, w = 1, h = 1 }) }
+      assert.is_true(outside_ev.pos:notIntersectWith(moved))
       assert.is_true(box:onTapClose(nil, outside_ev))
       assert.is_true(closed)
       assert.is_true(cancel_called)
