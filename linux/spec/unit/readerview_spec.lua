@@ -31,6 +31,14 @@ describe("Readerview module", function()
       dimen = Screen:getSize(),
       document = DocumentRegistry:openDocument(sample_epub),
     })
+    local bb = Blitbuffer.new(1000, 1000)
+    finally(function()
+      bb:free()
+      if readerui.document then
+        readerui:onExit()
+      end
+    end)
+
     for i = #UIManager._task_queue, 1, -1 do
       local task = UIManager._task_queue[i]
       if task.action == readerui.view.emitHintPageEvent then
@@ -38,7 +46,6 @@ describe("Readerview module", function()
       end
     end
 
-    local bb = Blitbuffer.new(1000, 1000)
     readerui.view:drawSinglePage(bb, 0, 0)
 
     local found = false
@@ -57,10 +64,6 @@ describe("Readerview module", function()
       if task.action == readerui.view.emitHintPageEvent then
         error("UIManager's task queue should be empty.")
       end
-    end
-
-    if readerui.document then
-      readerui:onExit()
     end
   end)
 
@@ -259,35 +262,69 @@ describe("Readerview module", function()
 
     it("should draw view and page components without error", function()
       local bb = Blitbuffer.new(800, 600)
+      finally(function()
+        bb:free()
+      end)
+
+      bb:fill(Blitbuffer.COLOR_BLACK)
       view:paintTo(bb, 0, 0)
       view:drawPageBackground(bb, 0, 0)
       view:drawPageSurround(bb, 0, 0)
+      assert.are_not.equal(Blitbuffer.COLOR_BLACK, bb:getPixel(300, 300))
 
+      local center_page =
+        assert(view:screenToPageTransform(Geom:new({ x = 300, y = 300 })))
       view.highlight = {
         indicator = Geom:new({ x = 50, y = 50, w = 20, h = 20 }),
         temp = {
-          [1] = { Geom:new({ x = 10, y = 10, w = 40, h = 20 }) },
+          [center_page.page] = {
+            Geom:new({ x = center_page.x, y = center_page.y, w = 40, h = 20 }),
+          },
         },
         lighten_factor = 0.5,
         note_mark = "sidemark",
+        temp_drawer = "lighten",
       }
+      bb:fill(Blitbuffer.COLOR_WHITE)
       view:drawHighlightIndicator(bb, 0, 0)
+      assert.are.equal(Blitbuffer.COLOR_BLACK, bb:getPixel(60, 60))
+
+      bb:fill(Blitbuffer.COLOR_WHITE)
+      local screen_rect = view:pageToScreenTransform(
+        center_page.page,
+        view.highlight.temp[center_page.page][1]
+      )
+      assert.is_not_nil(screen_rect)
       view:drawTempHighlight(bb, 0, 0)
-      view:drawSavedHighlight(bb, 0, 0)
+      assert.are_not.equal(
+        Blitbuffer.COLOR_WHITE,
+        bb:getPixel(
+          screen_rect.x + math.floor(screen_rect.w / 2),
+          screen_rect.y + math.floor(screen_rect.h / 2)
+        )
+      )
+      assert.is_nil(view:drawSavedHighlight(bb, 0, 0))
     end)
 
     it(
       "should draw lighten highlight rects with default and custom colors",
       function()
         local bb = Blitbuffer.new(800, 600)
-        local rect = Geom:new({ x = 20, y = 20, w = 100, h = 30 })
+        finally(function()
+          bb:free()
+        end)
 
+        local rect = Geom:new({ x = 20, y = 20, w = 100, h = 30 })
         view.highlight = {
           lighten_factor = 0.5,
           note_mark = "underline",
         }
 
+        bb:fill(Blitbuffer.COLOR_WHITE)
         view:drawHighlightRect(bb, 0, 0, rect, "lighten", nil, false)
+        assert.are_not.equal(Blitbuffer.COLOR_WHITE, bb:getPixel(30, 30))
+
+        bb:fill(Blitbuffer.COLOR_WHITE)
         view:drawHighlightRect(
           bb,
           0,
@@ -297,6 +334,7 @@ describe("Readerview module", function()
           Blitbuffer.colorFromName("yellow"),
           false
         )
+        assert.are_not.equal(Blitbuffer.COLOR_WHITE, bb:getPixel(30, 30))
       end
     )
 
@@ -304,14 +342,22 @@ describe("Readerview module", function()
       "should draw underscore highlight rects in color8, color32, and nightmode",
       function()
         local bb = Blitbuffer.new(800, 600)
-        local rect = Geom:new({ x = 20, y = 20, w = 100, h = 30 })
+        finally(function()
+          bb:free()
+        end)
 
+        local rect = Geom:new({ x = 20, y = 20, w = 100, h = 30 })
         view.highlight = {
           lighten_factor = 0.5,
           note_mark = "underline",
         }
 
+        local line_y = rect.y + rect.h - 1
+        bb:fill(Blitbuffer.COLOR_WHITE)
         view:drawHighlightRect(bb, 0, 0, rect, "underscore", nil, true)
+        assert.are_not.equal(Blitbuffer.COLOR_WHITE, bb:getPixel(30, line_y))
+
+        bb:fill(Blitbuffer.COLOR_WHITE)
         view:drawHighlightRect(
           bb,
           0,
@@ -321,6 +367,9 @@ describe("Readerview module", function()
           Blitbuffer.COLOR_GRAY_4,
           false
         )
+        assert.are_not.equal(Blitbuffer.COLOR_WHITE, bb:getPixel(30, line_y))
+
+        bb:fill(Blitbuffer.COLOR_WHITE)
         view:drawHighlightRect(
           bb,
           0,
@@ -330,19 +379,28 @@ describe("Readerview module", function()
           Blitbuffer.colorFromName("red"),
           false
         )
+        assert.are_not.equal(Blitbuffer.COLOR_WHITE, bb:getPixel(30, line_y))
       end
     )
 
     it("should draw strikeout and invert highlight rects", function()
       local bb = Blitbuffer.new(800, 600)
-      local rect = Geom:new({ x = 20, y = 20, w = 100, h = 30 })
+      finally(function()
+        bb:free()
+      end)
 
+      local rect = Geom:new({ x = 20, y = 20, w = 100, h = 30 })
       view.highlight = {
         lighten_factor = 0.5,
         note_mark = "underline",
       }
 
+      local strike_y = rect.y + math.floor(rect.h / 2) + 3
+      bb:fill(Blitbuffer.COLOR_WHITE)
       view:drawHighlightRect(bb, 0, 0, rect, "strikeout", nil, false)
+      assert.are_not.equal(Blitbuffer.COLOR_WHITE, bb:getPixel(30, strike_y))
+
+      bb:fill(Blitbuffer.COLOR_WHITE)
       view:drawHighlightRect(
         bb,
         0,
@@ -352,6 +410,9 @@ describe("Readerview module", function()
         Blitbuffer.COLOR_BLACK,
         false
       )
+      assert.are.equal(Blitbuffer.COLOR_BLACK, bb:getPixel(30, strike_y))
+
+      bb:fill(Blitbuffer.COLOR_WHITE)
       view:drawHighlightRect(
         bb,
         0,
@@ -361,20 +422,28 @@ describe("Readerview module", function()
         Blitbuffer.colorFromName("blue"),
         false
       )
+      assert.are_not.equal(Blitbuffer.COLOR_WHITE, bb:getPixel(30, strike_y))
+
+      bb:fill(Blitbuffer.COLOR_WHITE)
       view:drawHighlightRect(bb, 0, 0, rect, "invert", nil, false)
+      assert.are.equal(Blitbuffer.COLOR_BLACK, bb:getPixel(30, 30))
     end)
 
     it(
       "should draw highlight rects with sideline and sidemark note marks",
       function()
         local bb = Blitbuffer.new(800, 600)
-        local rect = Geom:new({ x = 20, y = 20, w = 100, h = 30 })
+        finally(function()
+          bb:free()
+        end)
 
+        local rect = Geom:new({ x = 20, y = 20, w = 100, h = 30 })
         view.highlight = {
           lighten_factor = 0.5,
           note_mark = "sideline",
         }
         view:setupNoteMarkPosition()
+        bb:fill(Blitbuffer.COLOR_WHITE)
         view:drawHighlightRect(
           bb,
           0,
@@ -384,6 +453,9 @@ describe("Readerview module", function()
           Blitbuffer.COLOR_BLACK,
           true
         )
+        assert.are_not.equal(Blitbuffer.COLOR_WHITE, bb:getPixel(30, 30))
+
+        bb:fill(Blitbuffer.COLOR_WHITE)
         view:drawHighlightRect(
           bb,
           0,
@@ -393,9 +465,11 @@ describe("Readerview module", function()
           Blitbuffer.colorFromName("green"),
           true
         )
+        assert.are_not.equal(Blitbuffer.COLOR_WHITE, bb:getPixel(30, 30))
 
         view.highlight.note_mark = "sidemark"
         view:setupNoteMarkPosition()
+        bb:fill(Blitbuffer.COLOR_WHITE)
         view:drawHighlightRect(
           bb,
           0,
@@ -405,35 +479,70 @@ describe("Readerview module", function()
           Blitbuffer.COLOR_BLACK,
           true
         )
+        assert.are_not.equal(Blitbuffer.COLOR_WHITE, bb:getPixel(30, 30))
       end
     )
 
     it("should exercise overlap styles during paintTo", function()
       local bb = Blitbuffer.new(800, 600)
+      finally(function()
+        bb:free()
+      end)
+
       view.dim_area = Geom:new({ x = 0, y = 0, w = 400, h = 50 })
       view.page_overlap_enable = true
       view.isOverlapAllowed = function()
         return true
       end
 
-      local styles = { "dim", "arrow", "line", "dashed_line" }
-      for _, style in ipairs(styles) do
+      for _, style in ipairs({ "dim", "arrow" }) do
         view.page_overlap_style = style
         view:paintTo(bb, 0, 0)
+        assert.are.equal(style, view.page_overlap_style)
       end
+
+      view.page_overlap_style = "line"
+      view:paintTo(bb, 0, 0)
+      assert.are.equal(Blitbuffer.COLOR_DARK_GRAY, bb:getPixel(10, 50))
+
+      view.page_overlap_style = "dashed_line"
+      view:paintTo(bb, 0, 0)
+      assert.are.equal(Blitbuffer.COLOR_DARK_GRAY, bb:getPixel(5, 50))
+      assert.are_not.equal(Blitbuffer.COLOR_DARK_GRAY, bb:getPixel(16, 50))
     end)
 
     it("should exercise rotation modes and settings reads", function()
       local old_rot = Screen:getRotationMode()
-      view:onSetRotationMode(Screen.DEVICE_ROTATED_CW)
-      view:onSetRotationMode(Screen.DEVICE_ROTATED_180)
-      view:onSetRotationMode(Screen.DEVICE_ROTATED_CCW)
-      view:onSetRotationMode(Screen.DEVICE_ROTATED_UPRIGHT)
-      view:onSetRotationMode(old_rot)
+      local orig_invert_mirror =
+        G_reader_settings:read("invert_ui_layout_mirroring")
+      finally(function()
+        Screen:setRotationMode(old_rot)
+        if orig_invert_mirror == nil then
+          G_reader_settings:delete("invert_ui_layout_mirroring")
+        else
+          G_reader_settings:save(
+            "invert_ui_layout_mirroring",
+            orig_invert_mirror
+          )
+        end
+      end)
+
+      for _, mode in ipairs({
+        Screen.DEVICE_ROTATED_CW,
+        Screen.DEVICE_ROTATED_180,
+        Screen.DEVICE_ROTATED_CCW,
+        Screen.DEVICE_ROTATED_UPRIGHT,
+      }) do
+        view:onSetRotationMode(mode)
+        assert.are.equal(mode, Screen:getRotationMode())
+      end
 
       view:onBBoxUpdate(Geom:new({ x = 0, y = 0, w = 100, h = 100 }))
       view:onRestoreDimensions(Screen:getSize())
+      assert.are.same(Screen:getSize(), view.dimen)
 
+      local saved = {}
+      local deleted = {}
       local conf = {
         read = function(_, key)
           if key == "gamma" then
@@ -462,14 +571,30 @@ describe("Readerview module", function()
         has = function(_, key)
           return key == "gamma"
         end,
-        save = function() end,
-        delete = function() end,
+        save = function(_, key, val)
+          saved[key] = val
+        end,
+        delete = function(_, key)
+          deleted[key] = true
+        end,
         isTrue = function(_, key)
           return key == "inverse_reading_order" or key == "show_overlap_enable"
         end,
       }
       view:onReadSettings(conf)
-      assert.is_true(view:shouldInvertBiDiLayoutMirroring() or true)
+      assert.are.equal(1.5, saved["kopt_contrast"])
+      assert.is_true(deleted["gamma"])
+      assert.are.equal(2, view.render_mode)
+      assert.is_false(view.footer_visible)
+      assert.is_true(view.page_scroll)
+      assert.are.equal("line", view.page_overlap_style)
+      assert.is_true(view.inverse_reading_order)
+      assert.is_true(view.page_overlap_enable)
+      assert.are.equal(Screen:scaleBySize(10), view.page_gap.height)
+      assert.is_false(view:shouldInvertBiDiLayoutMirroring())
+
+      G_reader_settings:save("invert_ui_layout_mirroring", true)
+      assert.is_true(view:shouldInvertBiDiLayoutMirroring())
     end)
   end)
 end)
