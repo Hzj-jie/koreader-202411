@@ -494,11 +494,10 @@ describe("AnnotationSync Sync Protection & Regressions", function()
       return old_writeToFile(data, path, ...)
     end
 
-    local ok, err = pcall(function()
+    local sync_ok, active =
       annotations_mod.sync_callback(local_file, last_sync_file, income_file)
-    end)
-    assert.is_false(ok)
-    assert.truthy(err:find("No space left on device"))
+    assert.is_false(sync_ok)
+    assert.is_nil(active)
   end)
 
   it("asserts in applySyncedAnnotations if already applying sync", function()
