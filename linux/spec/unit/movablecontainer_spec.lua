@@ -1225,6 +1225,7 @@ describe("MovableContainer widget", function()
     local function assertShowCloseMovedRefresh(create_widget, get_movable)
       local scheduled = {}
       local orig_schedule = UIManager.scheduleRefresh
+      local orig_show = UIManager.show
       local widget
       UIManager.scheduleRefresh = function(self_uim, mode, region, dither)
         table.insert(scheduled, { mode = mode, region = region })
@@ -1232,6 +1233,7 @@ describe("MovableContainer widget", function()
       end
       finally(function()
         UIManager.scheduleRefresh = orig_schedule
+        UIManager.show = orig_show
         if widget then
           UIManager:close(widget)
         end
@@ -1390,7 +1392,11 @@ describe("MovableContainer widget", function()
           if widget then
             UIManager:close(widget)
           end
-          if builder and builder.widget then
+          if
+            builder
+            and builder.widget
+            and UIManager:isWindowWidget(builder.widget)
+          then
             UIManager:close(builder.widget)
           end
           UIManager:clearRenderStack()
@@ -1602,6 +1608,92 @@ describe("MovableContainer widget", function()
           assert.are_not.same(dialog.movable.dimen, call.region)
         end
         assert.is_true(found_text)
+      end
+    )
+
+    it(
+      "refreshes moved region for CalculatorSettingsDialog onClose",
+      function()
+        local Calculator = require("plugins/calculator.koplugin/main")
+        local CalculatorSettingsDialog =
+          require("plugins/calculator.koplugin/calculatorsettingsdialog")
+        local calc = Calculator:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+        assertShowCloseMovedRefresh(function()
+          return CalculatorSettingsDialog:new({ parent = calc })
+        end, function(w)
+          return w.movable
+        end)
+      end
+    )
+
+    it("refreshes moved region for CalculatorUnitsDialog onClose", function()
+      local Calculator = require("plugins/calculator.koplugin/main")
+      local CalculatorUnitsDialog =
+        require("plugins/calculator.koplugin/calculatorunitsdialog")
+      local calc = Calculator:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+      })
+      assertShowCloseMovedRefresh(function()
+        return CalculatorUnitsDialog:new({
+          parent = calc,
+          units = { { "cm", 0.01 }, { "inch", 254 } },
+        })
+      end, function(w)
+        return w.movable
+      end)
+    end)
+
+    it(
+      "refreshes moved region for Trapper:info fast_refresh",
+      function()
+        local MockTime = require("mock_time")
+        local Screen = require("device").screen
+        local Trapper = require("ui/trapper")
+        local orig_refreshUI = Screen.refreshUI
+        MockTime:install()
+        finally(function()
+          Screen.refreshUI = orig_refreshUI
+          MockTime:uninstall()
+          if
+            Trapper.current_widget
+            and UIManager:isWindowWidget(Trapper.current_widget)
+          then
+            UIManager:close(Trapper.current_widget)
+          end
+          Trapper.current_widget = nil
+          UIManager:clearRenderStack()
+        end)
+
+        local refreshed_rect
+        local done = false
+        local unmoved
+        Screen.refreshUI = function(self_scr, x, y, w, h)
+          refreshed_rect = Geom:new({ x = x, y = y, w = w, h = h })
+          return orig_refreshUI(self_scr, x, y, w, h)
+        end
+
+        assert.is_true(Trapper:wrap(function()
+          assert.is_true(Trapper:info("First status message"))
+          assert.is_not_nil(Trapper.current_widget)
+          Trapper.current_widget.movable:setMovedOffset(
+            Geom:new({ x = 0, y = -120 })
+          )
+          UIManager:_repaintDirtyWidgets()
+          unmoved = Trapper.current_widget.movable.dimen:copy()
+          assert.is_true(Trapper:info("Second status message", true))
+          done = true
+        end))
+
+        MockTime:increase(0.2)
+        UIManager:handleInput()
+
+        assert.is_true(done)
+        local moved = Trapper.current_widget.movable:getMovedDimen()
+        assert.are_not.same(unmoved, moved)
+        assert.are.same(moved, refreshed_rect)
+        assert.are_not.same(unmoved, refreshed_rect)
       end
     )
   end)
