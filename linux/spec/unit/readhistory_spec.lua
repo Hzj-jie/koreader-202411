@@ -480,6 +480,116 @@ describe("ReadHistory module", function()
 
     rm(test_file("ignore_me.epub"))
   end)
+
+  it("does not collide with sibling folders in folderDeleted, updateItemsByPath, and getFileByDirectory", function()
+    local ffiutil = require("ffi/util")
+    local base = joinPath(test_data_dir(), "prefix_collision")
+    local sci_dir = joinPath(base, "sci")
+    local sci_sub = joinPath(sci_dir, "sub")
+    local scifi_dir = joinPath(base, "scifi")
+    local short_dir = joinPath(base, "short")
+    local shortly_dir = joinPath(base, "shortly")
+    local sci_book = joinPath(sci_dir, "a.epub")
+    local sci_sub_book = joinPath(sci_sub, "b.epub")
+    local scifi_book = joinPath(scifi_dir, "c.epub")
+    local shortly_book = joinPath(shortly_dir, "d.epub")
+    local deleted_ghost = joinPath(base, "gone/ghost.epub")
+
+    ffiutil.purgeDir(base)
+    mkdir(base)
+    mkdir(sci_dir)
+    mkdir(sci_sub)
+    mkdir(scifi_dir)
+    mkdir(shortly_dir)
+    touch(sci_book)
+    touch(sci_sub_book)
+    touch(scifi_book)
+    touch(shortly_book)
+
+    local sci_real = realpath(sci_dir)
+    local sci_book_real = realpath(sci_book)
+    local sci_sub_book_real = realpath(sci_sub_book)
+    local scifi_book_real = realpath(scifi_book)
+    local shortly_book_real = realpath(shortly_book)
+
+    local shortly_ds = DocSettings:open(shortly_book_real)
+    shortly_ds:save("percent_finished", 0.5)
+    shortly_ds:flush()
+    assert.is_truthy(DocSettings:hasSidecarFile(shortly_book_real))
+
+    finally(function()
+      G_reader_settings:delete("autoremove_deleted_items_from_history")
+      DocSettings:open(shortly_book_real):purge()
+      ffiutil.purgeDir(base)
+      rm(file("history.lua"))
+    end)
+
+    rm(file("history.lua"))
+    local h = reload()
+    h:addItem(scifi_book_real, now)
+    now = now + 61
+    h:addItem(shortly_book_real, now)
+    now = now + 61
+
+    -- Recursive getFileByDirectory on sci must not match scifi/c.epub,
+    -- and nonexistent directory / deleted history entry must return nil safely.
+    assert.is_nil(h:getFileByDirectory(sci_real, true))
+    assert.is_nil(h:getFileByDirectory(joinPath(base, "missing_dir"), false))
+    assert.is_nil(h:getFileByDirectory(joinPath(base, "missing_dir"), true))
+
+    -- Even with a deleted entry (ipath == nil) in history, nonexistent lookup returns nil
+    -- and recursive lookup does not crash.
+    table.insert(h.hist, {
+      time = now,
+      file = deleted_ghost,
+      text = "ghost.epub",
+      dim = true,
+      select_enabled = false,
+    })
+    assert.is_nil(h:getFileByDirectory(joinPath(base, "missing_dir"), false))
+    assert.is_nil(h:getFileByDirectory(sci_real, true))
+
+    h:addItem(sci_book_real, now)
+    now = now + 61
+    h:addItem(sci_sub_book_real, now)
+    now = now + 61
+    assert.are.equal(sci_sub_book_real, h:getFileByDirectory(sci_real, true))
+
+    -- Rename sci -> short (no trailing slash) must leave scifi intact.
+    assert.is_true(os.rename(sci_real, short_dir))
+    local short_real = realpath(short_dir)
+    h:updateItemsByPath(sci_real, short_real)
+    assert.is_truthy(h:getIndexByFile(joinPath(short_real, "a.epub")))
+    assert.is_truthy(h:getIndexByFile(joinPath(short_real, "sub/b.epub")))
+    assert.is_truthy(h:getIndexByFile(scifi_book_real))
+    assert.is_nil(h:getIndexByFile(joinPath(base, "shortfi/c.epub")))
+
+    -- folderDeleted(short) must not dim or purge sidecar of sibling shortly book.
+    G_reader_settings:save("autoremove_deleted_items_from_history", false)
+    ffiutil.purgeDir(short_real)
+    h:folderDeleted(short_real)
+    local a_entry = h.hist[h:getIndexByFile(joinPath(short_real, "a.epub"))]
+    local b_entry = h.hist[h:getIndexByFile(joinPath(short_real, "sub/b.epub"))]
+    local d_entry = h.hist[h:getIndexByFile(shortly_book_real)]
+    assert.is_true(a_entry.dim)
+    assert.is_true(b_entry.dim)
+    assert.is_false(d_entry.dim)
+    assert.is_true(d_entry.select_enabled)
+    assert.is_truthy(DocSettings:hasSidecarFile(shortly_book_real))
+
+    -- Trailing slash normalization in folderDeleted with autoremove = true.
+    G_reader_settings:save("autoremove_deleted_items_from_history", true)
+    mkdir(sci_dir)
+    local sci_again = joinPath(sci_dir, "again.epub")
+    touch(sci_again)
+    local sci_again_real = realpath(sci_again)
+    h:addItem(sci_again_real, now)
+    now = now + 61
+    ffiutil.purgeDir(sci_real)
+    h:folderDeleted(sci_real .. "/")
+    assert.is_nil(h:getIndexByFile(sci_again_real))
+    assert.is_truthy(h:getIndexByFile(scifi_book_real))
+  end)
 end)
 
 

@@ -188,11 +188,18 @@ end
 --- Used in the BookShortcuts plugin.
 function ReadHistory:getFileByDirectory(directory, recursive)
   local real_path = realpath(directory)
+  if not real_path then
+    return
+  end
+  local prefix = real_path:gsub("/+$", "") .. "/"
   for _, v in ipairs(self.hist) do
     local ipath = realpath(ffiutil.dirname(v.file))
     if
-      ipath == real_path
-      or (recursive and util.stringStartsWith(ipath, real_path))
+      ipath
+      and (
+        ipath == real_path
+        or (recursive and util.stringStartsWith(ipath, prefix))
+      )
     then
       return v.file
     end
@@ -227,11 +234,13 @@ end
 
 --- Updates the history list after renaming/moving a folder.
 function ReadHistory:updateItemsByPath(old_path, new_path)
-  local len = #old_path
+  local old_prefix = old_path:gsub("/+$", "") .. "/"
+  local new_prefix = new_path:gsub("/+$", "") .. "/"
+  local len = #old_prefix
   local history_updated
   for i, v in ipairs(self.hist) do
-    if v.file:sub(1, len) == old_path then
-      self.hist[i].file = new_path .. v.file:sub(len + 1)
+    if v.file:sub(1, len) == old_prefix then
+      self.hist[i].file = new_prefix .. v.file:sub(len + 1)
       history_updated = true
     end
   end
@@ -264,10 +273,11 @@ end
 
 --- Updates the history list after deleting a folder.
 function ReadHistory:folderDeleted(path)
+  local prefix = path:gsub("/+$", "") .. "/"
   local history_updated
   for i = #self.hist, 1, -1 do
     local file = self.hist[i].file
-    if util.stringStartsWith(file, path) then
+    if util.stringStartsWith(file, prefix) then
       self:fileDeleted(i)
       history_updated = true
       DocSettings.updateLocation(file) -- remove sdr if not in book location
