@@ -183,7 +183,7 @@ end
 
 function KeyboardLayoutDialog:onClose()
   UIManager:setDirty(nil, function()
-    return "ui", self.movable.dimen
+    return "ui", self.movable:getMovedDimen()
   end)
   if self.parent then
     self.parent.keyboard_layout_dialog = nil
