@@ -13,75 +13,127 @@ describe("SolitaireUI plugin module", function()
     UIManager = require("ui/uimanager")
   end)
 
+  local function createTestInst(save_suffix, opts)
+    opts = opts or {}
+    local tmp_settings = os.tmpname()
+    local tmp_save = tmp_settings .. (save_suffix or "_save")
+    local tmp_stats = tmp_settings .. "_stats"
+    local orig_show = UIManager.show
+    local orig_schedule = UIManager.scheduleIn
+    local orig_close = UIManager.close
+    local bb
+    if opts.stub_show then
+      UIManager.show = type(opts.stub_show) == "function" and opts.stub_show
+        or function() end
+    end
+    local inst = SolitaireUI:new()
+    inst.settings_path = tmp_settings
+    inst.save_path = tmp_save
+    inst.stats.stats_path = tmp_stats
+    inst.stats:load()
+    return inst,
+      function()
+        if opts.close_on_cleanup then
+          inst:onClose()
+        end
+        if bb then
+          bb:free()
+        end
+        UIManager.show = orig_show
+        UIManager.scheduleIn = orig_schedule
+        UIManager.close = orig_close
+        os.remove(tmp_settings)
+        os.remove(tmp_save)
+        os.remove(tmp_stats)
+      end,
+      function(w, h)
+        bb = Blitbuffer.new(
+          w or inst.screen_width or 600,
+          h or inst.screen_height or 800
+        )
+        return bb
+      end
+  end
+
+  local function hasPaintedPixels(bb)
+    for y = 0, bb.h - 1, 10 do
+      for x = 0, bb.w - 1, 10 do
+        if bb:getPixel(x, y) ~= Blitbuffer.COLOR_WHITE then
+          return true
+        end
+      end
+    end
+    return false
+  end
+
   it("should instantiate SolitaireUI container", function()
-    local inst = SolitaireUI:new({
-      settings_path = os.tmpname(),
-      save_path = os.tmpname(),
-    })
+    local inst, cleanup = createTestInst()
+    finally(cleanup)
     assert.is_table(inst)
     assert.is_table(inst.game)
     assert.is_table(inst.stats)
-
-    os.remove(inst.settings_path)
-    os.remove(inst.save_path)
   end)
 
   it("should load and save draw mode settings", function()
-    local tmp_settings = os.tmpname()
-    local inst = SolitaireUI:new({
-      settings_path = tmp_settings,
-      save_path = os.tmpname(),
-    })
+    local inst, cleanup = createTestInst()
+    finally(cleanup)
 
     inst.draw_mode_pref = 3
     inst:saveSettings()
 
     inst:loadSettings()
     assert.are.equal(3, inst.draw_mode_pref)
-
-    os.remove(tmp_settings)
-    os.remove(inst.save_path)
   end)
 
   it("should save, load, and delete game state", function()
-    local tmp_save = os.tmpname()
-    local inst = SolitaireUI:new({
-      settings_path = os.tmpname(),
-      save_path = tmp_save,
-    })
+    local util = require("util")
+    local inst, cleanup = createTestInst()
+    finally(cleanup)
 
     inst:saveGame()
+    assert.is_true(util.fileExists(inst.save_path))
     local loaded = inst:loadGame()
-    assert.is_boolean(loaded)
+    assert.is_true(loaded)
 
     inst:deleteSave()
-
-    os.remove(inst.settings_path)
+    assert.is_false(util.fileExists(inst.save_path))
   end)
 
   it("should handle new game and undo move operations", function()
-    local inst = SolitaireUI:new({
-      settings_path = os.tmpname(),
-      save_path = os.tmpname(),
+    local shown_widgets = {}
+    local inst, cleanup = createTestInst("_save", {
+      stub_show = function(_self, w)
+        table.insert(shown_widgets, w)
+      end,
     })
+    finally(cleanup)
 
     inst:newGame()
     assert.is_table(inst.game)
+    assert.are.equal(0, inst.game.moves)
+
+    -- No move yet -> undo shows info message
+    inst:undoMove()
+    assert.are.equal(1, #shown_widgets)
+
+    -- Make a stock draw move and verify undo reverts it
+    inst.game.stock = { { rank = 7, suit = 2, face_up = false } }
+    inst.game.waste = {}
+    assert.is_true(inst.game:drawFromStock())
+    assert.are.equal(0, #inst.game.stock)
+    assert.are.equal(1, #inst.game.waste)
 
     inst:undoMove()
-
-    os.remove(inst.settings_path)
-    os.remove(inst.save_path)
+    assert.are.equal(1, #inst.game.stock)
+    assert.are.equal(0, #inst.game.waste)
   end)
 
   it("should render UI and all card types onto Blitbuffer", function()
-    local inst = SolitaireUI:new({
-      settings_path = os.tmpname(),
-      save_path = os.tmpname(),
-    })
+    local inst, cleanup, alloc_bb = createTestInst()
+    finally(cleanup)
 
-    local bb =
-      Blitbuffer.new(inst.screen_width or 600, inst.screen_height or 800)
+    local bb = alloc_bb()
+    bb:fill(Blitbuffer.COLOR_WHITE)
     inst:paintTo(bb, 0, 0)
 
     -- Test individual drawing helpers
@@ -115,18 +167,15 @@ describe("SolitaireUI plugin module", function()
     inst:drawEmptySlot(bb, 10, 130, "K")
     inst:drawCardBackPattern(bb, 10, 170)
 
-    bb:free()
-    os.remove(inst.settings_path)
-    os.remove(inst.save_path)
+    assert.is_true(hasPaintedPixels(bb))
+    assert.is_true(#inst.touch_zones > 0)
   end)
 
   it(
     "should render UI with Draw-3 waste fanning and empty tableau/foundation hints",
     function()
-      local inst = SolitaireUI:new({
-        settings_path = os.tmpname(),
-        save_path = os.tmpname(),
-      })
+      local inst, cleanup, alloc_bb = createTestInst()
+      finally(cleanup)
 
       inst.game.draw_mode = 3
       inst.game.waste = {
@@ -154,9 +203,16 @@ describe("SolitaireUI plugin module", function()
       }
       inst.game.foundations[2] = {}
 
-      local bb =
-        Blitbuffer.new(inst.screen_width or 600, inst.screen_height or 800)
+      local bb = alloc_bb()
+      bb:fill(Blitbuffer.COLOR_WHITE)
       inst:paintTo(bb, 0, 0)
+      local zone_types = {}
+      for _, z in ipairs(inst.touch_zones) do
+        zone_types[z.type] = true
+      end
+      assert.is_true(zone_types.waste)
+      assert.is_true(zone_types.tableau)
+      assert.is_true(zone_types.foundation)
 
       -- Now test with empty waste
       inst.game.waste = {}
@@ -169,49 +225,39 @@ describe("SolitaireUI plugin module", function()
       inst.selected_source = { type = "tableau", index = 1, card_pos = 2 }
       inst:paintTo(bb, 0, 0)
 
-      bb:free()
-      os.remove(inst.settings_path)
-      os.remove(inst.save_path)
+      assert.is_true(hasPaintedPixels(bb))
     end
   )
 
   it("should handle user taps and gestures across all zones", function()
-    local inst = SolitaireUI:new({
-      settings_path = os.tmpname(),
-      save_path = os.tmpname(),
-    })
+    local inst, cleanup, alloc_bb = createTestInst("_save", { stub_show = true })
+    finally(cleanup)
 
-    local bb =
-      Blitbuffer.new(inst.screen_width or 600, inst.screen_height or 800)
+    local bb = alloc_bb()
     inst:paintTo(bb, 0, 0)
+    local zones = inst.touch_zones
+    assert.is_true(#zones > 0)
 
     -- Tap empty or outside
-    inst:onTap(nil, { pos = { x = 0, y = 0 } })
+    assert.is_true(inst:onTap(nil, { pos = { x = 0, y = 0 } }))
 
-    -- Find zones
-    for _, zone in ipairs(inst.touch_zones) do
+    -- Exercise all painted touch zones
+    local handled = 0
+    for _, zone in ipairs(zones) do
       local mid_x = zone.x + math.floor(zone.w / 2)
       local mid_y = zone.y + math.floor(zone.h / 2)
-      inst:onTap(nil, { pos = { x = mid_x, y = mid_y } })
-      inst:onHold(nil, { pos = { x = mid_x, y = mid_y } })
+      assert.is_true(inst:onTap(nil, { pos = { x = mid_x, y = mid_y } }))
+      assert.is_true(inst:onHold(nil, { pos = { x = mid_x, y = mid_y } }))
+      handled = handled + 1
     end
-
-    bb:free()
-    os.remove(inst.settings_path)
-    os.remove(inst.save_path)
+    assert.is_true(handled > 0)
   end)
 
   it("should handle drawing from stock and waste selection", function()
-    local orig_show = UIManager.show
-    UIManager.show = function() end
+    local inst, cleanup, alloc_bb = createTestInst("_save", { stub_show = true })
+    finally(cleanup)
 
-    local inst = SolitaireUI:new({
-      settings_path = os.tmpname(),
-      save_path = os.tmpname(),
-    })
-
-    local bb =
-      Blitbuffer.new(inst.screen_width or 600, inst.screen_height or 800)
+    local bb = alloc_bb()
 
     -- 1. Tap stock to draw
     inst.game.stock = { { rank = 5, suit = 1, face_up = false } }
@@ -245,26 +291,16 @@ describe("SolitaireUI plugin module", function()
     -- Tap waste again to deselect
     inst:onTap(nil, { pos = { x = waste_zone.x + 5, y = waste_zone.y + 5 } })
     assert.is_nil(inst.selected_source)
-
-    bb:free()
-    UIManager.show = orig_show
-    os.remove(inst.settings_path)
-    os.remove(inst.save_path)
   end)
 
   it(
     "should handle waste to foundation and tableau to foundation moves",
     function()
-      local orig_show = UIManager.show
-      UIManager.show = function() end
+      local inst, cleanup, alloc_bb =
+        createTestInst("_save", { stub_show = true })
+      finally(cleanup)
 
-      local inst = SolitaireUI:new({
-        settings_path = os.tmpname(),
-        save_path = os.tmpname(),
-      })
-
-      local bb =
-        Blitbuffer.new(inst.screen_width or 600, inst.screen_height or 800)
+      local bb = alloc_bb()
 
       -- Waste to Foundation
       inst.game.waste = { { rank = 1, suit = 1, face_up = true } } -- Ace of Hearts
@@ -314,25 +350,14 @@ describe("SolitaireUI plugin module", function()
       inst:paintTo(bb, 0, 0)
       inst:onTap(nil, { pos = { x = f1_zone.x + 5, y = f1_zone.y + 5 } })
       assert.are.equal(2, #inst.game.foundations[1])
-
-      bb:free()
-      UIManager.show = orig_show
-      os.remove(inst.settings_path)
-      os.remove(inst.save_path)
     end
   )
 
   it("should handle waste to tableau and tableau to tableau moves", function()
-    local orig_show = UIManager.show
-    UIManager.show = function() end
+    local inst, cleanup, alloc_bb = createTestInst("_save", { stub_show = true })
+    finally(cleanup)
 
-    local inst = SolitaireUI:new({
-      settings_path = os.tmpname(),
-      save_path = os.tmpname(),
-    })
-
-    local bb =
-      Blitbuffer.new(inst.screen_width or 600, inst.screen_height or 800)
+    local bb = alloc_bb()
 
     -- Waste to Tableau
     inst.game.waste = { { rank = 8, suit = 4, face_up = true } } -- Black 8 (Spades)
@@ -397,24 +422,13 @@ describe("SolitaireUI plugin module", function()
     inst.selected_source = { type = "foundation", index = 1 }
     inst:onTap(nil, { pos = { x = t4_zone.x + 5, y = t4_zone.y + 5 } })
     assert.are.equal(2, #inst.game.tableau[4])
-
-    bb:free()
-    UIManager.show = orig_show
-    os.remove(inst.settings_path)
-    os.remove(inst.save_path)
   end)
 
   it("should handle hold gestures on waste and tableau", function()
-    local orig_show = UIManager.show
-    UIManager.show = function() end
+    local inst, cleanup, alloc_bb = createTestInst("_save", { stub_show = true })
+    finally(cleanup)
 
-    local inst = SolitaireUI:new({
-      settings_path = os.tmpname(),
-      save_path = os.tmpname(),
-    })
-
-    local bb =
-      Blitbuffer.new(inst.screen_width or 600, inst.screen_height or 800)
+    local bb = alloc_bb()
 
     inst.game.waste = { { rank = 1, suit = 2, face_up = true } } -- Ace of Diamonds
     inst.game.foundations[1] = { { rank = 1, suit = 1, face_up = true } } -- Hearts 1
@@ -442,59 +456,74 @@ describe("SolitaireUI plugin module", function()
     end
     inst:onHold(nil, { pos = { x = t5_zone.x + 5, y = t5_zone.y + 5 } })
     assert.are.equal(1, #inst.game.foundations[3])
-
-    bb:free()
-    UIManager.show = orig_show
-    os.remove(inst.settings_path)
-    os.remove(inst.save_path)
   end)
 
   it(
     "should handle gameplay actions: hint, autoMove, toggleDrawMode, dialogs, win",
     function()
-      local orig_show = UIManager.show
-      local orig_schedule = UIManager.scheduleIn
-      local orig_close = UIManager.close
       local shown_widgets = {}
-      UIManager.show = function(self_uim, widget)
-        table.insert(shown_widgets, widget)
-      end
+      local inst, cleanup = createTestInst("_save", {
+        stub_show = function(_self, widget)
+          table.insert(shown_widgets, widget)
+        end,
+        close_on_cleanup = true,
+      })
+      finally(cleanup)
       UIManager.close = function() end
-      UIManager.scheduleIn = function(self_uim, delay, fn)
+      UIManager.scheduleIn = function(_self, _delay, fn)
         fn()
       end
 
-      local inst = SolitaireUI:new({
-        settings_path = os.tmpname(),
-        save_path = os.tmpname(),
-      })
-
       -- Test newGame recording loss when game was active
+      local prev_losses = inst.stats.games_lost or 0
       inst.game_started = true
       inst.game.moves = 5
       inst:newGame()
+      assert.are.equal(prev_losses + 1, inst.stats.games_lost)
+      assert.is_false(inst.game_started)
 
-      -- Test showHint when hint available vs not
+      -- Test showHint when hint available vs not (scheduleIn executes immediately, clearing hint_highlight)
       inst.game.tableau[1] = { { rank = 2, suit = 1, face_up = true } }
       inst.game.foundations[1] = { { rank = 1, suit = 1, face_up = true } }
+      local seen_hint_during_refresh
+      local orig_refresh = inst.refreshUI
+      inst.refreshUI = function(self_arg, mode)
+        if self_arg.hint_highlight then
+          seen_hint_during_refresh = self_arg.hint_highlight
+        end
+        return orig_refresh(self_arg, mode)
+      end
       inst:showHint()
+      assert.is_table(seen_hint_during_refresh)
+      assert.is_nil(inst.hint_highlight)
 
       inst.game.tableau = { {}, {}, {}, {}, {}, {}, {} }
       inst.game.stock = {}
       inst.game.waste = {}
       inst.game.foundations = { {}, {}, {}, {} }
+      local before_empty_hint = #shown_widgets
       inst:showHint()
+      assert.are.equal(before_empty_hint + 1, #shown_widgets)
 
-      -- Test autoMove with moves vs no moves
+      -- Test autoMove with no moves vs with Ace available
       inst:autoMove()
+      assert.are.equal(before_empty_hint + 2, #shown_widgets)
 
       inst.game.tableau[1] = { { rank = 1, suit = 1, face_up = true } }
       inst:autoMove()
+      assert.are.equal(1, #inst.game.foundations[1])
+      assert.are.equal(0, #inst.game.tableau[1])
 
+      assert.are.equal(1, inst.draw_mode_pref)
       inst:toggleDrawMode()
+      assert.are.equal(3, inst.draw_mode_pref)
       inst:toggleDrawMode()
+      assert.are.equal(1, inst.draw_mode_pref)
+
+      local before_dialogs = #shown_widgets
       inst:showStats()
       inst:showLeaderboard()
+      assert.are.equal(before_dialogs + 2, #shown_widgets)
 
       -- Test win message with new bests
       inst.stats.best_score = 0
@@ -505,48 +534,39 @@ describe("SolitaireUI plugin module", function()
       inst.game.getElapsedTime = function()
         return 10
       end
+      local prev_wins = inst.stats.games_won or 0
       inst:showWinMessage()
+      assert.are.equal(prev_wins + 1, inst.stats.games_won)
 
       inst:confirmResetStats()
       inst:showMoreMenu()
 
       -- Trigger button dialog callbacks in confirmResetStats and showMoreMenu
-      for _, w in ipairs(shown_widgets) do
+      local clicked_buttons = 0
+      local initial_shown = #shown_widgets
+      for idx = 1, initial_shown do
+        local w = shown_widgets[idx]
         if w.buttons then
           for _, row in ipairs(w.buttons) do
             for _, btn in ipairs(row) do
               if btn.callback then
-                pcall(btn.callback)
+                clicked_buttons = clicked_buttons + 1
+                btn.callback()
               end
             end
           end
         end
       end
-
-      inst:onClose()
-
-      UIManager.show = orig_show
-      UIManager.scheduleIn = orig_schedule
-      UIManager.close = orig_close
-      os.remove(inst.settings_path)
-      os.remove(inst.save_path)
+      assert.are.equal(6, clicked_buttons)
+      assert.are.equal(0, inst.stats.games_played)
     end
   )
 
   it("selects foundation card on tap when no selection is active", function()
     local ffiUtil = require("ffi/util")
     local pid = tostring(ffiUtil.getpid())
-    local tmp_settings = os.tmpname()
-    local tmp_save = os.tmpname() .. "_" .. pid
-
-    local inst = SolitaireUI:new({
-      settings_path = tmp_settings,
-      save_path = tmp_save,
-    })
-    finally(function()
-      os.remove(tmp_settings)
-      os.remove(tmp_save)
-    end)
+    local inst, cleanup = createTestInst("_" .. pid)
+    finally(cleanup)
 
     inst.game.foundations[1] = { { rank = 1, suit = 1, face_up = true } }
     local zone =
@@ -566,29 +586,20 @@ describe("SolitaireUI plugin module", function()
   it("highlights foundation card when selected in drawFoundation", function()
     local ffiUtil = require("ffi/util")
     local pid = tostring(ffiUtil.getpid())
-    local tmp_settings = os.tmpname()
-    local tmp_save = os.tmpname() .. "_" .. pid
-
-    local inst = SolitaireUI:new({
-      settings_path = tmp_settings,
-      save_path = tmp_save,
-    })
-    finally(function()
-      os.remove(tmp_settings)
-      os.remove(tmp_save)
-    end)
+    local inst, cleanup, alloc_bb = createTestInst("_" .. pid)
+    finally(cleanup)
+    local bb = alloc_bb(600, 800)
 
     inst.game.foundations[1] = { { rank = 1, suit = 1, face_up = true } }
     inst.selected_source = { type = "foundation", index = 1 }
 
     local card_drawn = nil
     local is_highlighted = nil
-    inst.drawCard = function(self, bb, x, y, card, highlighted, face_up)
+    inst.drawCard = function(self, draw_bb, x, y, card, highlighted, face_up)
       card_drawn = card
       is_highlighted = highlighted
     end
 
-    local bb = Blitbuffer.new(600, 800)
     inst:drawFoundation(bb, 10, 10, 1)
 
     assert.is_not_nil(card_drawn)
@@ -599,25 +610,17 @@ describe("SolitaireUI plugin module", function()
     local ffiUtil = require("ffi/util")
     local util = require("util")
     local pid = tostring(ffiUtil.getpid())
-    local tmp_settings = os.tmpname()
-    local tmp_save = os.tmpname() .. "_" .. pid .. ".lua"
-
-    local inst = SolitaireUI:new()
-    inst.settings_path = tmp_settings
-    inst.save_path = tmp_save
-    finally(function()
-      os.remove(tmp_settings)
-      os.remove(tmp_save)
-    end)
+    local inst, cleanup = createTestInst("_" .. pid .. ".lua", { stub_show = true })
+    finally(cleanup)
 
     inst.game.checkWin = function()
       return true
     end
     inst:showWinMessage()
-    assert.is_false(util.fileExists(tmp_save))
+    assert.is_false(util.fileExists(inst.save_path))
 
     inst:onClose()
-    assert.is_false(util.fileExists(tmp_save))
+    assert.is_false(util.fileExists(inst.save_path))
   end)
 
   local function findButtonByText(widget, label)

@@ -386,7 +386,25 @@ describe("PageBrowserWidget widget", function()
     widget:onThumbnailHold(1, { pos = Geom:new({ x = 100, y = 100 }) })
     assert.is_true(bookmark_toggled)
 
-    -- Hold on thumbnail with handmade edit options enabled
+    local orig_hm_toc = mock_ui.handmade.isHandmadeTocEnabled
+    local orig_hm_toc_edit = mock_ui.handmade.isHandmadeTocEditEnabled
+    local orig_hm_flows = mock_ui.handmade.isHandmadeHiddenFlowsEnabled
+    local orig_hm_flows_edit =
+      mock_ui.handmade.isHandmadeHiddenFlowsEditEnabled
+    local hold_dialog
+    finally(function()
+      if hold_dialog and UIManager:isWindowWidget(hold_dialog) then
+        UIManager:close(hold_dialog)
+      end
+      if UIManager:isWindowWidget(widget) then
+        UIManager:close(widget)
+      end
+      mock_ui.handmade.isHandmadeTocEnabled = orig_hm_toc
+      mock_ui.handmade.isHandmadeTocEditEnabled = orig_hm_toc_edit
+      mock_ui.handmade.isHandmadeHiddenFlowsEnabled = orig_hm_flows
+      mock_ui.handmade.isHandmadeHiddenFlowsEditEnabled = orig_hm_flows_edit
+    end)
+
     mock_ui.handmade.isHandmadeTocEnabled = function()
       return true
     end
@@ -399,10 +417,12 @@ describe("PageBrowserWidget widget", function()
     mock_ui.handmade.isHandmadeHiddenFlowsEditEnabled = function()
       return true
     end
+    local base_depth = #UIManager._window_stack
     widget:onThumbnailHold(1, { pos = Geom:new({ x = 100, y = 100 }) })
-    if #UIManager._window_stack > 1 then
-      UIManager:close(UIManager._window_stack[#UIManager._window_stack].widget)
-    end
+    assert.are.equal(base_depth + 1, #UIManager._window_stack)
+    hold_dialog = UIManager._window_stack[#UIManager._window_stack].widget
+    assert.is_table(hold_dialog.buttons)
+    UIManager:close(hold_dialog)
   end)
 
   it("should test dialog views and menu options", function()
@@ -410,31 +430,111 @@ describe("PageBrowserWidget widget", function()
       ui = mock_ui,
     })
     make_mock_window(widget)
+    local opened_dialogs = {}
+    finally(function()
+      for i = #opened_dialogs, 1, -1 do
+        if UIManager:isWindowWidget(opened_dialogs[i]) then
+          UIManager:close(opened_dialogs[i])
+        end
+      end
+      if UIManager:isWindowWidget(widget) then
+        UIManager:close(widget)
+      end
+    end)
 
-    widget:showAbout()
-    if #UIManager._window_stack > 1 then
-      UIManager:close(UIManager._window_stack[#UIManager._window_stack].widget)
+    local function assertTopDialogClosed(trigger_fn, verify_fn)
+      local base_depth = #UIManager._window_stack
+      trigger_fn()
+      assert.are.equal(base_depth + 1, #UIManager._window_stack)
+      local top_widget = UIManager._window_stack[#UIManager._window_stack].widget
+      table.insert(opened_dialogs, top_widget)
+      assert.are_not.equal(widget, top_widget)
+      verify_fn(top_widget)
+      UIManager:close(top_widget)
+      assert.are.equal(base_depth, #UIManager._window_stack)
     end
 
-    widget:showGestures()
-    if #UIManager._window_stack > 1 then
-      UIManager:close(UIManager._window_stack[#UIManager._window_stack].widget)
-    end
+    local gettext = require("gettext")
+    assertTopDialogClosed(function()
+      widget:showAbout()
+    end, function(dlg)
+      assert.is_string(dlg.text)
+      assert.is_truthy(
+        dlg.text:find(gettext("Page browser shows thumbnails"), 1, true)
+      )
+    end)
 
-    widget:showMenu()
-    if #UIManager._window_stack > 1 then
-      UIManager:close(UIManager._window_stack[#UIManager._window_stack].widget)
-    end
+    assertTopDialogClosed(function()
+      widget:showGestures()
+    end, function(dlg)
+      assert.is_string(dlg.text)
+      assert.is_truthy(dlg.text:find(gettext("Swipe along the top"), 1, true))
+    end)
+
+    assertTopDialogClosed(function()
+      widget:showMenu()
+    end, function(dlg)
+      assert.is_table(dlg.buttons)
+    end)
   end)
 
   it("should test preloadNextPrevScreenThumbnails and saveSettings", function()
+    local orig_get_thumb = mock_ui.thumbnail.getPageThumbnail
+    local orig_doc_save = mock_ui.doc_settings.save
+    local orig_rows = G_reader_settings:read("page_browser_nb_rows")
+    local orig_cols = G_reader_settings:read("page_browser_nb_cols")
+    local orig_nums =
+      G_reader_settings:read("page_browser_thumbnails_pagenums")
+    finally(function()
+      mock_ui.thumbnail.getPageThumbnail = orig_get_thumb
+      mock_ui.doc_settings.save = orig_doc_save
+      G_reader_settings:save("page_browser_nb_rows", orig_rows)
+      G_reader_settings:save("page_browser_nb_cols", orig_cols)
+      G_reader_settings:save("page_browser_thumbnails_pagenums", orig_nums)
+    end)
+
+    local requested_pages = {}
+    mock_ui.thumbnail.getPageThumbnail = function(_self, page)
+      table.insert(requested_pages, page)
+      return false
+    end
+    local doc_saved = {}
+    mock_ui.doc_settings.save = function(_self, key, val)
+      doc_saved[key] = val ~= nil and val or "__nil__"
+    end
+
     local widget = PageBrowserWidget:new({
       ui = mock_ui,
     })
 
+    requested_pages = {}
     widget:preloadThumbnail(1, "test")
+    widget:preloadThumbnail(0, "out_of_bounds_low")
+    widget:preloadThumbnail(widget.nb_pages + 1, "out_of_bounds_high")
+    assert.are.same({ 1 }, requested_pages)
+
+    requested_pages = {}
     widget:preloadNextPrevScreenThumbnails()
+    assert.is_true(#requested_pages > 0)
+    for _, p in ipairs(requested_pages) do
+      assert.is_true(p >= 1 and p <= widget.nb_pages)
+    end
+
+    widget.nb_toc_spans = 2
+    widget.nb_rows = 3
+    widget.nb_cols = 4
     widget:saveSettings(true)
+    assert.is_nil(widget.nb_toc_spans)
+    assert.is_nil(widget.nb_rows)
+    assert.is_nil(widget.nb_cols)
+    assert.are.equal("__nil__", doc_saved["page_browser_nb_rows"])
+    assert.are.equal("__nil__", doc_saved["page_browser_nb_cols"])
+    assert.are.equal(
+      widget.thumbnails_pagenums,
+      doc_saved["page_browser_thumbnails_pagenums"]
+    )
+    assert.is_nil(G_reader_settings:read("page_browser_nb_rows"))
+    assert.is_nil(G_reader_settings:read("page_browser_nb_cols"))
   end)
 
   it("should handle editable stuff updates and exit callbacks", function()

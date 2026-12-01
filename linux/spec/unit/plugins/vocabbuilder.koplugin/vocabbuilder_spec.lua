@@ -259,31 +259,57 @@ describe("VocabBuilder plugin unit tests", function()
       builder:onShowVocabBuilder()
 
       local widget = builder.widget
+      local bb = Blitbuffer.new(600, 800)
+      finally(function()
+        bb:free()
+        if widget then
+          widget:onExit()
+        end
+      end)
       assert.is_table(widget)
       assert.are.equal(2, #widget.item_table)
 
       -- Paint widget to Blitbuffer
-      local bb = Blitbuffer.new(600, 800)
+      bb:fill(Blitbuffer.COLOR_WHITE)
       widget:paintTo(bb, 0, 0)
 
       -- Exercise item widgets inside
-      for _, item in ipairs(widget.main_content) do
-        if item.item and item.item.paintTo then
-          item.item:paintTo(bb, 0, 0)
+      local painted_items = 0
+      for _, item_widget in ipairs(widget.main_content) do
+        if item_widget.item and item_widget.paintTo then
+          painted_items = painted_items + 1
+          item_widget:paintTo(bb, 0, 0)
         end
       end
+      assert.are.equal(2, painted_items)
+
+      local painted_non_white = false
+      for y = 0, 799, 10 do
+        for x = 0, 599, 10 do
+          if bb:getPixel(x, y) ~= Blitbuffer.COLOR_WHITE then
+            painted_non_white = true
+            break
+          end
+        end
+        if painted_non_white then
+          break
+        end
+      end
+      assert.is_true(painted_non_white)
 
       -- Test filter dialog
+      UIManager.show:clear()
       widget:onShowFilter()
+      assert.stub(UIManager.show).was_called()
 
       -- Test change book title dialog
-      widget:showChangeBookTitleDialog(
-        { id = 1, name = "Book 1" },
-        function() end
-      )
-
-      -- Close
-      widget:onExit()
+      UIManager.show:clear()
+      widget:showChangeBookTitleDialog({ text = "Book 1" }, function() end)
+      local title_dialog = findShownWidget(function(w)
+        return w.getInputText ~= nil
+      end)
+      assert.is_not_nil(title_dialog)
+      assert.are.equal("Book 1", title_dialog:getInputText())
     end)
 
     it("handles pagination next, prev, and page navigation", function()
@@ -344,51 +370,49 @@ describe("VocabBuilder plugin unit tests", function()
         DB:insertOrUpdate({
           word = "testword",
           book_title = "Test Book",
-          time = os.time() - 100,
-          due_time = os.time() - 100,
+          time = os.time() - 400,
           prev_context = "prefix ",
           next_context = " suffix",
           highlight = "testword",
         })
 
+        UIManager.show:revert()
+        UIManager.close:revert()
+        local show_spy = spy.on(UIManager, "show")
+        local shown_dialogs = {}
+        local widget
+        finally(function()
+          for i = #shown_dialogs, 1, -1 do
+            UIManager:close(shown_dialogs[i])
+          end
+          if widget then
+            widget:onExit()
+          end
+          show_spy:revert()
+          stub(UIManager, "show")
+          stub(UIManager, "close")
+        end)
+
         local builder = VocabBuilder:new({ ui = mock_ui })
         builder:onShowVocabBuilder()
-        local widget = builder.widget
+        widget = builder.widget
 
         assert.is_true(#widget.item_table >= 1)
         local item_entry = widget.item_table[1]
         assert.is_table(item_entry)
 
+        local T = require("ffi/util").template
+        local gettext = require("gettext")
         -- Exercise VocabItemWidget via main_content
-        for _, item in ipairs(widget.main_content) do
-          local item_widget = item.item
-          if item_widget and item_widget.item then
+        local exercised = 0
+        for _, item_widget in ipairs(widget.main_content) do
+          if item_widget.item then
+            exercised = exercised + 1
             -- Time since due
             local time_str = item_widget:getTimeSinceDue()
             assert.is_string(time_str)
 
-            -- Review callbacks: onGotIt and onForgot
-            if item_widget.onGotIt then
-              item_widget:onGotIt()
-              assert.is_true(item_widget.item.is_dim)
-            end
-            if item_widget.onForgot then
-              item_widget:onForgot(true) -- no_lookup = true
-              assert.is_false(item_widget.item.is_dim)
-            end
-
-            -- showMore / onShowDetail / onShowBookAssignment
-            if item_widget.showMore then
-              item_widget:showMore()
-            end
-            if item_widget.onShowDetail then
-              item_widget:onShowDetail()
-            end
-            if item_widget.onShowBookAssignment then
-              item_widget:onShowBookAssignment(function() end)
-            end
-
-            -- onDictButtonsReady hook
+            -- onDictButtonsReady hook when word is due
             local dict_popup =
               { word = item_widget.item.word, onExit = function() end }
             local dict_buttons = {
@@ -397,13 +421,42 @@ describe("VocabBuilder plugin unit tests", function()
                 { id = "search", enabled = false },
               },
             }
-            item_widget:onDictButtonsReady(dict_popup, dict_buttons)
+            assert.is_true(
+              item_widget:onDictButtonsReady(dict_popup, dict_buttons)
+            )
             assert.are.equal("got_it", dict_buttons[1][1].id)
             assert.are.equal("forgot", dict_buttons[1][2].id)
+
+            -- Review callbacks: onGotIt and onForgot
+            item_widget:onGotIt()
+            assert.is_true(item_widget.item.is_dim)
+
+            item_widget:onForgot(true) -- no_lookup = true
+            assert.is_false(item_widget.item.is_dim)
+            assert.is_true(item_widget.item.due_time > os.time())
+
+            -- showMore -> WordInfoDialog
+            show_spy:clear()
+            item_widget:showMore()
+            local info_dialog = show_spy.calls[1] and show_spy.calls[1].refs[2]
+            assert.is_not_nil(info_dialog)
+            assert.are.equal(item_widget.item.word, info_dialog.title)
+            table.insert(shown_dialogs, info_dialog)
+
+            -- onShowBookAssignment -> SortWidget
+            show_spy:clear()
+            item_widget:onShowBookAssignment(function() end)
+            local sort_widget = show_spy.calls[1] and show_spy.calls[1].refs[2]
+            assert.is_not_nil(sort_widget)
+            assert.are.equal(
+              T(gettext('Move "%1" to book:'), item_widget.item.word),
+              sort_widget.title
+            )
+            assert.is_table(sort_widget.item_table)
+            table.insert(shown_dialogs, sort_widget)
           end
         end
-
-        widget:onExit()
+        assert.is_true(exercised >= 1)
       end
     )
 

@@ -18,6 +18,10 @@ describe("ReaderHandmade module", function()
       dimen = Screen:getSize(),
       document = DocumentRegistry:openDocument(sample_epub),
     })
+    finally(function()
+      readerui:onExit()
+      readerui:onClose()
+    end)
 
     local handmade = readerui.handmade
     assert.is_table(handmade)
@@ -27,9 +31,6 @@ describe("ReaderHandmade module", function()
     assert.is_boolean(handmade:isHandmadeTocEditEnabled())
 
     handmade:onSaveSettings()
-
-    readerui:onExit()
-    readerui:onClose()
   end)
 
   it("should manage custom TOC items", function()
@@ -56,11 +57,8 @@ describe("ReaderHandmade module", function()
     table.insert(handmade.toc, { title = "Chapter 1", page = 5 })
 
     assert.are.equal(1, #handmade.toc)
-
-    if handmade.clearHandmadeToc then
-      handmade:clearHandmadeToc()
-      assert.are.equal(0, #handmade.toc)
-    end
+    assert.are.equal("Chapter 1", handmade.toc[1].title)
+    assert.are.equal(5, handmade.toc[1].page)
   end)
 
   it("should manage hidden flows and calculate doc flows correctly", function()
@@ -286,7 +284,15 @@ describe("ReaderHandmade module", function()
     handmade.flow_points = { { page = 10, hidden = true } }
     handmade.inactive_flow_points = {}
     handmade.toc_enabled = true
+    handmade.toc_edit_enabled = true
     handmade.flows_enabled = true
+    handmade.flows_edit_enabled = true
+
+    local UIManager = require("ui/uimanager")
+    local broadcast_spy = spy.on(UIManager, "broadcastEvent")
+    finally(function()
+      broadcast_spy:revert()
+    end)
 
     local shown_widgets = {}
     handmade.showWidget = function(self, w)
@@ -299,33 +305,64 @@ describe("ReaderHandmade module", function()
     assert.is_table(menu_items.handmade_hidden_flows)
     assert.is_table(menu_items.handmade_settings)
 
-    menu_items.handmade_toc.checked_func()
+    assert.is_true(menu_items.handmade_toc.checked_func())
     menu_items.handmade_toc.callback()
+    assert.is_false(menu_items.handmade_toc.checked_func())
+    menu_items.handmade_toc.callback()
+    assert.is_true(menu_items.handmade_toc.checked_func())
 
-    menu_items.handmade_hidden_flows.checked_func()
+    assert.is_true(menu_items.handmade_hidden_flows.checked_func())
     menu_items.handmade_hidden_flows.callback()
+    assert.is_false(menu_items.handmade_hidden_flows.checked_func())
+    menu_items.handmade_hidden_flows.callback()
+    assert.is_true(menu_items.handmade_hidden_flows.checked_func())
 
     -- Test submenus
     local settings_sub = menu_items.handmade_settings.sub_item_table_func()
     assert.is_table(settings_sub)
+    assert.are.equal(7, #settings_sub)
+    local update_items_calls = 0
+    local mock_menu = {
+      updateItems = function()
+        update_items_calls = update_items_calls + 1
+      end,
+    }
     for _, item in ipairs(settings_sub) do
+      if item.text_func then
+        assert.is_string(item.text_func())
+      else
+        assert.is_string(item.text)
+      end
       if item.checked_func then
-        pcall(item.checked_func)
+        assert.is_boolean(item.checked_func())
       end
+      local enabled = true
       if item.enabled_func then
-        pcall(item.enabled_func)
+        enabled = item.enabled_func()
+        assert.is_boolean(enabled)
       end
-      if item.callback then
-        pcall(item.callback, { updateItems = function() end })
+      if enabled and item.callback then
+        item.callback(mock_menu)
       end
     end
 
-    -- Trigger callbacks on shown widgets (ConfirmBox / InfoMessage)
+    assert.is_false(handmade:isHandmadeTocEditEnabled())
+    assert.is_false(handmade:isHandmadeHiddenFlowsEditEnabled())
+    assert.are.equal(4, #shown_widgets)
+
+    -- Trigger callbacks on shown ConfirmBox dialogs
+    local confirmed = 0
     for _, w in ipairs(shown_widgets) do
       if w.ok_callback then
-        pcall(w.ok_callback)
+        confirmed = confirmed + 1
+        w.ok_callback()
       end
     end
+    assert.are.equal(2, confirmed)
+    assert.are.equal(2, update_items_calls)
+    assert.are.equal(0, #handmade.toc)
+    assert.are.equal(0, #handmade.flow_points)
+    assert.stub(broadcast_spy).was_called()
   end)
 
   it("should handle settings migrations between rolling and paging", function()
