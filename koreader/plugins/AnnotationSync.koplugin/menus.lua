@@ -51,16 +51,23 @@ function M.show_deleted_annotations(plugin, document)
     })
 
     for i, ann in ipairs(deleted) do
-      local text = ann.text or ann.note or gettext("Highlight")
-      if text == "" then
-        text = gettext("Highlight")
+      local full_text = ""
+      if type(ann.text) == "string" and ann.text ~= "" then
+        full_text = ann.text
+      elseif type(ann.note) == "string" and ann.note ~= "" then
+        full_text = ann.note
       end
+      local text = full_text ~= "" and full_text or gettext("Highlight")
       -- Truncate long text
       if #text > 50 then
         -- Don't cut a multi-byte character: back up while the byte after the
         -- cut continues one (10xxxxxx).
         local cut = 47
-        while text:byte(cut + 1) >= 0x80 and text:byte(cut + 1) < 0xC0 do
+        while
+          cut > 0
+          and text:byte(cut + 1) >= 0x80
+          and text:byte(cut + 1) < 0xC0
+        do
           cut = cut - 1
         end
         text = text:sub(1, cut) .. "..."
@@ -73,7 +80,7 @@ function M.show_deleted_annotations(plugin, document)
             text = T(
               gettext("Do you want to restore this annotation?\n\nPage %1: %2"),
               ann.pageno,
-              ann.text or ann.note or ""
+              full_text
             ),
             ok_text = gettext("Restore"),
             cancel_text = gettext("Close"),
@@ -110,9 +117,15 @@ function M.show_devices_menu(plugin, settings_map)
 
   -- Sort devices alphabetically by name
   local devices = {}
-  for dev_id, data in pairs(settings_map) do
-    if dev_id ~= current_device then
-      table.insert(devices, { id = dev_id, data = data })
+  if type(settings_map) == "table" then
+    for dev_id, data in pairs(settings_map) do
+      if
+        type(dev_id) == "string"
+        and dev_id ~= current_device
+        and type(data) == "table"
+      then
+        table.insert(devices, { id = dev_id, data = data })
+      end
     end
   end
   table.sort(devices, function(a, b)
@@ -120,8 +133,14 @@ function M.show_devices_menu(plugin, settings_map)
   end)
 
   for __, dev in ipairs(devices) do
-    local timestamp = dev.data.timestamp or "unknown"
+    local timestamp = type(dev.data.timestamp) == "string"
+        and dev.data.timestamp ~= ""
+        and dev.data.timestamp
+      or "unknown"
     local text = string.format("%s (%s)", dev.id, timestamp)
+    local remote_settings = type(dev.data.settings) == "table"
+        and dev.data.settings
+      or {}
     table.insert(menu_items, {
       text = text,
       keep_menu_open = true,
@@ -129,7 +148,7 @@ function M.show_devices_menu(plugin, settings_map)
         M.show_differing_settings_menu(
           plugin,
           dev.id,
-          dev.data.settings or {},
+          remote_settings,
           devices_menu
         )
       end,
@@ -160,34 +179,36 @@ function M.show_differing_settings_menu(
   -- Identify differing settings
   local differing = {}
   local caches = {}
-  for key, r_val in pairs(remote_settings) do
-    if not plugin.manager:parseSettingKey(key) then
-      logger.warn(
-        "AnnotationSync: skipping malformed or unknown-domain remote setting key:",
-        key
-      )
-    else
-      local l_val = plugin.manager:getLocalSettingValue(key, caches)
-      if not util.tableEquals(l_val, r_val) then
-        -- Format values for display
-        local function format_val(val)
-          if val == nil then
-            return "nil"
+  if type(remote_settings) == "table" then
+    for key, r_val in pairs(remote_settings) do
+      if not plugin.manager:parseSettingKey(key) then
+        logger.warn(
+          "AnnotationSync: skipping malformed or unknown-domain remote setting key:",
+          key
+        )
+      else
+        local l_val = plugin.manager:getLocalSettingValue(key, caches)
+        if not util.tableEquals(l_val, r_val) then
+          -- Format values for display
+          local function format_val(val)
+            if val == nil then
+              return "nil"
+            end
+            if type(val) == "boolean" then
+              return val and "true" or "false"
+            end
+            if type(val) == "table" then
+              return "{...}"
+            end
+            return tostring(val)
           end
-          if type(val) == "boolean" then
-            return val and "true" or "false"
-          end
-          if type(val) == "table" then
-            return "{...}"
-          end
-          return tostring(val)
+          table.insert(differing, {
+            key = key,
+            local_val_str = format_val(l_val),
+            remote_val_str = format_val(r_val),
+            remote_val = r_val,
+          })
         end
-        table.insert(differing, {
-          key = key,
-          local_val_str = format_val(l_val),
-          remote_val_str = format_val(r_val),
-          remote_val = r_val,
-        })
       end
     end
   end

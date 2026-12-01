@@ -270,5 +270,24 @@ describe("AnnotationSync Integration - Battery 4 (Error Handling)", function()
         )
       end
     )
+
+    it(
+      "returns nil from getSyncCachePath and false from _writeAnnotationsJSON when book hash fails",
+      function()
+        local missing_book = test_data_dir .. "/missing_unreadable.epub"
+        os.remove(missing_book)
+        sync_instance.settings.use_filename = false
+
+        assert.is_nil(sync_instance.manager:getSyncCachePath(missing_book))
+        assert.is_false(
+          sync_instance.manager:_writeAnnotationsJSON(missing_book)
+        )
+        assert.are.same(
+          {},
+          sync_instance.manager:getDeletedAnnotations({ file = missing_book })
+        )
+        sync_instance.manager:_promoteSyncBase(missing_book, "[]")
+      end
+    )
   end)
 end)
