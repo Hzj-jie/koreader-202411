@@ -105,10 +105,14 @@ describe("luasettings module", function()
 
   it("should clear file on flush when all keys are deleted", function()
     local LuaSettings = require("frontend/luasettings")
+    local DataStorage = require("datastorage")
     local lfs = require("libs/libkoreader-lfs")
-    local test_file = "test_flush_empty.lua"
+    local test_file = DataStorage:getSettingsDir() .. "/test_flush_empty.lua"
 
     os.remove(test_file)
+    finally(function()
+      os.remove(test_file)
+    end)
 
     local settings = LuaSettings:open(test_file)
     settings:save("key", "value")
@@ -125,32 +129,36 @@ describe("luasettings module", function()
     -- We expect the file to either be deleted or contain an empty table.
     -- If we implement it by deleting the file:
     assert.is_nil(lfs.attributes(test_file, "mode"))
-
-    os.remove(test_file)
   end)
 
   it("should show notification when flush fails to write", function()
     local LuaSettings = require("frontend/luasettings")
+    local DataStorage = require("datastorage")
+    local gettext = require("gettext")
     local util = require("util")
     local Notification = require("ui/widget/notification")
-    local test_file = "test_flush_fail.lua"
+    local test_file = DataStorage:getSettingsDir() .. "/test_flush_fail.lua"
 
     local orig_writeToFile = util.writeToFile
     util.writeToFile = function()
       return false, "simulated write failure"
     end
 
-    local notify_spy = spy.on(Notification, "notify")
+    local notify_stub = stub(Notification, "notify")
+    finally(function()
+      util.writeToFile = orig_writeToFile
+      notify_stub:revert()
+      os.remove(test_file)
+    end)
 
     local settings = LuaSettings:open(test_file)
     settings:save("test_key", "test_val")
     settings:flush()
 
-    assert.spy(notify_spy).was_called(1)
-
-    util.writeToFile = orig_writeToFile
-    Notification.notify:revert()
-    os.remove(test_file)
+    assert.stub(notify_stub).was_called(1)
+    assert
+      .stub(notify_stub)
+      .was_called_with(Notification, gettext("Failed to write settings to local storage."))
   end)
 
   it("should fall back to an empty table when settings file is corrupted or non-table", function()
@@ -191,5 +199,32 @@ describe("luasettings module", function()
     local data, loaded = LuaSettings:load(test_file)
     assert.are.same({ a = 1 }, data)
     assert.is_true(loaded)
+  end)
+
+  it("handles readTableRef non-table override, save nil deletion, and table default pruning", function()
+    finally(function()
+      Settings:delete("bad_ref")
+      Settings:delete("del_via_nil")
+      Settings:delete("tbl_prune")
+    end)
+
+    Settings:save("bad_ref", "not-a-table")
+    local ref = Settings:readTableRef("bad_ref", { a = 1 })
+    assert.are.same({ a = 1 }, ref)
+    assert.are.same({ a = 1 }, Settings:read("bad_ref"))
+
+    Settings:save("del_via_nil", "value")
+    assert.is_true(Settings:has("del_via_nil"))
+    Settings:save("del_via_nil", nil)
+    assert.is_true(Settings:hasNot("del_via_nil"))
+
+    Settings:save("tbl_prune", { a = 2 }, { a = 1, b = 2 })
+    assert.are.same({ a = 2 }, Settings:read("tbl_prune"))
+    Settings:save("tbl_prune", { b = 2, a = 1 }, { a = 1, b = 2 })
+    assert.is_true(Settings:hasNot("tbl_prune"))
+    Settings:save("tbl_prune", { 1 }, {})
+    assert.are.same({ 1 }, Settings:read("tbl_prune"))
+    Settings:save("tbl_prune", {}, {})
+    assert.is_true(Settings:hasNot("tbl_prune"))
   end)
 end)
