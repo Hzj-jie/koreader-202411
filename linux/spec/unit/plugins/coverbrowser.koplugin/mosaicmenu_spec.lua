@@ -499,10 +499,6 @@ describe("Coverbrowser MosaicMenu unit tests", function()
         if item.onUnfocus then
           item:onUnfocus()
         end
-        if item.getHoldMessage then
-          local msg = item:getHoldMessage()
-          assert.truthy(msg == nil or type(msg) == "string")
-        end
       end
       assert.is_table(selected_entry)
       assert.is_table(held_entry)
@@ -525,6 +521,30 @@ describe("Coverbrowser MosaicMenu unit tests", function()
       "should build and paint fake covers with complex titles, authors, and series modes",
       function()
         local sample_cover = Blitbuffer.new(80, 120, Blitbuffer.TYPE_BB8)
+        sample_cover:fill(Blitbuffer.COLOR_DARK_GRAY)
+        local bb
+        local bidi_stub, coll_stub, get_stub, sidecar_stub, setting_stub
+        finally(function()
+          if bidi_stub then
+            bidi_stub:revert()
+          end
+          if coll_stub then
+            coll_stub:revert()
+          end
+          if get_stub then
+            get_stub:revert()
+          end
+          if sidecar_stub then
+            sidecar_stub:revert()
+          end
+          if setting_stub then
+            setting_stub:revert()
+          end
+          if bb then
+            bb:free()
+          end
+          sample_cover:free()
+        end)
 
         local mock_infos = {
           ["/tmp/book_multi_author.epub"] = {
@@ -557,17 +577,17 @@ describe("Coverbrowser MosaicMenu unit tests", function()
           },
         }
 
-        local get_stub = stub(
+        get_stub = stub(
           BookInfoManager,
           "getBookInfo",
           function(self_bim, path)
             return mock_infos[path]
           end
         )
-        local sidecar_stub = stub(DocSettings, "hasSidecarFile", function()
+        sidecar_stub = stub(DocSettings, "hasSidecarFile", function()
           return true
         end)
-        local setting_stub = stub(
+        setting_stub = stub(
           BookInfoManager,
           "getSetting",
           function(self_bim, key)
@@ -627,7 +647,8 @@ describe("Coverbrowser MosaicMenu unit tests", function()
         menu:_recalculateDimen()
         menu:_updateItemsBuildUI()
 
-        local bb = Blitbuffer.new(600, 800)
+        bb = Blitbuffer.new(600, 800)
+        bb:fill(Blitbuffer.COLOR_WHITE)
         for _, row in ipairs(menu.layout) do
           for _, item in ipairs(row) do
             if item.paintTo then
@@ -636,11 +657,25 @@ describe("Coverbrowser MosaicMenu unit tests", function()
           end
         end
 
+        local painted_non_white = false
+        for y = 0, 799, 10 do
+          for x = 0, 599, 10 do
+            if bb:getPixel(x, y) ~= Blitbuffer.COLOR_WHITE then
+              painted_non_white = true
+              break
+            end
+          end
+          if painted_non_white then
+            break
+          end
+        end
+        assert.is_true(painted_non_white)
+
         -- Test RTL layout painting
-        local bidi_stub = stub(BD, "mirroredUILayout", function()
+        bidi_stub = stub(BD, "mirroredUILayout", function()
           return true
         end)
-        local coll_stub = stub(
+        coll_stub = stub(
           ReadCollection,
           "isFileInCollections",
           function(self_rc, path)
@@ -668,13 +703,6 @@ describe("Coverbrowser MosaicMenu unit tests", function()
             end
           end
         end
-
-        bidi_stub:revert()
-        coll_stub:revert()
-        get_stub:revert()
-        sidecar_stub:revert()
-        setting_stub:revert()
-        sample_cover:free()
       end
     )
 

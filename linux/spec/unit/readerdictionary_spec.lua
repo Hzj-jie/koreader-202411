@@ -30,14 +30,24 @@ describe("Readerdictionary module", function()
     UIManager:quit()
     UIManager:show(readerui)
     rolling:onGotoPage(100)
-    dictionary:onLookupWord("test")
+    assert.is_true(dictionary:onLookupWord("test"))
+    local lookup_widget = dictionary.dict_window
+    assert.is_not_nil(lookup_widget)
+    assert.are.equal("test", lookup_widget.word)
+    assert.is_true(UIManager:isWindowWidget(lookup_widget))
     UIManager:scheduleIn(1, function()
-      UIManager:close(dictionary.dict_window)
+      UIManager:close(lookup_widget)
       UIManager:close(readerui)
       ReaderUI.instance = readerui
     end)
     UIManager:run()
     Screen:shot("screenshots/reader_dictionary.png")
+    if UIManager:isWindowWidget(lookup_widget) then
+      UIManager:close(lookup_widget)
+    end
+    if UIManager:isWindowWidget(readerui) then
+      UIManager:close(readerui)
+    end
   end)
 
   it("should attempt to deinflect (Japanese) word on lookup", function()
@@ -295,32 +305,81 @@ describe("Readerdictionary module", function()
     it(
       "should exercise dictionary settings menu walk, spin widgets, and history operations",
       function()
+        local opened_windows = {}
+        local orig_fuzzy = dictionary.disable_fuzzy_search
+        local orig_fuzzy_setting =
+          readerui.doc_settings:read("disable_fuzzy_search")
+        local orig_history_disabled = dictionary.disable_lookup_history
+        local orig_history_setting =
+          G_reader_settings:read("disable_lookup_history")
+        local orig_largewindow = G_reader_settings:read("dict_largewindow")
+        local orig_justify = G_reader_settings:read("dict_justify")
+        local orig_font_size = G_reader_settings:read("dict_font_size")
+        local orig_dicts_disabled = dictionary.dicts_disabled
+        local orig_dicts_order = dictionary.dicts_order
+        local orig_dicts_disabled_setting =
+          G_reader_settings:read("dicts_disabled")
+        local orig_dicts_order_setting = G_reader_settings:read("dicts_order")
+        finally(function()
+          for i = #opened_windows, 1, -1 do
+            if UIManager:isWindowWidget(opened_windows[i]) then
+              UIManager:close(opened_windows[i])
+            end
+          end
+          dictionary.disable_fuzzy_search = orig_fuzzy
+          readerui.doc_settings:save(
+            "disable_fuzzy_search",
+            orig_fuzzy_setting
+          )
+          dictionary.disable_lookup_history = orig_history_disabled
+          G_reader_settings:save(
+            "disable_lookup_history",
+            orig_history_setting
+          )
+          G_reader_settings:save("dict_largewindow", orig_largewindow)
+          G_reader_settings:save("dict_justify", orig_justify)
+          G_reader_settings:save("dict_font_size", orig_font_size)
+          dictionary.dicts_disabled = orig_dicts_disabled
+          dictionary.dicts_order = orig_dicts_order
+          G_reader_settings:save("dicts_disabled", orig_dicts_disabled_setting)
+          G_reader_settings:save("dicts_order", orig_dicts_order_setting)
+          dictionary:updateSdcvDictNamesOptions()
+        end)
+
         local menu_items = {}
         dictionary:addToMainMenu(menu_items)
+        assert.is_table(menu_items.dictionary_settings)
+        assert.is_table(menu_items.dictionary_settings.sub_item_table)
+        assert.is_table(menu_items.dictionary_lookup_history)
 
+        local walked_callbacks = 0
         local function walk_menu(tbl)
           for _, item in ipairs(tbl) do
             if item.text_func then
-              pcall(item.text_func)
+              assert.is_string(item.text_func())
             end
             if item.checked_func then
-              pcall(item.checked_func)
+              assert.is_boolean(item.checked_func())
             end
+            local enabled = true
             if item.enabled_func then
-              pcall(item.enabled_func)
+              enabled = item.enabled_func()
+              assert.is_boolean(enabled)
             end
             if item.sub_item_table_func then
-              pcall(item.sub_item_table_func)
+              assert.is_table(item.sub_item_table_func())
             end
-            if item.callback then
-              pcall(item.callback, { updateItems = function() end })
+            if enabled and item.callback then
+              walked_callbacks = walked_callbacks + 1
+              item.callback({ updateItems = function() end })
               local top = UIManager._window_stack[#UIManager._window_stack]
               if top and top.widget and top.widget ~= readerui then
+                table.insert(opened_windows, top.widget)
                 if top.widget.ok_callback then
-                  pcall(top.widget.ok_callback)
+                  top.widget.ok_callback()
                 end
                 if top.widget.callback then
-                  pcall(top.widget.callback, top.widget)
+                  top.widget.callback(top.widget)
                 end
                 UIManager:close(top.widget)
               end
@@ -331,49 +390,88 @@ describe("Readerdictionary module", function()
           end
         end
 
-        if
-          menu_items.dictionary_settings
-          and menu_items.dictionary_settings.sub_item_table
-        then
-          walk_menu(menu_items.dictionary_settings.sub_item_table)
-        end
+        walk_menu(menu_items.dictionary_settings.sub_item_table)
+        assert.is_true(walked_callbacks >= 5)
 
-        if
-          menu_items.dictionary_lookup_history
-          and menu_items.dictionary_lookup_history.callback
-        then
-          pcall(menu_items.dictionary_lookup_history.callback)
-          local top = UIManager._window_stack[#UIManager._window_stack]
-          if top and top.widget and top.widget ~= readerui then
-            UIManager:close(top.widget)
-          end
-        end
+        menu_items.dictionary_lookup_history.callback()
+        local top = UIManager._window_stack[#UIManager._window_stack]
+        assert.is_truthy(top and top.widget and top.widget ~= readerui)
+        table.insert(opened_windows, top.widget)
+        UIManager:close(top.widget)
       end
     )
 
     it("should exercise showDictionariesMenu and preference toggles", function()
+      local orig_get_ifos = dictionary._getAvailableIfos
+      local orig_dicts_disabled = dictionary.dicts_disabled
+      local orig_dicts_order = dictionary.dicts_order
+      local orig_dicts_disabled_setting =
+        G_reader_settings:read("dicts_disabled")
+      local orig_dicts_order_setting = G_reader_settings:read("dicts_order")
+      local orig_preferred = {}
+      for i, name in ipairs(dictionary.preferred_dictionaries or {}) do
+        orig_preferred[i] = name
+      end
+      local opened_windows = {}
+      finally(function()
+        for i = #opened_windows, 1, -1 do
+          if UIManager:isWindowWidget(opened_windows[i]) then
+            UIManager:close(opened_windows[i])
+          end
+        end
+        dictionary._getAvailableIfos = orig_get_ifos
+        dictionary.dicts_disabled = orig_dicts_disabled
+        dictionary.dicts_order = orig_dicts_order
+        G_reader_settings:save("dicts_disabled", orig_dicts_disabled_setting)
+        G_reader_settings:save("dicts_order", orig_dicts_order_setting)
+        if dictionary.preferred_dictionaries then
+          for i = #dictionary.preferred_dictionaries, 1, -1 do
+            dictionary.preferred_dictionaries[i] = nil
+          end
+          for i, name in ipairs(orig_preferred) do
+            dictionary.preferred_dictionaries[i] = name
+          end
+        end
+        dictionary:updateSdcvDictNamesOptions()
+      end)
+
+      dictionary._getAvailableIfos = function()
+        return { { name = "Sample Dictionary", file = "/tmp/sample.ifo" } }
+      end
       local callback_called = false
       dictionary:showDictionariesMenu(function()
         callback_called = true
       end)
 
       local top = UIManager._window_stack[#UIManager._window_stack]
-      if top and top.widget and top.widget ~= readerui then
-        local sort_widget = top.widget
-        if sort_widget.item_table and #sort_widget.item_table > 0 then
-          pcall(sort_widget.item_table[1].callback)
-          if sort_widget.item_table[1].checked_func then
-            pcall(sort_widget.item_table[1].checked_func)
-          end
-        end
-        if sort_widget.callback then
-          pcall(sort_widget.callback)
-        end
-        UIManager:close(sort_widget)
-      end
+      assert.is_truthy(top and top.widget and top.widget ~= readerui)
+      local sort_widget = top.widget
+      table.insert(opened_windows, sort_widget)
+      assert.is_table(sort_widget.item_table)
+      assert.are.equal(1, #sort_widget.item_table)
+      assert.is_boolean(sort_widget.item_table[1].checked_func())
+      local was_checked = sort_widget.item_table[1].checked_func()
+      sort_widget.item_table[1].callback()
+      assert.are_not.equal(was_checked, sort_widget.item_table[1].checked_func())
+      sort_widget.callback()
+      assert.is_true(callback_called)
+      UIManager:close(sort_widget)
 
-      dictionary:onTogglePreferredDict("sample_dict")
-      dictionary:onTogglePreferredDict("sample_dict")
+      assert.is_true(dictionary:onTogglePreferredDict("sample_dict"))
+      local info1 = UIManager._window_stack[#UIManager._window_stack]
+      if info1 and info1.widget and info1.widget ~= readerui then
+        table.insert(opened_windows, info1.widget)
+        UIManager:close(info1.widget)
+      end
+      assert.are.equal("sample_dict", dictionary.preferred_dictionaries[1])
+
+      assert.is_true(dictionary:onTogglePreferredDict("sample_dict"))
+      local info2 = UIManager._window_stack[#UIManager._window_stack]
+      if info2 and info2.widget and info2.widget ~= readerui then
+        table.insert(opened_windows, info2.widget)
+        UIManager:close(info2.widget)
+      end
+      assert.are_not.equal("sample_dict", dictionary.preferred_dictionaries[1])
     end)
 
     it(
@@ -412,6 +510,29 @@ describe("Readerdictionary module", function()
     )
 
     it("should exercise showDownload and download flows", function()
+      local NetworkMgr = require("ui/network/manager")
+      local orig_run_online = NetworkMgr.runWhenOnline
+      local orig_prep = dictionary.downloadDictionaryPrep
+      local opened_windows = {}
+      finally(function()
+        NetworkMgr.runWhenOnline = orig_run_online
+        dictionary.downloadDictionaryPrep = orig_prep
+        for i = #opened_windows, 1, -1 do
+          UIManager:close(opened_windows[i])
+        end
+        dictionary.download_window = nil
+      end)
+
+      local online_called = false
+      local prep_dict
+      NetworkMgr.runWhenOnline = function(_self, cb)
+        online_called = true
+        cb()
+      end
+      dictionary.downloadDictionaryPrep = function(_self, dict)
+        prep_dict = dict
+      end
+
       local sample_dicts = {
         {
           name = "Test Dict",
@@ -423,23 +544,16 @@ describe("Readerdictionary module", function()
         },
       }
       dictionary:showDownload(sample_dicts)
-      local top = UIManager._window_stack[#UIManager._window_stack]
-      if top and top.widget and top.widget ~= readerui then
-        local kv_page = top.widget
-        if
-          kv_page.kv_pairs
-          and kv_page.kv_pairs[1]
-          and kv_page.kv_pairs[1].callback
-        then
-          pcall(kv_page.kv_pairs[1].callback)
-        end
-        UIManager:close(kv_page)
-      end
+      assert.is_not_nil(dictionary.download_window)
+      assert.is_true(UIManager:isWindowWidget(dictionary.download_window))
+      local kv_page = dictionary.download_window
+      table.insert(opened_windows, kv_page)
+      assert.are.equal("Test Dict", kv_page.kv_pairs[1][1])
+      assert.is_function(kv_page.kv_pairs[1].callback)
 
-      top = UIManager._window_stack[#UIManager._window_stack]
-      if top and top.widget and top.widget ~= readerui then
-        UIManager:close(top.widget)
-      end
+      kv_page.kv_pairs[1].callback()
+      assert.is_true(online_called)
+      assert.are.equal(sample_dicts[1], prep_dict)
     end)
 
     it(

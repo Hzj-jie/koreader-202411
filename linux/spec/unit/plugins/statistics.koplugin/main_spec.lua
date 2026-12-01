@@ -741,21 +741,41 @@ describe("ReaderStatistics plugin main spec", function()
   it(
     "should cover DB upgrades, rerendering, period queries, and helper getters",
     function()
+      local BookStatusWidget = require("ui/widget/bookstatuswidget")
+      local ReaderFooter = require("apps/reader/modules/readerfooter")
+      local Screensaver = require("ui/screensaver")
+      local orig_bs_getstats = BookStatusWidget.getStats
+      local orig_rf_avg = ReaderFooter.getAvgTimePerPage
+      local orig_ss_avg = Screensaver.getAvgTimePerPage
+      local orig_ss_rp = Screensaver.getReaderProgress
+      local test_db = DataStorage:getSettingsDir()
+        .. "/test_upgrade2_"
+        .. tostring(ffi.C.getpid())
+        .. ".sqlite3"
+      local conn
+      finally(function()
+        if conn then
+          pcall(conn.close, conn)
+        end
+        os.remove(test_db)
+        BookStatusWidget.getStats = orig_bs_getstats
+        ReaderFooter.getAvgTimePerPage = orig_rf_avg
+        Screensaver.getAvgTimePerPage = orig_ss_avg
+        Screensaver.getReaderProgress = orig_ss_rp
+      end)
+
       local stats = createInstance()
       stats.curr_page = 1
       stats.page_stat[1] = { { os.time() - 15, 15 } }
       stats:insertDB()
 
       -- Test DB upgrades
-      local test_db = DataStorage:getSettingsDir()
-        .. "/test_upgrade2_"
-        .. tostring(ffi.C.getpid())
-        .. ".sqlite3"
       os.remove(test_db)
-      local conn = SQ3.open(test_db)
+      conn = SQ3.open(test_db)
       ReaderStatistics:createDB(conn)
       ReaderStatistics:upgradeDBto20221111(conn)
       conn:close()
+      conn = nil
       os.remove(test_db)
 
       -- Test rerendering events
@@ -794,25 +814,22 @@ describe("ReaderStatistics plugin main spec", function()
       local reset_sub = stats:genResetBookSubItemTable()
       assert.is_table(reset_sub)
 
-      -- Test widget helper closures from init
-      local BookStatusWidget = require("ui/widget/bookstatuswidget")
-      local ReaderFooter = require("apps/reader/modules/readerfooter")
-      local Screensaver = require("ui/screensaver")
+      -- Test widget helper closures installed by init
+      assert.is_function(BookStatusWidget.getStats)
+      local bs_stats = BookStatusWidget.getStats()
+      assert.are.same({ days = 1, time = 15, pages = 1 }, bs_stats)
 
-      if BookStatusWidget.getStats then
-        local bs_stats = BookStatusWidget.getStats()
-        assert.is_table(bs_stats)
-      end
+      assert.is_function(ReaderFooter.getAvgTimePerPage)
+      local avg = ReaderFooter.getAvgTimePerPage()
+      assert.are.equal(15, avg)
 
-      if ReaderFooter.getAvgTimePerPage then
-        local avg = ReaderFooter.getAvgTimePerPage()
-        assert.truthy(avg == nil or type(avg) == "number")
-      end
-
-      if Screensaver.getReaderProgress then
-        local rp = Screensaver.getReaderProgress()
-        assert.truthy(rp ~= nil or rp == nil)
-      end
+      assert.is_function(Screensaver.getReaderProgress)
+      local rp = Screensaver.getReaderProgress()
+      assert.is_table(rp)
+      assert.is_true(rp.readonly)
+      assert.is_table(rp.dates)
+      assert.are.equal(1, rp.dates[1][1])
+      assert.are.equal(15, rp.dates[1][2])
     end
   )
 
