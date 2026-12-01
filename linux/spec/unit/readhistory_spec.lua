@@ -590,6 +590,50 @@ describe("ReadHistory module", function()
     assert.is_nil(h:getIndexByFile(sci_again_real))
     assert.is_truthy(h:getIndexByFile(scifi_book_real))
   end)
+
+  it("ignores corrupted history.lua files and malformed entries on reload", function()
+    local history_path = file("history.lua")
+    local valid_book = test_file("corrupt_ok.epub")
+    touch(valid_book)
+    local valid_real = realpath(valid_book)
+
+    finally(function()
+      rm(history_path)
+      rm(valid_book)
+    end)
+
+    local function write_history(content)
+      local f = assert(io.open(history_path, "w"))
+      f:write(content)
+      f:close()
+    end
+
+    write_history("not valid lua @@")
+    local h_syntax = reload()
+    assert.are.same({}, h_syntax.hist)
+
+    write_history("return 123")
+    local h_num = reload()
+    assert.are.same({}, h_num.hist)
+
+    write_history("return nil")
+    local h_nil = reload()
+    assert.are.same({}, h_nil.hist)
+
+    write_history(
+      "return {\n"
+        .. '  "bad_entry",\n'
+        .. "  { time = 100 },\n"
+        .. '  { file = "/tmp/missing_time.epub" },\n'
+        .. '  { time = 100, file = "" },\n'
+        .. string.format('  { time = "bad", file = %q },\n', valid_real)
+        .. string.format("  { time = 200, file = %q },\n", valid_real)
+        .. "}\n"
+    )
+    local h_mixed = reload()
+    assert.are.equal(1, #h_mixed.hist)
+    assert.are.equal(valid_real, h_mixed.hist[1].file)
+  end)
 end)
 
 

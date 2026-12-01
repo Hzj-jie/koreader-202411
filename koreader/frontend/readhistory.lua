@@ -116,10 +116,18 @@ function ReadHistory:_read(force_read)
   end
   self.last_read_time = history_file_modification_time
   local ok, data = pcall(dofile, history_file)
-  if ok and data then
+  if ok and type(data) == "table" then
     self.hist = {}
     for _, v in ipairs(data) do
-      table.insert(self.hist, buildEntry(v.time, v.file))
+      if
+        type(v) == "table"
+        and type(v.time) == "number"
+        and v.time == v.time
+        and type(v.file) == "string"
+        and v.file ~= ""
+      then
+        table.insert(self.hist, buildEntry(v.time, v.file))
+      end
     end
     local function sort(a, b)
       if a.time == b.time then
