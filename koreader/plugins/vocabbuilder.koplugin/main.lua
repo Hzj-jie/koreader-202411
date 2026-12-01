@@ -722,13 +722,13 @@ end
 
 function WordInfoDialog:onShow()
   UIManager:setDirty(self, function()
-    return "flashui", self[1][1].dimen -- i.e., MovableContainer
+    return "flashui", self[1][1]:getMovedDimen() -- i.e., MovableContainer
   end)
 end
 
 function WordInfoDialog:onClose()
   UIManager:setDirty(nil, function()
-    return "ui", self[1][1].dimen
+    return "ui", self[1][1]:getMovedDimen()
   end)
 end
 

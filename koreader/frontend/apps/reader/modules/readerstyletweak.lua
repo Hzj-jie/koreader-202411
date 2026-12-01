@@ -198,13 +198,13 @@ TweakInfoWidget.onPhysicalKeyboardConnected = TweakInfoWidget.registerKeyEvents
 
 function TweakInfoWidget:onShow()
   UIManager:setDirty(self, function()
-    return "ui", self.movable.dimen
+    return "ui", self.movable:getMovedDimen()
   end)
 end
 
 function TweakInfoWidget:onClose()
   UIManager:setDirty(nil, function()
-    return "ui", self.movable.dimen
+    return "ui", self.movable:getMovedDimen()
   end)
 end
 

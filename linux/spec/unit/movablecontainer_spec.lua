@@ -574,4 +574,396 @@ describe("MovableContainer widget", function()
       assert.is_true(closed)
     end)
   end)
+
+  describe("moved refresh regions", function()
+    local UIManager
+
+    setup(function()
+      require("document/canvascontext"):init(require("device"))
+      UIManager = require("ui/uimanager")
+    end)
+
+    local function assertShowCloseMovedRefresh(create_widget, get_movable)
+      local scheduled = {}
+      local orig_schedule = UIManager.scheduleRefresh
+      local widget
+      UIManager.scheduleRefresh = function(self_uim, mode, region, dither)
+        table.insert(scheduled, { mode = mode, region = region })
+        return orig_schedule(self_uim, mode, region, dither)
+      end
+      finally(function()
+        UIManager.scheduleRefresh = orig_schedule
+        if widget then
+          UIManager:close(widget)
+        end
+        UIManager:clearRenderStack()
+      end)
+
+      UIManager:clearRenderStack()
+      widget = create_widget()
+      local movable = get_movable(widget)
+      movable:setMovedOffset(Geom:new({ x = 0, y = -120 }))
+
+      UIManager:show(widget)
+      UIManager:_repaintDirtyWidgets()
+      scheduled = {}
+      UIManager:_refreshScreen()
+
+      local moved = movable:getMovedDimen()
+      assert.is_not_nil(moved)
+      assert.are_not.same(movable.dimen, moved)
+      local found_show = false
+      for _, call in ipairs(scheduled) do
+        if
+          call.region
+          and call.region.x == moved.x
+          and call.region.y == moved.y
+          and call.region.w == moved.w
+          and call.region.h == moved.h
+        then
+          found_show = true
+        end
+        assert.are_not.same(movable.dimen, call.region)
+      end
+      assert.is_true(found_show)
+
+      -- Move again before close and assert onClose refreshes the new moved rect.
+      movable:setMovedOffset(Geom:new({ x = 0, y = -180 }))
+      UIManager:clearRenderStack()
+      scheduled = {}
+      UIManager:close(widget)
+      widget = nil
+      UIManager:_refreshScreen()
+
+      local moved_close = movable:getMovedDimen()
+      assert.are_not.same(movable.dimen, moved_close)
+      local found_close = false
+      for _, call in ipairs(scheduled) do
+        if
+          call.region
+          and call.region.x == moved_close.x
+          and call.region.y == moved_close.y
+          and call.region.w == moved_close.w
+          and call.region.h == moved_close.h
+        then
+          found_close = true
+        end
+        assert.are_not.same(movable.dimen, call.region)
+      end
+      assert.is_true(found_close)
+    end
+
+    it("refreshes moved region for ConfirmBox onShow and onClose", function()
+      local ConfirmBox = require("ui/widget/confirmbox")
+      assertShowCloseMovedRefresh(function()
+        return ConfirmBox:new({ text = "Confirm refresh?" })
+      end, function(w)
+        return w.movable
+      end)
+    end)
+
+    it(
+      "refreshes moved region for MultiConfirmBox onShow and onClose",
+      function()
+        local MultiConfirmBox = require("ui/widget/multiconfirmbox")
+        assertShowCloseMovedRefresh(function()
+          return MultiConfirmBox:new({ text = "Choose refresh?" })
+        end, function(w)
+          return w[1][1]
+        end)
+      end
+    )
+
+    it(
+      "refreshes moved region for TweakInfoWidget onShow and onClose",
+      function()
+        local ReaderStyleTweak = require("apps/reader/modules/readerstyletweak")
+        local mock_ui = {
+          document = {
+            info = { has_crengine = true },
+            setStyleTweaks = function() end,
+          },
+          menu = { registerToMainMenu = function() end },
+          doc_settings = {
+            readTableRef = function()
+              return {}
+            end,
+            readTable = function()
+              return {}
+            end,
+            read = function() end,
+            nilOrTrue = function()
+              return true
+            end,
+            save = function() end,
+            delete = function() end,
+          },
+        }
+        local tweak = ReaderStyleTweak:new({ ui = mock_ui })
+        tweak:onReadSettings(mock_ui.doc_settings)
+
+        local best_item
+        local function findTweakItem(menu_table)
+          for _, item in ipairs(menu_table) do
+            if item.tweak_id and item.hold_callback then
+              if not best_item or item.tweak_id < best_item.tweak_id then
+                best_item = item
+              end
+            elseif item.sub_item_table then
+              findTweakItem(item.sub_item_table)
+            end
+          end
+        end
+        findTweakItem(tweak.tweaks_table)
+        local tweak_item = assert(best_item)
+
+        assertShowCloseMovedRefresh(function()
+          local orig_show = UIManager.show
+          local shown
+          UIManager.show = function(_, w)
+            shown = w
+          end
+          tweak_item.hold_callback({})
+          UIManager.show = orig_show
+          return assert(shown)
+        end, function(w)
+          return w.movable
+        end)
+      end
+    )
+
+    it(
+      "refreshes moved region for VocabBuilder WordInfoDialog onShow and onClose",
+      function()
+        local DataStorage = require("datastorage")
+        local db_location = DataStorage:getSettingsDir()
+          .. "/vocabulary_builder.sqlite3"
+        local DB = require("plugins/vocabbuilder.koplugin/db")
+        local VocabBuilder = require("plugins/vocabbuilder.koplugin/main")
+        local orig_schedule = UIManager.scheduleRefresh
+        local orig_show = UIManager.show
+        local widget
+        local builder
+        local scheduled = {}
+        finally(function()
+          UIManager.scheduleRefresh = orig_schedule
+          UIManager.show = orig_show
+          if widget then
+            UIManager:close(widget)
+          end
+          if builder and builder.widget then
+            UIManager:close(builder.widget)
+          end
+          UIManager:clearRenderStack()
+          os.remove(db_location)
+        end)
+
+        os.remove(db_location)
+        DB:init()
+        DB:insertOrUpdate({
+          word = "refreshword",
+          book_title = "Test Book",
+          time = os.time() - 100,
+          due_time = os.time() - 100,
+          prev_context = "prefix ",
+          next_context = " suffix",
+          highlight = "refreshword",
+        })
+        builder = VocabBuilder:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+        local shown
+        UIManager.show = function(_, w)
+          shown = w
+        end
+        builder:onShowVocabBuilder()
+        local item_widget
+        for _, entry in ipairs(builder.widget.main_content) do
+          if entry.showMore then
+            item_widget = entry
+            break
+          end
+        end
+        assert.is_not_nil(item_widget)
+        shown = nil
+        item_widget:showMore()
+        UIManager.show = orig_show
+        widget = assert(shown)
+
+        UIManager.scheduleRefresh = function(self_uim, mode, region, dither)
+          table.insert(scheduled, { mode = mode, region = region })
+          return orig_schedule(self_uim, mode, region, dither)
+        end
+
+        UIManager:clearRenderStack()
+        local movable = widget[1][1]
+        movable:setMovedOffset(Geom:new({ x = 0, y = -120 }))
+        UIManager:show(widget)
+        UIManager:_repaintDirtyWidgets()
+        scheduled = {}
+        UIManager:_refreshScreen()
+
+        local moved = movable:getMovedDimen()
+        local found_show = false
+        for _, call in ipairs(scheduled) do
+          if call.region and call.region == moved then
+            found_show = true
+          end
+          assert.are_not.same(movable.dimen, call.region)
+        end
+        assert.is_true(found_show)
+
+        movable:setMovedOffset(Geom:new({ x = 0, y = -180 }))
+        UIManager:clearRenderStack()
+        scheduled = {}
+        UIManager:close(widget)
+        widget = nil
+        UIManager:_refreshScreen()
+
+        local moved_close = movable:getMovedDimen()
+        local found_close = false
+        for _, call in ipairs(scheduled) do
+          if call.region and call.region == moved_close then
+            found_close = true
+          end
+          assert.are_not.same(movable.dimen, call.region)
+        end
+        assert.is_true(found_close)
+      end
+    )
+
+    it("refreshes moved region for KeyboardLayoutDialog onClose", function()
+      local KeyboardLayoutDialog = require("ui/widget/keyboardlayoutdialog")
+      local orig_layouts = G_reader_settings:read("keyboard_layouts")
+      local orig_schedule = UIManager.scheduleRefresh
+      local scheduled = {}
+      local dialog
+      finally(function()
+        UIManager.scheduleRefresh = orig_schedule
+        if dialog then
+          UIManager:close(dialog)
+        end
+        UIManager:clearRenderStack()
+        if orig_layouts ~= nil then
+          G_reader_settings:save("keyboard_layouts", orig_layouts)
+        else
+          G_reader_settings:delete("keyboard_layouts")
+        end
+      end)
+
+      G_reader_settings:save("keyboard_layouts", { "en_US" })
+      dialog = KeyboardLayoutDialog:new({
+        parent = {
+          keyboard = {
+            lang_to_keyboard_layout = { en_US = {} },
+            getKeyboardLayout = function()
+              return "en_US"
+            end,
+          },
+        },
+        keyboard_state = {},
+      })
+      dialog.movable:setMovedOffset(Geom:new({ x = 0, y = -120 }))
+      UIManager:show(dialog)
+      UIManager:_repaintDirtyWidgets()
+      UIManager:clearRenderStack()
+
+      UIManager.scheduleRefresh = function(self_uim, mode, region, dither)
+        table.insert(scheduled, { mode = mode, region = region })
+        return orig_schedule(self_uim, mode, region, dither)
+      end
+      UIManager:close(dialog)
+      local movable = dialog.movable
+      dialog = nil
+      UIManager:_refreshScreen()
+
+      local moved = movable:getMovedDimen()
+      local found = false
+      for _, call in ipairs(scheduled) do
+        if call.region and call.region == moved then
+          found = true
+        end
+        assert.are_not.same(movable.dimen, call.region)
+      end
+      assert.is_true(found)
+    end)
+
+    it(
+      "refreshes moved region for ScrollHtmlWidget alpha reset on scrollToRatio and scrollText",
+      function()
+        local CenterContainer = require("ui/widget/container/centercontainer")
+        local Screen = require("device").screen
+        local ScrollHtmlWidget = require("ui/widget/scrollhtmlwidget")
+        local WidgetContainer = require("ui/widget/container/widgetcontainer")
+        local orig_schedule = UIManager.scheduleRefresh
+        local scheduled = {}
+        local dialog
+        finally(function()
+          UIManager.scheduleRefresh = orig_schedule
+          if dialog then
+            UIManager:close(dialog)
+          end
+          UIManager:clearRenderStack()
+        end)
+
+        dialog = WidgetContainer:new({ dimen = Screen:getSize() })
+        local scroll = ScrollHtmlWidget:new({
+          html_body = string.rep("<p>Paragraph line for scrolling.</p>", 80),
+          width = 300,
+          height = 120,
+          dialog = dialog,
+        })
+        assert.is_true(scroll.htmlbox_widget.page_count >= 3)
+        dialog.movable = MovableContainer:new({
+          alpha = 0.7,
+          scroll,
+        })
+        dialog[1] = CenterContainer:new({
+          dimen = Screen:getSize(),
+          dialog.movable,
+        })
+        dialog.movable:setMovedOffset(Geom:new({ x = 0, y = -120 }))
+        UIManager:show(dialog)
+        UIManager:_repaintDirtyWidgets()
+        UIManager:clearRenderStack()
+
+        UIManager.scheduleRefresh = function(self_uim, mode, region, dither)
+          table.insert(scheduled, { mode = mode, region = region })
+          return orig_schedule(self_uim, mode, region, dither)
+        end
+
+        local moved = dialog.movable:getMovedDimen()
+        assert.are_not.same(dialog.movable.dimen, moved)
+
+        -- scrollToRatio alpha reset
+        dialog.movable.alpha = 0.7
+        scheduled = {}
+        scroll:scrollToRatio(0.5)
+        UIManager:_refreshScreen()
+        local found_ratio = false
+        for _, call in ipairs(scheduled) do
+          if call.region and call.region == moved then
+            found_ratio = true
+          end
+          assert.are_not.same(dialog.movable.dimen, call.region)
+        end
+        assert.is_true(found_ratio)
+
+        -- scrollText alpha reset
+        dialog.movable.alpha = 0.7
+        UIManager:clearRenderStack()
+        scheduled = {}
+        scroll:scrollText(1)
+        UIManager:_refreshScreen()
+        local found_text = false
+        for _, call in ipairs(scheduled) do
+          if call.region and call.region == moved then
+            found_text = true
+          end
+          assert.are_not.same(dialog.movable.dimen, call.region)
+        end
+        assert.is_true(found_text)
+      end
+    )
+  end)
 end)
