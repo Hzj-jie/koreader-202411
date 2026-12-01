@@ -245,7 +245,15 @@ function M.sync_callback(local_file, last_sync_file, income_file, code_response)
     return nil, active
   end
 
-  assert(util.writeToFile(json.encode(merged), local_file))
+  local ok, write_err = util.writeToFile(json.encode(merged), local_file)
+  if not ok then
+    logger.warn(
+      "AnnotationSync: Failed to write merged annotations to",
+      local_file,
+      write_err
+    )
+    return false
+  end
   return true, active
 end
 
@@ -268,9 +276,13 @@ function M.sort(array)
   assert(type(array) == "table", "sort requires a table argument")
 
   local function get_page(item)
-    return item.page
-      or (type(item.pos0) == "table" and item.pos0.page)
-      or (type(item.pos0) == "string" and item.pos0)
+    if item.page ~= nil then
+      return item.page
+    elseif type(item.pos0) == "table" then
+      return item.pos0.page
+    elseif type(item.pos0) == "string" then
+      return item.pos0
+    end
   end
 
   local function get_pos(item)

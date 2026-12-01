@@ -56,9 +56,16 @@ describe("AnnotationSync Trash & Restore", function()
         sync_instance.manager:getSyncCachePath(readerui.document.file)
 
       local mock_data = {
-        ["p1||p2"] = { page = 1, pos0 = "p1", pos1 = "p2", text = "Active" },
+        ["p1||p2"] = {
+          drawer = "lighten",
+          page = "1",
+          pos0 = "p1",
+          pos1 = "p2",
+          text = "Active",
+        },
         ["d1||d2"] = {
-          page = 2,
+          drawer = "lighten",
+          page = "2",
           pos0 = "d1",
           pos1 = "d2",
           text = "Deleted",
@@ -86,11 +93,12 @@ describe("AnnotationSync Trash & Restore", function()
 
   it("should restore a deleted annotation and notify the system", function()
     readerui.annotation.annotations = {
-      { page = 1, pos0 = "p1", pos1 = "p2", text = "Existing" },
+      { drawer = "lighten", page = "1", pos0 = "p1", pos1 = "p2", text = "Existing" },
     }
 
     local trash_item = {
-      page = 2,
+      drawer = "lighten",
+      page = "2",
       pos0 = "d1",
       pos1 = "d2",
       text = "Restored",
@@ -233,7 +241,8 @@ describe("AnnotationSync Trash & Restore", function()
         sync_instance.manager:getSyncCachePath(readerui.document.file)
       local mock_data = {
         ["p1||p2"] = {
-          page = 1,
+          drawer = "lighten",
+          page = "1",
           pos0 = "p1",
           pos1 = "p2",
           text = "Restored Item",
@@ -265,7 +274,8 @@ describe("AnnotationSync Trash & Restore", function()
     local tombstones = {}
     for i, text in ipairs(texts) do
       table.insert(tombstones, {
-        page = i,
+        drawer = "lighten",
+        page = tostring(i),
         pos0 = "d" .. i,
         pos1 = "e" .. i,
         text = text,
@@ -353,7 +363,8 @@ describe("AnnotationSync Trash & Restore", function()
     "should flush restored annotations into upload payload during next sync",
     function()
       local ann = {
-        page = 1,
+        drawer = "lighten",
+        page = "1",
         pos0 = "p1",
         pos1 = "p2",
         text = "Restored Note",
