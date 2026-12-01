@@ -313,18 +313,58 @@ describe("Readerpaging module", function()
     )
 
     it("should exercise touch zones and key event bindings", function()
+      local time = require("ui/time")
+      local orig_scroll_method = paging.scroll_method
+      local orig_delay = paging.scroll_activation_delay
+      local orig_zoom = readerui.view.zoom_mode
+      local orig_page = paging.current_page
+      local was_shown = false
+      for _, win in ipairs(UIManager._window_stack) do
+        if win.widget == readerui then
+          was_shown = true
+          break
+        end
+      end
+      local tz_spy = spy.on(paging.ui, "registerTouchZones")
+      finally(function()
+        tz_spy:revert()
+        paging.scroll_method = orig_scroll_method
+        paging.scroll_activation_delay = orig_delay
+        readerui:handleEvent(Event:new("SetZoomMode", orig_zoom))
+        paging:onGotoPage(orig_page)
+        if not was_shown then
+          UIManager:close(readerui)
+        end
+      end)
+
+      if not was_shown then
+        UIManager:show(readerui)
+      end
+      readerui:handleEvent(Event:new("SetZoomMode", "page"))
+      paging.key_events = {}
       paging:setupTouchZones()
       paging:registerKeyEvents()
       paging:onReaderReady()
+      assert.spy(tz_spy).was_called(2)
+      assert.is_table(paging.key_events.GotoNextPage)
+      assert.is_table(paging.key_events.GotoPrevPage)
 
       -- Test tap forward and backward handlers
+      paging:onGotoPage(1)
+      assert.are.equal(1, paging.current_page)
       paging:onGotoViewRel(1)
+      assert.are.equal(2, paging.current_page)
       paging:onGotoViewRel(-1)
+      assert.are.equal(1, paging.current_page)
       paging:onGotoPosRel(1)
+      assert.are.equal(2, paging.current_page)
       paging:onGotoPosRel(-1)
+      assert.are.equal(1, paging.current_page)
 
       -- Inertial scroll callback execution
       paging:onScrollSettingsUpdated("classic", true, 100)
+      assert.are.equal("classic", paging.scroll_method)
+      assert.are.equal(time.ms(100), paging.scroll_activation_delay)
     end)
   end)
 
@@ -378,34 +418,55 @@ describe("Readerpaging module", function()
 
     it("should scroll backward on the first page without crash", function()
       local sample_djvu = "spec/front/unit/data/djvu3spec.djvu"
+      local orig_instance = ReaderUI.instance
+      local tmp_readerui
+      finally(function()
+        if tmp_readerui then
+          tmp_readerui:onExit()
+          tmp_readerui:onClose()
+        end
+        ReaderUI.instance = orig_instance
+      end)
       -- Unsafe second // ReaderUI instance!
       ReaderUI.instance = nil
-      local tmp_readerui = ReaderUI:new({
+      tmp_readerui = ReaderUI:new({
         dimen = Screen:getSize(),
         document = DocumentRegistry:openDocument(sample_djvu),
       })
+      tmp_readerui.paging:onGotoPage(1)
       tmp_readerui.paging:onScrollPanRel(-100)
-      tmp_readerui:onExit()
-      -- Restore the ref to the original ReaderUI instance
-      ReaderUI.instance = readerui
+      assert.are.equal(1, tmp_readerui.paging.current_page)
+      assert.are.equal(1, tmp_readerui.view.page_states[1].page)
     end)
 
     it("should scroll forward on the last page without crash", function()
       local sample_djvu = "spec/front/unit/data/djvu3spec.djvu"
+      local orig_instance = ReaderUI.instance
+      local tmp_readerui
+      finally(function()
+        if tmp_readerui then
+          tmp_readerui:onExit()
+          tmp_readerui:onClose()
+        end
+        ReaderUI.instance = orig_instance
+      end)
       -- Unsafe second // ReaderUI instance!
       ReaderUI.instance = nil
-      local tmp_readerui = ReaderUI:new({
+      tmp_readerui = ReaderUI:new({
         dimen = Screen:getSize(),
         document = DocumentRegistry:openDocument(sample_djvu),
       })
       local tmp_paging = tmp_readerui.paging
-      tmp_paging:onGotoPage(tmp_readerui.document:getPageCount())
+      local last_page = tmp_readerui.document:getPageCount()
+      tmp_paging:onGotoPage(last_page)
       tmp_paging:onScrollPanRel(120)
       tmp_paging:onScrollPanRel(-1)
       tmp_paging:onScrollPanRel(120)
-      tmp_readerui:onExit()
-      -- Restore the ref to the original ReaderUI instance
-      ReaderUI.instance = readerui
+      assert.are.equal(last_page, tmp_paging.current_page)
+      assert.are.equal(
+        last_page,
+        tmp_readerui.view.page_states[#tmp_readerui.view.page_states].page
+      )
     end)
 
     it(
