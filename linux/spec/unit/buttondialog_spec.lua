@@ -2,6 +2,7 @@ describe("ButtonDialog", function()
   local ButtonDialog
   local mock_device
   local UIManager
+  local orig_close
 
   setup(function()
     require("commonrequire")
@@ -18,6 +19,9 @@ describe("ButtonDialog", function()
       end,
       isTouchDevice = function()
         return true
+      end,
+      hasEinkScreen = function()
+        return false
       end,
       hasDPad = function()
         return false
@@ -49,13 +53,13 @@ describe("ButtonDialog", function()
       },
     }
     UIManager = require("ui/uimanager")
+    orig_close = UIManager.close
     package.loaded["device"] = mock_device
 
     package.loaded["ui/widget/buttondialog"] = nil
     ButtonDialog = require("ui/widget/buttondialog")
   end)
 
-  local orig_close = UIManager and UIManager.close
   after_each(function()
     if UIManager and orig_close then
       UIManager.close = orig_close
@@ -282,13 +286,34 @@ describe("ButtonDialog", function()
     )
 
     it("should handle onFocusMove with and without cropping_widget", function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local orig_has_dpad = mock_device.hasDPad
+      local orig_set_dirty = UIManager.setDirty
+      local bb = Blitbuffer.new(600, 800)
+      finally(function()
+        mock_device.hasDPad = orig_has_dpad
+        UIManager.setDirty = orig_set_dirty
+        bb:free()
+      end)
+
+      mock_device.hasDPad = function()
+        return true
+      end
+      UIManager.setDirty = function() end
+
       local dialog_plain = ButtonDialog:new({
-        buttons = { { { text = "Btn", id = "btn" } } },
+        buttons = {
+          { { text = "Btn 1", id = "btn1" } },
+          { { text = "Btn 2", id = "btn2" } },
+        },
       })
-      dialog_plain:onFocusMove({ direction = "south" })
+      assert.is_nil(dialog_plain.cropping_widget)
+      assert.are.same({ x = 1, y = 1 }, dialog_plain.selected)
+      assert.is_true(dialog_plain:onFocusMove({ 0, 1 }))
+      assert.are.same({ x = 1, y = 2 }, dialog_plain.selected)
 
       local many_rows = {}
-      for i = 1, 20 do
+      for i = 1, 30 do
         table.insert(many_rows, {
           { text = "Row " .. i, id = "row" .. i },
         })
@@ -296,7 +321,18 @@ describe("ButtonDialog", function()
       local dialog_scroll = ButtonDialog:new({
         buttons = many_rows,
       })
-      dialog_scroll:onFocusMove({ direction = "south" })
+      assert.is_not_nil(dialog_scroll.cropping_widget)
+      dialog_scroll:paintTo(bb, 0, 0)
+      local scroll_spy = spy.on(dialog_scroll.cropping_widget, "_scrollBy")
+      assert.are.same({ x = 1, y = 1 }, dialog_scroll.selected)
+      assert.are.equal(0, dialog_scroll:getScrolledOffset().y)
+
+      for _ = 1, 20 do
+        assert.is_true(dialog_scroll:onFocusMove({ 0, 1 }))
+      end
+      assert.are.same({ x = 1, y = 21 }, dialog_scroll.selected)
+      assert.spy(scroll_spy).was_called()
+      assert.is_true(dialog_scroll:getScrolledOffset().y > 0)
     end)
   end)
 end)

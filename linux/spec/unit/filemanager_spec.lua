@@ -142,13 +142,17 @@ describe("FileManager module", function()
         dimen = Screen:getSize(),
         root_path = "spec/unit/data",
       })
+      local show_stub = stub(UIManager, "show")
+      finally(function()
+        show_stub:revert()
+        filemanager:onExit()
+      end)
 
       filemanager.clipboard = nil
-
-      -- This should not crash
-      filemanager:pasteFileFromClipboard()
-
-      filemanager:onExit()
+      show_stub:clear()
+      assert.is_nil(filemanager:pasteFileFromClipboard())
+      assert.is_nil(filemanager.clipboard)
+      assert.stub(show_stub).was_not_called()
     end
   )
 
@@ -159,9 +163,17 @@ describe("FileManager module", function()
         dimen = Screen:getSize(),
         root_path = "spec/unit/data",
       })
+      local show_stub = stub(UIManager, "show")
+      finally(function()
+        show_stub:revert()
+        filemanager:onExit()
+      end)
+
       filemanager.selected_files = nil
-      filemanager:deleteSelectedFiles()
-      filemanager:onExit()
+      show_stub:clear()
+      assert.is_nil(filemanager:deleteSelectedFiles())
+      assert.is_nil(filemanager.selected_files)
+      assert.stub(show_stub).was_not_called()
     end
   )
 
@@ -172,9 +184,17 @@ describe("FileManager module", function()
         dimen = Screen:getSize(),
         root_path = "spec/unit/data",
       })
+      local show_stub = stub(UIManager, "show")
+      finally(function()
+        show_stub:revert()
+        filemanager:onExit()
+      end)
+
       filemanager.selected_files = nil
-      filemanager:pasteSelectedFiles(true)
-      filemanager:onExit()
+      show_stub:clear()
+      assert.is_nil(filemanager:pasteSelectedFiles(true))
+      assert.is_nil(filemanager.selected_files)
+      assert.stub(show_stub).was_not_called()
     end
   )
 
@@ -185,16 +205,17 @@ describe("FileManager module", function()
         dimen = Screen:getSize(),
         root_path = "spec/unit/data",
       })
+      local show_stub = stub(UIManager, "show")
+      finally(function()
+        show_stub:revert()
+        filemanager:onExit()
+      end)
+
       filemanager.selected_files = nil
-      local old_show = UIManager.show
-      UIManager.show = function(self, w)
-        if w.close_callback then
-          w.close_callback()
-        end
-      end
-      filemanager:showSelectedFilesList()
-      UIManager.show = old_show
-      filemanager:onExit()
+      show_stub:clear()
+      assert.is_nil(filemanager:showSelectedFilesList())
+      assert.is_nil(filemanager.selected_files)
+      assert.stub(show_stub).was_not_called()
     end
   )
 

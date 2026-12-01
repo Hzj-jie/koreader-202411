@@ -209,9 +209,14 @@ describe("CreDocument unit tests", function()
 
     it("should get cover page image", function()
       local cover = doc:getCoverPageImage()
-      if cover then
-        assert.truthy(cover:getWidth())
-      end
+      finally(function()
+        if cover then
+          cover:free()
+        end
+      end)
+      assert.is_not_nil(cover)
+      assert.are.equal(442, cover:getWidth())
+      assert.are.equal(616, cover:getHeight())
     end)
 
     it("should handle font settings", function()
@@ -240,19 +245,46 @@ describe("CreDocument unit tests", function()
     end)
 
     it("should handle typography and hyphenation settings", function()
+      local cre = require("libs/libkoreader-cre")
+      doc:setTextMainLang("fr")
+      local fr_tag = cre.getTextLangStatus()
+      local fr_dict = doc:getTextMainLangDefaultHyphDictionary()
+      assert.are.equal("fr", fr_tag)
+      assert.is_string(fr_dict)
+
       doc:setTextMainLang("en")
       doc:setTextEmbeddedLangs(true)
       doc:setTextHyphenation(true)
       doc:setTextHyphenationSoftHyphensOnly(false)
       doc:setTextHyphenationForceAlgorithmic(false)
-      doc:getTextMainLangDefaultHyphDictionary()
+      local en_tag = cre.getTextLangStatus()
+      local en_dict = doc:getTextMainLangDefaultHyphDictionary()
+      assert.are.equal("en", en_tag)
+      assert.is_string(en_dict)
+      assert.are_not.equal(fr_dict, en_dict)
+
       doc:setHyphLeftHyphenMin(2)
       doc:setHyphRightHyphenMin(2)
       doc:setTrustSoftHyphens(true)
+      doc:render()
+      assert.is_true(doc:getPageCount() > 0)
     end)
 
     it("should handle spacing and formatting settings", function()
-      doc:setInterlineSpacePercent(120)
+      local orig_smooth = doc._smooth_scaling
+      local orig_nightmode = doc._nightmode_images
+      finally(function()
+        doc:setInterlineSpacePercent(100)
+        doc._smooth_scaling = orig_smooth
+        doc._nightmode_images = orig_nightmode
+        doc:render()
+      end)
+
+      doc:setInterlineSpacePercent(100)
+      doc:render()
+      local base_pages = doc:getPageCount()
+
+      doc:setInterlineSpacePercent(200)
       doc:setWordSpacing({ 90, 75 })
       doc:setWordExpansion(5)
       doc:setCJKWidthScaling(100)
@@ -262,12 +294,31 @@ describe("CreDocument unit tests", function()
       doc:setBlockRenderingFlags(0)
       doc:setImageScaling(true)
       doc:setNightmodeImages(false)
+      doc:render()
+
+      assert.is_true(doc:getPageCount() > base_pages)
+      assert.is_true(doc._smooth_scaling)
+      assert.is_false(doc._nightmode_images)
     end)
 
     it("should handle stylesheets", function()
+      finally(function()
+        doc:setStyleSheet("./data/epub.css", "")
+        doc:render()
+      end)
+
       doc:setStyleSheet("./data/epub.css", "body { font-size: 16px; }")
       doc:setEmbeddedStyleSheet(1)
       doc:setEmbeddedFonts(1)
+      doc:render()
+      local small_pages = doc:getPageCount()
+
+      doc:setStyleSheet(
+        "./data/epub.css",
+        "body, p { font-size: 40px !important; }"
+      )
+      doc:render()
+      assert.is_true(doc:getPageCount() > small_pages)
     end)
 
     it("should handle page margins and dimensions", function()

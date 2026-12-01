@@ -744,122 +744,175 @@ describe("ReaderMenu integration", function()
 
   it("should handle menu search, press menu, and dimensions updates", function()
     local readerui = createReaderUI()
-    local menu = readerui.menu
+    finally(function()
+      if readerui.document then
+        readerui:onExit()
+      end
+      readerui:onClose()
+    end)
 
+    local menu = readerui.menu
     menu:onMenuSearch()
+    assert.is_not_nil(menu.menu_container)
+    assert.is_true(UIManager:isWindowWidget(menu.menu_container))
     menu:closeMenu()
-    menu:onPressMenu()
+    assert.is_nil(menu.menu_container)
+
+    assert.is_true(menu:onPressMenu())
+    assert.is_not_nil(menu.menu_container)
     menu:closeMenu()
+    assert.is_nil(menu.menu_container)
 
     menu:_showMenu()
+    assert.is_not_nil(menu.menu_container)
     menu:onSetDimensions(Screen:getSize())
+    assert.are.same(Screen:getSize(), menu.menu_container.dimen)
     menu:closeMenu()
-
-    readerui:onExit()
-    readerui:onClose()
+    assert.is_nil(menu.menu_container)
   end)
 
   it(
     "should execute filemanager and document settings menu callbacks",
     function()
       local readerui = createReaderUI()
-      local menu = readerui.menu
-
-      if
-        menu.menu_items.filemanager and menu.menu_items.filemanager.callback
-      then
-        local original_onHome = readerui.onHome
-        readerui.onHome = function() end
-        menu.menu_items.filemanager.callback()
-        readerui.onHome = original_onHome
-      end
-
-      if
-        menu.menu_items.reset_document_settings
-        and menu.menu_items.reset_document_settings.callback
-      then
-        menu.menu_items.reset_document_settings.callback()
-        local confirm = UIManager:getTopmostVisibleWidget()
-        UIManager:close(confirm)
-      end
-
-      if
-        menu.menu_items.save_document_settings
-        and menu.menu_items.save_document_settings.callback
-      then
-        menu.menu_items.save_document_settings.callback()
-        local confirm = UIManager:getTopmostVisibleWidget()
-        if confirm and confirm.ok_callback then
-          confirm.ok_callback()
+      local home_stub = stub(readerui, "onHome")
+      local save_default_stub = stub(readerui.menu, "saveDocumentSettingsAsDefault")
+      finally(function()
+        home_stub:revert()
+        save_default_stub:revert()
+        if readerui.document then
+          readerui:onExit()
         end
-        UIManager:close(confirm)
-      end
+        readerui:onClose()
+      end)
 
-      readerui:onExit()
-      readerui:onClose()
+      local menu = readerui.menu
+      menu:setUpdateItemTable()
+      assert.is_table(menu.menu_items.filemanager)
+      assert.is_table(menu.menu_items.reset_document_settings)
+      assert.is_table(menu.menu_items.save_document_settings)
+
+      menu.menu_items.filemanager.callback()
+      assert.stub(home_stub).was_called(1)
+
+      menu.menu_items.reset_document_settings.callback()
+      local reset_confirm = UIManager:getTopmostVisibleWidget()
+      assert.is_not_nil(reset_confirm)
+      assert.are_not.equal(readerui, reset_confirm)
+      assert.is_function(reset_confirm.ok_callback)
+      UIManager:close(reset_confirm)
+
+      menu.menu_items.save_document_settings.callback()
+      local save_confirm = UIManager:getTopmostVisibleWidget()
+      assert.is_not_nil(save_confirm)
+      assert.are_not.equal(readerui, save_confirm)
+      assert.is_function(save_confirm.ok_callback)
+      save_confirm.ok_callback()
+      UIManager:close(save_confirm)
+      assert.stub(save_default_stub).was_called(1)
     end
   )
 
   it(
     "should exercise screensaver and open previous document menu items",
     function()
-      local readerui = createReaderUI()
-      local menu = readerui.menu
-
-      if menu.menu_items.screensaver then
-        local ss_table = menu.menu_items.screensaver.sub_item_table
-        if ss_table then
-          for _, itm in ipairs(ss_table) do
-            if itm.enabled_func then
-              itm:enabled_func()
-            end
-            if itm.checked_func then
-              itm:checked_func()
-            end
-            if itm.callback then
-              pcall(function()
-                itm:callback()
-              end)
-            end
+      local Device = require("device")
+      local orig_supports_ss = Device.supportsScreensaver
+      local orig_ss_type = G_reader_settings:read("screensaver_type")
+      local orig_show_msg = G_reader_settings:read("screensaver_show_message")
+      local readerui
+      local open_last_stub, prev_file_stub
+      finally(function()
+        if open_last_stub then
+          open_last_stub:revert()
+        end
+        if prev_file_stub then
+          prev_file_stub:revert()
+        end
+        Device.supportsScreensaver = orig_supports_ss
+        package.loaded["ui/elements/screensaver_menu"] = nil
+        if orig_ss_type == nil then
+          G_reader_settings:delete("screensaver_type")
+        else
+          G_reader_settings:save("screensaver_type", orig_ss_type)
+        end
+        if orig_show_msg == nil then
+          G_reader_settings:delete("screensaver_show_message")
+        else
+          G_reader_settings:save("screensaver_show_message", orig_show_msg)
+        end
+        if readerui then
+          if readerui.document then
+            readerui:onExit()
           end
+          readerui:onClose()
         end
-      end
+      end)
 
-      if menu.menu_items.open_previous_document then
-        local prev_item = menu.menu_items.open_previous_document
-        if prev_item.text_func then
-          prev_item:text_func()
-        end
-        if prev_item.enabled_func then
-          prev_item:enabled_func()
-        end
-        if prev_item.callback then
-          local orig = readerui.onOpenLastDoc
-          readerui.onOpenLastDoc = function() end
-          prev_item.callback()
-          readerui.onOpenLastDoc = orig
-        end
-        if prev_item.hold_callback then
-          prev_item.hold_callback()
-          local confirm = UIManager:getTopmostVisibleWidget()
-          UIManager:close(confirm)
-        end
+      Device.supportsScreensaver = function()
+        return true
       end
+      package.loaded["ui/elements/screensaver_menu"] = nil
 
-      readerui:onExit()
-      readerui:onClose()
+      readerui = createReaderUI()
+      local menu = readerui.menu
+      open_last_stub = stub(readerui, "onOpenLastDoc")
+      prev_file_stub = stub(
+        menu,
+        "getPreviousFile",
+        "spec/front/unit/data/leaves.epub"
+      )
+      menu:setUpdateItemTable()
+
+      local ss_menu = assert(menu.menu_items.screensaver)
+      local ss_table = assert(ss_menu.sub_item_table)
+      assert.is_true(#ss_table >= 2)
+      local wallpaper_radio = ss_table[1].sub_item_table[2]
+      wallpaper_radio.callback()
+      assert.is_true(wallpaper_radio.checked_func())
+      assert.are.equal(
+        "document_cover",
+        G_reader_settings:read("screensaver_type")
+      )
+
+      local msg_toggle = ss_table[2].sub_item_table[1]
+      local msg_before = msg_toggle.checked_func()
+      assert.is_boolean(msg_before)
+      msg_toggle.callback()
+      assert.are.equal(not msg_before, msg_toggle.checked_func())
+
+      local prev_item = assert(menu.menu_items.open_previous_document)
+      assert.is_string(prev_item:text_func())
+      assert.is_true(prev_item:enabled_func())
+      prev_item.callback()
+      assert.stub(open_last_stub).was_called(1)
+
+      prev_item.hold_callback()
+      local confirm = UIManager:getTopmostVisibleWidget()
+      assert.is_not_nil(confirm)
+      assert.are_not.equal(readerui, confirm)
+      assert.is_function(confirm.ok_callback)
+      UIManager:close(confirm)
     end
   )
 
   it(
     "should register key events for devices with few keys or standard keyboard",
     function()
-      local readerui = createReaderUI()
-      local menu = readerui.menu
-
       local Device = require("device")
       local old_keys = Device.hasKeys
       local old_few = Device.hasFewKeys
+      local readerui = createReaderUI()
+      finally(function()
+        Device.hasKeys = old_keys
+        Device.hasFewKeys = old_few
+        if readerui.document then
+          readerui:onExit()
+        end
+        readerui:onClose()
+      end)
+
+      local menu = readerui.menu
       Device.hasKeys = function()
         return true
       end
@@ -867,15 +920,13 @@ describe("ReaderMenu integration", function()
         return true
       end
       menu:registerKeyEvents()
+      assert.are.same({ { { "Menu", "Right" } } }, menu.key_events.PressMenu)
+
       Device.hasFewKeys = function()
         return false
       end
       menu:registerKeyEvents()
-      Device.hasKeys = old_keys
-      Device.hasFewKeys = old_few
-
-      readerui:onExit()
-      readerui:onClose()
+      assert.are.same({ { "Menu" } }, menu.key_events.PressMenu)
     end
   )
 
