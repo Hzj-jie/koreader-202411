@@ -216,17 +216,24 @@ describe("AutoFrontlight widget tests", function()
 
   it("skips action when UIManager.DeviceIdling is true", function()
     local orig_idling = UIManager.DeviceIdling
-    UIManager.DeviceIdling = true
     finally(function()
       UIManager.DeviceIdling = orig_idling
     end)
 
-    Device:getPowerDevice():turnOffFrontlight()
+    -- Establish a bright baseline (last_brightness == 3, frontlight off)
+    -- so dark ambient (0) differs from last_brightness and only DeviceIdling skips it.
+    setAmbientBrightnessAndRun(3)
     assertFrontlightLevel(0)
+    assert.are.equal(3, AutoFrontlight.last_brightness)
 
-    -- In dark environment, AutoFrontlight would normally turn frontlight on to level 2.
-    -- When DeviceIdling is true, it skips action and leaves frontlight off.
+    UIManager.DeviceIdling = true
     setAmbientBrightnessAndRun(0)
     assertFrontlightLevel(0)
+    assert.are.equal(3, AutoFrontlight.last_brightness)
+
+    UIManager.DeviceIdling = false
+    setAmbientBrightnessAndRun(0)
+    assertFrontlightLevel(2)
+    assert.are.equal(0, AutoFrontlight.last_brightness)
   end)
 end)
