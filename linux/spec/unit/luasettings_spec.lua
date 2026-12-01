@@ -152,4 +152,44 @@ describe("luasettings module", function()
     Notification.notify:revert()
     os.remove(test_file)
   end)
+
+  it("should fall back to an empty table when settings file is corrupted or non-table", function()
+    local LuaSettings = require("frontend/luasettings")
+    local DataStorage = require("datastorage")
+    local test_file = DataStorage:getSettingsDir() .. "/corrupt_luasettings_test.lua"
+
+    finally(function()
+      os.remove(test_file)
+    end)
+
+    local function write_raw(content)
+      local f = assert(io.open(test_file, "w"))
+      f:write(content)
+      f:close()
+    end
+
+    for _, payload in ipairs({
+      "not valid lua @@",
+      "return 123",
+      'return "corrupted"',
+      "return true",
+      "return nil",
+    }) do
+      write_raw(payload)
+      local data, loaded = LuaSettings:load(test_file)
+      assert.are.same({}, data)
+      assert.is_false(loaded)
+
+      local s = LuaSettings:open(test_file)
+      assert.is_nil(s:read("k"))
+      s:save("k", "v")
+      s:flush()
+      assert.are.equal("v", LuaSettings:open(test_file):read("k"))
+    end
+
+    write_raw("return { a = 1 }")
+    local data, loaded = LuaSettings:load(test_file)
+    assert.are.same({ a = 1 }, data)
+    assert.is_true(loaded)
+  end)
 end)
