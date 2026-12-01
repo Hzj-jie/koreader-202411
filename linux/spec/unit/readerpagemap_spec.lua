@@ -342,7 +342,11 @@ describe("ReaderPageMap module", function()
 
     it("should handle page list dialog and selection", function()
       local readerui = createReaderUI()
+      local goto_spy
       finally(function()
+        if goto_spy then
+          goto_spy:revert()
+        end
         if readerui.pagemap.pagelist_menu then
           UIManager:close(readerui.pagemap.pagelist_menu)
         end
@@ -355,10 +359,7 @@ describe("ReaderPageMap module", function()
       local list_container = pagemap.pagelist_menu
       assert.is_not_nil(list_container)
       local pl_menu = list_container[1]
-      local goto_spy = spy.on(readerui.rolling, "onGotoXPointer")
-      finally(function()
-        goto_spy:revert()
-      end)
+      goto_spy = spy.on(readerui.rolling, "onGotoXPointer")
       pl_menu:onMenuChoice({ xpointer = "/1", page = 1 })
       assert.spy(goto_spy).was_called_with(match.ref(readerui.rolling), "/1")
       pagemap.refresh()
