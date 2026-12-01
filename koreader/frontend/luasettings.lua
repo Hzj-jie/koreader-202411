@@ -25,7 +25,7 @@ function LuaSettings:load(file_path)
     return {}, false
   end
   local ok, stored = pcall(dofile, file_path)
-  if ok and stored then
+  if ok and type(stored) == "table" then
     return stored, true
   end
   logger.warn("LuaSettings: Failed reading", file_path, ", probably corrupted.")
