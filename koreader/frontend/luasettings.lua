@@ -9,6 +9,13 @@ local util = require("util")
 
 local LuaSettings = {}
 
+local function isFiniteNumber(v)
+  return type(v) == "number"
+    and v == v
+    and v ~= math.huge
+    and v ~= -math.huge
+end
+
 function LuaSettings:extend(o)
   o = o or {}
   setmetatable(o, self)
@@ -276,6 +283,61 @@ function LuaSettings:fileAttribute()
     return lfs.attributes(self.file)
   end
   return nil
+end
+
+--[[-- Validates `dest` recursively against the key-value types of `sample`.
+
+Modifies `dest` in-place when `dest` is a table (preserving keys not in
+`sample`), or creates a new table when `dest` is missing or not a table, and
+returns `dest`. Missing or mismatched subtables are deep-copied so mutating
+`dest` never mutates `sample`.
+--]]
+function LuaSettings.checkSchema(dest, sample)
+  assert(
+    type(sample) == "table",
+    "LuaSettings.checkSchema sample must be a table"
+  )
+  if type(dest) ~= "table" then
+    if dest ~= nil then
+      logger.warn(
+        "LuaSettings.checkSchema: unexpected container type",
+        type(dest),
+        "expected table"
+      )
+    end
+    dest = {}
+  end
+  for k, sv in pairs(sample) do
+    local sv_type = type(sv)
+    if sv_type == "table" then
+      dest[k] = LuaSettings.checkSchema(dest[k], sv)
+    else
+      if sv_type == "number" then
+        assert(
+          isFiniteNumber(sv),
+          "LuaSettings.checkSchema sample number must be finite"
+        )
+      end
+      local dv = dest[k]
+      local dv_type = type(dv)
+      if
+        dv_type ~= sv_type
+        or (sv_type == "number" and not isFiniteNumber(dv))
+      then
+        if dv ~= nil then
+          logger.warn(
+            "LuaSettings.checkSchema: unexpected value type for key",
+            k,
+            dv_type,
+            "expected",
+            sv_type
+          )
+        end
+        dest[k] = sv
+      end
+    end
+  end
+  return dest
 end
 
 return LuaSettings
