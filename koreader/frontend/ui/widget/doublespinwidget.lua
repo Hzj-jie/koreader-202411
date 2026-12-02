@@ -334,7 +334,7 @@ function DoubleSpinWidget:update(
     self.movable:setMovedOffset(prev_movable_offset)
   end
   self:refocusWidget()
-  self:setDirty()
+  self:scheduleRepaint()
 end
 
 function DoubleSpinWidget:hasMoved()

@@ -248,7 +248,8 @@ function RadioButtonWidget:update()
     self.colorful = false
   end
 
-  self:setDirty(self.colorful and "full" or "ui")
+  self._refresh_mode = self.colorful and "full" or nil
+  self:scheduleRepaint()
 end
 
 function RadioButtonWidget:getButtonIndex(provider)
@@ -266,9 +267,8 @@ function RadioButtonWidget:hasMoved()
   return offset.x ~= 0 or offset.y ~= 0
 end
 
-function RadioButtonWidget:onShow()
-  self:setDirty(self.colorful and "full" or "ui")
-  return true
+function RadioButtonWidget:onClose()
+  self._refresh_mode = nil
 end
 
 function RadioButtonWidget:onTapClose(arg, ges_ev)

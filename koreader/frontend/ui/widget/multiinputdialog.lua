@@ -255,9 +255,7 @@ function MultiInputDialog:init()
     end
   end
 
-  self:setDirty(function()
-    return "ui", self.dialog_frame.dimen
-  end)
+  self:scheduleRepaint()
 end
 
 function MultiInputDialog:getFields()
@@ -272,9 +270,7 @@ function MultiInputDialog:onSwitchFocus(inputbox)
   -- unfocus current inputbox and close its existing keyboard
   self:_closeKeyboard()
 
-  UIManager:setDirty(nil, function()
-    return "ui", self.dialog_frame.dimen
-  end)
+  UIManager:setDirty(nil, "ui", self:dirtyRegion())
 
   -- focus new inputbox
   self._input_widget = inputbox

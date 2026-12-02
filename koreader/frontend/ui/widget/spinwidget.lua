@@ -282,7 +282,7 @@ function SpinWidget:update(numberpicker_value, numberpicker_value_index)
     self.movable:setMovedOffset(prev_movable_offset)
   end
   self:refocusWidget()
-  self:setDirty()
+  self:scheduleRepaint()
 end
 
 -- This is almost the same functionality as in InputDialog, except positioning

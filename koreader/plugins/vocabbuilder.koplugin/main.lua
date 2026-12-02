@@ -724,7 +724,9 @@ function WordInfoDialog:setTitle(title)
 end
 
 function WordInfoDialog:onShow()
-  self:setDirty("flashui")
+  self:setDirty(function()
+    return "flashui"
+  end)
 end
 
 function WordInfoDialog:onExit()

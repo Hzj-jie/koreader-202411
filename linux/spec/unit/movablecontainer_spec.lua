@@ -1497,7 +1497,16 @@ describe("MovableContainer widget", function()
         UIManager:clearRenderStack()
         local movable = widget[1][1]
         movable:setMovedOffset(Geom:new({ x = 0, y = -120 }))
+        local set_dirty_spy = spy.on(UIManager, "setDirty")
+        finally(function()
+          set_dirty_spy:revert()
+        end)
         UIManager:show(widget)
+        assert.spy(set_dirty_spy).was_called_with(
+          match.is_ref(UIManager),
+          match.is_ref(widget),
+          match.is_function()
+        )
         UIManager:_repaintDirtyWidgets()
         scheduled = {}
         UIManager:_refreshScreen()

@@ -133,37 +133,52 @@ describe("RadioButtonWidget", function()
   end)
 
   describe("lifecycle and tap close", function()
-    it("should handle onShow mode setDirty without closure and onTapClose", function()
+    it("uses _refresh_mode and onClose reset instead of onShow setDirty", function()
       local Blitbuffer = require("ffi/blitbuffer")
+      local Device = require("device")
+      local Screen = Device.screen
       local bb = Blitbuffer.new(600, 800)
-      local dirty_calls = {}
-      UIManager.setDirty = function(_, w, mode, region)
-        table.insert(dirty_calls, { widget = w, mode = mode, region = region })
+      local set_dirty_calls = 0
+      UIManager.setDirty = function()
+        set_dirty_calls = set_dirty_calls + 1
       end
       local closed = false
       UIManager.close = function()
         closed = true
       end
+      local orig_is_color = Screen.isColorEnabled
+      local orig_kaleido = Device.hasKaleidoWfm
       finally(function()
+        Screen.isColorEnabled = orig_is_color
+        Device.hasKaleidoWfm = orig_kaleido
         UIManager._window_stack = {}
         bb:free()
       end)
+
+      assert.is_nil(RadioButtonWidget.onShow)
 
       local buttons = { { { text = "Choice", provider = "c" } } }
       local widget = RadioButtonWidget:new({
         title_text = "Lifecycle Test",
         radio_buttons = buttons,
       })
+      assert.are.equal(0, set_dirty_calls)
+      assert.are.equal("ui", widget:refreshMode())
 
-      assert.is_nil(RadioButtonWidget.onClose)
-      table.insert(UIManager._window_stack, { x = 0, y = 0, widget = widget })
-      dirty_calls = {}
-      assert.is_true(widget:onShow())
-      assert.are.equal(1, #dirty_calls)
-      assert.are.equal(widget, dirty_calls[1].widget)
-      assert.are.equal("ui", dirty_calls[1].mode)
-      assert.is_nil(dirty_calls[1].region)
-      UIManager._window_stack = {}
+      Screen.isColorEnabled = function()
+        return true
+      end
+      Device.hasKaleidoWfm = function()
+        return true
+      end
+      local color_widget = RadioButtonWidget:new({
+        title_text = "Color Test",
+        radio_buttons = buttons,
+        colorful = true,
+      })
+      assert.are.equal("full", color_widget:refreshMode())
+      color_widget:onClose()
+      assert.are.equal("ui", color_widget:refreshMode())
 
       widget:paintTo(bb, 0, 0)
       local moved = widget.movable:getMovedDimen()

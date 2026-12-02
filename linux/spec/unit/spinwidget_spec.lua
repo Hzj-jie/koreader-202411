@@ -249,12 +249,12 @@ describe("SpinWidget", function()
       assert.are.equal(30, offset.y)
     end)
 
-    it("should update via bare setDirty and handle onTapClose", function()
+    it("should update via scheduleRepaint and handle onTapClose", function()
       local Blitbuffer = require("ffi/blitbuffer")
       local bb = Blitbuffer.new(600, 800)
-      local dirty_args = {}
-      UIManager.setDirty = function(_, widget, mode, region)
-        table.insert(dirty_args, { widget = widget, mode = mode, region = region })
+      local set_dirty_calls = 0
+      UIManager.setDirty = function()
+        set_dirty_calls = set_dirty_calls + 1
       end
       local closed = false
       UIManager.close = function()
@@ -262,6 +262,7 @@ describe("SpinWidget", function()
       end
       finally(function()
         UIManager._window_stack = {}
+        UIManager._dirty = {}
         bb:free()
       end)
 
@@ -274,11 +275,11 @@ describe("SpinWidget", function()
       assert.is_nil(SpinWidget.onClose)
 
       table.insert(UIManager._window_stack, { x = 0, y = 0, widget = spin })
+      UIManager._dirty = {}
       spin:update(2)
-      assert.are.equal(1, #dirty_args)
-      assert.are.equal(spin, dirty_args[1].widget)
-      assert.is_nil(dirty_args[1].mode)
-      assert.is_nil(dirty_args[1].region)
+      assert.are.equal(0, set_dirty_calls)
+      assert.is_true(UIManager._dirty[spin])
+      UIManager._dirty = {}
       UIManager._window_stack = {}
 
       -- Pre-paint tap closes instead of hitting (0, 0) default Geom.

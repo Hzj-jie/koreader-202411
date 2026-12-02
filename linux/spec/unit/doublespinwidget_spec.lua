@@ -199,12 +199,12 @@ describe("DoubleSpinWidget", function()
       assert.are.equal(25, offset.y)
     end)
 
-    it("should update via bare setDirty and handle onTapClose", function()
+    it("should update via scheduleRepaint and handle onTapClose", function()
       local Blitbuffer = require("ffi/blitbuffer")
       local bb = Blitbuffer.new(600, 800)
-      local dirty_args = {}
-      UIManager.setDirty = function(_, widget, mode, region)
-        table.insert(dirty_args, { widget = widget, mode = mode, region = region })
+      local set_dirty_calls = 0
+      UIManager.setDirty = function()
+        set_dirty_calls = set_dirty_calls + 1
       end
       local closed = false
       UIManager.close = function()
@@ -212,6 +212,7 @@ describe("DoubleSpinWidget", function()
       end
       finally(function()
         UIManager._window_stack = {}
+        UIManager._dirty = {}
         bb:free()
       end)
 
@@ -225,11 +226,11 @@ describe("DoubleSpinWidget", function()
       assert.is_nil(DoubleSpinWidget.onClose)
 
       table.insert(UIManager._window_stack, { x = 0, y = 0, widget = dspin })
+      UIManager._dirty = {}
       dspin:update(3, 4)
-      assert.are.equal(1, #dirty_args)
-      assert.are.equal(dspin, dirty_args[1].widget)
-      assert.is_nil(dirty_args[1].mode)
-      assert.is_nil(dirty_args[1].region)
+      assert.are.equal(0, set_dirty_calls)
+      assert.is_true(UIManager._dirty[dspin])
+      UIManager._dirty = {}
       UIManager._window_stack = {}
 
       dspin:paintTo(bb, 0, 0)

@@ -957,7 +957,9 @@ function DictQuickLookup:onClose()
 end
 
 function DictQuickLookup:onShow()
-  self:setDirty("flashui")
+  self:setDirty(function()
+    return "flashui"
+  end)
   return true
 end
 
