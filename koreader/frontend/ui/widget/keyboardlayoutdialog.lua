@@ -200,7 +200,7 @@ function KeyboardLayoutDialog:onFocusMove(args)
         grid_row.top < offset_y
         or grid_row.bottom >= offset_y + self.scroll_container:getCropRegion().h
       then
-        self.scroll_container:_scrollBy(0, grid_row.top - offset_y, true)
+        self.scroll_container:scrollBy(0, grid_row.top - offset_y, true)
       end
     end
   end

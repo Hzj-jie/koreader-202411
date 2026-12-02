@@ -220,8 +220,8 @@ describe("ScrollableContainer module", function()
     })
     container:initState()
 
-    -- Test _scrollBy and setScrolledOffset
-    container:_scrollBy(50, 50)
+    -- Test scrollBy and setScrolledOffset
+    container:scrollBy(50, 50)
     assert.is_table(container:getScrolledOffset())
     container:setScrolledOffset({ x = 10, y = 10 })
     assert.are.equal(10, container._scroll_offset_x)
@@ -463,18 +463,18 @@ describe("ScrollableContainer module", function()
       assert.is_not_nil(container.step_scroll_grid)
 
       -- Scroll down with step grid
-      container:_scrollBy(0, 150, true)
+      container:scrollBy(0, 150, true)
       -- Scroll up with step grid
-      container:_scrollBy(0, -150, true)
+      container:scrollBy(0, -150, true)
 
       -- Overflow top repeatedly
       container._scroll_offset_y = 0
-      container:_scrollBy(0, -50, true)
+      container:scrollBy(0, -50, true)
       assert.are.equal(0, container._scroll_offset_y)
 
       -- Overflow bottom repeatedly
       container._scroll_offset_y = container._max_scroll_offset_y
-      container:_scrollBy(0, 50, true)
+      container:scrollBy(0, 50, true)
       assert.are.equal(
         container._max_scroll_offset_y,
         container._scroll_offset_y
@@ -485,14 +485,14 @@ describe("ScrollableContainer module", function()
         return true
       end)
       local old_x = container._scroll_offset_x
-      container:_scrollBy(10, 0)
+      container:scrollBy(10, 0)
       mirrored_stub:revert()
     end
   )
 
   describe("Defect verifications", function()
     it(
-      "should ensure _scrollBy does not crash on first_row.bottom when first row starts at top > 0",
+      "should ensure scrollBy does not crash on first_row.bottom when first row starts at top > 0",
       function()
         local content = createContent(200, 300)
         local step_grid = {
@@ -510,7 +510,7 @@ describe("ScrollableContainer module", function()
         container:initState()
         container._scroll_offset_y = 50
         assert.has_no.errors(function()
-          container:_scrollBy(0, -100, true)
+          container:scrollBy(0, -100, true)
         end)
       end
     )
@@ -595,7 +595,7 @@ describe("ScrollableContainer module", function()
         assert.are.equal(300, container._scroll_offset_y)
 
         -- PanRelease and HoldRelease also snap to row boundaries.
-        container:_scrollBy(0, -300, true)
+        container:scrollBy(0, -300, true)
         container:onScrollablePan(
           nil,
           { pos = Geom:new({ x = 50, y = 50 }), relative = { x = 0, y = -62 } }

@@ -213,7 +213,7 @@ function ScrollableContainer:initState()
         end
       end
       -- Ensure we anchor on the scroll step grid
-      self:_scrollBy(0, 0, true)
+      self:scrollBy(0, 0, true)
     end
     self:_hideTruncatedGridItemsIfRequested()
     self:_updateScrollBars()
@@ -263,7 +263,7 @@ function ScrollableContainer:scrollToRatio(ratio_x, ratio_y)
     self._scroll_offset_x =
       Math.round(math.max(0, math.min(target_x, self._max_scroll_offset_x)))
   end
-  self:_scrollBy(0, dy) -- get the additional work done
+  self:scrollBy(0, dy) -- get the additional work done
 end
 
 function ScrollableContainer:_getStepScrollRowAtY(y, check_below)
@@ -294,7 +294,7 @@ function ScrollableContainer:_hideTruncatedGridItemsIfRequested()
   end
 end
 
-function ScrollableContainer:_scrollBy(dx, dy, ensure_scroll_steps)
+function ScrollableContainer:scrollBy(dx, dy, ensure_scroll_steps)
   dx = Math.round(dx)
   dy = Math.round(dy)
   if BD.mirroredUILayout() then
@@ -611,41 +611,41 @@ function ScrollableContainer:onScrollableSwipe(_, ges)
   if self.swipe_full_view then
     -- Swipe by a full visible area, no matter the swipe distance
     if direction == "north" then
-      self:_scrollBy(0, self._crop_h, true)
+      self:scrollBy(0, self._crop_h, true)
     elseif direction == "south" then
-      self:_scrollBy(0, -self._crop_h, true)
+      self:scrollBy(0, -self._crop_h, true)
     elseif direction == "east" then
-      self:_scrollBy(-self._crop_w, 0, true)
+      self:scrollBy(-self._crop_w, 0, true)
     elseif direction == "west" then
-      self:_scrollBy(self._crop_w, 0, true)
+      self:scrollBy(self._crop_w, 0, true)
     elseif direction == "northeast" then
-      self:_scrollBy(-self._crop_w, self._crop_h, true)
+      self:scrollBy(-self._crop_w, self._crop_h, true)
     elseif direction == "northwest" then
-      self:_scrollBy(self._crop_w, self._crop_h, true)
+      self:scrollBy(self._crop_w, self._crop_h, true)
     elseif direction == "southeast" then
-      self:_scrollBy(-self._crop_w, -self._crop_h, true)
+      self:scrollBy(-self._crop_w, -self._crop_h, true)
     elseif direction == "southwest" then
-      self:_scrollBy(self._crop_w, -self._crop_h, true)
+      self:scrollBy(self._crop_w, -self._crop_h, true)
     end
   else
     local distance = ges.distance
     local sq_distance = math.floor(math.sqrt(distance * distance / 2))
     if direction == "north" then
-      self:_scrollBy(0, distance, true)
+      self:scrollBy(0, distance, true)
     elseif direction == "south" then
-      self:_scrollBy(0, -distance, true)
+      self:scrollBy(0, -distance, true)
     elseif direction == "east" then
-      self:_scrollBy(-distance, 0, true)
+      self:scrollBy(-distance, 0, true)
     elseif direction == "west" then
-      self:_scrollBy(distance, 0, true)
+      self:scrollBy(distance, 0, true)
     elseif direction == "northeast" then
-      self:_scrollBy(-sq_distance, sq_distance, true)
+      self:scrollBy(-sq_distance, sq_distance, true)
     elseif direction == "northwest" then
-      self:_scrollBy(sq_distance, sq_distance, true)
+      self:scrollBy(sq_distance, sq_distance, true)
     elseif direction == "southeast" then
-      self:_scrollBy(-sq_distance, -sq_distance, true)
+      self:scrollBy(-sq_distance, -sq_distance, true)
     elseif direction == "southwest" then
-      self:_scrollBy(sq_distance, -sq_distance, true)
+      self:scrollBy(sq_distance, -sq_distance, true)
     end
   end
   return true
@@ -713,7 +713,7 @@ function ScrollableContainer:onScrollableHoldRelease(_, ges)
     end
     self._scroll_relative_x = ges.pos.x - self._scroll_relative_x
     self._scroll_relative_y = ges.pos.y - self._scroll_relative_y
-    self:_scrollBy(-self._scroll_relative_x, -self._scroll_relative_y)
+    self:scrollBy(-self._scroll_relative_x, -self._scroll_relative_y)
     self._scroll_relative_x = nil
     self._scroll_relative_y = nil
     return true
@@ -746,7 +746,7 @@ function ScrollableContainer:onScrollablePanRelease(_, ges)
   end
   logger.dbg("ScrollableContainer:onScrollablePanRelease", ges)
   if self._scrolling then
-    self:_scrollBy(-self._scroll_relative_x, -self._scroll_relative_y)
+    self:scrollBy(-self._scroll_relative_x, -self._scroll_relative_y)
     self._scrolling = false
     self._scroll_relative_x = nil
     self._scroll_relative_y = nil
@@ -767,7 +767,7 @@ function ScrollableContainer:onScrollPageUp()
   if not self._is_scrollable then
     return false
   end
-  self:_scrollBy(0, -self._crop_h, true)
+  self:scrollBy(0, -self._crop_h, true)
   self:_notifyParentOfPageScroll()
   return true
 end
@@ -776,7 +776,7 @@ function ScrollableContainer:onScrollPageDown()
   if not self._is_scrollable then
     return false
   end
-  self:_scrollBy(0, self._crop_h, true)
+  self:scrollBy(0, self._crop_h, true)
   self:_notifyParentOfPageScroll()
   return true
 end

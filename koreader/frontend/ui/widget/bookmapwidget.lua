@@ -1317,7 +1317,7 @@ function BookMapWidget:update()
     if top_y > 0 then
       self.scroll_container:initState() -- anticipate this (otherwise delayed and done at :paintTo() time)
       if self.scroll_container._is_scrollable then
-        self.scroll_container:_scrollBy(0, top_y)
+        self.scroll_container:scrollBy(0, top_y)
       end
     end
   end
@@ -1674,7 +1674,7 @@ function BookMapWidget:onScrollPageUp()
   if row then
     to_keep = row_h - (scroll_offset_y - row_y)
   end
-  self.scroll_container:_scrollBy(0, -(self.crop_height - to_keep))
+  self.scroll_container:scrollBy(0, -(self.crop_height - to_keep))
   return true
 end
 
@@ -1683,9 +1683,9 @@ function BookMapWidget:onScrollPageDown()
   local scroll_offset_y = self.scroll_container._scroll_offset_y
   local row, __, row_y = self:getVGroupRowAtY(self.crop_height)
   if row then
-    self.scroll_container:_scrollBy(0, row_y - scroll_offset_y)
+    self.scroll_container:scrollBy(0, row_y - scroll_offset_y)
   else
-    self.scroll_container:_scrollBy(0, self.crop_height)
+    self.scroll_container:scrollBy(0, self.crop_height)
   end
   return true
 end
@@ -1694,7 +1694,7 @@ function BookMapWidget:onScrollRowUp()
   local scroll_offset_y = self.scroll_container._scroll_offset_y
   local row, __, row_y = self:getVGroupRowAtY(-1)
   if row then
-    self.scroll_container:_scrollBy(0, row_y - scroll_offset_y)
+    self.scroll_container:scrollBy(0, row_y - scroll_offset_y)
   end
   return true
 end
@@ -1703,7 +1703,7 @@ function BookMapWidget:onScrollRowDown()
   local scroll_offset_y = self.scroll_container._scroll_offset_y
   local row, __, row_y, row_h = self:getVGroupRowAtY(0)
   if row then
-    self.scroll_container:_scrollBy(0, row_y + row_h - scroll_offset_y)
+    self.scroll_container:scrollBy(0, row_y + row_h - scroll_offset_y)
   end
   return true
 end

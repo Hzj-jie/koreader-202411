@@ -309,7 +309,7 @@ function ButtonDialog:onFocusMove(args)
         - self.top_to_content_offset
       -- NOTE: The final argument ensures we'll always keep the neighboring item visible.
       --       (i.e., the top/bottom of the scrolled view is actually the previous/next item).
-      self.scroll_container:_scrollBy(0, button_y_offset, true)
+      self.scroll_container:scrollBy(0, button_y_offset, true)
     end
   end
 
