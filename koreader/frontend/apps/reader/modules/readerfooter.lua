@@ -11,6 +11,7 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
 local LeftContainer = require("ui/widget/container/leftcontainer")
 local LineWidget = require("ui/widget/linewidget")
+local LuaSettings = require("luasettings")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
 local ProgressWidget = require("ui/widget/progresswidget")
 local RightContainer = require("ui/widget/container/rightcontainer")
@@ -550,7 +551,10 @@ local DEFAULT_SETTINGS = {
 }
 
 function ReaderFooter:init()
-  self.settings = G_reader_settings:readTableRef("footer", DEFAULT_SETTINGS)
+  self.settings = LuaSettings.checkSchema(
+    G_reader_settings:readTableRef("footer"),
+    DEFAULT_SETTINGS
+  )
 
   self.additional_footer_content = {} -- array, where additional header content can be inserted.
 
@@ -572,6 +576,9 @@ function ReaderFooter:init()
   self.mode_nb = 0
 
   local handled_modes = {}
+  if type(self.settings.order) ~= "table" then
+    self.settings.order = nil
+  end
   if self.settings.order then
     -- Start filling self.mode_index from what's been ordered by the user and saved
     for i = 0, #self.settings.order do
