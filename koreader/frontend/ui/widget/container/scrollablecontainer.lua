@@ -214,6 +214,13 @@ function ScrollableContainer:initState()
       self.step_scroll_grid = self.step_scroll_grid_func()
     end
     if self.step_scroll_grid then
+      local max_row = self:_getStepScrollRowAtY(self._max_scroll_offset_y, true)
+      if max_row and self._max_scroll_offset_y > max_row.top then
+        local next_row = self:_getStepScrollRowAtY(max_row.bottom + 1, true)
+        if next_row then
+          self._max_scroll_offset_y = next_row.top
+        end
+      end
       -- Ensure we anchor on the scroll step grid
       self:_scrollBy(0, 0, true)
     end
@@ -223,11 +230,14 @@ function ScrollableContainer:initState()
 end
 
 function ScrollableContainer:getCropRegion()
+  if not self._is_scrollable then
+    return self:getSize():copy()
+  end
   return Geom:new({
     x = self:getSize().x + self._crop_dx,
     y = self:getSize().y,
     w = self._crop_w,
-    h = self._crop_h,
+    h = self._crop_h_limited or self._crop_h,
   })
 end
 
@@ -249,27 +259,20 @@ function ScrollableContainer:_updateScrollBars()
 end
 
 function ScrollableContainer:scrollToRatio(ratio_x, ratio_y)
+  local dx, dy = 0, 0
   if ratio_y then
-    local dy = ratio_y * (self._max_scroll_offset_y + self._crop_h)
-    self._scroll_offset_y = dy - Math.round(self._crop_h / 2)
-    if self._scroll_offset_y < 0 then
-      self._scroll_offset_y = 0
-    end
-    if self._scroll_offset_y > self._max_scroll_offset_y then
-      self._scroll_offset_y = self._max_scroll_offset_y
-    end
+    local target_y = ratio_y * (self._max_scroll_offset_y + self._crop_h)
+      - Math.round(self._crop_h / 2)
+    target_y = math.max(0, math.min(target_y, self._max_scroll_offset_y))
+    dy = target_y - self._scroll_offset_y
   end
   if ratio_x then
-    local dx = ratio_x * (self._max_scroll_offset_x + self._crop_w)
-    self._scroll_offset_x = dx - Math.round(self._crop_w / 2)
-    if self._scroll_offset_x < 0 then
-      self._scroll_offset_x = 0
-    end
-    if self._scroll_offset_x > self._max_scroll_offset_x then
-      self._scroll_offset_x = self._max_scroll_offset_x
-    end
+    local target_x = ratio_x * (self._max_scroll_offset_x + self._crop_w)
+      - Math.round(self._crop_w / 2)
+    target_x = math.max(0, math.min(target_x, self._max_scroll_offset_x))
+    dx = target_x - self._scroll_offset_x
   end
-  self:_scrollBy(0, 0) -- get the additional work done
+  self:_scrollBy(dx, dy) -- get the additional work done
 end
 
 function ScrollableContainer:_getStepScrollRowAtY(y, check_below)
@@ -292,7 +295,10 @@ function ScrollableContainer:_hideTruncatedGridItemsIfRequested()
     local new_bottom_row, new_bottom_row_fully_visible =
       self:_getStepScrollRowAtY(self._scroll_offset_y + self._crop_h - 1, false)
     if new_bottom_row and not new_bottom_row_fully_visible then
-      self._crop_h_limited = new_bottom_row.top - self._scroll_offset_y
+      local limit = new_bottom_row.top - self._scroll_offset_y
+      if limit > 0 then
+        self._crop_h_limited = limit
+      end
     end
   end
 end
@@ -395,6 +401,24 @@ function ScrollableContainer:_scrollBy(dx, dy, ensure_scroll_steps)
     -- Free scrolling
     self._scroll_offset_x = self._scroll_offset_x + dx
     self._scroll_offset_y = self._scroll_offset_y + dy
+    if self.step_scroll_grid then
+      local clamped_y =
+        math.max(0, math.min(self._scroll_offset_y, self._max_scroll_offset_y))
+      local row = self:_getStepScrollRowAtY(clamped_y, true)
+      if row and clamped_y > row.top then
+        if clamped_y - row.top > row.bottom + 1 - clamped_y then
+          local next_row = self:_getStepScrollRowAtY(row.bottom + 1, true)
+          if next_row and next_row.top <= self._max_scroll_offset_y then
+            clamped_y = next_row.top
+          else
+            clamped_y = row.top
+          end
+        else
+          clamped_y = row.top
+        end
+      end
+      self._scroll_offset_y = clamped_y
+    end
   end
 
   if self._scroll_offset_x < 0 and not allow_overflow_x then
@@ -496,6 +520,15 @@ function ScrollableContainer:paintTo(bb, x, y)
     dx = self._scroll_offset_x
   end
   self[1]:paintTo(self._bb, x - dx, y - self._scroll_offset_y)
+  if self._crop_h_limited then
+    self._bb:paintRect(
+      x + self._crop_dx,
+      y + self._crop_h_limited,
+      self._crop_w,
+      self._crop_h - self._crop_h_limited,
+      Blitbuffer.COLOR_WHITE
+    )
+  end
   bb:blitFrom(
     self._bb,
     x + self._crop_dx,
@@ -503,7 +536,7 @@ function ScrollableContainer:paintTo(bb, x, y)
     x + self._crop_dx,
     y,
     self._crop_w,
-    self._crop_h_limited or self._crop_h
+    self._crop_h
   )
 
   -- Draw our scrollbars over
@@ -559,6 +592,14 @@ function ScrollableContainer:propagateEvent(event)
   end
   if self._h_scroll_bar and self._h_scroll_bar:handleEvent(event) then
     return true
+  end
+  -- Block gestures outside the visible cropped content region (e.g. hidden
+  -- truncated grid items or scrollbar gutter) from reaching self[1].
+  if event.handler == "onGesture" and #event.args == 1 then
+    local ges = event.args[1]
+    if ges.pos and not ges.pos:intersectWith(self:getCropRegion()) then
+      return false
+    end
   end
   -- Pass non-gestures events, and gestures event in the view, to our child
   return InputContainer.propagateEvent(self, event)

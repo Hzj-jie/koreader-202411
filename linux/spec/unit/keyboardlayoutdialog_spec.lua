@@ -1,11 +1,12 @@
 describe("KeyboardLayoutDialog UI component", function()
-  local KeyboardLayoutDialog
+  local KeyboardLayoutDialog, Device, Screen
 
   setup(function()
     require("commonrequire")
     package.unloadAll()
-    local device = require("device")
-    require("document/canvascontext"):init(device)
+    Device = require("device")
+    require("document/canvascontext"):init(Device)
+    Screen = Device.screen
 
     KeyboardLayoutDialog = require("ui/widget/keyboardlayoutdialog")
   end)
@@ -197,6 +198,82 @@ describe("KeyboardLayoutDialog UI component", function()
           keyboard_state = mock_keyboard_state,
         })
       end)
+    end
+  )
+
+  it(
+    "configures ScrollableContainer with step_scroll_grid, hide_truncated_grid_items, and radio-only onFocusMove",
+    function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local UIManager = require("ui/uimanager")
+      local orig_has_dpad = Device.hasDPad
+      local orig_set_dirty = UIManager.setDirty
+      local orig_nil_or_true = _G.G_reader_settings.nilOrTrue
+      local orig_is_true = _G.G_reader_settings.isTrue
+      local orig_has = _G.G_reader_settings.has
+      Device.hasDPad = function()
+        return true
+      end
+      UIManager.setDirty = function() end
+      _G.G_reader_settings.nilOrTrue = function()
+        return true
+      end
+      _G.G_reader_settings.isTrue = function()
+        return false
+      end
+      _G.G_reader_settings.has = function()
+        return false
+      end
+      finally(function()
+        Device.hasDPad = orig_has_dpad
+        UIManager.setDirty = orig_set_dirty
+        _G.G_reader_settings.nilOrTrue = orig_nil_or_true
+        _G.G_reader_settings.isTrue = orig_is_true
+        _G.G_reader_settings.has = orig_has
+      end)
+
+      local langs = {}
+      for i = 1, 25 do
+        langs[string.format("l%02d_XX", i)] = {}
+      end
+      local dialog = KeyboardLayoutDialog:new({
+        parent = {
+          keyboard = {
+            lang_to_keyboard_layout = langs,
+            getKeyboardLayout = function()
+              return "l01_XX"
+            end,
+          },
+        },
+        keyboard_state = {},
+      })
+      assert.is_true(dialog.cropping_widget.hide_truncated_grid_items)
+      assert.is_table(dialog.cropping_widget.step_scroll_grid)
+      assert.are.equal(
+        dialog.cropping_widget,
+        dialog.radio_button_table.scroll_container
+      )
+
+      local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
+      finally(function()
+        bb:free()
+        dialog.cropping_widget:onClose()
+      end)
+      dialog:paintTo(bb, 0, 0)
+      assert.are.equal(0, dialog.cropping_widget:getScrolledOffset().y)
+
+      for _ = 1, 20 do
+        assert.is_true(dialog:onFocusMove({ 0, 1 }))
+      end
+      assert.is_true(dialog.cropping_widget:getScrolledOffset().y > 0)
+
+      -- Moving onto bottom button_table must not scroll radio_button_table.
+      for _ = 1, 6 do
+        dialog:onFocusMove({ 0, 1 })
+      end
+      local y_after_radio = dialog.cropping_widget:getScrolledOffset().y
+      dialog:onFocusMove({ 1, 0 })
+      assert.are.equal(y_after_radio, dialog.cropping_widget:getScrolledOffset().y)
     end
   )
 end)

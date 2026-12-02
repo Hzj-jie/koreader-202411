@@ -342,6 +342,7 @@ describe("ButtonDialog", function()
         buttons = many_rows,
       })
       assert.is_not_nil(dialog_scroll.cropping_widget)
+      assert.is_true(dialog_scroll.cropping_widget.hide_truncated_grid_items)
       dialog_scroll:paintTo(bb, 0, 0)
       local scroll_spy = spy.on(dialog_scroll.cropping_widget, "_scrollBy")
       assert.are.same({ x = 1, y = 1 }, dialog_scroll.selected)

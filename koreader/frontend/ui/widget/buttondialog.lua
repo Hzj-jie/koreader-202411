@@ -193,6 +193,7 @@ function ButtonDialog:init()
         h = max_height,
       }),
       step_scroll_grid = step_scroll_grid,
+      hide_truncated_grid_items = true,
       self.buttontable,
     })
     scontainer = VerticalGroup:new({

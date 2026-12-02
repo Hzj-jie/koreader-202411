@@ -191,11 +191,13 @@ function CheckButton:onHoldReleaseCheckButton()
   return false
 end
 
-function CheckButton:toggleCheck()
+function CheckButton:toggleCheck(skip_dirty)
   self:initCheckButton(not self.checked)
-  self:setDirty(function()
-    return "ui", self.dimen
-  end)
+  if not skip_dirty then
+    self:setDirty(function()
+      return "ui", self.dimen
+    end)
+  end
 end
 
 function CheckButton:enable()

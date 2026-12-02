@@ -276,6 +276,14 @@ describe("CheckButton widget", function()
       cb:toggleCheck()
       assert.is_false(cb.checked)
 
+      local prev_calls = dirty_calls
+      cb:toggleCheck(true)
+      assert.is_true(cb.checked)
+      assert.are.equal(prev_calls, dirty_calls)
+      cb:toggleCheck(true)
+      assert.is_false(cb.checked)
+      assert.are.equal(prev_calls, dirty_calls)
+
       cb:disable()
       assert.is_false(cb.enabled)
 

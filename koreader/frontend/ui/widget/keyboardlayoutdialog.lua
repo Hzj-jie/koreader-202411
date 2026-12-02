@@ -127,6 +127,8 @@ function KeyboardLayoutDialog:init()
       w = self.width,
       h = radio_button_container_height,
     }),
+    step_scroll_grid = self.radio_button_table:getStepScrollGrid(),
+    hide_truncated_grid_items = true,
     CenterContainer:new({
       dimen = Geom:new({
         w = scroll_container_inner_width,
@@ -135,6 +137,7 @@ function KeyboardLayoutDialog:init()
       self.radio_button_table,
     }),
   })
+  self.radio_button_table.scroll_container = self.cropping_widget
   self.dialog_frame = FrameContainer:new({
     radius = Size.radius.window,
     bordersize = Size.border.window,
@@ -188,6 +191,22 @@ function KeyboardLayoutDialog:onCloseDialog()
     return true
   end
   return false
+end
+
+function KeyboardLayoutDialog:onFocusMove(args)
+  local ret = FocusManager.onFocusMove(self, args)
+  if self.cropping_widget then
+    local step_grid = self.radio_button_table:getStepScrollGrid()
+    if self.selected and self.selected.y <= #step_grid then
+      local grid_row = step_grid[self.selected.y]
+      local offset_y = self.cropping_widget:getScrolledOffset().y
+      local visible_h = self.cropping_widget:getCropRegion().h
+      if grid_row.top < offset_y or grid_row.bottom >= offset_y + visible_h then
+        self.cropping_widget:_scrollBy(0, grid_row.top - offset_y, true)
+      end
+    end
+  end
+  return ret
 end
 
 return KeyboardLayoutDialog
