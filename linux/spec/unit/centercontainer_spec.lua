@@ -109,7 +109,10 @@ describe("CenterContainer", function()
 
   it("should delegate dirtyRegion to child", function()
     local child = Widget:new({
-      dirty_dimen = Geom:new({ x = 5, y = 5, w = 50, h = 50 }),
+      dimen = Geom:new({ x = 0, y = 0, w = 100, h = 100 }),
+      dirtyRegion = function()
+        return Geom:new({ x = 5, y = 5, w = 50, h = 50 })
+      end,
     })
     local cc = CenterContainer:new({ child })
     local region = cc:dirtyRegion()

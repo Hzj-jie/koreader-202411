@@ -57,9 +57,6 @@ function WidgetContainer:clear(skip_free)
 end
 
 function WidgetContainer:dirtyRegion()
-  if self.dirty_dimen then
-    return self.dirty_dimen
-  end
   if #self == 1 and self.paintTo == WidgetContainer.paintTo then
     return self[1]:dirtyRegion()
   end

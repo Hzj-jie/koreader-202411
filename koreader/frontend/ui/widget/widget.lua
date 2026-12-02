@@ -135,10 +135,10 @@ function Widget:refreshMode()
   return self._refresh_mode or "ui"
 end
 
--- Similar to the :getSize(), most of the implementations should set
--- self.dirty_dimen instead of overriding.
+-- Region covering the painted widget on screen; containers or moving widgets
+-- may override this when their painted bounds differ from getSize().
 function Widget:dirtyRegion()
-  return self.dirty_dimen or self:getSize()
+  return self:getSize()
 end
 
 function Widget:scheduleRepaint() -- final
