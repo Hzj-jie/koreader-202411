@@ -810,5 +810,58 @@ describe("Menu widget", function()
         end)
       end
     )
+
+    it(
+      "leaves menu, items, underline container, page return container, and shortcut icon unpainted until paintTo",
+      function()
+        local m = Menu:new({
+          title = "Unpainted Menu",
+          item_table = {
+            { text = "Item 1" },
+          },
+        })
+        local item = m.item_group[1]
+        local page_return_box = m[1][1][2][1]
+        assert.is_true(m:unpainted())
+        assert.is_true(item:unpainted())
+        assert.is_true(item._underline_container:unpainted())
+        assert.is_true(page_return_box:unpainted())
+
+        local Device = require("device")
+        local Screen = Device.screen
+        local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
+        finally(function()
+          bb:free()
+        end)
+        m:paintTo(bb, 10, 20)
+        assert.is_false(m:unpainted())
+        assert.is_false(item:unpainted())
+        assert.is_false(item._underline_container:unpainted())
+        assert.is_false(page_return_box:unpainted())
+
+        local orig_hasKeyboard = Device.hasKeyboard
+        local orig_menu_pkg = package.loaded["ui/widget/menu"]
+        Device.hasKeyboard = function()
+          return true
+        end
+        package.loaded["ui/widget/menu"] = nil
+        finally(function()
+          Device.hasKeyboard = orig_hasKeyboard
+          package.loaded["ui/widget/menu"] = orig_menu_pkg
+        end)
+        local KbdMenu = require("ui/widget/menu")
+        local km = KbdMenu:new({
+          title = "Kbd Menu",
+          item_table = { { text = "Shortcut Item" } },
+        })
+        local kitem = km.item_group[1]
+        local shortcut_icon = kitem[1][1][2]
+        assert.is_true(kitem:unpainted())
+        assert.is_true(shortcut_icon:unpainted())
+        km:paintTo(bb, 5, 10)
+        assert.is_false(kitem:unpainted())
+        assert.is_false(shortcut_icon:unpainted())
+      end
+    )
   end)
 end)

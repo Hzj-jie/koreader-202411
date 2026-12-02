@@ -58,8 +58,6 @@ function MenuItem:init()
     local icon_width = self.entry.shortcut_icon_width
       or math.floor(self:getSize().h * 4 / 5)
     shortcut_icon_dimen = Geom:new({
-      x = 0,
-      y = 0,
       w = icon_width,
       h = icon_width,
     })
@@ -394,8 +392,6 @@ function MenuItem:init()
     vertical_align = "center",
     padding = 0,
     dimen = Geom:new({
-      x = 0,
-      y = 0,
       w = self.content_width,
       h = self:getSize().h,
     }),
@@ -681,8 +677,6 @@ function Menu:_recalculateDimen(no_recalculate_dimen)
   end
   self.available_height = self.inner_dimen.h - top_height - bottom_height
   self.item_dimen = Geom:new({
-    x = 0,
-    y = 0,
     w = self.inner_dimen.w,
     h = math.floor(self.available_height / self.perpage),
   })
@@ -944,8 +938,6 @@ function Menu:init()
     dimen = self.inner_dimen:copy(),
     WidgetContainer:new({
       dimen = Geom:new({
-        x = 0,
-        y = 0,
         w = self.screen_w,
         h = self.page_return_arrow:getSize().h,
       }),
