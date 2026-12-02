@@ -50,8 +50,6 @@ local MovableContainer = InputContainer:extend({
   anchor_max_y = nil,
   _anchor_ensured = nil,
 
-  -- True once paintTo has positioned this container
-  _is_painted = false,
   -- Current move offset (use getMovedOffset()/setMovedOffset() to access them)
   _moved_offset_x = 0,
   _moved_offset_y = 0,
@@ -123,7 +121,7 @@ function MovableContainer:getMovedOffset()
 end
 
 function MovableContainer:getMovedDimen()
-  if not self._is_painted then
+  if self:unpainted() then
     return nil
   end
   return self:dirtyRegion()
@@ -218,7 +216,6 @@ function MovableContainer:paintTo(bb, x, y)
     return
   end
 
-  self._is_painted = true
   self:getSize()
   self:mergePosition(x, y)
 
@@ -286,7 +283,7 @@ end
 
 function MovableContainer:_moveBy(dx, dy, restrict_to_screen)
   assert(
-    self._is_painted,
+    not self:unpainted(),
     "MovableContainer cannot be moved before paintTo"
   )
   logger.dbg("MovableContainer:_moveBy:", dx, dy)
@@ -438,7 +435,7 @@ end
 
 function MovableContainer:onMovableHoldRelease(_, ges)
   logger.dbg("MovableContainer:onMovableHoldRelease", ges)
-  if not self._is_painted then -- not yet painted
+  if self:unpainted() then -- not yet painted
     return false
   end
   if self._moving or self._touch_pre_pan_was_inside then
@@ -487,7 +484,7 @@ end
 
 function MovableContainer:onMovablePanRelease(_, ges)
   logger.dbg("MovableContainer:onMovablePanRelease", ges)
-  if not self._is_painted then -- not yet painted
+  if self:unpainted() then -- not yet painted
     return false
   end
   if self._moving then
