@@ -491,6 +491,47 @@ describe("BatteryState plugin tests #nocov", function()
           assert.are.same({ "accumulate", "reset" }, call_order)
         end
       )
+
+      it(
+        "validates Usage settings via LuaSettings.checkSchema and guards non-numeric awake_state percentage",
+        function()
+          local Device = require("device")
+          local PowerD = Device:getPowerDevice()
+          stub(PowerD, "getCapacityHW")
+          PowerD.getCapacityHW.returns(50)
+          finally(function()
+            PowerD.getCapacityHW:revert()
+            os.remove(require("datastorage"):getSettingsDir() .. "/battery_stats.lua")
+          end)
+
+          local bs = stat()
+          bs.settings:reset({
+            awake = { percentage = "bad", time = 0 / 0, extra = "keep" },
+            sleeping = "corrupt",
+            charging = { percentage = 10, time = "bad" },
+            discharging = { percentage = 2, time = 5 },
+            awake_state = { percentage = "bad" },
+          })
+
+          bs:init()
+          assert.are.equal(0, bs.awake.percentage)
+          assert.are.equal(0, bs.awake.time)
+          assert.are.equal("keep", bs.awake.extra)
+          assert.are.equal(0, bs.sleeping.percentage)
+          assert.are.equal(10, bs.charging.percentage)
+          assert.are.equal(0, bs.charging.time)
+          assert.are.equal(2, bs.discharging.percentage)
+          assert.are.equal(5, bs.discharging.time)
+
+          -- Missing awake_state.percentage on first run must not trigger reset().
+          bs.settings:reset({
+            awake = { percentage = 4, time = 123 },
+          })
+          bs:init()
+          assert.are.equal(4, bs.awake.percentage)
+          assert.are.equal(123, bs.awake.time)
+        end
+      )
     end
   )
 end)

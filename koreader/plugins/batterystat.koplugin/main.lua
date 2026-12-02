@@ -31,13 +31,9 @@ local Usage = {}
 local INDENTATION = "   " -- Three spaces.
 
 function Usage:new(o)
-  o = o or {}
+  o = LuaSettings.checkSchema(o, { percentage = 0, time = 0 })
   setmetatable(o, self)
   self.__index = self
-  if o.percentage == nil or o.time == nil then
-    o.percentage = 0
-    o.time = 0
-  end
   return o
 end
 
@@ -146,7 +142,7 @@ function BatteryStat:init()
   local battery_before_off = self.settings:readTableRef("awake_state")
   if
     battery_before_off
-    and battery_before_off.percentage
+    and type(battery_before_off.percentage) == "number"
     and self.awake_state.percentage > battery_before_off.percentage
   then
     self:reset(false, true)
