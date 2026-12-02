@@ -62,25 +62,19 @@ function ScoreBoardWidget:init()
 end
 
 function ScoreBoardWidget:paintTo(bb, x, y)
-  if not self.dimen then
-    local content_size = self[1]:getSize()
-    self.dimen = Geom:new({
-      x = x,
-      y = y,
-      w = content_size.w,
-      h = content_size.h,
-    })
-  end
+  self:getSize()
+  self:mergePosition(x, y)
   self[1]:paintTo(bb, x, y)
 end
 
 function ScoreBoardWidget:getSize()
-  return self[1]:getSize()
+  self:mergeSize(self[1]:getSize())
+  return self.dimen
 end
 
 function ScoreBoardWidget:setValue(text)
   self._value_label:setText(text)
-  if self.dimen then
+  if not self:unpainted() then
     -- Only redraw once the position is known
     UIManager:setDirty(self.show_parent or self, "fast", self.dimen)
   end

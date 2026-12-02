@@ -96,7 +96,10 @@ function CheckButton:initCheckButton(checked)
     padding = 0,
     self._horizontalgroup,
   })
-  self.dimen = self._frame:getSize()
+  self:mergeSize(self._frame:getSize())
+  if not self:unpainted() then
+    self._frame:mergePosition(self.dimen.x, self.dimen.y)
+  end
   self[1] = self._frame
 
   self.ges_events = {

@@ -445,14 +445,24 @@ describe("Button widget", function()
     local b = Button:new({
       text = "Refreshable",
     })
-    -- unpainted button
+    -- unpainted button (even after getSize populates dimen without x/y)
+    UIManager:show(b)
+    b[1]:getSize()
+    assert.is_not_nil(b[1].dimen)
+    assert.is_true(b[1]:unpainted())
+    local dirty_calls = 0
+    local orig_setDirty = UIManager.setDirty
+    UIManager.setDirty = function()
+      dirty_calls = dirty_calls + 1
+    end
     assert.has_no.errors(function()
       b:refresh()
     end)
+    UIManager.setDirty = orig_setDirty
+    assert.are.equal(0, dirty_calls)
 
     -- painted button
     b[1].dimen = Geom:new({ x = 0, y = 0, w = 100, h = 40 })
-    UIManager:show(b)
 
     local dirty_widget, dirty_mode
     local old_setDirty = UIManager.setDirty

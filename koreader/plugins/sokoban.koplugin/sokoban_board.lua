@@ -71,8 +71,8 @@ function Board:_getImage(icon_name)
 end
 
 function Board:paintTo(bb, x, y)
-  self.dimen.x = x
-  self.dimen.y = y
+  self:getSize()
+  self:mergePosition(x, y)
 
   local cs = self.cell_size
   local ox = x + self.offset_x

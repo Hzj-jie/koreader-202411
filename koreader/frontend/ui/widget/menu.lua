@@ -494,7 +494,7 @@ end
 
 function MenuItem:onTapSelect(arg, ges)
   -- Abort if the menu hasn't been painted yet.
-  if not self[1].dimen then
+  if self[1]:unpainted() then
     return
   end
 
@@ -523,7 +523,7 @@ function MenuItem:onTapSelect(arg, ges)
 end
 
 function MenuItem:onHoldSelect(arg, ges)
-  if not self[1].dimen then
+  if self[1]:unpainted() then
     return
   end
 

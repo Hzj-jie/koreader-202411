@@ -1,11 +1,12 @@
 describe("Menu widget", function()
-  local Menu, Blitbuffer, Geom
+  local Menu, Blitbuffer, Geom, UIManager
 
   setup(function()
     require("commonrequire")
     Menu = require("ui/widget/menu")
     Blitbuffer = require("ffi/blitbuffer")
     Geom = require("ui/geometry")
+    UIManager = require("ui/uimanager")
   end)
 
   describe("Static helper functions", function()
@@ -640,6 +641,25 @@ describe("Menu widget", function()
       end
 
       local item_widget = m.item_group[1]
+      local orig_invert = UIManager.invertWidget
+      local invert_calls = 0
+      UIManager.invertWidget = function()
+        invert_calls = invert_calls + 1
+      end
+      finally(function()
+        UIManager.invertWidget = orig_invert
+      end)
+
+      item_widget[1]:getSize()
+      assert.is_true(item_widget[1]:unpainted())
+      assert.is_nil(
+        item_widget:onTapSelect(nil, { pos = Geom:new({ x = 10, y = 10 }) })
+      )
+      assert.is_nil(
+        item_widget:onHoldSelect(nil, { pos = Geom:new({ x = 10, y = 10 }) })
+      )
+      assert.are.equal(0, invert_calls)
+
       item_widget[1].dimen = Geom:new({ x = 0, y = 0, w = 100, h = 30 })
 
       item_widget:onTapSelect(nil, { pos = Geom:new({ x = 10, y = 10 }) })

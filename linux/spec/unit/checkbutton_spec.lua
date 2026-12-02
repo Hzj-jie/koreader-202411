@@ -286,4 +286,44 @@ describe("CheckButton widget", function()
       UIManager:close(cb)
     end
   )
+
+  it(
+    "preserves painted coordinates across initCheckButton rebuilds in toggleCheck, enable, and disable",
+    function()
+      local cb = CheckButton:new({
+        text = "Painted Toggle",
+        checked = false,
+        parent = mockParent(200),
+      })
+      assert.is_true(cb:unpainted())
+      cb:mergePosition(30, 40)
+      cb[1]:mergePosition(30, 40)
+
+      local orig_setDirty = UIManager.setDirty
+      UIManager.setDirty = function() end
+      finally(function()
+        UIManager.setDirty = orig_setDirty
+      end)
+
+      cb:toggleCheck()
+      assert.is_false(cb:unpainted())
+      assert.is_false(cb[1]:unpainted())
+      assert.are.equal(30, rawget(cb.dimen, "x"))
+      assert.are.equal(40, rawget(cb.dimen, "y"))
+      assert.are.equal(30, rawget(cb[1].dimen, "x"))
+      assert.are.equal(40, rawget(cb[1].dimen, "y"))
+
+      cb:disable()
+      assert.is_false(cb:unpainted())
+      assert.is_false(cb[1]:unpainted())
+      assert.are.equal(30, rawget(cb.dimen, "x"))
+      assert.are.equal(40, rawget(cb.dimen, "y"))
+
+      cb:enable()
+      assert.is_false(cb:unpainted())
+      assert.is_false(cb[1]:unpainted())
+      assert.are.equal(30, rawget(cb.dimen, "x"))
+      assert.are.equal(40, rawget(cb.dimen, "y"))
+    end
+  )
 end)
