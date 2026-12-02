@@ -25,8 +25,13 @@ local SlidePuzzle = WidgetContainer:extend({
 function SlidePuzzle:init()
   self.settings_file = DataStorage:getSettingsDir() .. "/slidepuzzle.lua"
   self.settings = LuaSettings:open(self.settings_file)
-  self.active_size = tonumber(self.settings:read("active_size"))
-    or Game.getMinSize()
+  LuaSettings.checkSchema(self.settings.data, {
+    active_size = Game.getMinSize(),
+    states = {},
+    stats = {},
+    language = "default",
+  })
+  self.active_size = self.settings:read("active_size")
   if
     self.active_size < Game.getMinSize()
     or self.active_size > Game.getMaxSize()
@@ -37,7 +42,7 @@ function SlidePuzzle:init()
   self.stats = self.settings:readTableRef("stats")
   -- Resolve and apply the chosen language as early as possible so any
   -- subsequent UI strings (menu text included) use it.
-  I18n.setActive(self.settings:read("language") or "default")
+  I18n.setActive(self.settings:read("language"))
   self.ui.menu:registerToMainMenu(self)
 end
 
