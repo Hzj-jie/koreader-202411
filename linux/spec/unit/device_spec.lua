@@ -733,10 +733,12 @@ describe("device module", function()
           test_dev.screen.getRawSize = function()
             return { x = 10, y = 20, w = 600, h = 800 }
           end
+          finally(function()
+            test_dev.screen.getRawSize = orig_raw
+          end)
           local offset_sz = test_dev.screen:getSize()
           assert.is_equal(10, rawget(offset_sz, "x"))
           assert.is_equal(20, rawget(offset_sz, "y"))
-          test_dev.screen.getRawSize = orig_raw
         end
       )
 

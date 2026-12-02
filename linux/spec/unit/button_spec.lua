@@ -447,11 +447,15 @@ describe("Button widget", function()
     })
     -- unpainted button (even after getSize populates dimen without x/y)
     UIManager:show(b)
+    local orig_setDirty = UIManager.setDirty
+    finally(function()
+      UIManager.setDirty = orig_setDirty
+      UIManager:close(b)
+    end)
     b[1]:getSize()
     assert.is_not_nil(b[1].dimen)
     assert.is_true(b[1]:unpainted())
     local dirty_calls = 0
-    local orig_setDirty = UIManager.setDirty
     UIManager.setDirty = function()
       dirty_calls = dirty_calls + 1
     end
@@ -465,7 +469,6 @@ describe("Button widget", function()
     b[1].dimen = Geom:new({ x = 0, y = 0, w = 100, h = 40 })
 
     local dirty_widget, dirty_mode
-    local old_setDirty = UIManager.setDirty
     UIManager.setDirty = function(self, w, mode)
       dirty_widget = w
       dirty_mode = mode
@@ -478,8 +481,5 @@ describe("Button widget", function()
     b:disable()
     b:refresh()
     assert.are.equal("ui", dirty_mode)
-
-    UIManager.setDirty = old_setDirty
-    UIManager:close(b)
   end)
 end)

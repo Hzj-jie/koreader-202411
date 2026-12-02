@@ -90,6 +90,7 @@ describe("RadioButtonTable", function()
     function()
       local Blitbuffer = require("ffi/blitbuffer")
       local Geom = require("ui/geometry")
+      local Size = require("ui/size")
       local ScrollableContainer =
         require("ui/widget/container/scrollablecontainer")
       local UIManager = require("ui/uimanager")
@@ -105,11 +106,22 @@ describe("RadioButtonTable", function()
           radio_buttons = rows,
         })
         local grid = tbl:getStepScrollGrid()
+        local leading_h = (zero_sep and tbl.sep_width or 0)
+          + Size.span.vertical_default
         assert.are.equal(6, #grid)
         assert.are.equal(0, grid[1].top)
+        assert.is_true(grid[1].content_top > 0)
+        assert.are.equal(leading_h, grid[1].content_top)
         assert.are.equal(tbl:getSize().h - 1, grid[#grid].bottom)
+        assert.is_true(grid[#grid].content_bottom < grid[#grid].bottom)
+        assert.are.equal(
+          grid[#grid].bottom - Size.span.vertical_default,
+          grid[#grid].content_bottom
+        )
         for i = 1, #grid do
           assert.are.equal(i, grid[i].row_num)
+          local row_h = tbl.radio_buttons_layout[i][1]:getSize().h
+          assert.are.equal(row_h, grid[i].content_bottom - grid[i].content_top + 1)
           if i > 1 then
             assert.are.equal(grid[i - 1].bottom + 1, grid[i].top)
           end

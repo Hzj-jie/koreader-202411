@@ -28,11 +28,12 @@ describe("AlphaContainer widget", function()
     "should paint child and nested descendants at target coordinates and manage private blitbuffer",
     function()
       local WidgetContainer = require("ui/widget/container/widgetcontainer")
+      local paint_rel_x = 0
       local grandchild = Widget:new({
         dimen = Geom:new({ w = 50, h = 50 }),
         paintTo = function(self, target_bb, x, y)
           self:mergePosition(x, y)
-          target_bb:paintRect(x, y, 20, 20, Blitbuffer.COLOR_BLACK)
+          target_bb:paintRect(x + paint_rel_x, y, 20, 20, Blitbuffer.COLOR_BLACK)
         end,
       })
       local child = WidgetContainer:new({
@@ -49,13 +50,15 @@ describe("AlphaContainer widget", function()
       target_bb:fill(Blitbuffer.COLOR_WHITE)
       finally(function()
         target_bb:free()
+        container:onClose()
       end)
 
       container:paintTo(target_bb, 10, 20)
+      local first_private_bb = container.private_bb
 
-      assert.is_not_nil(container.private_bb)
-      assert.are.equal(200, container.private_bb:getWidth())
-      assert.are.equal(200, container.private_bb:getHeight())
+      assert.is_not_nil(first_private_bb)
+      assert.are.equal(200, first_private_bb:getWidth())
+      assert.are.equal(200, first_private_bb:getHeight())
       assert.is_false(child:unpainted())
       assert.are.equal(10, child.dimen.x)
       assert.are.equal(20, child.dimen.y)
@@ -64,6 +67,16 @@ describe("AlphaContainer widget", function()
       assert.are.equal(20, grandchild.dimen.y)
       assert.are.equal(Blitbuffer.COLOR_WHITE, target_bb:getPixel(5, 5))
       assert.are_not.equal(Blitbuffer.COLOR_WHITE, target_bb:getPixel(15, 25))
+
+      -- Repaint at shifted overlapping coordinates reusing private_bb without ghosting.
+      target_bb:fill(Blitbuffer.COLOR_WHITE)
+      paint_rel_x = 25
+      container:paintTo(target_bb, 15, 25)
+      assert.are.equal(first_private_bb, container.private_bb)
+      assert.are.equal(15, child.dimen.x)
+      assert.are.equal(25, child.dimen.y)
+      assert.are.equal(Blitbuffer.COLOR_WHITE, target_bb:getPixel(20, 30))
+      assert.are_not.equal(Blitbuffer.COLOR_WHITE, target_bb:getPixel(45, 30))
 
       -- Close container and free private blitbuffer
       container:onClose()
