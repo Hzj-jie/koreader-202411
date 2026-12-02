@@ -112,6 +112,16 @@ function Widget:mergePosition(x, y)
 end
 
 --[[--
+Return whether this widget has been painted at least once.
+@treturn boolean
+--]]
+function Widget:unpainted()
+  return self.dimen == nil
+    or rawget(self.dimen, "x") == nil
+    or rawget(self.dimen, "y") == nil
+end
+
+--[[--
 Paint widget to a BlitBuffer.
 
 @tparam BlitBuffer bb BlitBuffer to paint to.

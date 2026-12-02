@@ -216,8 +216,6 @@ Background = InputContainer:new({
     dimen = Screen:getSize(),
     Widget:new({
       dimen = Geom:new({
-        x = 0,
-        y = 0,
         w = Screen:getWidth(),
         h = Screen:getHeight(),
       }),

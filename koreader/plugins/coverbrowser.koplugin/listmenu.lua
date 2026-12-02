@@ -969,8 +969,6 @@ function ListMenu:_recalculateDimen()
     - Size.line.thin
   self.item_width = self.inner_dimen.w
   self.item_dimen = Geom:new({
-    x = 0,
-    y = 0,
     w = self.item_width,
     h = self.item_height,
   })

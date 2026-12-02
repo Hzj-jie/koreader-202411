@@ -68,7 +68,7 @@ local KeyValueItem = InputContainer:extend({
 })
 
 function KeyValueItem:init()
-  self.dimen = Geom:new({ x = 0, y = 0, w = self.width, h = self.height })
+  self.dimen = Geom:new({ w = self.width, h = self.height })
 
   -- self.value may contain some control characters (\n \t...) that would
   -- be rendered as a square. Replace them with a shorter and nicer '|'.
@@ -320,8 +320,6 @@ function KeyValuePage:init()
     end
   end
   self.dimen = Geom:new({
-    x = 0,
-    y = 0,
     w = self.width or Screen:getWidth(),
     h = self.height or Screen:getHeight(),
   })

@@ -341,8 +341,6 @@ function SkimToWidget:init()
   self[1] = WidgetContainer:new({
     align = skim_dialog_position or "center",
     dimen = Geom:new({
-      x = 0,
-      y = 0,
       w = screen_width,
       h = screen_height,
     }),

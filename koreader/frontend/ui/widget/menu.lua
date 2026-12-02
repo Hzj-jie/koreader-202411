@@ -705,8 +705,6 @@ function Menu:init()
   self.screen_w = Screen:getWidth()
   self.screen_h = Screen:getHeight()
   self.dimen = Geom:new({
-    x = 0,
-    y = 0,
     w = self.width or self.screen_w,
     h = self.height or self.screen_h,
   })

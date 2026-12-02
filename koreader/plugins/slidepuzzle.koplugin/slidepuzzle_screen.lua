@@ -58,8 +58,6 @@ end
 function Screen:init()
   local screen_dev = Device.screen
   self.dimen = Geom:new({
-    x = 0,
-    y = 0,
     w = screen_dev:getWidth(),
     h = screen_dev:getHeight(),
   })

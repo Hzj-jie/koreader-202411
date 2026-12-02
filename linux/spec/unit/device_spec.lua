@@ -726,6 +726,17 @@ describe("device module", function()
           local sz = test_dev.screen:getSize()
           assert.is_equal(600, sz.w)
           assert.is_equal(800, sz.h)
+          assert.is_nil(rawget(sz, "x"))
+          assert.is_nil(rawget(sz, "y"))
+
+          local orig_raw = test_dev.screen.getRawSize
+          test_dev.screen.getRawSize = function()
+            return { x = 10, y = 20, w = 600, h = 800 }
+          end
+          local offset_sz = test_dev.screen:getSize()
+          assert.is_equal(10, rawget(offset_sz, "x"))
+          assert.is_equal(20, rawget(offset_sz, "y"))
+          test_dev.screen.getRawSize = orig_raw
         end
       )
 
