@@ -254,6 +254,15 @@ describe("KeyboardLayoutDialog UI component", function()
         dialog.radio_button_table.scroll_container
       )
 
+      -- Moving focus before the first paintTo must not crash on uninitialized scroll_container.
+      assert.is_true(dialog.scroll_container:unpainted())
+      for _ = 1, 20 do
+        assert.is_true(dialog:onFocusMove({ 0, 1 }))
+      end
+      for _ = 1, 20 do
+        dialog:onFocusMove({ 0, -1 })
+      end
+
       local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
       finally(function()
         bb:free()

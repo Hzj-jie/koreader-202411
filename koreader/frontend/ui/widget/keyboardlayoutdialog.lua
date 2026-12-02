@@ -191,13 +191,15 @@ end
 
 function KeyboardLayoutDialog:onFocusMove(args)
   local ret = FocusManager.onFocusMove(self, args)
-  if self.scroll_container then
+  if self.scroll_container and not self.scroll_container:unpainted() then
     local step_grid = self.radio_button_table:getStepScrollGrid()
     if self.selected and self.selected.y <= #step_grid then
       local grid_row = step_grid[self.selected.y]
       local offset_y = self.scroll_container:getScrolledOffset().y
-      local visible_h = self.scroll_container:getCropRegion().h
-      if grid_row.top < offset_y or grid_row.bottom >= offset_y + visible_h then
+      if
+        grid_row.top < offset_y
+        or grid_row.bottom >= offset_y + self.scroll_container:getCropRegion().h
+      then
         self.scroll_container:_scrollBy(0, grid_row.top - offset_y, true)
       end
     end
