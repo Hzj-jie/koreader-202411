@@ -250,7 +250,7 @@ function ScrollableContainer:_updateScrollBars()
 end
 
 function ScrollableContainer:scrollToRatio(ratio_x, ratio_y)
-  local dx, dy = 0, 0
+  local dy = 0
   if ratio_y then
     local target_y = ratio_y * (self._max_scroll_offset_y + self._crop_h)
       - Math.round(self._crop_h / 2)
@@ -260,10 +260,10 @@ function ScrollableContainer:scrollToRatio(ratio_x, ratio_y)
   if ratio_x then
     local target_x = ratio_x * (self._max_scroll_offset_x + self._crop_w)
       - Math.round(self._crop_w / 2)
-    target_x = math.max(0, math.min(target_x, self._max_scroll_offset_x))
-    dx = target_x - self._scroll_offset_x
+    self._scroll_offset_x =
+      Math.round(math.max(0, math.min(target_x, self._max_scroll_offset_x)))
   end
-  self:_scrollBy(dx, dy) -- get the additional work done
+  self:_scrollBy(0, dy) -- get the additional work done
 end
 
 function ScrollableContainer:_getStepScrollRowAtY(y, check_below)

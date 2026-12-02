@@ -634,5 +634,27 @@ describe("ScrollableContainer module", function()
         assert.are.equal(100, tall:getCropRegion().h)
       end
     )
+
+    it("preserves horizontal scrollToRatio offset under mirrored RTL layout", function()
+      local BD = require("ui/bidi")
+      local orig_mirrored = BD.mirroredUILayout
+      BD.mirroredUILayout = function()
+        return true
+      end
+      finally(function()
+        BD.mirroredUILayout = orig_mirrored
+      end)
+
+      local container = ScrollableContainer:new({
+        width = 200,
+        height = 120,
+        [1] = createContent(500, 300),
+      })
+      container:initState()
+
+      container:scrollToRatio(0.8, nil)
+      assert.is_true(container._scroll_offset_x > 0)
+      assert.are.equal(311, container._scroll_offset_x)
+    end)
   end)
 end)
