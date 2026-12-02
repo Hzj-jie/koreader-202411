@@ -716,10 +716,6 @@ function WordInfoDialog:init()
   })
 end
 
-function WordInfoDialog:getSize()
-  return self.movable:getSize()
-end
-
 function WordInfoDialog:setTitle(title)
   self.title = title
   self:free()
@@ -740,10 +736,7 @@ function WordInfoDialog:onExit()
 end
 
 function WordInfoDialog:onTap(_, ges)
-  if
-    not self.movable:isPainted()
-    or ges.pos:notIntersectWith(self:getSize())
-  then
+  if ges.pos:notIntersectWith(self.movable:getMovedDimen()) then
     -- Tap outside closes widget
     self:onExit()
     return true

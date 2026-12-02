@@ -320,10 +320,6 @@ function CalculatorSettingsDialog:init()
   })
 end
 
-function CalculatorSettingsDialog:getSize()
-  return self.movable:getSize()
-end
-
 --[[--
 chooses a path or (an existing) file (borrowed from coverimage)
 

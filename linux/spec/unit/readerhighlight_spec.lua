@@ -339,7 +339,7 @@ describe("Readerhighlight module", function()
             end
           end
           local bbox = Geom.boundingBox(sboxes)
-          local moved = highlight.edit_highlight_dialog.movable:getSize()
+          local moved = highlight.edit_highlight_dialog.movable:getMovedDimen()
           local pad = require("ui/size").padding.small
           assert.is_true(
             moved.y == bbox.y + bbox.h + pad
@@ -2085,7 +2085,7 @@ describe("Readerhighlight module", function()
         }
         highlight:onShowHighlightMenu()
         highlight.highlight_dialog:paintTo(Screen.bb, 0, 0)
-        local moved_top = highlight.highlight_dialog.movable:getSize()
+        local moved_top = highlight.highlight_dialog.movable:getMovedDimen()
         assert.is_true(moved_top.y >= 94 + pad)
         UIManager:close(highlight.highlight_dialog)
         highlight.highlight_dialog = nil
@@ -2093,7 +2093,7 @@ describe("Readerhighlight module", function()
         current_boxes = boxes_bottom
         highlight:onShowHighlightMenu()
         highlight.highlight_dialog:paintTo(Screen.bb, 0, 0)
-        local moved_bottom = highlight.highlight_dialog.movable:getSize()
+        local moved_bottom = highlight.highlight_dialog.movable:getMovedDimen()
         assert.is_true(moved_bottom.y + moved_bottom.h <= 720 - pad)
         UIManager:close(highlight.highlight_dialog)
         highlight.highlight_dialog = nil
@@ -2108,7 +2108,8 @@ describe("Readerhighlight module", function()
         }
         highlight:onShowHighlightDialog(1)
         highlight.edit_highlight_dialog:paintTo(Screen.bb, 0, 0)
-        local moved_edit = highlight.edit_highlight_dialog.movable:getSize()
+        local moved_edit =
+          highlight.edit_highlight_dialog.movable:getMovedDimen()
         assert.is_true(moved_edit.y + moved_edit.h <= 720 - pad)
       end)
 
@@ -2143,7 +2144,7 @@ describe("Readerhighlight module", function()
           )
           assert.is_true(#sboxes > 0)
           local bbox = Geom.boundingBox(sboxes)
-          local moved = highlight.highlight_dialog.movable:getSize()
+          local moved = highlight.highlight_dialog.movable:getMovedDimen()
           assert.is_true(
             moved.y >= bbox.y + bbox.h + pad
               or moved.y + moved.h <= bbox.y - pad
@@ -2220,7 +2221,7 @@ describe("Readerhighlight module", function()
           highlight.edit_highlight_dialog:paintTo(Screen.bb, 0, 0)
           assert.are.same({ 2 }, queried_pages)
           assert.is_true(
-            highlight.edit_highlight_dialog.movable:getSize().y
+            highlight.edit_highlight_dialog.movable:getMovedDimen().y
               >= 80 + require("ui/size").padding.small
           )
         end

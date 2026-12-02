@@ -119,7 +119,9 @@ describe("ButtonDialog", function()
 
       assert.are.equal("Info Title", dialog.title)
       assert.truthy(dialog:getButtonById("btn1"))
-      assert.are.same(dialog.movable:getSize(), dialog:getSize())
+      assert.are.same(dialog[1]:getSize(), dialog:getSize())
+      assert.are.same(dialog.movable:getSize(), dialog:dirtyRegion())
+      assert.is_nil(dialog.movable:getMovedDimen())
       assert.is_nil(dialog.getContentSize)
     end)
 
@@ -277,10 +279,11 @@ describe("ButtonDialog", function()
           buttons = { { { text = "Btn", id = "btn" } } },
         })
         dialog:paintTo(bb, 0, 0)
-        local moved = dialog.movable:getSize()
-        assert.are.same(moved, dialog:getSize())
-        assert.is_true(dialog:getSize().x > 0)
-        assert.is_true(dialog:getSize().y > 0)
+        local moved = dialog.movable:getMovedDimen()
+        assert.are.same(dialog[1]:getSize(), dialog:getSize())
+        assert.are.same(moved, dialog:dirtyRegion())
+        assert.is_true(moved.x > 0)
+        assert.is_true(moved.y > 0)
 
         -- Tap inside
         local inside_ev = {
@@ -350,6 +353,26 @@ describe("ButtonDialog", function()
       assert.are.same({ x = 1, y = 21 }, dialog_scroll.selected)
       assert.spy(scroll_spy).was_called()
       assert.is_true(dialog_scroll:getScrolledOffset().y > 0)
+
+      -- Moving dialog vertically keeps onFocusMove relative to movable:getMovedDimen().y.
+      local Geom = require("ui/geometry")
+      local dialog_moved = ButtonDialog:new({
+        buttons = many_rows,
+      })
+      dialog_moved.movable:setMovedOffset(Geom:new({ x = 0, y = 200 }))
+      dialog_moved:paintTo(bb, 0, 0)
+      local moved_spy = spy.on(dialog_moved.cropping_widget, "_scrollBy")
+      assert.is_true(dialog_moved:onFocusMove({ 0, 1 }))
+      local focus = dialog_moved:getFocusItem()
+      local expected_offset = focus:getSize().y
+        - dialog_moved.movable:getMovedDimen().y
+        - dialog_moved.top_to_content_offset
+      assert.spy(moved_spy).was_called_with(
+        match.is_ref(dialog_moved.cropping_widget),
+        0,
+        expected_offset,
+        true
+      )
     end)
   end)
 end)

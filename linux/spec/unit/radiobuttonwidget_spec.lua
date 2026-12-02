@@ -166,8 +166,9 @@ describe("RadioButtonWidget", function()
       UIManager._window_stack = {}
 
       widget:paintTo(bb, 0, 0)
-      local moved = widget.movable:getSize()
-      assert.are.same(moved, widget:getSize())
+      local moved = widget.movable:getMovedDimen()
+      assert.are.same(widget[1]:getSize(), widget:getSize())
+      assert.are.same(moved, widget:dirtyRegion())
 
       local inside_ev = {
         pos = Geom:new({

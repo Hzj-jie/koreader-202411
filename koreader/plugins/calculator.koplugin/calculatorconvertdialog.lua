@@ -279,8 +279,4 @@ function CalculatorConvertDialog:init()
   })
 end
 
-function CalculatorConvertDialog:getSize()
-  return self[1]:getSize()
-end
-
 return CalculatorConvertDialog

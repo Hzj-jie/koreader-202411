@@ -560,17 +560,15 @@ function InputDialog:onTap(arg, ges)
       self:closeKeyboard()
     end
   else
-    if
-      (self.movable and not self.movable:isPainted())
-      or ges.pos:notIntersectWith(self:getSize())
-    then
+    -- Explicit branch avoids falling back via and/or when getMovedDimen() returns nil.
+    local region = self.dialog_frame.dimen
+    if self.movable then
+      region = self.movable:getMovedDimen()
+    end
+    if ges.pos:notIntersectWith(region) then
       self:onCloseDialog()
     end
   end
-end
-
-function InputDialog:getSize()
-  return (self.movable or self.dialog_frame):getSize()
 end
 
 function InputDialog:getInputText()

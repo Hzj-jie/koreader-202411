@@ -337,20 +337,13 @@ function DoubleSpinWidget:update(
   self:setDirty()
 end
 
-function DoubleSpinWidget:getSize()
-  return self.movable:getSize()
-end
-
 function DoubleSpinWidget:hasMoved()
   local offset = self.movable:getMovedOffset()
   return offset.x ~= 0 or offset.y ~= 0
 end
 
 function DoubleSpinWidget:onTapClose(arg, ges_ev)
-  if
-    not self.movable:isPainted()
-    or ges_ev.pos:notIntersectWith(self:getSize())
-  then
+  if ges_ev.pos:notIntersectWith(self.movable:getMovedDimen()) then
     self:onExit()
   end
   return true

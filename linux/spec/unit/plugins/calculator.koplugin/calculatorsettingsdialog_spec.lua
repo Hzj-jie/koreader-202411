@@ -206,14 +206,14 @@ describe("CalculatorSettingsDialog unit tests", function()
     UIManager:forceRepaint()
     assert.spy(set_dirty_spy).was_not_called()
     assert.are.same("ui", scheduled[#scheduled].mode)
-    assert.are.same(dialog:getSize(), scheduled[#scheduled].region)
+    assert.are.same(dialog:dirtyRegion(), scheduled[#scheduled].region)
 
     scheduled = {}
     UIManager:close(dialog)
     UIManager:_refreshScreen()
     assert.spy(set_dirty_spy).was_not_called()
     assert.are.same("ui", scheduled[#scheduled].mode)
-    assert.are.same(dialog:getSize(), scheduled[#scheduled].region)
+    assert.are.same(dialog:dirtyRegion(), scheduled[#scheduled].region)
   end)
 
   it("should choose folder path in choosePathFile", function()

@@ -310,20 +310,13 @@ function SpinWidget:getAddedWidgetAvailableWidth()
   return self.width - 2 * Size.padding.large
 end
 
-function SpinWidget:getSize()
-  return self.movable:getSize()
-end
-
 function SpinWidget:hasMoved()
   local offset = self.movable:getMovedOffset()
   return offset.x ~= 0 or offset.y ~= 0
 end
 
 function SpinWidget:onTapClose(arg, ges_ev)
-  if
-    not self.movable:isPainted()
-    or ges_ev.pos:notIntersectWith(self:getSize())
-  then
+  if ges_ev.pos:notIntersectWith(self.movable:getMovedDimen()) then
     self:onExit()
   end
   return true

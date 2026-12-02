@@ -226,10 +226,6 @@ function ConfirmBox:_preserveAddedWidgets()
   end
 end
 
-function ConfirmBox:getSize()
-  return self.movable:getSize()
-end
-
 function ConfirmBox:getAddedWidgetAvailableWidth()
   return self.text_widget_width
 end
@@ -259,10 +255,7 @@ function ConfirmBox:onExit()
 end
 
 function ConfirmBox:onTapClose(arg, ges)
-  if
-    not self.movable:isPainted()
-    or ges.pos:notIntersectWith(self:getSize())
-  then
+  if ges.pos:notIntersectWith(self.movable:getMovedDimen()) then
     self:onExit()
   end
   -- Don't let it propagate to underlying widgets

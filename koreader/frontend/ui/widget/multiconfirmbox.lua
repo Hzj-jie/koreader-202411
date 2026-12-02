@@ -145,20 +145,13 @@ function MultiConfirmBox:init()
   })
 end
 
-function MultiConfirmBox:getSize()
-  return self.movable:getSize()
-end
-
 function MultiConfirmBox:onExit()
   UIManager:close(self)
   return true
 end
 
 function MultiConfirmBox:onTapClose(arg, ges)
-  if
-    not self.movable:isPainted()
-    or ges.pos:notIntersectWith(self:getSize())
-  then
+  if ges.pos:notIntersectWith(self.movable:getMovedDimen()) then
     self:onExit()
     return true
   end

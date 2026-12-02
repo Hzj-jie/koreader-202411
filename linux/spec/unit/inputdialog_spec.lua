@@ -128,14 +128,28 @@ describe("InputDialog widget", function()
   end)
 
   it(
-    "returns moved dialog bounds from getSize for movable InputDialog and dialog_frame bounds when unmovable or MultiInputDialog",
+    "returns outer container bounds from getSize, moved bounds from dirtyRegion, and closes unpainted movable onTap",
     function()
       local Blitbuffer = require("ffi/blitbuffer")
+      local Geom = require("ui/geometry")
       local MultiInputDialog = require("ui/widget/multiinputdialog")
       local bb = Blitbuffer.new(600, 800)
-      local dlg = InputDialog:new({
+      local closed = false
+      local dlg
+      dlg = InputDialog:new({
         title = "Movable Size",
         input = "abc",
+        buttons = {
+          {
+            {
+              text = "Cancel",
+              id = "close",
+              callback = function()
+                closed = true
+              end,
+            },
+          },
+        },
       })
       local fixed_dlg = InputDialog:new({
         title = "Fixed Size",
@@ -155,18 +169,38 @@ describe("InputDialog widget", function()
         bb:free()
       end)
 
+      -- Pre-paint tap on movable InputDialog must dismiss instead of falling back to dialog_frame.dimen.
+      dlg.isKeyboardVisible = function()
+        return false
+      end
+      dlg:getSize()
+      assert.is_nil(dlg.movable:getMovedDimen())
+      local frame = dlg.dialog_frame:getSize()
+      dlg:onTap(nil, {
+        pos = Geom:new({
+          x = frame.x + math.floor(frame.w / 2),
+          y = frame.y + math.floor(frame.h / 2),
+          w = 1,
+          h = 1,
+        }),
+      })
+      assert.is_true(closed)
+
       dlg:paintTo(bb, 0, 0)
-      assert.are.same(dlg.movable:getSize(), dlg:getSize())
-      assert.is_true(dlg:getSize().x > 0)
+      assert.are.same(dlg[1]:getSize(), dlg:getSize())
+      assert.are.same(dlg.movable:getMovedDimen(), dlg:dirtyRegion())
+      assert.is_true(dlg:dirtyRegion().x > 0)
 
       fixed_dlg:paintTo(bb, 0, 0)
-      assert.are.same(fixed_dlg.dialog_frame:getSize(), fixed_dlg:getSize())
-      assert.is_true(fixed_dlg:getSize().x > 0)
+      assert.are.same(fixed_dlg[1]:getSize(), fixed_dlg:getSize())
+      assert.are.same(fixed_dlg.dialog_frame.dimen, fixed_dlg:dirtyRegion())
+      assert.is_true(fixed_dlg:dirtyRegion().x > 0)
 
       multi_dlg:paintTo(bb, 0, 0)
       assert.is_not_nil(multi_dlg.movable)
-      assert.are.same(multi_dlg.movable:getSize(), multi_dlg:getSize())
-      assert.is_true(multi_dlg:getSize().x > 0)
+      assert.are.same(multi_dlg[1]:getSize(), multi_dlg:getSize())
+      assert.are.same(multi_dlg.movable:getMovedDimen(), multi_dlg:dirtyRegion())
+      assert.is_true(multi_dlg:dirtyRegion().x > 0)
     end
   )
 

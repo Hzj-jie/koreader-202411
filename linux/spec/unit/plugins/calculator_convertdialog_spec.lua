@@ -161,14 +161,14 @@ describe("CalculatorConvertDialog widget", function()
       UIManager:forceRepaint()
       assert.are.equal(0, set_dirty_calls)
       assert.are.same("ui", scheduled[#scheduled].mode)
-      assert.are.same(dialog:getSize(), scheduled[#scheduled].region)
+      assert.are.same(dialog:dirtyRegion(), scheduled[#scheduled].region)
 
       scheduled = {}
       UIManager:close(dialog)
       UIManager:_refreshScreen()
       assert.are.equal(0, set_dirty_calls)
       assert.are.same("ui", scheduled[#scheduled].mode)
-      assert.are.same(dialog:getSize(), scheduled[#scheduled].region)
+      assert.are.same(dialog:dirtyRegion(), scheduled[#scheduled].region)
     end
   )
 end)

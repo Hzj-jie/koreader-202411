@@ -195,7 +195,7 @@ describe("MultiConfirmBox", function()
       UIManager:show(box)
       UIManager:forceRepaint()
       assert.are.equal(0, set_dirty_calls)
-      local shown_rect = box:getSize():copy()
+      local shown_rect = box:dirtyRegion():copy()
       assert.are.same("ui", scheduled[#scheduled].mode)
       assert.are.same(shown_rect, scheduled[#scheduled].region)
 
@@ -205,7 +205,7 @@ describe("MultiConfirmBox", function()
       UIManager:_refreshScreen()
       assert.are.equal(0, set_dirty_calls)
       assert.are.same("ui", scheduled[#scheduled].mode)
-      assert.are.same(box:getSize(), scheduled[#scheduled].region)
+      assert.are.same(box:dirtyRegion(), scheduled[#scheduled].region)
     end)
 
     it("should handle onExit", function()
@@ -240,7 +240,9 @@ describe("MultiConfirmBox", function()
         })
 
         box:paintTo(bb, 0, 0)
-        local moved = box[1][1]:getSize()
+        local moved = box[1][1]:getMovedDimen()
+        assert.are.same(box[1]:getSize(), box:getSize())
+        assert.are.same(moved, box:dirtyRegion())
 
         -- Tap inside MovableContainer
         local inside_ev = {

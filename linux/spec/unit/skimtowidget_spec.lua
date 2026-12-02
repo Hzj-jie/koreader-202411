@@ -262,7 +262,8 @@ describe("SkimToWidget widget", function()
       ui = mock_ui,
     })
     widget:paintTo(bb, 0, 0)
-    assert.are.same(widget.movable:getSize(), widget:getSize())
+    assert.are.same(widget[1]:getSize(), widget:getSize())
+    assert.are.same(widget.movable:getMovedDimen(), widget:dirtyRegion())
 
     widget.progress_bar.getPercentageFromPosition = function(_, pos)
       if pos:intersectWith(widget.progress_bar.dimen) then
@@ -290,7 +291,9 @@ describe("SkimToWidget widget", function()
       return true
     end
     local ges_ev_outside = { pos = Geom:new({ x = 0, y = 0 }) }
-    assert.is_true(ges_ev_outside.pos:notIntersectWith(widget:getSize()))
+    assert.is_true(
+      ges_ev_outside.pos:notIntersectWith(widget.movable:getMovedDimen())
+    )
     local res2 = widget:onTapProgress(nil, ges_ev_outside)
     assert.is_true(res2)
     assert.is_true(closed)

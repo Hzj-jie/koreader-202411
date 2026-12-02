@@ -283,6 +283,8 @@ describe("SpinWidget", function()
 
       -- Pre-paint tap closes instead of hitting (0, 0) default Geom.
       spin:getSize()
+      spin:dirtyRegion()
+      assert.is_nil(spin.movable:getMovedDimen())
       assert.is_true(
         spin:onTapClose(nil, { pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }) })
       )
@@ -291,7 +293,7 @@ describe("SpinWidget", function()
       -- Tap inside vs outside after paint and move
       closed = false
       spin:paintTo(bb, 0, 0)
-      local unmoved = spin:getSize():copy()
+      local unmoved = spin.movable:getSize():copy()
       spin.movable:onMovableSwipe(nil, {
         pos = Geom:new({
           x = unmoved.x + 10,
@@ -303,8 +305,9 @@ describe("SpinWidget", function()
         distance = 120,
       })
       spin:paintTo(bb, 0, 0)
-      local moved = spin.movable:getSize()
-      assert.are.same(moved, spin:getSize())
+      local moved = spin.movable:getMovedDimen()
+      assert.are.same(spin[1]:getSize(), spin:getSize())
+      assert.are.same(moved, spin:dirtyRegion())
 
       local inside_ev = {
         pos = Geom:new({

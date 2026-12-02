@@ -244,10 +244,6 @@ function ButtonDialog:init()
   })
 end
 
-function ButtonDialog:getSize()
-  return self.movable:getSize()
-end
-
 function ButtonDialog:getButtonById(id)
   return self.buttontable:getButtonById(id)
 end
@@ -293,10 +289,7 @@ function ButtonDialog:onExit()
 end
 
 function ButtonDialog:onTapClose(arg, ges)
-  if
-    not self.movable:isPainted()
-    or ges.pos:notIntersectWith(self:getSize())
-  then
+  if ges.pos:notIntersectWith(self.movable:getMovedDimen()) then
     self:onExit()
   end
   return true
@@ -308,9 +301,10 @@ function ButtonDialog:onFocusMove(args)
   -- If we're using a ScrollableContainer, ask it to scroll to the focused item
   if self.cropping_widget then
     local focus = self:getFocusItem()
-    if self.movable:isPainted() and focus and focus.dimen then
+    local moved = self.movable:getMovedDimen()
+    if moved and focus and focus.dimen then
       local button_y_offset = focus:getSize().y
-        - self:getSize().y
+        - moved.y
         - self.top_to_content_offset
       -- NOTE: The final argument ensures we'll always keep the neighboring item visible.
       --       (i.e., the top/bottom of the scrolled view is actually the previous/next item).

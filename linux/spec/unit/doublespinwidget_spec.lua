@@ -233,8 +233,9 @@ describe("DoubleSpinWidget", function()
       UIManager._window_stack = {}
 
       dspin:paintTo(bb, 0, 0)
-      local moved = dspin.movable:getSize()
-      assert.are.same(moved, dspin:getSize())
+      local moved = dspin.movable:getMovedDimen()
+      assert.are.same(dspin[1]:getSize(), dspin:getSize())
+      assert.are.same(moved, dspin:dirtyRegion())
 
       local inside_ev = {
         pos = Geom:new({

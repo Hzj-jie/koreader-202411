@@ -219,8 +219,4 @@ function CalculatorUnitsDialog:init()
   })
 end
 
-function CalculatorUnitsDialog:getSize()
-  return self.movable:getSize()
-end
-
 return CalculatorUnitsDialog

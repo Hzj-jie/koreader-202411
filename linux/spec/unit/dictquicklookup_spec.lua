@@ -669,7 +669,8 @@ describe("DictQuickLookup", function()
         results = createDummyResults(),
       })
       lookup:paintTo(bb, 0, 0)
-      assert.are.same(lookup.movable:getSize(), lookup:getSize())
+      assert.are.same(lookup[1]:getSize(), lookup:getSize())
+      assert.are.same(lookup.movable:getMovedDimen(), lookup:dirtyRegion())
 
       -- Tap outside window frame
       local outside_ev = { pos = Geom:new({ x = -10, y = -10, w = 1, h = 1 }) }

@@ -258,7 +258,9 @@ describe("ConfirmBox", function()
       })
 
       box:paintTo(bb, 0, 0)
-      local moved = box.movable:getSize()
+      local moved = box.movable:getMovedDimen()
+      assert.are.same(box[1]:getSize(), box:getSize())
+      assert.are.same(moved, box:dirtyRegion())
 
       -- Tap inside
       local inside_ev = {
