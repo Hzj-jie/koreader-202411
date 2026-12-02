@@ -112,7 +112,7 @@ function Widget:mergePosition(x, y)
 end
 
 --[[--
-Return whether this widget has been painted at least once.
+Return whether this widget has not yet been painted.
 @treturn boolean
 --]]
 function Widget:unpainted()
