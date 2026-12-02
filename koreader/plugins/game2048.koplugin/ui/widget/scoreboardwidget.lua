@@ -62,14 +62,13 @@ function ScoreBoardWidget:init()
 end
 
 function ScoreBoardWidget:paintTo(bb, x, y)
-  self:getSize()
+  self:mergeSize(self[1]:getSize())
   self:mergePosition(x, y)
   self[1]:paintTo(bb, x, y)
 end
 
 function ScoreBoardWidget:getSize()
-  self:mergeSize(self[1]:getSize())
-  return self.dimen
+  return self[1]:getSize()
 end
 
 function ScoreBoardWidget:setValue(text)
