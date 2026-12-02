@@ -118,11 +118,7 @@ function KeyboardLayoutDialog:init()
     max_radio_button_container_height
   )
 
-  -- Our scrollable container needs to be known as widget.cropping_widget in
-  -- the widget that is passed to UIManager:show() for UIManager to ensure
-  -- proper interception of inner widget self repainting/invert (mostly used
-  -- when flashing for UI feedback that we want to limit to the cropped area).
-  self.cropping_widget = ScrollableContainer:new({
+  self.scroll_container = ScrollableContainer:new({
     dimen = Geom:new({
       w = self.width,
       h = radio_button_container_height,
@@ -137,7 +133,7 @@ function KeyboardLayoutDialog:init()
       self.radio_button_table,
     }),
   })
-  self.radio_button_table.scroll_container = self.cropping_widget
+  self.radio_button_table.scroll_container = self.scroll_container
   self.dialog_frame = FrameContainer:new({
     radius = Size.radius.window,
     bordersize = Size.border.window,
@@ -150,7 +146,7 @@ function KeyboardLayoutDialog:init()
       VerticalSpan:new({
         height = Size.span.vertical_large * 2,
       }),
-      self.cropping_widget, -- our ScrollableContainer
+      self.scroll_container, -- our ScrollableContainer
       VerticalSpan:new({
         height = Size.span.vertical_large * 2,
       }),
@@ -195,14 +191,14 @@ end
 
 function KeyboardLayoutDialog:onFocusMove(args)
   local ret = FocusManager.onFocusMove(self, args)
-  if self.cropping_widget then
+  if self.scroll_container then
     local step_grid = self.radio_button_table:getStepScrollGrid()
     if self.selected and self.selected.y <= #step_grid then
       local grid_row = step_grid[self.selected.y]
-      local offset_y = self.cropping_widget:getScrolledOffset().y
-      local visible_h = self.cropping_widget:getCropRegion().h
+      local offset_y = self.scroll_container:getScrolledOffset().y
+      local visible_h = self.scroll_container:getCropRegion().h
       if grid_row.top < offset_y or grid_row.bottom >= offset_y + visible_h then
-        self.cropping_widget:_scrollBy(0, grid_row.top - offset_y, true)
+        self.scroll_container:_scrollBy(0, grid_row.top - offset_y, true)
       end
     end
   end

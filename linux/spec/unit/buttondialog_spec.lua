@@ -155,7 +155,7 @@ describe("ButtonDialog", function()
           buttons = many_rows,
         })
 
-        assert.truthy(dialog.cropping_widget)
+        assert.truthy(dialog.scroll_container)
         assert.truthy(dialog:getScrolledOffset())
 
         -- Test setScrolledOffset
@@ -179,7 +179,7 @@ describe("ButtonDialog", function()
         buttons = many_rows,
       })
 
-      assert.truthy(dialog.cropping_widget)
+      assert.truthy(dialog.scroll_container)
     end)
 
     it("should update title with setTitle", function()
@@ -305,7 +305,7 @@ describe("ButtonDialog", function()
       end
     )
 
-    it("should handle onFocusMove with and without cropping_widget", function()
+    it("should handle onFocusMove with and without scroll_container", function()
       local Blitbuffer = require("ffi/blitbuffer")
       local orig_has_dpad = mock_device.hasDPad
       local orig_set_dirty = UIManager.setDirty
@@ -327,7 +327,7 @@ describe("ButtonDialog", function()
           { { text = "Btn 2", id = "btn2" } },
         },
       })
-      assert.is_nil(dialog_plain.cropping_widget)
+      assert.is_nil(dialog_plain.scroll_container)
       assert.are.same({ x = 1, y = 1 }, dialog_plain.selected)
       assert.is_true(dialog_plain:onFocusMove({ 0, 1 }))
       assert.are.same({ x = 1, y = 2 }, dialog_plain.selected)
@@ -341,10 +341,10 @@ describe("ButtonDialog", function()
       local dialog_scroll = ButtonDialog:new({
         buttons = many_rows,
       })
-      assert.is_not_nil(dialog_scroll.cropping_widget)
-      assert.is_true(dialog_scroll.cropping_widget.hide_truncated_grid_items)
+      assert.is_not_nil(dialog_scroll.scroll_container)
+      assert.is_true(dialog_scroll.scroll_container.hide_truncated_grid_items)
       dialog_scroll:paintTo(bb, 0, 0)
-      local scroll_spy = spy.on(dialog_scroll.cropping_widget, "_scrollBy")
+      local scroll_spy = spy.on(dialog_scroll.scroll_container, "_scrollBy")
       assert.are.same({ x = 1, y = 1 }, dialog_scroll.selected)
       assert.are.equal(0, dialog_scroll:getScrolledOffset().y)
 
@@ -362,14 +362,14 @@ describe("ButtonDialog", function()
       })
       dialog_moved.movable:setMovedOffset(Geom:new({ x = 0, y = 200 }))
       dialog_moved:paintTo(bb, 0, 0)
-      local moved_spy = spy.on(dialog_moved.cropping_widget, "_scrollBy")
+      local moved_spy = spy.on(dialog_moved.scroll_container, "_scrollBy")
       assert.is_true(dialog_moved:onFocusMove({ 0, 1 }))
       local focus = dialog_moved:getFocusItem()
       local expected_offset = focus:getSize().y
         - dialog_moved.movable:getMovedDimen().y
         - dialog_moved.top_to_content_offset
       assert.spy(moved_spy).was_called_with(
-        match.is_ref(dialog_moved.cropping_widget),
+        match.is_ref(dialog_moved.scroll_container),
         0,
         expected_offset,
         true

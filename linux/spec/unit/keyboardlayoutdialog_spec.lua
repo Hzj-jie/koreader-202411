@@ -247,33 +247,33 @@ describe("KeyboardLayoutDialog UI component", function()
         },
         keyboard_state = {},
       })
-      assert.is_true(dialog.cropping_widget.hide_truncated_grid_items)
-      assert.is_table(dialog.cropping_widget.step_scroll_grid)
+      assert.is_true(dialog.scroll_container.hide_truncated_grid_items)
+      assert.is_table(dialog.scroll_container.step_scroll_grid)
       assert.are.equal(
-        dialog.cropping_widget,
+        dialog.scroll_container,
         dialog.radio_button_table.scroll_container
       )
 
       local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
       finally(function()
         bb:free()
-        dialog.cropping_widget:onClose()
+        dialog.scroll_container:onClose()
       end)
       dialog:paintTo(bb, 0, 0)
-      assert.are.equal(0, dialog.cropping_widget:getScrolledOffset().y)
+      assert.are.equal(0, dialog.scroll_container:getScrolledOffset().y)
 
       for _ = 1, 20 do
         assert.is_true(dialog:onFocusMove({ 0, 1 }))
       end
-      assert.is_true(dialog.cropping_widget:getScrolledOffset().y > 0)
+      assert.is_true(dialog.scroll_container:getScrolledOffset().y > 0)
 
       -- Moving onto bottom button_table must not scroll radio_button_table.
       for _ = 1, 6 do
         dialog:onFocusMove({ 0, 1 })
       end
-      local y_after_radio = dialog.cropping_widget:getScrolledOffset().y
+      local y_after_radio = dialog.scroll_container:getScrolledOffset().y
       dialog:onFocusMove({ 1, 0 })
-      assert.are.equal(y_after_radio, dialog.cropping_widget:getScrolledOffset().y)
+      assert.are.equal(y_after_radio, dialog.scroll_container:getScrolledOffset().y)
     end
   )
 end)
