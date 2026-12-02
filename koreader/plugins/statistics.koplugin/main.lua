@@ -222,7 +222,10 @@ function ReaderStatistics:_initDocState(config)
   end
   self.data_initialized = true
 
-  self.data = config:readTableRef("stats", { performance_in_pages = {} })
+  self.data = LuaSettings.checkSchema(
+    config:readTableRef("stats"),
+    { performance_in_pages = {} }
+  )
   self.doc_md5 = config:read("partial_md5_checksum")
 
   self:_initData()

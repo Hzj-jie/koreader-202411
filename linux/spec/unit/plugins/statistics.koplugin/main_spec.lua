@@ -1113,4 +1113,50 @@ describe("ReaderStatistics plugin main spec", function()
       assert.are.equal("keep", stats_repaired.settings.extra_setting)
     end
   )
+
+  it(
+    "validates and repairs per-document stats table via LuaSettings.checkSchema",
+    function()
+      local LuaSettings = require("luasettings")
+      local ui = createMockUI()
+      local stats_path = DataStorage:getSettingsDir() .. "/stats_schema_test.lua"
+      os.remove(stats_path)
+      local doc_settings = LuaSettings:open(stats_path)
+      doc_settings:save("partial_md5_checksum", "12345678901234567890123456789012")
+      finally(function()
+        os.remove(stats_path)
+      end)
+      ui.doc_settings = doc_settings
+
+      local stats = ReaderStatistics:new({
+        ui = ui,
+        document = ui.document,
+      })
+
+      -- Non-table container falls back to valid stats schema.
+      doc_settings:save("stats", "corrupt")
+      stats.data_initialized = false
+      stats:_initDocState(doc_settings)
+      assert.is_table(stats.data.performance_in_pages)
+
+      -- Corrupted performance_in_pages is repaired while preserving extra fields.
+      doc_settings:save("stats", {
+        performance_in_pages = "bad",
+        custom_stat = 42,
+      })
+      stats.data_initialized = false
+      stats:_initDocState(doc_settings)
+      assert.is_table(stats.data.performance_in_pages)
+      assert.are.same({}, stats.data.performance_in_pages)
+      assert.are.equal(42, stats.data.custom_stat)
+
+      -- Valid performance_in_pages entries are preserved.
+      doc_settings:save("stats", {
+        performance_in_pages = { [5] = 100 },
+      })
+      stats.data_initialized = false
+      stats:_initDocState(doc_settings)
+      assert.are.equal(100, stats.data.performance_in_pages[5])
+    end
+  )
 end)
