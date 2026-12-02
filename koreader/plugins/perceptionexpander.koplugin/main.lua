@@ -49,6 +49,14 @@ end
 function PerceptionExpander:readSettingsFile()
   self.settings =
     LuaSettings:open(DataStorage:getSettingsDir() .. "/perception_expander.lua")
+  LuaSettings.checkSchema(self.settings.data, {
+    is_enabled = false,
+    line_thick = 2,
+    margin = 0.1,
+    line_color_intensity = 0.3,
+    shift_each_pages = 100,
+    page_counter = 0,
+  })
 end
 
 function PerceptionExpander:getDisplayMargin()
@@ -60,12 +68,11 @@ end
 
 function PerceptionExpander:createUI(readSettings)
   if readSettings then
-    self.line_thickness = tonumber(self.settings:read("line_thick"))
-    self.margin = tonumber(self.settings:read("margin"))
-    self.line_color_intensity =
-      tonumber(self.settings:read("line_color_intensity"))
-    self.shift_each_pages = tonumber(self.settings:read("shift_each_pages"))
-    self.page_counter = tonumber(self.settings:read("page_counter"))
+    self.line_thickness = self.settings:read("line_thick")
+    self.margin = self.settings:read("margin")
+    self.line_color_intensity = self.settings:read("line_color_intensity")
+    self.shift_each_pages = self.settings:read("shift_each_pages")
+    self.page_counter = self.settings:read("page_counter")
   end
 
   self.screen_width = Screen:getWidth()
