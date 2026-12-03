@@ -590,7 +590,7 @@ function NetworkMgr:_beforeWifiAction()
     }))
     return
   end
-  local wifi_enable_action = G_reader_settings:read("wifi_enable_action")
+  local wifi_enable_action = G_reader_settings:readStr("wifi_enable_action")
   if wifi_enable_action == "turn_on" then
     self:toggleWifiOn()
   elseif wifi_enable_action == "ignore" then
@@ -769,10 +769,10 @@ end
 
 function NetworkMgr:getProxyMenuTable()
   local proxy_enabled = function()
-    return G_reader_settings:read("http_proxy_enabled")
+    return G_reader_settings:isTrue("http_proxy_enabled")
   end
   local proxy = function()
-    return G_reader_settings:read("http_proxy")
+    return G_reader_settings:readStr("http_proxy")
   end
   return {
     text_func = function()
@@ -865,7 +865,7 @@ function NetworkMgr:getInfoMenuTable()
 end
 
 function NetworkMgr:getBeforeWifiActionMenuTable()
-  local wifi_enable_action_setting = G_reader_settings:read(
+  local wifi_enable_action_setting = G_reader_settings:readStr(
     "wifi_enable_action"
   ) or "prompt"
   local wifi_enable_actions = {
@@ -1175,11 +1175,10 @@ function NetworkMgr:ipAddress()
   return r
 end
 
-if
-  G_reader_settings:read("http_proxy_enabled")
-  and G_reader_settings:read("http_proxy")
-then
-  NetworkMgr:setHTTPProxy(G_reader_settings:read("http_proxy"))
+local http_proxy = G_reader_settings:isTrue("http_proxy_enabled")
+  and G_reader_settings:readStr("http_proxy")
+if http_proxy then
+  NetworkMgr:setHTTPProxy(http_proxy)
 elseif G_defaults:read("NETWORK_PROXY") then
   NetworkMgr:setHTTPProxy(G_defaults:read("NETWORK_PROXY"))
 end
