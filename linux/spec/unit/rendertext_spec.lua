@@ -148,6 +148,59 @@ describe("RenderText", function()
     assert.truthy(inv_size)
   end)
 
+  it(
+    "emits valid U+FFFD bytes and codepoints for malformed UTF-8, overlongs, surrogates, and embedded NUL",
+    function()
+      local face = Font:getFace("infofont", 14)
+
+      assert.are.equal(
+        "a\xEF\xBF\xBDb",
+        RenderText:getSubTextByWidth("a\x80b", face, 500, false, false)
+      )
+      assert.are.equal(
+        "\xEF\xBF\xBD\xEF\xBF\xBD",
+        RenderText:getSubTextByWidth("\xC0\xAF\xED\xA0\x80", face, 500, false, false)
+      )
+
+      local seen_size = {}
+      local orig_getGlyph = RenderText.getGlyph
+      RenderText.getGlyph = function(self, f, charcode, bold)
+        table.insert(seen_size, charcode)
+        return orig_getGlyph(self, f, charcode, bold)
+      end
+      finally(function()
+        RenderText.getGlyph = orig_getGlyph
+      end)
+
+      RenderText:sizeUtf8Text(0, 500, face, "a\xC0\xAF\xED\xA0\x80\0b", false, false)
+      assert.are.same({ 0x61, 0xFFFD, 0xFFFD, 0, 0x62 }, seen_size)
+
+      local seen_render = {}
+      RenderText.getGlyph = function(self, f, charcode, bold)
+        table.insert(seen_render, charcode)
+        return orig_getGlyph(self, f, charcode, bold)
+      end
+      local bb = Blitbuffer.new(300, 50)
+      finally(function()
+        bb:free()
+      end)
+      local w = RenderText:renderUtf8Text(
+        bb,
+        0,
+        25,
+        face,
+        "a\x80\0b",
+        false,
+        false,
+        Blitbuffer.COLOR_BLACK,
+        300,
+        { 1, 2, 1, 1 }
+      )
+      assert.is_true(w >= 5)
+      assert.are.same({ 0x61, 0xFFFD, 0, 0x62 }, seen_render)
+    end
+  )
+
   it("should get glyph by index with bold and bolder strengths", function()
     local face = Font:getFace("infofont", 14)
     local glyph = RenderText:getGlyphByIndex(face, 10, false, false)

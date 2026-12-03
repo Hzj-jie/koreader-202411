@@ -5,12 +5,8 @@ Text rendering module.
 local Blitbuffer = require("ffi/blitbuffer")
 local Cache = require("cache")
 local Font = require("ui/font")
-local bit = require("bit")
+local Utf8Proc = require("ffi/utf8proc")
 local logger = require("logger")
-
-local band = bit.band
-local bor = bit.bor
-local lshift = bit.lshift
 
 --[[
 @TODO: all these functions should probably be methods on Face objects
@@ -24,57 +20,6 @@ local GlyphCache = Cache:new({
   -- Rely on our FFI finalizer to free the BBs on GC
   enable_eviction_cb = false,
 })
-
--- iterator over UTF8 encoded characters in a string
-local function utf8Chars(input_text)
-  local function read_next_glyph(input, pos)
-    if string.len(input) < pos then
-      return nil
-    end
-    local value = string.byte(input, pos)
-    if band(value, 0x80) == 0 then
-      --- @todo check valid ranges
-      return pos + 1, value, string.sub(input, pos, pos)
-    elseif
-      band(value, 0xC0) == 0x80 -- invalid, continuation
-      or band(value, 0xF8) == 0xF8 -- 5-or-more byte sequence, illegal due to RFC3629
-    then
-      return pos + 1, 0xFFFD, "\xFF\xFD"
-    else
-      local glyph, bytes_left
-      if band(value, 0xE0) == 0xC0 then
-        glyph = band(value, 0x1F)
-        bytes_left = 1
-      elseif band(value, 0xF0) == 0xE0 then
-        glyph = band(value, 0x0F)
-        bytes_left = 2
-      elseif band(value, 0xF8) == 0xF0 then
-        glyph = band(value, 0x07)
-        bytes_left = 3
-      else
-        return pos + 1, 0xFFFD, "\xFF\xFD"
-      end
-      if string.len(input) < (pos + bytes_left) then
-        return pos + 1, 0xFFFD, "\xFF\xFD"
-      end
-      for i = pos + 1, pos + bytes_left do
-        value = string.byte(input, i)
-        if band(value, 0xC0) == 0x80 then
-          glyph = bor(lshift(glyph, 6), band(value, 0x3F))
-        else
-          -- invalid UTF8 continuation - don't be greedy, just skip
-          -- the initial char of the sequence.
-          return pos + 1, 0xFFFD, "\xFF\xFD"
-        end
-      end
-      --- @todo check for valid ranges here!
-      return pos + bytes_left + 1,
-        glyph,
-        string.sub(input, pos, pos + bytes_left)
-    end
-  end
-  return read_next_glyph, input_text, 1
-end
 
 --- Returns a rendered glyph
 --
@@ -140,8 +85,10 @@ function RenderText:getSubTextByWidth(text, face, width, kerning, bold)
   local pen_x = 0
   local prevcharcode
   local char_list = {}
-  for _, charcode, uchar in utf8Chars(text) do
+  local cps, chars = Utf8Proc.decodeChars(text)
+  for i = 1, #cps do
     if pen_x < width then
+      local charcode = cps[i]
       local glyph = self:getGlyph(face, charcode, bold)
       if kerning and prevcharcode then
         local kern = face.ftsize:getKerning(prevcharcode, charcode)
@@ -150,7 +97,7 @@ function RenderText:getSubTextByWidth(text, face, width, kerning, bold)
       pen_x = pen_x + glyph.ax
       if pen_x <= width then
         prevcharcode = charcode
-        table.insert(char_list, uchar)
+        table.insert(char_list, chars[i])
       else
         break
       end
@@ -183,8 +130,10 @@ function RenderText:sizeUtf8Text(x, width, face, text, kerning, bold)
   local pen_y_top = 0
   local pen_y_bottom = 0
   local prevcharcode = 0
-  for _, charcode, uchar in utf8Chars(text) do
+  local cps = Utf8Proc.codepoints(text)
+  for i = 1, #cps do
     if not width or pen_x < (width - x) then
+      local charcode = cps[i]
       local glyph = self:getGlyph(face, charcode, bold)
       if kerning and (prevcharcode ~= 0) then
         pen_x = pen_x + (face.ftsize):getKerning(prevcharcode, charcode)
@@ -248,9 +197,10 @@ function RenderText:renderUtf8Text(
   if width and width < text_width then
     text_width = width
   end
-  local char_idx = 0
-  for _, charcode, uchar in utf8Chars(text) do
+  local cps = Utf8Proc.codepoints(text)
+  for i = 1, #cps do
     if pen_x < text_width then
+      local charcode = cps[i]
       local glyph = self:getGlyph(face, charcode, bold)
       if kerning and (prevcharcode ~= 0) then
         pen_x = pen_x + face.ftsize:getKerning(prevcharcode, charcode)
@@ -269,20 +219,7 @@ function RenderText:renderUtf8Text(
       prevcharcode = charcode
     end -- if pen_x < text_width
     if char_pads then
-      char_idx = char_idx + 1
-      pen_x = pen_x + (char_pads[char_idx] or 0)
-      -- We used to use:
-      --   pen_x = pen_x + char_pads[char_idx]
-      --   above will fail if we didn't count the same number of chars, we'll see
-      -- We saw, and it's pretty robust: it never failed before we tried to
-      -- render some binary content, which messes the utf8 sequencing: the
-      -- split to UTF8 is only reversible if text is valid UTF8 (or nearly UTF8).
-      -- TextBoxWidget did this sequencing, counted the number of chars
-      -- and made out 'char_pads', and gave us back the concatenated utf8
-      -- chars as 'text', that we sequenced again above: we may not get the
-      -- same number of chars as we did previously to make char_pads.
-      -- We'd rather not crash (and have binary stuff displayed, even if
-      -- badly). The mess in char_pads is negligeable when that happens.
+      pen_x = pen_x + (char_pads[i] or 0)
     end
   end
 
