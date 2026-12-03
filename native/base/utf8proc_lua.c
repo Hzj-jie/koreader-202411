@@ -628,26 +628,25 @@ static int l_utf8Prefix(lua_State *L) {
         lua_pushlstring(L, "", 0);
         return 1;
     }
-    size_t max_bytes = (size_t)max_bytes_arg;
-    if (max_bytes >= len) {
-        lua_pushvalue(L, 1);
-        return 1;
-    }
+    size_t limit = ((size_t)max_bytes_arg < len) ? (size_t)max_bytes_arg : len;
     size_t pos = 0;
-    while (pos < max_bytes) {
+    while (pos < limit) {
         if (p[pos] < 0x80) {
             pos += 1;
         } else {
             utf8proc_int32_t cp;
             utf8proc_ssize_t n = utf8proc_iterate(p + pos, (utf8proc_ssize_t)(len - pos), &cp);
-            size_t adv = (n > 0) ? (size_t)n : utf8_invalid_len(p + pos, len - pos);
-            if (pos + adv > max_bytes) {
+            if (n <= 0 || pos + (size_t)n > limit) {
                 break;
             }
-            pos += adv;
+            pos += (size_t)n;
         }
     }
-    lua_pushlstring(L, (const char *)p, pos);
+    if (pos == len) {
+        lua_pushvalue(L, 1);
+    } else {
+        lua_pushlstring(L, (const char *)p, pos);
+    }
     return 1;
 }
 

@@ -123,6 +123,8 @@ describe("ffi/utf8proc module", function()
     assert.are.equal("你好", Utf8Proc.utf8Prefix("你好a", 6))
     assert.are.equal("", Utf8Proc.utf8Prefix("你好a", 2))
     assert.are.equal("a\0", Utf8Proc.utf8Prefix("a\0你", 4))
+    assert.are.equal("", Utf8Proc.utf8Prefix(string.rep("\128", 51), 47))
+    assert.are.equal("a", Utf8Proc.utf8Prefix("a\x80b", 3))
 
     assert.are.equal(3, Utf8Proc.charwidth("abc"))
     assert.are.equal(4, Utf8Proc.charwidth("你好"))
