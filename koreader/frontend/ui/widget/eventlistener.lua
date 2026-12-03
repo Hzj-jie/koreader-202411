@@ -9,6 +9,14 @@ will call a method "onEventName" for an event with name
 
 local EventListener = {}
 
+local function isCallable(f)
+  if type(f) == "function" then
+    return true
+  end
+  local mt = getmetatable(f)
+  return type(mt) == "table" and mt.__call ~= nil
+end
+
 function EventListener:extend(subclass_prototype)
   local o = subclass_prototype or {}
   setmetatable(o, self)
@@ -25,7 +33,7 @@ function EventListener:new(o)
 end
 
 function EventListener:_runEvent(f, event)
-  assert(type(f) == "function")
+  assert(isCallable(f))
   return f(self, unpack(event.args, 1, event.args.n))
 end
 
@@ -50,7 +58,7 @@ function EventListener:handleEvent(event)
   if self[event.handler] == nil then
     return self:isShownModal() and event:isUserInput()
   end
-  if type(self[event.handler]) == "function" then
+  if isCallable(self[event.handler]) then
     local r = self:_runEvent(self[event.handler], event)
     if r then
       return true
