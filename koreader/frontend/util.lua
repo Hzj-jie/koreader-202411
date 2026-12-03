@@ -474,11 +474,6 @@ To find . you need to escape it.
 ---- @string ch
 ---- @treturn int last occurrence or -1 if not found
 
---- Pattern which matches a single well-formed UTF-8 character, including
---- theoretical >4-byte extensions.
--- Taken from <https://www.lua.org/manual/5.4/manual.html#pdf-utf8.charpattern>
-util.UTF8_CHAR_PATTERN = "[%z\1-\127\194-\253][\128-\191]*"
-
 --- Reverse the individual greater-than-single-byte characters
 -- @string string to reverse
 util.utf8Reverse = Utf8Proc.utf8Reverse
