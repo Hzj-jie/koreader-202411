@@ -45,12 +45,12 @@ function Sokoban:_loadSettings()
   if not self.settings then
     self.settings = LuaSettings:open(self.settings_file)
   end
-  self.current_set = self.settings:read("current_set") or LEVEL_SETS[1].name
-  self.current_level = self.settings:read("current_level") or 1
-  self.last_played_levels = self.settings:read("last_played_levels") or {}
-  self.best_moves = self.settings:read("best_moves") or {}
-  self.best_pushes = self.settings:read("best_pushes") or {}
-  self.furthest_reached = self.settings:read("furthest_reached") or {}
+  self.current_set = self.settings:readStr("current_set") or LEVEL_SETS[1].name
+  self.current_level = self.settings:readInt("current_level") or 1
+  self.last_played_levels = self.settings:readTable("last_played_levels") or {}
+  self.best_moves = self.settings:readTable("best_moves") or {}
+  self.best_pushes = self.settings:readTable("best_pushes") or {}
+  self.furthest_reached = self.settings:readTable("furthest_reached") or {}
   -- Ensure furthest_reached is at least consistent with best_moves (handles missing
   -- or stale data from sessions before progression tracking was added)
   for _, ls in ipairs(LEVEL_SETS) do

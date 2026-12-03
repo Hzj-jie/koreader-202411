@@ -1312,7 +1312,7 @@ function Sudoku:getBoard()
   if not self.board then
     self:ensureSettings()
     self.board = SudokuBoard:new()
-    local state = self.settings:read("state")
+    local state = self.settings:readTable("state")
     if not self.board:load(state) then
       self.board:generate(DEFAULT_DIFFICULTY)
     end

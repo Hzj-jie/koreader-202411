@@ -75,7 +75,7 @@ function Checkers:loadSettings()
   self.settings = LuaSettings:open(path)
   self.human[1] = self.settings:isTrueOr("human_black", true)
   self.human[2] = self.settings:isTrueOr("human_white", false)
-  self.ai_depth = self.settings:read("ai_depth") or 5
+  self.ai_depth = self.settings:readInt("ai_depth") or 5
 end
 
 function Checkers:saveSettings()
