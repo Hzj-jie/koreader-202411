@@ -380,6 +380,220 @@ describe("InputDialog widget", function()
     assert.is_nil(findDialogByTitle(gettext("Enter line number")))
     assert.is_falsy(editor:isKeyboardVisible())
   end)
+
+  it(
+    "reactivates virtual keyboard and preserves cursor position when tapping textbox after dismissal",
+    function()
+      local Device = require("device")
+      local Event = require("ui/event")
+      local Geom = require("ui/geometry")
+      local InputText = require("ui/widget/inputtext")
+      local UIManager = require("ui/uimanager")
+
+      local orig_is_touch = Device.isTouchDevice
+      local orig_has_dpad = Device.hasDPad
+      local orig_layout = G_reader_settings:read("keyboard_layout")
+      local dialog
+
+      finally(function()
+        if dialog then
+          UIManager:close(dialog)
+        end
+        while #UIManager._window_stack > 0 do
+          UIManager:close(UIManager._window_stack[#UIManager._window_stack].widget)
+        end
+        G_reader_settings:save("keyboard_layout", orig_layout)
+        Device.isTouchDevice = orig_is_touch
+        Device.hasDPad = orig_has_dpad
+        InputText.initInputEvents()
+      end)
+
+      Device.isTouchDevice = function()
+        return true
+      end
+      Device.hasDPad = function()
+        return false
+      end
+      InputText.initInputEvents()
+
+      local function assertNoKeyboardOverlap(dlg)
+        local frame_dim = dlg.dialog_frame.dimen
+        local kb_dim = dlg._input_widget.keyboard:visibleSize()
+        assert.is_true(
+          frame_dim.y + frame_dim.h <= kb_dim.y,
+          string.format(
+            "dialog frame (%d+%d=%d) overlaps keyboard (y=%d)",
+            frame_dim.y,
+            frame_dim.h,
+            frame_dim.y + frame_dim.h,
+            kb_dim.y
+          )
+        )
+      end
+
+      for _, layout in ipairs({ "en", "zh_CN" }) do
+        G_reader_settings:save("keyboard_layout", layout)
+        dialog = InputDialog:new({
+          title = "Test Reactivate " .. layout,
+          input = "abcdefghij",
+          buttons = {
+            {
+              {
+                text = "Cancel",
+                id = "close",
+                callback = function()
+                  UIManager:close(dialog)
+                end,
+              },
+            },
+            {
+              {
+                text = "Extra",
+                callback = function() end,
+              },
+            },
+          },
+        })
+        UIManager:show(dialog)
+        UIManager:forceRepaint()
+
+        assert.is_true(dialog:isKeyboardVisible(), layout)
+        assert.is_true(dialog._should_show_keyboard, layout)
+        assert.are.equal(11, dialog._input_widget.charpos, layout)
+        assertNoKeyboardOverlap(dialog)
+        local open_kb_y = dialog._input_widget.keyboard:visibleSize().y
+
+        -- Tapping inside textbox while keyboard is already open must keep keyboard
+        -- open across full InputDialog dispatch and move cursor left.
+        local open_text_dim = dialog._input_widget._frame_textwidget.dimen
+        assert.is_true(
+          dialog:handleEvent(Event:new("Gesture", {
+            ges = "tap",
+            pos = Geom:new({
+              x = open_text_dim.x + 15,
+              y = open_text_dim.y + math.floor(open_text_dim.h / 2),
+            }),
+          }):asUserInput()),
+          layout .. " open tap"
+        )
+        UIManager:forceRepaint()
+        assert.is_true(dialog:isKeyboardVisible(), layout .. " stay open")
+        assert.is_true(dialog._should_show_keyboard, layout .. " stay flag")
+        assert.is_true(dialog._input_widget.charpos < 5, layout .. " open move left")
+
+        -- Cycle 1 & 2: tap outside dialog to close keyboard, then tap textbox through
+        -- InputDialog:handleEvent to reactivate cleanly without overlapping the keyboard.
+        for cycle = 1, 2 do
+          local outside_tap = Event:new("Gesture", {
+            ges = "tap",
+            pos = Geom:new({ x = 5, y = 5 }),
+          }):asUserInput()
+          dialog:handleEvent(outside_tap)
+          UIManager:forceRepaint()
+
+          assert.is_falsy(dialog:isKeyboardVisible(), layout .. " cycle " .. cycle .. " closed")
+          assert.is_falsy(dialog._should_show_keyboard, layout .. " cycle " .. cycle .. " flag")
+          -- Verify two-row dialog really extends into the keyboard area when centered.
+          local closed_frame_dim = dialog.dialog_frame.dimen
+          assert.is_true(
+            closed_frame_dim.y + closed_frame_dim.h > open_kb_y,
+            layout .. " cycle " .. cycle .. " centered overlap check non-vacuous"
+          )
+
+          local text_dim = dialog._input_widget._frame_textwidget.dimen
+          local tap_pos = cycle == 1
+              and Geom:new({
+                x = text_dim.x + text_dim.w - 10,
+                y = text_dim.y + math.floor(text_dim.h / 2),
+              })
+            or Geom:new({
+              x = text_dim.x + 15,
+              y = text_dim.y + math.floor(text_dim.h / 2),
+            })
+          local inside_tap = Event:new("Gesture", {
+            ges = "tap",
+            pos = tap_pos,
+          }):asUserInput()
+          assert.is_true(
+            dialog:handleEvent(inside_tap),
+            layout .. " cycle " .. cycle .. " tap"
+          )
+          UIManager:forceRepaint()
+
+          assert.is_true(dialog:isKeyboardVisible(), layout .. " cycle " .. cycle .. " open")
+          assert.is_true(dialog._should_show_keyboard, layout .. " cycle " .. cycle .. " flag open")
+          assertNoKeyboardOverlap(dialog)
+          if cycle == 1 then
+            assert.is_true(dialog._input_widget.charpos > 5, layout .. " cursor end")
+          else
+            assert.is_true(dialog._input_widget.charpos < 5, layout .. " cursor start")
+          end
+        end
+
+        UIManager:close(dialog)
+        dialog = nil
+      end
+
+      -- Fullscreen add_nav_bar keeps disable_auto_keyboard=true and uses keyboard button.
+      G_reader_settings:save("keyboard_layout", "en")
+      dialog = InputDialog:new({
+        title = "Fullscreen Editor",
+        input = "line 1\nline 2",
+        allow_newline = true,
+        fullscreen = true,
+        add_nav_bar = true,
+      })
+      UIManager:show(dialog)
+      assert.is_true(dialog:isKeyboardVisible())
+      assert.are.equal("↓⌨", dialog:button("keyboard").text)
+      dialog:button("keyboard").callback()
+      assert.is_falsy(dialog:isKeyboardVisible())
+      assert.are.equal("↑⌨", dialog:button("keyboard").text)
+      local fs_dim = dialog._input_widget._frame_textwidget.dimen
+      assert.is_true(dialog._input_widget:handleEvent(Event:new("Gesture", {
+        ges = "tap",
+        pos = Geom:new({
+          x = fs_dim.x + 10,
+          y = fs_dim.y + math.floor(fs_dim.h / 2),
+        }),
+      }):asUserInput()))
+      assert.is_falsy(dialog:isKeyboardVisible())
+      dialog:button("keyboard").callback()
+      assert.is_true(dialog:isKeyboardVisible())
+      assert.are.equal("↓⌨", dialog:button("keyboard").text)
+      UIManager:close(dialog)
+      dialog = nil
+
+      -- DPad Back key closes keyboard while keeping _should_show_keyboard = true;
+      -- tapping textbox must still reactivate the keyboard.
+      Device.hasDPad = function()
+        return true
+      end
+      G_reader_settings:save("keyboard_layout", "en")
+      InputText.initInputEvents()
+      dialog = InputDialog:new({
+        title = "Back Reactivate",
+        input = "hello",
+      })
+      UIManager:show(dialog)
+      UIManager:forceRepaint()
+      assert.is_true(dialog:isKeyboardVisible())
+      dialog._input_widget.keyboard:onKeyboardBack()
+      assert.is_falsy(dialog:isKeyboardVisible())
+
+      local text_dim = dialog._input_widget._frame_textwidget.dimen
+      local tap_ev = Event:new("Gesture", {
+        ges = "tap",
+        pos = Geom:new({
+          x = text_dim.x + 10,
+          y = text_dim.y + math.floor(text_dim.h / 2),
+        }),
+      }):asUserInput()
+      assert.is_true(dialog._input_widget:handleEvent(tap_ev))
+      assert.is_true(dialog:isKeyboardVisible())
+      assert.is_true(dialog._should_show_keyboard)
+    end
+  )
 end)
 
 

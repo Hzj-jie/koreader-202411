@@ -137,11 +137,22 @@ local function initTouchEvents()
     -- InputText.onTouchTextBox = _disableEvent
 
     function InputText:onTapTextBox(arg, ges)
+      local defer_parent_show_keyboard = false
       if self.parent.onSwitchFocus then
         self.parent:onSwitchFocus(self)
       else
-        if not self.disable_auto_keyboard then
-          self:showKeyboard()
+        if
+          not self.disable_auto_keyboard and not self:isKeyboardVisible()
+        then
+          if self.parent.showKeyboard then
+            -- Defer delegating to parent:showKeyboard() until after cursor positioning below:
+            -- InputDialog:showKeyboard() snapshots charpos/top_line_num, frees the current
+            -- InputText, and re-inits a new one shifted above the keyboard, so moving the
+            -- cursor afterward would target the freed widget using pre-rebuild coordinates.
+            defer_parent_show_keyboard = true
+          else
+            self:showKeyboard()
+          end
         end
         -- Make sure we're flagged as in focus again.
         -- NOTE: self:focus() does a full free/reinit cycle, which is completely unnecessary to begin with,
@@ -162,6 +173,9 @@ local function initTouchEvents()
           - textwidget_offset
         self.text_widget:moveCursorToXY(x, y, true) -- restrict_to_view=true
         self:resyncPos()
+      end
+      if defer_parent_show_keyboard then
+        self.parent:showKeyboard()
       end
       return true
     end
