@@ -171,13 +171,6 @@ static int run_utf8proc_map(lua_State *L, const char *str, size_t len, utf8proc_
     return luaL_error(L, "%s", utf8proc_errmsg(out_len));
 }
 
-static int l_map(lua_State *L) {
-    size_t len;
-    const char *str = luaL_checklstring(L, 1, &len);
-    utf8proc_option_t opts = (utf8proc_option_t)luaL_optinteger(L, 2, 0);
-    return run_utf8proc_map(L, str, len, opts);
-}
-
 static int l_lowercase_NFKC_Casefold(lua_State *L) {
     size_t len;
     const char *str = luaL_checklstring(L, 1, &len);
@@ -205,6 +198,17 @@ static int cased_dumb_impl(lua_State *L, int is_lower) {
 
     size_t pos = 0;
     while (pos < len) {
+        if (p[pos] < 0x80) {
+            char ch = (char)p[pos];
+            if (is_lower && ch >= 'A' && ch <= 'Z') {
+                ch += 32;
+            } else if (!is_lower && ch >= 'a' && ch <= 'z') {
+                ch -= 32;
+            }
+            buf_append(L, &out, &ch, 1);
+            pos += 1;
+            continue;
+        }
         utf8proc_int32_t cp;
         utf8proc_ssize_t n = utf8proc_iterate(p + pos, (utf8proc_ssize_t)(len - pos), &cp);
         if (n <= 0) {
@@ -308,7 +312,7 @@ static int l_splitToChars(lua_State *L) {
     }
     size_t len;
     const uint8_t *p = (const uint8_t *)luaL_checklstring(L, 1, &len);
-    lua_createtable(L, (int)(len < 256 ? len : 64), 0);
+    lua_createtable(L, (int)(len < 4096 ? len : 4096), 0);
     int out_idx = 1;
 
     size_t pos = 0;
@@ -468,76 +472,48 @@ static int l_utf8Reverse(lua_State *L) {
 }
 
 static int l_codepoints(lua_State *L) {
+    int with_ends = lua_toboolean(L, 2);
     if (lua_isnoneornil(L, 1)) {
         lua_createtable(L, 0, 0);
+        if (with_ends) {
+            lua_createtable(L, 0, 0);
+            return 2;
+        }
         return 1;
     }
     size_t len;
     const uint8_t *p = (const uint8_t *)luaL_checklstring(L, 1, &len);
-    lua_createtable(L, (int)(len < 256 ? len : 64), 0);
+    int hint = (int)(len < 4096 ? len : 4096);
+    lua_createtable(L, hint, 0);
+    if (with_ends) {
+        lua_createtable(L, hint, 0);
+    }
+    int cp_idx = with_ends ? -3 : -2;
     int idx = 1;
     size_t pos = 0;
     while (pos < len) {
+        utf8proc_int32_t cp;
         if (p[pos] < 0x80) {
-            lua_pushinteger(L, p[pos]);
-            lua_rawseti(L, -2, idx++);
+            cp = p[pos];
             pos += 1;
         } else {
-            utf8proc_int32_t cp;
             utf8proc_ssize_t n = utf8proc_iterate(p + pos, (utf8proc_ssize_t)(len - pos), &cp);
             if (n > 0) {
-                lua_pushinteger(L, cp);
                 pos += (size_t)n;
             } else {
-                lua_pushinteger(L, UTF8_REPLACEMENT_CP);
+                cp = UTF8_REPLACEMENT_CP;
                 pos += utf8_invalid_len(p + pos, len - pos);
             }
-            lua_rawseti(L, -2, idx++);
         }
-    }
-    return 1;
-}
-
-static int l_decodeChars(lua_State *L) {
-    if (lua_isnoneornil(L, 1)) {
-        lua_createtable(L, 0, 0);
-        lua_createtable(L, 0, 0);
-        return 2;
-    }
-    size_t len;
-    const uint8_t *p = (const uint8_t *)luaL_checklstring(L, 1, &len);
-    int hint = (int)(len < 256 ? len : 64);
-    lua_createtable(L, hint, 0);
-    lua_createtable(L, hint, 0);
-    int idx = 1;
-    size_t pos = 0;
-    while (pos < len) {
-        if (p[pos] < 0x80) {
-            lua_pushinteger(L, p[pos]);
-            lua_rawseti(L, -3, idx);
-            lua_pushlstring(L, (const char *)(p + pos), 1);
+        lua_pushinteger(L, cp);
+        lua_rawseti(L, cp_idx, idx);
+        if (with_ends) {
+            lua_pushinteger(L, (lua_Integer)pos);
             lua_rawseti(L, -2, idx);
-            pos += 1;
-        } else {
-            utf8proc_int32_t cp;
-            utf8proc_ssize_t n = utf8proc_iterate(p + pos, (utf8proc_ssize_t)(len - pos), &cp);
-            if (n > 0) {
-                lua_pushinteger(L, cp);
-                lua_rawseti(L, -3, idx);
-                lua_pushlstring(L, (const char *)(p + pos), (size_t)n);
-                lua_rawseti(L, -2, idx);
-                pos += (size_t)n;
-            } else {
-                lua_pushinteger(L, UTF8_REPLACEMENT_CP);
-                lua_rawseti(L, -3, idx);
-                lua_pushlstring(L, UTF8_REPLACEMENT, 3);
-                lua_rawseti(L, -2, idx);
-                pos += utf8_invalid_len(p + pos, len - pos);
-            }
         }
         idx++;
     }
-    return 2;
+    return with_ends ? 2 : 1;
 }
 
 static int l_isCJKChar(lua_State *L) {
@@ -712,7 +688,6 @@ static int l_category(lua_State *L) {
 }
 
 static const luaL_Reg utf8proc_funcs[] = {
-    {"map", l_map},
     {"lowercase_NFKC_Casefold", l_lowercase_NFKC_Casefold},
     {"normalize_NFC", l_normalize_NFC},
     {"lowercase_dumb", l_lowercase_dumb},
@@ -724,7 +699,6 @@ static const luaL_Reg utf8proc_funcs[] = {
     {"fixUtf8", l_fixUtf8},
     {"utf8Reverse", l_utf8Reverse},
     {"codepoints", l_codepoints},
-    {"decodeChars", l_decodeChars},
     {"isCJKChar", l_isCJKChar},
     {"hasCJKChar", l_hasCJKChar},
     {"charwidth", l_charwidth},

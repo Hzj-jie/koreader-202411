@@ -10,7 +10,6 @@ local utf8proc_lib = require("libs/libkoreader-utf8proc")
 
 local Utf8Proc = {
   _VERSION = utf8proc_lib._VERSION,
-  map = utf8proc_lib.map,
   lowercase_NFKC_Casefold = utf8proc_lib.lowercase_NFKC_Casefold,
   lowercase_dumb = utf8proc_lib.lowercase_dumb,
   uppercase_dumb = utf8proc_lib.uppercase_dumb,
@@ -22,7 +21,6 @@ local Utf8Proc = {
   fixUtf8 = utf8proc_lib.fixUtf8,
   utf8Reverse = utf8proc_lib.utf8Reverse,
   codepoints = utf8proc_lib.codepoints,
-  decodeChars = utf8proc_lib.decodeChars,
   isCJKChar = utf8proc_lib.isCJKChar,
   hasCJKChar = utf8proc_lib.hasCJKChar,
   charwidth = utf8proc_lib.charwidth,
@@ -44,14 +42,6 @@ function Utf8Proc.lowercase(str, normalize)
     return utf8proc_lib.lowercase_NFKC_Casefold(str)
   else
     return utf8proc_lib.lowercase_dumb(str)
-  end
-end
-
-function Utf8Proc.cased_dumb(str, is_lower)
-  if is_lower then
-    return utf8proc_lib.lowercase_dumb(str)
-  else
-    return utf8proc_lib.uppercase_dumb(str)
   end
 end
 

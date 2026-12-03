@@ -82,10 +82,14 @@ end
 -- @treturn string
 -- @see truncateTextByWidth
 function RenderText:getSubTextByWidth(text, face, width, kerning, bold)
+  if not text or text == "" or width <= 0 then
+    return ""
+  end
+  local clean = Utf8Proc.fixUtf8(text)
+  local cps, ends = Utf8Proc.codepoints(clean, true)
   local pen_x = 0
   local prevcharcode
-  local char_list = {}
-  local cps, chars = Utf8Proc.decodeChars(text)
+  local last_end = 0
   for i = 1, #cps do
     if pen_x < width then
       local charcode = cps[i]
@@ -97,13 +101,15 @@ function RenderText:getSubTextByWidth(text, face, width, kerning, bold)
       pen_x = pen_x + glyph.ax
       if pen_x <= width then
         prevcharcode = charcode
-        table.insert(char_list, chars[i])
+        last_end = ends[i]
       else
         break
       end
+    else
+      break
     end
   end
-  return table.concat(char_list)
+  return clean:sub(1, last_end)
 end
 
 --- Measure rendered size for a given text.
