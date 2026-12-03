@@ -619,6 +619,7 @@ function InputDialog:showKeyboard(ignore_first_hold_release)
     self:saveViewPos()
     self._input_widget:onClose()
     self:free()
+    self.dimen = nil
     self._should_show_keyboard = true
     self:init()
 
@@ -639,6 +640,7 @@ function InputDialog:closeKeyboard()
     self:saveViewPos()
     self._input_widget:onClose()
     self:free()
+    self.dimen = nil
     self._should_show_keyboard = false
     self:init()
 
