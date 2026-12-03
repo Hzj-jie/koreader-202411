@@ -58,7 +58,7 @@ local VirtualKey = InputContainer:extend({
 local ignore_key_release
 
 function VirtualKey:init()
-  local label_font_size = G_reader_settings:read("keyboard_key_font_size")
+  local label_font_size = G_reader_settings:readInt("keyboard_key_font_size")
     or DEFAULT_LABEL_SIZE
   self.face = Font:getFace("infont", label_font_size)
   if self.bold == nil then
@@ -98,8 +98,8 @@ function VirtualKey:init()
         self:_showLayoutDialog()
         return
       end
-      local current = G_reader_settings:read("keyboard_layout")
-      local default = G_reader_settings:read("keyboard_layout_default")
+      local current = G_reader_settings:readStr("keyboard_layout")
+      local default = G_reader_settings:readStr("keyboard_layout_default")
       local next_layout = nil
       local layout_index = util.arrayContains(keyboard_layouts, current)
       if layout_index then
@@ -735,7 +735,7 @@ function VirtualKeyPopup:init()
     }),
   }
   self.tap_interval_override =
-    time.ms(G_reader_settings:read("ges_tap_interval_on_keyboard_ms") or 0)
+    time.ms(G_reader_settings:readInt("ges_tap_interval_on_keyboard_ms") or 0)
 
   self.key_events.Exit = { { Device.input.group.Back } }
 
@@ -871,7 +871,7 @@ function VirtualKeyboard:init()
   self.max_layer = keyboard.max_layer
   self:initLayer(self.keyboard_layer)
   self.tap_interval_override =
-    time.ms(G_reader_settings:read("ges_tap_interval_on_keyboard_ms") or 0)
+    time.ms(G_reader_settings:readInt("ges_tap_interval_on_keyboard_ms") or 0)
   self.key_events.KeyboardBack = { { Device.input.group.Back } }
   if keyboard.wrapInputBox then
     self.uwrap_func = keyboard.wrapInputBox(self.inputbox) or self.uwrap_func
@@ -922,13 +922,13 @@ function VirtualKeyboard:getKeyboardLayout()
     G_reader_settings:isFalse("keyboard_remember_layout")
     and not keyboard_state.force_current_layout
   then
-    local lang = G_reader_settings:read("keyboard_layout_default")
-      or G_reader_settings:read("keyboard_layout")
+    local lang = G_reader_settings:readStr("keyboard_layout_default")
+      or G_reader_settings:readStr("keyboard_layout")
       or "en"
     G_reader_settings:save("keyboard_layout", lang)
   end
-  return G_reader_settings:read("keyboard_layout")
-    or G_reader_settings:read("language")
+  return G_reader_settings:readStr("keyboard_layout")
+    or G_reader_settings:readStr("language")
     or "en"
 end
 

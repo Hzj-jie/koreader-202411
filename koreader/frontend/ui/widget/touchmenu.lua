@@ -1416,7 +1416,7 @@ function TouchMenu:onShowMenuSearch()
     description = gettext(
       "Search for a menu entry containing the following text (case insensitive)."
     ),
-    input = G_reader_settings:read("menu_search_string") or gettext("Help"),
+    input = G_reader_settings:readStr("menu_search_string") or gettext("Help"),
     buttons = {
       {
         {
