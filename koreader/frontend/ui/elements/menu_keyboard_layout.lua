@@ -180,7 +180,7 @@ local sub_item_table = {
         title = gettext("Keyboard font size"),
         -- do not use input_type = "number" to see letters on the keyboard
         input = tostring(
-          G_reader_settings:readInt("keyboard_key_font_size")
+          G_reader_settings:readFloat("keyboard_key_font_size")
             or VirtualKeyboard.default_label_size
         ),
         input_hint = "(16 - 30)",

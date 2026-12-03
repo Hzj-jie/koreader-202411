@@ -569,4 +569,17 @@ describe("VirtualKeyboard component", function()
     vk:setKeyboardLayout("en")
     assert.is_true(UIManager._dirty[vk])
   end)
+
+  it("uses fractional keyboard_key_font_size for VirtualKey face", function()
+    local mock_inputbox = createMockInputbox()
+    settings_store.keyboard_key_font_size = 20.5
+    local vk = VirtualKeyboard:new({
+      inputbox = mock_inputbox,
+      width = 600,
+      height = 300,
+    })
+    local key_a = findKey(vk, "a")
+    assert.is_not_nil(key_a)
+    assert.are.equal(20.5, key_a.face.orig_size)
+  end)
 end)

@@ -58,7 +58,7 @@ local VirtualKey = InputContainer:extend({
 local ignore_key_release
 
 function VirtualKey:init()
-  local label_font_size = G_reader_settings:readInt("keyboard_key_font_size")
+  local label_font_size = G_reader_settings:readFloat("keyboard_key_font_size")
     or DEFAULT_LABEL_SIZE
   self.face = Font:getFace("infont", label_font_size)
   if self.bold == nil then
