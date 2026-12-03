@@ -18,10 +18,10 @@ end
 
 function ReaderKoptListener:onReadSettings(config)
   -- normal zoom mode is zoom mode used in non-reflow mode.
-  local normal_zoom_mode = config:read("normal_zoom_mode")
+  local normal_zoom_mode = config:readStr("normal_zoom_mode")
     or ReaderZooming:combo_to_mode(
-      G_reader_settings:read("kopt_zoom_mode_genus"),
-      G_reader_settings:read("kopt_zoom_mode_type")
+      G_reader_settings:readInt("kopt_zoom_mode_genus"),
+      G_reader_settings:readInt("kopt_zoom_mode_type")
     )
   normal_zoom_mode = ReaderZooming.zoom_mode_label[normal_zoom_mode]
       and normal_zoom_mode

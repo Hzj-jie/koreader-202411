@@ -543,44 +543,25 @@ describe("Readerview module", function()
 
       local saved = {}
       local deleted = {}
-      local conf = {
-        read = function(_, key)
-          if key == "gamma" then
-            return 1.5
-          end
-          if key == "tile_cache_validity_ts" then
-            return 123456
-          end
-          if key == "render_mode" then
-            return 2
-          end
-          if key == "kopt_full_screen" then
-            return 0
-          end
-          if key == "kopt_page_scroll" then
-            return 1
-          end
-          if key == "page_overlap_style" then
-            return "line"
-          end
-          if key == "kopt_page_gap_height" then
-            return 10
-          end
-          return nil
-        end,
-        has = function(_, key)
-          return key == "gamma"
-        end,
+      local conf = require("luasettings"):extend({
+        data = {
+          gamma = 1.5,
+          tile_cache_validity_ts = 123456,
+          render_mode = 2,
+          kopt_full_screen = 0,
+          kopt_page_scroll = 1,
+          page_overlap_style = "line",
+          kopt_page_gap_height = 10,
+          inverse_reading_order = true,
+          show_overlap_enable = true,
+        },
         save = function(_, key, val)
           saved[key] = val
         end,
         delete = function(_, key)
           deleted[key] = true
         end,
-        isTrue = function(_, key)
-          return key == "inverse_reading_order" or key == "show_overlap_enable"
-        end,
-      }
+      })
       view:onReadSettings(conf)
       assert.are.equal(1.5, saved["kopt_contrast"])
       assert.is_true(deleted["gamma"])

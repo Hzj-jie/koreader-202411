@@ -176,8 +176,8 @@ end
 
 function ReaderPaging:onReadSettings(config)
   self.page_positions = config:readTableRef("page_positions")
-  self:_gotoPage(config:read("last_page") or 1)
-  self.flipping_zoom_mode = config:read("flipping_zoom_mode") or "page"
+  self:_gotoPage(config:readInt("last_page") or 1)
+  self.flipping_zoom_mode = config:readStr("flipping_zoom_mode") or "page"
   self.flipping_scroll_mode = config:isTrue("flipping_scroll_mode")
 end
 

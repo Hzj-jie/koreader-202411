@@ -651,7 +651,7 @@ function ReaderFooter:init()
     self.footer_text,
   })
   self:updateFooterContainer()
-  self.mode = G_reader_settings:read("reader_footer_mode") or self.mode
+  self.mode = G_reader_settings:readInt("reader_footer_mode") or self.mode
   if self.has_no_mode and self.settings.disable_progress_bar then
     self.mode = self.mode_list.off
     self.ui.view.footer_visible = false
@@ -673,7 +673,7 @@ function ReaderFooter:init()
 
   self.visibility_change = nil
 
-  self.custom_text = G_reader_settings:read("reader_footer_custom_text")
+  self.custom_text = G_reader_settings:readStr("reader_footer_custom_text")
     or "KOReader"
   self.custom_text_repetitions = tonumber(
     G_reader_settings:read("reader_footer_custom_text_repetitions") or "1"
@@ -2631,7 +2631,7 @@ function ReaderFooter:onResume()
   end
 
   -- Don't repaint the footer until OutOfScreenSaver if screensaver_delay is enabled...
-  local screensaver_delay = G_reader_settings:read("screensaver_delay")
+  local screensaver_delay = G_reader_settings:readStr("screensaver_delay")
   if screensaver_delay and screensaver_delay ~= "disable" then
     self._delayed_screensaver = true
     return

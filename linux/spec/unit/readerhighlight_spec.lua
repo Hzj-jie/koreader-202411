@@ -1286,24 +1286,12 @@ describe("Readerhighlight module", function()
         highlight:onReaderReady()
 
         -- Settings read/save
-        local dummy_cfg = {
-          read = function(_, key)
-            if key == "highlight_drawer" then
-              return "underscore"
-            end
-            if key == "highlight_color" then
-              return "blue"
-            end
-            return nil
-          end,
-          has = function()
-            return false
-          end,
-          isTrue = function()
-            return false
-          end,
-          save = function() end,
-        }
+        local dummy_cfg = require("luasettings"):extend({
+          data = {
+            highlight_drawer = "underscore",
+            highlight_color = "blue",
+          },
+        })
         highlight:onReadSettings(dummy_cfg)
         assert.are.equal("underscore", highlight.ui.view.highlight.saved_drawer)
         highlight:onSaveSettings()

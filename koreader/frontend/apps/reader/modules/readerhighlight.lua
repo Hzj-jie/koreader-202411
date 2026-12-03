@@ -394,7 +394,7 @@ function ReaderHighlight:setupTouchZones()
     {
       id = "readerhighlight_hold_pan",
       ges = "hold_pan",
-      rate = G_reader_settings:read("hold_pan_rate")
+      rate = G_reader_settings:readFloat("hold_pan_rate")
         or G_named_settings.low_pan_rate_or_full(5.0),
       screen_zone = {
         ratio_x = 0,
@@ -477,7 +477,7 @@ function ReaderHighlight:addToMainMenu(menu_items)
     table.insert(hl_sub_item_table, {
       text_func = function()
         return style
-              == (G_reader_settings:read("highlight_drawing_style") or self._fallback_drawer)
+              == (G_reader_settings:readStr("highlight_drawing_style") or self._fallback_drawer)
             and style_text .. star
           or style_text
       end,
@@ -506,7 +506,7 @@ function ReaderHighlight:addToMainMenu(menu_items)
         end
       end
       text = text or saved_color -- nonstandard color
-      local default_color = G_reader_settings:read("highlight_color")
+      local default_color = G_reader_settings:readStr("highlight_color")
         or self._fallback_color
       if saved_color == default_color then
         text = text .. star
@@ -536,7 +536,7 @@ function ReaderHighlight:addToMainMenu(menu_items)
     text_func = function()
       return T(
         gettext("Gray highlight opacity: %1"),
-        G_reader_settings:read("highlight_lighten_factor") or 0.2
+        G_reader_settings:readFloat("highlight_lighten_factor") or 0.2
       )
     end,
     enabled_func = function()
@@ -544,7 +544,7 @@ function ReaderHighlight:addToMainMenu(menu_items)
     end,
     callback = function(menu)
       local spin_widget = SpinWidget:new({
-        value = G_reader_settings:read("highlight_lighten_factor"),
+        value = G_reader_settings:readFloat("highlight_lighten_factor"),
         value_min = 0,
         value_max = 1,
         precision = "%.2f",
@@ -832,7 +832,7 @@ If you wish your highlights to be saved in the document, just move it to a writa
     table.insert(menu_items.long_press.sub_item_table, {
       text = v[1],
       checked_func = function()
-        return (G_reader_settings:read("default_highlight_action") or "ask")
+        return (G_reader_settings:readStr("default_highlight_action") or "ask")
           == v[2]
       end,
       radio = true,
@@ -847,7 +847,7 @@ If you wish your highlights to be saved in the document, just move it to a writa
       text_func = function()
         return T(
           gettext("Highlight very-long-press interval: %1 s"),
-          G_reader_settings:read("highlight_long_hold_threshold_s") or 3
+          G_reader_settings:readFloat("highlight_long_hold_threshold_s") or 3
         )
       end,
       keep_menu_open = true,
@@ -858,7 +858,7 @@ If you wish your highlights to be saved in the document, just move it to a writa
             "If a long-press is not released in this interval, it is considered a very-long-press. On document text, single word selection will not be triggered."
           ),
           width = math.floor(self.screen_w * 0.75),
-          value = G_reader_settings:read("highlight_long_hold_threshold_s")
+          value = G_reader_settings:readFloat("highlight_long_hold_threshold_s")
             or 3,
           value_min = 2.5,
           value_max = 20,
@@ -917,12 +917,13 @@ Except when in two columns mode, where this is limited to showing only the previ
       text_func = function()
         return T(
           gettext("Rate of movement in content selection: %1"),
-          G_reader_settings:read("highlight_non_touch_factor") or 4
+          G_reader_settings:readFloat("highlight_non_touch_factor") or 4
         )
       end,
       callback = function(menu)
-        local curr_val = G_reader_settings:read("highlight_non_touch_factor")
-          or 4
+        local curr_val = G_reader_settings:readFloat(
+          "highlight_non_touch_factor"
+        ) or 4
         local spin_widget = SpinWidget:new({
           value = curr_val,
           value_min = 0.25,
@@ -958,7 +959,7 @@ Except when in two columns mode, where this is limited to showing only the previ
     })
     table.insert(menu_items.long_press.sub_item_table, {
       text_func = function()
-        local highlight_non_touch_interval = G_reader_settings:read(
+        local highlight_non_touch_interval = G_reader_settings:readFloat(
           "highlight_non_touch_interval"
         ) or 1
         return T_N(
@@ -972,8 +973,9 @@ Except when in two columns mode, where this is limited to showing only the previ
           and G_reader_settings:nilOrTrue("highlight_non_touch_spedup")
       end,
       callback = function(menu)
-        local curr_val = G_reader_settings:read("highlight_non_touch_interval")
-          or 1
+        local curr_val = G_reader_settings:readFloat(
+          "highlight_non_touch_interval"
+        ) or 1
         local spin_widget = SpinWidget:new({
           value = curr_val,
           value_min = 0.1,
@@ -1679,7 +1681,7 @@ function ReaderHighlight:_resetHoldTimer(clear)
       -- no need to handle long-hold.
       if
         G_reader_settings:isTrue("highlight_action_on_single_word")
-        and (G_reader_settings:read("default_highlight_action") or "ask")
+        and (G_reader_settings:readStr("default_highlight_action") or "ask")
           == "ask"
       then
         handle_long_hold = false
@@ -1688,7 +1690,8 @@ function ReaderHighlight:_resetHoldTimer(clear)
       -- Multi words selection uses default_highlight_action, and no need for long-hold
       -- if it is already "ask".
       if
-        (G_reader_settings:read("default_highlight_action") or "ask") == "ask"
+        (G_reader_settings:readStr("default_highlight_action") or "ask")
+        == "ask"
       then
         handle_long_hold = false
       end
@@ -1696,7 +1699,7 @@ function ReaderHighlight:_resetHoldTimer(clear)
     if handle_long_hold then
       -- (Default delay is 3 seconds as in the menu items)
       UIManager:scheduleIn(
-        G_reader_settings:read("highlight_long_hold_threshold_s") or 3,
+        G_reader_settings:readFloat("highlight_long_hold_threshold_s") or 3,
         self.long_hold_reached_action
       )
     end
@@ -2225,7 +2228,7 @@ function ReaderHighlight:onHoldRelease()
   local long_final_hold = self.long_hold_reached
   self:_resetHoldTimer(true) -- clear state
 
-  local default_highlight_action = G_reader_settings:read(
+  local default_highlight_action = G_reader_settings:readStr(
     "default_highlight_action"
   ) or "ask"
 
@@ -2308,7 +2311,7 @@ function ReaderHighlight:onSetHighlightAction(action_num, no_notification)
 end
 
 function ReaderHighlight:onCycleHighlightAction()
-  local current_action = G_reader_settings:read("default_highlight_action")
+  local current_action = G_reader_settings:readStr("default_highlight_action")
     or "ask"
   local next_action_num
   for i, v in ipairs(long_press_action) do
@@ -2614,7 +2617,7 @@ function ReaderHighlight:showHighlightColorDialog(caller_callback, item)
     curr_color = item.color or default_color
     keep_shown_on_apply = true
   else
-    default_color = G_reader_settings:read("highlight_color")
+    default_color = G_reader_settings:readStr("highlight_color")
       or self._fallback_color
     curr_color = self.ui.view.highlight.saved_color
   end
@@ -2823,13 +2826,13 @@ function ReaderHighlight:getSavedExtendedHighlightPage(highlight, page, index)
 end
 
 function ReaderHighlight:onReadSettings(config)
-  self.ui.view.highlight.saved_drawer = config:read("highlight_drawer")
-    or G_reader_settings:read("highlight_drawing_style")
+  self.ui.view.highlight.saved_drawer = config:readStr("highlight_drawer")
+    or G_reader_settings:readStr("highlight_drawing_style")
     or self.ui.view.highlight.saved_drawer
-  self.ui.view.highlight.saved_color = config:read("highlight_color")
-    or G_reader_settings:read("highlight_color")
+  self.ui.view.highlight.saved_color = config:readStr("highlight_color")
+    or G_reader_settings:readStr("highlight_color")
     or self.ui.view.highlight.saved_color
-  self.ui.view.highlight.disabled = G_reader_settings:read(
+  self.ui.view.highlight.disabled = G_reader_settings:readStr(
     "default_highlight_action"
   ) == "nothing"
 
@@ -2843,8 +2846,9 @@ function ReaderHighlight:onReadSettings(config)
         self.highlight_write_into_pdf =
           config:isTrue("highlight_write_into_pdf") -- true or false
       else
-        self.highlight_write_into_pdf =
-          G_reader_settings:read("highlight_write_into_pdf") -- true or nil
+        self.highlight_write_into_pdf = G_reader_settings:isTrue(
+          "highlight_write_into_pdf"
+        ) or nil -- true or nil
       end
     end
     local ext = util.getFileNameSuffix(self.ui.document.file)
@@ -2990,7 +2994,7 @@ function ReaderHighlight:onMoveHighlightIndicator(args)
     local quick_move_distance_dy = self.ui.view.visible_area.h * (1 / 5)
     -- single move distance, user adjustable, default value (4) capable to move on word with small font size and narrow line height
     local move_distance = Size.item.height_default
-      / (G_reader_settings:read("highlight_non_touch_factor") or 4)
+      / (G_reader_settings:readFloat("highlight_non_touch_factor") or 4)
     local rect = self._current_indicator_pos:copy()
     if quick_move then
       rect.x = rect.x + quick_move_distance_dx * dx
@@ -3008,8 +3012,9 @@ function ReaderHighlight:onMoveHighlightIndicator(args)
         -- quadruple press: 64 single distances, almost move to screen edge
         if G_reader_settings:nilOrTrue("highlight_non_touch_spedup") then
           -- user selects whether to use 'constant' or [this] 'sped up' rate (speed-up on by default)
-          local t_inter = G_reader_settings:read("highlight_non_touch_interval")
-            or 1
+          local t_inter = G_reader_settings:readFloat(
+            "highlight_non_touch_interval"
+          ) or 1
           if diff < time.s(t_inter) then
             move_distance = self._last_indicator_move_args.distance * 4
           end

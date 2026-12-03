@@ -89,8 +89,9 @@ function ReaderView:init()
     bbox = nil,
   }
   self.highlight = {
-    lighten_factor = G_reader_settings:read("highlight_lighten_factor") or 0.2,
-    note_mark = G_reader_settings:read("highlight_note_marker"),
+    lighten_factor = G_reader_settings:readFloat("highlight_lighten_factor")
+      or 0.2,
+    note_mark = G_reader_settings:readStr("highlight_note_marker"),
     temp_drawer = "invert",
     temp = {},
     saved_drawer = "lighten",
@@ -102,7 +103,7 @@ function ReaderView:init()
   self.page_gap = {
     -- color (0 = white, 8 = gray, 15 = black)
     color = Blitbuffer.gray(
-      (G_reader_settings:read("page_gap_color") or 8) * (1 / 15)
+      (G_reader_settings:readInt("page_gap_color") or 8) * (1 / 15)
     ),
   }
   self.visible_area = Geom:new()
@@ -1019,12 +1020,12 @@ end
 
 function ReaderView:onReadSettings(config)
   if self.ui.paging then
-    self.document:setTileCacheValidity(config:read("tile_cache_validity_ts"))
-    self.render_mode = config:read("render_mode")
+    self.document:setTileCacheValidity(config:readInt("tile_cache_validity_ts"))
+    self.render_mode = config:readInt("render_mode")
       or G_defaults:read("DRENDER_MODE")
     self.document.render_mode = self.render_mode
     if config:has("gamma") then -- old doc contrast setting
-      config:save("kopt_contrast", config:read("gamma"))
+      config:save("kopt_contrast", config:readFloat("gamma"))
       config:delete("gamma")
     end
   end
@@ -1032,18 +1033,18 @@ function ReaderView:onReadSettings(config)
     local setting_name = self.ui.paging and "kopt_rotation_mode"
       or "copt_rotation_mode"
     -- document.configurable.rotation_mode is not ready yet
-    local rotation_mode = config:read(setting_name)
-      or G_reader_settings:read(setting_name)
+    local rotation_mode = config:readInt(setting_name)
+      or G_reader_settings:readInt(setting_name)
       or Screen.DEVICE_ROTATED_UPRIGHT
     self:onSetRotationMode(rotation_mode)
   end
-  local full_screen = config:read("kopt_full_screen")
+  local full_screen = config:readInt("kopt_full_screen")
     or self.document.configurable.full_screen
   if full_screen == 0 then
     self.footer_visible = false
   end
   self:resetLayout()
-  local page_scroll = config:read("kopt_page_scroll")
+  local page_scroll = config:readInt("kopt_page_scroll")
     or self.document.configurable.page_scroll
   self.page_scroll = page_scroll == 1 and true or false
   self.inverse_reading_order = config:isTrue("inverse_reading_order")
@@ -1051,12 +1052,12 @@ function ReaderView:onReadSettings(config)
   self.page_overlap_enable = config:isTrue("show_overlap_enable")
     or G_reader_settings:isTrue("page_overlap_enable")
     or G_defaults:read("DSHOWOVERLAP")
-  self.page_overlap_style = config:read("page_overlap_style")
-    or G_reader_settings:read("page_overlap_style")
+  self.page_overlap_style = config:readStr("page_overlap_style")
+    or G_reader_settings:readStr("page_overlap_style")
     or "dim"
   self.page_gap.height = Screen:scaleBySize(
-    config:read("kopt_page_gap_height")
-      or G_reader_settings:read("kopt_page_gap_height")
+    config:readInt("kopt_page_gap_height")
+      or G_reader_settings:readInt("kopt_page_gap_height")
       or 8
   )
 end
@@ -1342,9 +1343,9 @@ end
 -- Note, this may return a none bd version if the self or
 -- self.inverse_reading_order is not defined.
 function ReaderView:getForwardTapZone()
-  local tap_zones_type = G_reader_settings:read("page_turns_tap_zones")
+  local tap_zones_type = G_reader_settings:readStr("page_turns_tap_zones")
     or "left_right"
-  local tap_zone_forward_w = G_reader_settings:read(
+  local tap_zone_forward_w = G_reader_settings:readFloat(
     "page_turns_tap_zone_forward_size_ratio"
   ) or 0.6
   local forward_zone
