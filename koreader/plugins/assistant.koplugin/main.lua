@@ -111,7 +111,7 @@ function Assistant:onDictButtonsReady(dict_popup, buttons)
   if not provider then
     return
   end
-  table.insert(buttons, 1, {
+  table.insert(buttons, {
     {
       id = "assistant",
       text = require("ffi/util").template(gettext("Ask %1"), provider.name),
