@@ -251,12 +251,10 @@ You can choose an existing folder, or use a default folder named "Wikipedia" in 
       { -- setting used in wikipedia.lua
         text_func = function()
           local include_images = gettext("ask")
-          if
-            G_reader_settings:read("wikipedia_epub_include_images") == true
-          then
+          if G_reader_settings:isTrue("wikipedia_epub_include_images") then
             include_images = gettext("always")
           elseif
-            G_reader_settings:read("wikipedia_epub_include_images") == false
+            G_reader_settings:isFalse("wikipedia_epub_include_images")
           then
             include_images = gettext("never")
           end
@@ -283,20 +281,17 @@ You can choose an existing folder, or use a default folder named "Wikipedia" in 
       { -- setting used in wikipedia.lua
         text_func = function()
           local images_quality = gettext("ask")
-          if
-            G_reader_settings:read("wikipedia_epub_highres_images") == true
-          then
+          if G_reader_settings:isTrue("wikipedia_epub_highres_images") then
             images_quality = gettext("higher")
           elseif
-            G_reader_settings:read("wikipedia_epub_highres_images") == false
+            G_reader_settings:isFalse("wikipedia_epub_highres_images")
           then
             images_quality = gettext("standard")
           end
           return T(gettext("Images quality in EPUB: %1"), images_quality)
         end,
         enabled_func = function()
-          return G_reader_settings:read("wikipedia_epub_include_images")
-            ~= false
+          return not G_reader_settings:isFalse("wikipedia_epub_include_images")
         end,
         sub_item_table = {
           genChoiceMenuEntry(
