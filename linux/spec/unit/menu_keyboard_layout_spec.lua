@@ -320,9 +320,13 @@ describe("Menu Keyboard Layout element", function()
   it(
     "preserves fractional keyboard_key_font_size in appearance dialog",
     function()
+      local gettext = require("gettext")
       local appearance_item
       for _, item in ipairs(menu_keyboard_layout) do
-        if item.text and item.text:find("Keyboard appearance settings") then
+        if
+          item.text
+          and item.text:find(gettext("Keyboard appearance settings"), 1, true)
+        then
           appearance_item = item
           break
         end

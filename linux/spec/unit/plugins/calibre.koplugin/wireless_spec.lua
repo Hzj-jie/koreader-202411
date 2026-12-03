@@ -245,16 +245,25 @@ describe("Calibre Wireless module", function()
       function()
         G_reader_settings:save("calibre_wireless_url", 123)
 
-        stub(NetworkMgr, "runWhenConnected", function(_, cb)
+        local net_stub = stub(NetworkMgr, "runWhenConnected", function(_, cb)
           cb()
         end)
-        stub(wireless_inst, "find_calibre_server").returns(
+        local find_stub = stub(wireless_inst, "find_calibre_server").returns(
           "192.168.1.100",
           8134
         )
-        stub(wireless_inst, "checkCalibreServer").returns(true)
-        stub(CalibreMetadata, "init")
-        stub(wireless_inst, "initCalibreMQ")
+        local check_stub = stub(wireless_inst, "checkCalibreServer").returns(
+          true
+        )
+        local meta_stub = stub(CalibreMetadata, "init")
+        local mq_stub = stub(wireless_inst, "initCalibreMQ")
+        finally(function()
+          net_stub:revert()
+          find_stub:revert()
+          check_stub:revert()
+          meta_stub:revert()
+          mq_stub:revert()
+        end)
 
         assert.has_no.errors(function()
           wireless_inst:connect()
@@ -264,12 +273,6 @@ describe("Calibre Wireless module", function()
         assert
           .spy(wireless_inst.checkCalibreServer)
           .was_called_with(wireless_inst, "192.168.1.100", 8134)
-
-        NetworkMgr.runWhenConnected:revert()
-        wireless_inst.find_calibre_server:revert()
-        wireless_inst.checkCalibreServer:revert()
-        CalibreMetadata.init:revert()
-        wireless_inst.initCalibreMQ:revert()
       end
     )
 

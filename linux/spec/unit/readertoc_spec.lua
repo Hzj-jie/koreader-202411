@@ -402,13 +402,24 @@ describe("Readertoc module", function()
 
       local saved = {}
       local orig_save = toc.ui.doc_settings.save
+      finally(function()
+        toc.ui.doc_settings.save = orig_save
+      end)
       toc.ui.doc_settings.save = function(self, key, val)
         saved[key] = val
       end
       toc:onSaveSettings()
       assert.is_true(saved.toc_chapter_navigation_bind_to_ticks)
       assert.is_false(saved.toc_chapter_title_bind_to_ticks)
-      toc.ui.doc_settings.save = orig_save
+
+      toc:onReadSettings(LuaSettings:extend({
+        data = {
+          toc_chapter_navigation_bind_to_ticks = "bad",
+          toc_chapter_title_bind_to_ticks = 123,
+        },
+      }))
+      assert.is_nil(toc.toc_chapter_navigation_bind_to_ticks)
+      assert.is_nil(toc.toc_chapter_title_bind_to_ticks)
     end)
   end)
 

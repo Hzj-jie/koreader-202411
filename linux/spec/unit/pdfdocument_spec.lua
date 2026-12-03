@@ -89,6 +89,7 @@ describe("PdfDocument", function()
           warn_stub:revert()
         end
         G_reader_settings:delete("kopt_font_size")
+        G_reader_settings.readFloat = saved_readFloat
         G_defaults.readFloat = saved_def_float
       end)
       G_reader_settings.readFloat = function(_self, key)
