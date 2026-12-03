@@ -447,12 +447,15 @@ describe("InputText widget module", function()
         text = "hello world",
         parent = {},
       })
+      finally(function()
+        input:closeKeyboard()
+        input:onClose()
+      end)
       local handled = input:onTapTextBox(nil, {
         pos = { x = 50, y = 50 },
       })
       assert.is_true(handled)
       assert.is_true(input.focused)
-      input:onClose()
     end)
 
     it("should handle onSwipeTextBox", function()
@@ -736,6 +739,148 @@ describe("InputText widget module", function()
         assert.is_true(child:onFocus())
         assert.are.equal(1, switch_calls)
         assert.are.equal(1, focus_calls)
+      end
+    )
+  end)
+
+  describe("onTapTextBox()", function()
+    it(
+      "moves cursor and delegates keyboard reactivation to parent without touching stale self",
+      function()
+        local Blitbuffer = require("ffi/blitbuffer")
+        local Device = require("device")
+        local Geom = require("ui/geometry")
+        local InputTextClass = require("ui/widget/inputtext")
+
+        local orig_is_touch = Device.isTouchDevice
+        local bb = Blitbuffer.new(400, 200)
+        local input
+
+        finally(function()
+          if input then
+            input:closeKeyboard()
+            input:onClose()
+            input = nil
+          end
+          bb:free()
+          Device.isTouchDevice = orig_is_touch
+          InputTextClass.initInputEvents()
+        end)
+
+        Device.isTouchDevice = function()
+          return true
+        end
+        InputTextClass.initInputEvents()
+
+        local parent_show_calls = {}
+        local parent = {
+          showKeyboard = function()
+            table.insert(parent_show_calls, {
+              charpos = input.charpos,
+            })
+            -- Simulate InputDialog:showKeyboard() freeing/replacing this InputText.
+            input:closeKeyboard()
+            input:onClose()
+            input.text_widget = nil
+            input = nil
+          end,
+        }
+        input = InputTextClass:new({
+          text = "abcdefghij",
+          parent = parent,
+          width = 300,
+        })
+        input:paintTo(bb, 20, 20)
+        assert.are.equal(11, input.charpos)
+        local text_dim = input._frame_textwidget:getSize()
+        local tap_ges = {
+          pos = Geom:new({
+            x = text_dim.x + 15,
+            y = text_dim.y + math.floor(text_dim.h / 2),
+          }),
+        }
+
+        -- Tapping while keyboard is hidden must move the cursor BEFORE delegating
+        -- to parent:showKeyboard(), and survive self being closed inside parent:showKeyboard().
+        assert.is_falsy(input:isKeyboardVisible())
+        assert.is_true(input:onTapTextBox(nil, tap_ges))
+        assert.are.equal(1, #parent_show_calls)
+        assert.is_true(parent_show_calls[1].charpos < 5)
+      end
+    )
+
+    it(
+      "skips showKeyboard when keyboard is already visible or disable_auto_keyboard is set",
+      function()
+        local Blitbuffer = require("ffi/blitbuffer")
+        local Device = require("device")
+        local Geom = require("ui/geometry")
+        local InputTextClass = require("ui/widget/inputtext")
+
+        local orig_is_touch = Device.isTouchDevice
+        local bb = Blitbuffer.new(400, 200)
+        local input
+
+        finally(function()
+          if input then
+            input:closeKeyboard()
+            input:onClose()
+            input = nil
+          end
+          bb:free()
+          Device.isTouchDevice = orig_is_touch
+          InputTextClass.initInputEvents()
+        end)
+
+        Device.isTouchDevice = function()
+          return true
+        end
+        InputTextClass.initInputEvents()
+
+        local parent_show_count = 0
+        local self_show_count = 0
+        input = InputTextClass:new({
+          text = "abcdefghij",
+          parent = {
+            showKeyboard = function()
+              parent_show_count = parent_show_count + 1
+            end,
+          },
+          width = 300,
+        })
+        local orig_self_show = input.showKeyboard
+        input.showKeyboard = function(self_arg, ...)
+          self_show_count = self_show_count + 1
+          return orig_self_show(self_arg, ...)
+        end
+
+        input:paintTo(bb, 20, 20)
+        local text_dim = input._frame_textwidget:getSize()
+        local left_tap = {
+          pos = Geom:new({
+            x = text_dim.x + 15,
+            y = text_dim.y + math.floor(text_dim.h / 2),
+          }),
+        }
+
+        input:showKeyboard()
+        self_show_count = 0
+        assert.is_true(input:isKeyboardVisible())
+        assert.are.equal(11, input.charpos)
+        input.focused = false
+        assert.is_true(input:onTapTextBox(nil, left_tap))
+        assert.are.equal(0, parent_show_count)
+        assert.are.equal(0, self_show_count)
+        assert.is_true(input.focused)
+        assert.is_true(input.charpos < 5)
+
+        input:closeKeyboard()
+        input.disable_auto_keyboard = true
+        input.focused = false
+        assert.is_true(input:onTapTextBox(nil, left_tap))
+        assert.are.equal(0, parent_show_count)
+        assert.are.equal(0, self_show_count)
+        assert.is_true(input.focused)
       end
     )
   end)

@@ -150,4 +150,144 @@ describe("EventListener class", function()
       assert.are.equal(4, handled_count)
     end
   )
+
+  it("should invoke callable table handlers including protected metatables and wrapMethod", function()
+    local received = {}
+    local callable = setmetatable({ tag = "meta" }, {
+      __call = function(tbl, self_arg, v)
+        table.insert(received, { tbl.tag, self_arg.id, v })
+        return true
+      end,
+    })
+    local el = EventListener:new({
+      id = "widget1",
+      onCallable = callable,
+      onProtectedNonCallable = setmetatable({}, { __metatable = true }),
+      onProtectedCallable = setmetatable({}, {
+        __call = function(_, self_arg, v)
+          table.insert(received, { "protected", self_arg.id, v })
+          return true
+        end,
+        __metatable = true,
+      }),
+    })
+
+    assert.is_true(el:handleEvent(Event:new("Callable", "arg1"):asUserInput()))
+    assert.are.same({ { "meta", "widget1", "arg1" } }, received)
+    -- Protected non-callable table has no metatable table and empty array, so user input returns false cleanly.
+    assert.is_false(
+      el:handleEvent(Event:new("ProtectedNonCallable"):asUserInput())
+    )
+    -- Protected metatable hides __call; ensure it neither crashes nor breaks dispatch.
+    assert.is_false(
+      el:handleEvent(Event:new("ProtectedCallable", "arg2"):asUserInput())
+    )
+
+    -- Callable table inside a handler array
+    local list_calls = {}
+    local el_list = EventListener:new({
+      id = "widget2",
+      onList = {
+        function(self_arg, x)
+          table.insert(list_calls, "fn:" .. self_arg.id .. ":" .. x)
+          return false
+        end,
+        setmetatable({ suffix = "tbl" }, {
+          __call = function(tbl, self_arg, x)
+            table.insert(
+              list_calls,
+              tbl.suffix .. ":" .. self_arg.id .. ":" .. x
+            )
+            return true
+          end,
+        }),
+      },
+    })
+    assert.is_true(el_list:handleEvent(Event:new("List", "v"):asUserInput()))
+    assert.are.same({ "fn:widget2:v", "tbl:widget2:v" }, list_calls)
+
+    -- util.wrapMethod callable table
+    local util = require("util")
+    local wrapped_log = {}
+    local el_wrap = EventListener:new({
+      id = "widget3",
+      onWrapped = function(self_arg, arg)
+        table.insert(wrapped_log, "orig:" .. self_arg.id .. ":" .. arg)
+        return arg == "consume"
+      end,
+    })
+    util.wrapMethod(el_wrap, "onWrapped", nil, function(target_tbl, recv_self, arg)
+      assert.are.equal(el_wrap, target_tbl)
+      table.insert(wrapped_log, "before:" .. recv_self.id .. ":" .. arg)
+    end)
+    assert.is_false(
+      el_wrap:handleEvent(Event:new("Wrapped", "pass"):asUserInput())
+    )
+    assert.is_true(
+      el_wrap:handleEvent(Event:new("Wrapped", "consume"):asUserInput())
+    )
+    assert.are.same({
+      "before:widget3:pass",
+      "orig:widget3:pass",
+      "before:widget3:consume",
+      "orig:widget3:consume",
+    }, wrapped_log)
+  end)
+
+  it("should dispatch TapTextBox wrapped by CJK and Vietnamese keyboards", function()
+    local Blitbuffer = require("ffi/blitbuffer")
+    local Device = require("device")
+    local Geom = require("ui/geometry")
+    local InputText = require("ui/widget/inputtext")
+
+    local orig_is_touch = Device.isTouchDevice
+    local orig_layout = G_reader_settings:read("keyboard_layout")
+    local input
+    local bb = Blitbuffer.new(600, 800)
+
+    finally(function()
+      if input then
+        input:closeKeyboard()
+        input:onClose()
+        input = nil
+      end
+      bb:free()
+      G_reader_settings:save("keyboard_layout", orig_layout)
+      Device.isTouchDevice = orig_is_touch
+      InputText.initInputEvents()
+    end)
+
+    Device.isTouchDevice = function()
+      return true
+    end
+    InputText.initInputEvents()
+
+    for _, layout in ipairs({ "zh_CN", "zh", "vi", "ja" }) do
+      G_reader_settings:save("keyboard_layout", layout)
+      input = InputText:new({
+        text = "abc",
+        parent = {},
+        width = 200,
+      })
+      input:paintTo(bb, 50, 50)
+      local dim = input:getSize()
+      local tap_ev = Event:new("Gesture", {
+        ges = "tap",
+        pos = Geom:new({ x = dim.x + 10, y = dim.y + 10 }),
+      }):asUserInput()
+
+      input:showKeyboard()
+      assert.is_true(input:isKeyboardVisible(), "open before tap (" .. layout .. ")")
+      assert.is_true(input:handleEvent(tap_ev), "tap while open (" .. layout .. ")")
+
+      input:closeKeyboard()
+      assert.is_false(input:isKeyboardVisible(), "closed (" .. layout .. ")")
+      assert.is_true(input:handleEvent(tap_ev), "tap while closed (" .. layout .. ")")
+      assert.is_true(input:isKeyboardVisible(), "reactivated (" .. layout .. ")")
+
+      input:closeKeyboard()
+      input:onClose()
+      input = nil
+    end
+  end)
 end)
