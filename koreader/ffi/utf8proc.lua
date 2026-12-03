@@ -1,20 +1,35 @@
 --[[--
 Module for utf8 string operations.
 
-This is a LuaJIT FFI wrapper for utf8proc.
+Backed by the native Lua C module libkoreader-utf8proc linking libutf8proc.
 
 @module ffi.utf8proc
 ]]
 
-local ffi = require("ffi")
-local C = ffi.C
+local utf8proc_lib = require("libs/libkoreader-utf8proc")
 
-require("ffi/posix_h")
-require("ffi/utf8proc_h")
-
-local libutf8proc = ffi.loadlib("utf8proc", "3")
-
-local Utf8Proc = {}
+local Utf8Proc = {
+  _VERSION = utf8proc_lib._VERSION,
+  map = utf8proc_lib.map,
+  lowercase_NFKC_Casefold = utf8proc_lib.lowercase_NFKC_Casefold,
+  lowercase_dumb = utf8proc_lib.lowercase_dumb,
+  uppercase_dumb = utf8proc_lib.uppercase_dumb,
+  normalize_NFC = utf8proc_lib.normalize_NFC,
+  count = utf8proc_lib.count,
+  encode = utf8proc_lib.encode,
+  decode = utf8proc_lib.decode,
+  splitToChars = utf8proc_lib.splitToChars,
+  fixUtf8 = utf8proc_lib.fixUtf8,
+  utf8Reverse = utf8proc_lib.utf8Reverse,
+  codepoints = utf8proc_lib.codepoints,
+  decodeChars = utf8proc_lib.decodeChars,
+  isCJKChar = utf8proc_lib.isCJKChar,
+  hasCJKChar = utf8proc_lib.hasCJKChar,
+  charwidth = utf8proc_lib.charwidth,
+  utf8Prefix = utf8proc_lib.utf8Prefix,
+  splitNonASCII = utf8proc_lib.splitNonASCII,
+  category = utf8proc_lib.category,
+}
 
 --- Lowercases an utf8-encoded string
 --- @string str string to lowercase
@@ -26,88 +41,18 @@ function Utf8Proc.lowercase(str, normalize)
   end
 
   if normalize then
-    return Utf8Proc.lowercase_NFKC_Casefold(str)
+    return utf8proc_lib.lowercase_NFKC_Casefold(str)
   else
-    return Utf8Proc.cased_dumb(str, true)
+    return utf8proc_lib.lowercase_dumb(str)
   end
-end
-
--- with normalization
-function Utf8Proc.lowercase_NFKC_Casefold(str)
-  local folded_strz = libutf8proc.utf8proc_NFKC_Casefold(str)
-  local folded_str = ffi.string(folded_strz)
-  C.free(folded_strz)
-  return folded_str
-end
-
--- no normalization here
-function Utf8Proc.lowercase_dumb(str)
-  return Utf8Proc.cased_dumb(str, true)
-end
-
-function Utf8Proc.uppercase_dumb(str)
-  return Utf8Proc.cased_dumb(str, false)
 end
 
 function Utf8Proc.cased_dumb(str, is_lower)
-  local cased = ""
-  local tmp_p = ffi.new("utf8proc_uint8_t[10]")
-  local str_p = ffi.cast("const utf8proc_uint8_t *", str)
-  local codepoint = ffi.new("utf8proc_int32_t[1]")
-  local count = 0
-  local pos = 0
-  local str_len = #str -- may contain NUL
-  while pos < str_len do
-    -- get codepoint
-    local bytes = libutf8proc.utf8proc_iterate(str_p + pos, -1, codepoint)
-    -- cased codepoint
-    local cp = is_lower and libutf8proc.utf8proc_tolower(codepoint[0])
-      or libutf8proc.utf8proc_toupper(codepoint[0])
-    -- encode cased codepoint and get length of new char*
-    local len = libutf8proc.utf8proc_encode_char(cp, tmp_p)
-    tmp_p[len] = 0
-    -- append
-    cased = cased .. ffi.string(tmp_p)
-
-    if bytes > 0 then
-      count = count + 1
-      pos = pos + bytes
-    else
-      return cased
-    end
+  if is_lower then
+    return utf8proc_lib.lowercase_dumb(str)
+  else
+    return utf8proc_lib.uppercase_dumb(str)
   end
-  return cased
-end
-
---- Normalizes an utf8-encoded string
---- @string str string to lowercase
---- @treturn string the normalized string
-function Utf8Proc.normalize_NFC(str)
-  local normalized_strz = libutf8proc.utf8proc_NFC(str)
-  local normalized_str = ffi.string(normalized_strz)
-  C.free(normalized_strz)
-  return normalized_str
-end
-
---- Counts codepoints in an utf8-encoded string
---- @string str to count codepoints in
---- @return (int, bool) number of codepoints, operation successfull
-function Utf8Proc.count(str)
-  local str_p = ffi.cast("const utf8proc_uint8_t *", str)
-  local codepoint = ffi.new("utf8proc_int32_t[1]")
-  local count = 0
-  local pos = 0
-  local str_len = #str -- may contain NUL
-  while pos < str_len do
-    local bytes = libutf8proc.utf8proc_iterate(str_p + pos, -1, codepoint)
-    if bytes > 0 then
-      count = count + 1
-      pos = pos + bytes
-    else
-      return count, false
-    end
-  end
-  return count, true
 end
 
 return Utf8Proc
