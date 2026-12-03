@@ -920,6 +920,56 @@ describe("Wikipedia HTML with Images & Math", function()
     end
   )
 
+  it(
+    "asks via UI:confirm when wikipedia_epub_include_images is corrupted",
+    function()
+      local stub = require("luassert.stub")
+      local Trapper = require("ui/trapper")
+      local orig_req = http.request
+      local confirm_stub = stub(Trapper, "confirm", false)
+      local info_stub = stub(Trapper, "info")
+      finally(function()
+        confirm_stub:revert()
+        info_stub:revert()
+        http.request = orig_req
+        os.remove(temp_epub_img)
+        os.remove(temp_epub_img .. ".tmp")
+        G_reader_settings:delete("wikipedia_epub_include_images")
+      end)
+
+      os.remove(temp_epub_img)
+      os.remove(temp_epub_img .. ".tmp")
+      local parse_response = {
+        parse = {
+          title = "Image Page",
+          pageid = 12346,
+          revid = 67891,
+          displaytitle = "Image Page",
+          text = {
+            ["*"] = [[<div><p><img src="//upload.wikimedia.org/test.jpg" width="300" height="200" /></p></div>]],
+          },
+          sections = {},
+        },
+      }
+      local json_resp = require("json").encode(parse_response)
+      http.request = function(request)
+        if request.sink then
+          request.sink(json_resp)
+        end
+        return 1,
+          200,
+          { ["content-length"] = tostring(#json_resp) },
+          "HTTP/1.1 200 OK"
+      end
+
+      G_reader_settings:save("wikipedia_epub_include_images", "bad")
+      local res =
+        Wikipedia:createEpub(temp_epub_img, "Image_Page", "en", true)
+      assert.is_true(res)
+      assert.stub(confirm_stub).was_called(1)
+    end
+  )
+
   describe("Defect verifications", function()
     it(
       "should ensure prettifyText handles articles starting with headings",

@@ -867,12 +867,18 @@ function Wikipedia:createEpub(epub_path, page, lang, with_images)
   logger.dbg("Images found in html:", images)
 
   -- See what to do with images
-  local include_images = G_reader_settings:isTrueOr(
-    "wikipedia_epub_include_images"
-  )
-  local use_img_2x = G_reader_settings:isTrueOr(
-    "wikipedia_epub_highres_images"
-  )
+  local include_images
+  if G_reader_settings:isTrue("wikipedia_epub_include_images") then
+    include_images = true
+  elseif G_reader_settings:isFalse("wikipedia_epub_include_images") then
+    include_images = false
+  end
+  local use_img_2x
+  if G_reader_settings:isTrue("wikipedia_epub_highres_images") then
+    use_img_2x = true
+  elseif G_reader_settings:isFalse("wikipedia_epub_highres_images") then
+    use_img_2x = false
+  end
   if with_images then
     -- If no UI (Trapper:wrap() not called), UI:confirm() will answer true
     if #images > 0 then
