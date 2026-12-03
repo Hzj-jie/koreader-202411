@@ -594,6 +594,35 @@ describe("InputDialog widget", function()
       assert.is_true(dialog._should_show_keyboard)
     end
   )
+
+  it("resets cached dimen across showKeyboard and closeKeyboard transitions", function()
+    local UIManager = require("ui/uimanager")
+    local dialog = InputDialog:new({
+      title = "Dimen Cache",
+      input = "hello",
+    })
+    finally(function()
+      UIManager:close(dialog)
+    end)
+
+    UIManager:show(dialog)
+    UIManager:forceRepaint()
+
+    local open_h = dialog:getSize().h
+    local kb_h = dialog._input_widget:getKeyboardDimen().h
+    assert.are.equal(dialog.screen_height - kb_h, open_h)
+    assert.are.equal(dialog[1]:getSize().h, open_h)
+
+    dialog:closeKeyboard()
+    local closed_size = dialog:getSize()
+    assert.are.equal(dialog.screen_height, closed_size.h)
+    assert.are.equal(dialog[1]:getSize().h, closed_size.h)
+
+    dialog:showKeyboard()
+    local reopened_size = dialog:getSize()
+    assert.are.equal(open_h, reopened_size.h)
+    assert.are.equal(dialog[1]:getSize().h, reopened_size.h)
+  end)
 end)
 
 

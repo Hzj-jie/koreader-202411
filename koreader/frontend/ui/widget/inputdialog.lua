@@ -616,6 +616,7 @@ function InputDialog:showKeyboard(ignore_first_hold_release)
     self.input = self:getInputText()
     self:onExit()
     self:free()
+    self.dimen = nil
     self._should_show_keyboard = true
     self:init()
 
@@ -641,6 +642,7 @@ function InputDialog:closeKeyboard()
     self:_closeKeyboard() -- Close it on the OLD widget before freeing it!
     self:onExit()
     self:free()
+    self.dimen = nil
     self._should_show_keyboard = false
     if not self._is_closing then
       self:init()
