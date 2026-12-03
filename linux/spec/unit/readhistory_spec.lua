@@ -325,7 +325,8 @@ describe("ReadHistory module", function()
     finally(function()
       warn_stub:revert()
       G_reader_settings:delete("history_size")
-      rm(file("history.lua"))
+      rm(test_file("history.lua"))
+      rm(test_file("corrupt_hist"))
     end)
 
     rm(file("history.lua"))
@@ -339,8 +340,6 @@ describe("ReadHistory module", function()
     end)
     assert.are.equal(1, #h.hist)
     assert.stub(warn_stub).was_called(1)
-
-    rm(test_file("corrupt_hist"))
   end)
 
   it("should reload the history file if it updated", function()

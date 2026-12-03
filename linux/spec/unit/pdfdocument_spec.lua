@@ -83,6 +83,15 @@ describe("PdfDocument", function()
       -- Fallback when no settings
       local saved_readFloat = G_reader_settings.readFloat
       local saved_def = G_defaults.read
+      local warn_stub
+      finally(function()
+        if warn_stub then
+          warn_stub:revert()
+        end
+        G_reader_settings:delete("kopt_font_size")
+        G_reader_settings.readFloat = saved_readFloat
+        G_defaults.read = saved_def
+      end)
       G_reader_settings.readFloat = function(_self, key)
         if key == "kopt_font_size" then
           return 1.0
@@ -108,13 +117,7 @@ describe("PdfDocument", function()
       G_reader_settings.readFloat = saved_readFloat
       G_reader_settings:save("kopt_font_size", "not-a-float")
       local logger = require("logger")
-      local warn_stub = stub(logger, "warn")
-      finally(function()
-        warn_stub:revert()
-        G_reader_settings:delete("kopt_font_size")
-        G_reader_settings.readFloat = saved_readFloat
-        G_defaults.read = saved_def
-      end)
+      warn_stub = stub(logger, "warn")
       assert.are.equal(22, doc:convertKoptToReflowableFontSize())
       assert.stub(warn_stub).was_called(1)
 

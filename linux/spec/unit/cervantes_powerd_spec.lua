@@ -173,6 +173,7 @@ describe("CervantesPowerD", function()
       local warn_stub = stub(logger, "warn")
       finally(function()
         warn_stub:revert()
+        G_reader_settings:delete("frontlight_warmth")
         G_reader_settings:delete("natural_light_config")
       end)
 

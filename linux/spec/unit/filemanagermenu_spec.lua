@@ -85,19 +85,23 @@ describe("filemanagermenu", function()
         return reader_settings_data[key]
       end),
       readInt = spy.new(function(self, key, default)
-        return require("luasettings").validateTyped(
-          "int",
-          key,
-          reader_settings_data[key],
-          default
+        return (
+          require("luasettings").validateTyped(
+            "int",
+            key,
+            reader_settings_data[key],
+            default
+          )
         )
       end),
       readStr = spy.new(function(self, key, default)
-        return require("luasettings").validateTyped(
-          "str",
-          key,
-          reader_settings_data[key],
-          default
+        return (
+          require("luasettings").validateTyped(
+            "str",
+            key,
+            reader_settings_data[key],
+            default
+          )
         )
       end),
       save = spy.new(function(self, key, val)
