@@ -18,6 +18,7 @@ local ReaderFooter = require("apps/reader/modules/readerfooter")
 local Size = require("ui/size")
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
+local Utf8Proc = require("ffi/utf8proc")
 local dbg = require("dbg")
 local gettext = require("gettext")
 local logger = require("logger")
@@ -1446,10 +1447,8 @@ function ReaderView:getCurrentPageLineWordCounts()
       lines_nb =
         #self.document:getScreenBoxesFromPositions(res.pos0, res.pos1, true)
       for word in util.gsplit(res.text, "[%s%p]+", false) do
-        if util.hasCJKChar(word) then
-          for char in util.gsplit(word, "[\192-\255][\128-\191]+", true) do
-            words_nb = words_nb + 1
-          end
+        if Utf8Proc.hasCJKChar(word) then
+          words_nb = words_nb + #Utf8Proc.splitNonASCII(word)
         else
           words_nb = words_nb + 1
         end

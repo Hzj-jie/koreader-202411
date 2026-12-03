@@ -491,6 +491,14 @@ describe("AnnotationSync menus, lifecycle, and settings edge cases", function()
             text = long_text,
             deleted = true,
           },
+          {
+            page = "/body/DocFragment[1]/body/p[3]",
+            pos0 = "/body/DocFragment[1]/body/p[3]/text().0",
+            pos1 = "/body/DocFragment[1]/body/p[3]/text().5",
+            drawer = "lighten",
+            text = string.rep("你", 17),
+            deleted = true,
+          },
         }))
         f:close()
 
@@ -503,14 +511,18 @@ describe("AnnotationSync menus, lifecycle, and settings edge cases", function()
           string.rep("A", 47) .. "...",
           deleted_menu.item_table[3].text
         )
+        assert.are.equal(
+          string.rep("你", 15) .. "...",
+          deleted_menu.item_table[4].text
+        )
 
         -- Trigger Restore All ConfirmBox and confirm
         deleted_menu.item_table[1].callback()
         local confirm_box = shown_widgets[#shown_widgets]
         confirm_box.ok_callback()
-        assert.are.equal(2, #readerui.annotation.annotations)
+        assert.are.equal(3, #readerui.annotation.annotations)
         assert.are.equal(
-          "Restored 2 annotations.",
+          "Restored 3 annotations.",
           shown_widgets[#shown_widgets].text
         )
       end
