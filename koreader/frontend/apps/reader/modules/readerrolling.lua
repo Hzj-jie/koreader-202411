@@ -189,25 +189,25 @@ function ReaderRolling:onReadSettings(config)
   -- and highlights with old XPATHs.
   -- (EPUB will use the same correct DOM code no matter what DOM version
   -- we request here.)
-  if config:hasNot("cre_dom_version") then
+  local cre_dom_version = config:readInt("cre_dom_version")
+  if not cre_dom_version then
     -- Not previously set, guess which DOM version to use
     if config:has("last_xpointer") then
       -- We have a last_xpointer: this book was previously opened
       -- with possibly a very old version: request the oldest
-      config:save("cre_dom_version", self.ui.document:getOldestDomVersion())
+      cre_dom_version = self.ui.document:getOldestDomVersion()
     else
       -- No previous xpointer: book never opened (or sidecar file
       -- purged): we can use the latest DOM version
-      config:save("cre_dom_version", self.ui.document:getLatestDomVersion())
+      cre_dom_version = self.ui.document:getLatestDomVersion()
     end
+    config:save("cre_dom_version", cre_dom_version)
   end
-  self.ui.document:requestDomVersion(config:read("cre_dom_version"))
+  self.ui.document:requestDomVersion(cre_dom_version)
   -- If we're using a DOM version without normalized XPointers, some stuff
   -- may need tweaking:
   local cre = require("document/credocument"):engineInit()
-  if
-    config:read("cre_dom_version") < cre.getDomVersionWithNormalizedXPointers()
-  then
+  if cre_dom_version < cre.getDomVersionWithNormalizedXPointers() then
     -- Show some warning when styles "display:" have changed that
     -- bookmarks may break
     self.using_non_normalized_xpointers = true
@@ -226,8 +226,8 @@ function ReaderRolling:onReadSettings(config)
     end
   end
 
-  local last_xp = config:read("last_xpointer")
-  local last_per = config:read("last_percent")
+  local last_xp = config:readStr("last_xpointer")
+  local last_per = config:readFloat("last_percent")
   if last_xp then
     self.xpointer = last_xp
     self.setupXpointer = function()
@@ -1051,7 +1051,8 @@ function ReaderRolling:onGotoViewRel(diff)
     local page_visible_height = self.ui:getSize().h - footer_height
     local pan_diff = diff * page_visible_height
     if self.ui.view.page_overlap_enable then
-      local overlap_lines = G_reader_settings:read("copt_overlap_lines") or 1
+      local overlap_lines = G_reader_settings:readInt("copt_overlap_lines")
+        or 1
       local overlap_h = Screen:scaleBySize(
         self.configurable.font_size
           * 1.1
@@ -1474,7 +1475,7 @@ function ReaderRolling:updateBatteryState()
       local aux_batt_lvl = powerd:getAuxCapacity()
       -- If aux_battery not charging, but present -> don't show '[ + ]' in header
       -- but show the average (as both battery have the same maximum capacity).
-      if G_reader_settings:read("cre_header_battery_percent") ~= 0 then
+      if G_reader_settings:readInt("cre_header_battery_percent") ~= 0 then
         -- if percentage is wanted, show the total capacity of reader plus power-cover
         state = main_batt_lvl + aux_batt_lvl
       else
@@ -1690,7 +1691,7 @@ function ReaderRolling:checkXPointersAndProposeDOMVersionUpgrade()
     logger.info("Upgrading book to latest DOM version:")
 
     -- Backup metadata.lua
-    local cur_dom_version = self.ui.doc_settings:read("cre_dom_version")
+    local cur_dom_version = self.ui.doc_settings:readInt("cre_dom_version")
       or "unknown"
     if self.ui.doc_settings.filepath then
       local backup_filepath = self.ui.doc_settings.filepath
@@ -1737,11 +1738,9 @@ function ReaderRolling:checkXPointersAndProposeDOMVersionUpgrade()
     -- Switch to default block rendering mode if this book has it set to "legacy",
     -- unless the user had set the global mode to be "legacy".
     -- (see ReaderTypeset:onReadSettings() for the logic of block_rendering_mode)
-    local g_block_rendering_mode
-    if G_reader_settings:has("copt_block_rendering_mode") then
-      g_block_rendering_mode =
-        G_reader_settings:read("copt_block_rendering_mode")
-    else
+    local g_block_rendering_mode =
+      G_reader_settings:readInt("copt_block_rendering_mode")
+    if g_block_rendering_mode == nil then
       -- nil means: use default
       g_block_rendering_mode = 3 -- default in ReaderTypeset:onReadSettings()
     end

@@ -137,11 +137,18 @@ function ReaderWikipedia:addToMainMenu(menu_items)
       }))
     end,
   }
-  local function genChoiceMenuEntry(title, setting, value, default)
+  local function genChoiceMenuEntry(title, setting, value)
     return {
       text = title,
       checked_func = function()
-        return (G_reader_settings:read(setting) or default) == value
+        if value == true then
+          return G_reader_settings:isTrue(setting)
+        elseif value == false then
+          return G_reader_settings:isFalse(setting)
+        else
+          return not G_reader_settings:isTrue(setting)
+            and not G_reader_settings:isFalse(setting)
+        end
       end,
       callback = function()
         G_reader_settings:save(setting, value)
@@ -223,7 +230,7 @@ You can choose an existing folder, or use a default folder named "Wikipedia" in 
         callback = function()
           local title_header =
             gettext("Current Wikipedia 'Save as EPUB' folder:")
-          local current_path = G_reader_settings:read("wikipedia_save_dir")
+          local current_path = G_reader_settings:readStr("wikipedia_save_dir")
           local default_path = DictQuickLookup.getWikiSaveEpubDefaultDir()
           local caller_callback = function(path)
             G_reader_settings:save("wikipedia_save_dir", path)
@@ -402,7 +409,7 @@ function ReaderWikipedia:initLanguages(word)
     if self.ui.view then
       addLanguage(self.ui.doc_props.language)
     end
-    addLanguage(G_reader_settings:read("language"))
+    addLanguage(G_reader_settings:readStr("language"))
     if #self.wiki_languages == 0 and word then
       -- if no language at all, do a translation of selected word
       local ok_translator, lang

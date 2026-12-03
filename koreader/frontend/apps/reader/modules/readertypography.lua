@@ -526,10 +526,10 @@ When the book's language tag is not among our presets, no specific features will
         -- Other usable nerdfont glyphs in case of need:
         -- feat = feat .. "       "
         text = text .. "   " .. feat
-        if lang_tag == G_reader_settings:read("text_lang_default") then
+        if lang_tag == G_reader_settings:readStr("text_lang_default") then
           text = text .. "   ★"
         end
-        if lang_tag == G_reader_settings:read("text_lang_fallback") then
+        if lang_tag == G_reader_settings:readStr("text_lang_fallback") then
           text = text .. "   �"
         end
         return text
@@ -675,15 +675,14 @@ When the book's language tag is not among our presets, no specific features will
     text_func = function()
       -- Note: with our callback, we either get hyph_left_hyphen_min and
       -- hyph_right_hyphen_min both nil, or both defined.
-      if
-        G_reader_settings:has("hyph_left_hyphen_min")
-        or G_reader_settings:has("hyph_right_hyphen_min")
-      then
+      local left_min = G_reader_settings:readInt("hyph_left_hyphen_min")
+      local right_min = G_reader_settings:readInt("hyph_right_hyphen_min")
+      if left_min or right_min then
         -- @translators to RTL language translators: %1/left is the min length of the start of a hyphenated word, %2/right is the min length of the end of a hyphenated word (note that there is yet no support for hyphenation with RTL languages, so this will mostly apply to LTR documents)
         return T(
           gettext("Left/right minimal sizes: %1 / %2"),
-          G_reader_settings:read("hyph_left_hyphen_min"),
-          G_reader_settings:read("hyph_right_hyphen_min")
+          left_min,
+          right_min
         )
       end
       return gettext("Left/right minimal sizes: language defaults")
@@ -699,11 +698,11 @@ When the book's language tag is not among our presets, no specific features will
         -- values from languages.json, but we give 0 to crengine, which will
         -- use its own default hardcoded values (in textlang.cpp). Try to keep
         -- these values in sync.
-        left_value = G_reader_settings:read("hyph_left_hyphen_min")
+        left_value = G_reader_settings:readInt("hyph_left_hyphen_min")
           or alg_left_hyphen_min,
         left_min = 1,
         left_max = 10,
-        right_value = G_reader_settings:read("hyph_right_hyphen_min")
+        right_value = G_reader_settings:readInt("hyph_right_hyphen_min")
           or alg_right_hyphen_min,
         right_min = 1,
         right_max = 10,
@@ -733,10 +732,10 @@ These settings will apply to all books with any hyphenation dictionary.
           G_reader_settings:save("hyph_left_hyphen_min", left_hyphen_min)
           G_reader_settings:save("hyph_right_hyphen_min", right_hyphen_min)
           self.ui.document:setHyphLeftHyphenMin(
-            G_reader_settings:read("hyph_left_hyphen_min") or 0
+            G_reader_settings:readInt("hyph_left_hyphen_min") or 0
           )
           self.ui.document:setHyphRightHyphenMin(
-            G_reader_settings:read("hyph_right_hyphen_min") or 0
+            G_reader_settings:readInt("hyph_right_hyphen_min") or 0
           )
           -- signal readerrolling to update pos in new height, and redraw page
           UIManager:broadcastEvent(Event:new("UpdatePos"))
@@ -1054,7 +1053,7 @@ end
 function ReaderTypography:onReadSettings(config)
   -- Migrate old readerhyphenation setting, if one was set
   if config:hasNot("text_lang") and config:has("hyph_alg") then
-    local hyph_alg = config:read("hyph_alg")
+    local hyph_alg = config:readStr("hyph_alg")
     local dict_info = HYPH_DICT_NAME_TO_LANG_NAME_TAG[hyph_alg]
     if dict_info then
       config:save("text_lang", dict_info[2])
@@ -1120,10 +1119,10 @@ function ReaderTypography:onReadSettings(config)
 
   -- These are global only settings (a bit complicated to make them per-document)
   self.ui.document:setHyphLeftHyphenMin(
-    G_reader_settings:read("hyph_left_hyphen_min") or 0
+    G_reader_settings:readInt("hyph_left_hyphen_min") or 0
   )
   self.ui.document:setHyphRightHyphenMin(
-    G_reader_settings:read("hyph_right_hyphen_min") or 0
+    G_reader_settings:readInt("hyph_right_hyphen_min") or 0
   )
 
   -- Default to disable hanging/floating punctuation
@@ -1139,25 +1138,31 @@ function ReaderTypography:onReadSettings(config)
   self:onToggleFloatingPunctuation(self.floating_punctuation)
 
   -- Decide and set the text main lang tag according to settings
-  if config:has("text_lang") then
+  local text_lang = config:readStr("text_lang")
+  local default_lang = not text_lang
+    and G_reader_settings:readStr("text_lang_default")
+  local fallback_lang = not text_lang
+    and not default_lang
+    and G_reader_settings:readStr("text_lang_fallback")
+  if text_lang then
     self.allow_doc_lang_tag_override = false
     -- Use the one manually set for this document
-    self.text_lang_tag = config:read("text_lang")
+    self.text_lang_tag = text_lang
     logger.dbg(
       "Typography lang: using",
       self.text_lang_tag,
       "from doc settings"
     )
-  elseif G_reader_settings:has("text_lang_default") then
+  elseif default_lang then
     self.allow_doc_lang_tag_override = false
     -- Use the one manually set as default (with Hold)
-    self.text_lang_tag = G_reader_settings:read("text_lang_default")
+    self.text_lang_tag = default_lang
     logger.dbg("Typography lang: using default ", self.text_lang_tag)
-  elseif G_reader_settings:has("text_lang_fallback") then
+  elseif fallback_lang then
     -- Document language will be allowed to override the one we set from now on
     self.allow_doc_lang_tag_override = true
     -- Use the one manually set as fallback (with Hold)
-    self.text_lang_tag = G_reader_settings:read("text_lang_fallback")
+    self.text_lang_tag = fallback_lang
     logger.dbg(
       "Typography lang: using fallback ",
       self.text_lang_tag,

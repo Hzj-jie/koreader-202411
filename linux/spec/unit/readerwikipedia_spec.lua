@@ -135,6 +135,9 @@ describe("ReaderWikipedia module", function()
           T(gettext("Include images in EPUB: %1"), gettext("never")),
           include_item.text_func()
         )
+        assert.is_false(include_item.sub_item_table[1].checked_func())
+        assert.is_false(include_item.sub_item_table[2].checked_func())
+        assert.is_true(include_item.sub_item_table[3].checked_func())
         assert.are.equal(
           T(gettext("Images quality in EPUB: %1"), gettext("standard")),
           highres_item.text_func()
@@ -147,6 +150,9 @@ describe("ReaderWikipedia module", function()
           T(gettext("Include images in EPUB: %1"), gettext("ask")),
           include_item.text_func()
         )
+        assert.is_true(include_item.sub_item_table[1].checked_func())
+        assert.is_false(include_item.sub_item_table[2].checked_func())
+        assert.is_false(include_item.sub_item_table[3].checked_func())
         assert.are.equal(
           T(gettext("Images quality in EPUB: %1"), gettext("ask")),
           highres_item.text_func()
