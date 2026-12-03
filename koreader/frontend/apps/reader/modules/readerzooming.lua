@@ -277,9 +277,11 @@ function ReaderZooming:onReadSettings(config)
 
   -- Import legacy zoom_factor settings
   if config:has("zoom_factor") and config:hasNot("kopt_zoom_factor") then
-    config:save("kopt_zoom_factor", config:readFloat("zoom_factor"))
-    self.document.configurable.zoom_factor =
-      config:readFloat("kopt_zoom_factor")
+    local zoom_factor = config:readFloat("zoom_factor")
+    if zoom_factor ~= nil then
+      config:save("kopt_zoom_factor", zoom_factor)
+      self.document.configurable.zoom_factor = zoom_factor
+    end
     config:delete("zoom_factor")
   elseif config:has("zoom_factor") and config:has("kopt_zoom_factor") then
     config:delete("zoom_factor")

@@ -1025,7 +1025,10 @@ function ReaderView:onReadSettings(config)
       or G_defaults:readInt("DRENDER_MODE")
     self.document.render_mode = self.render_mode
     if config:has("gamma") then -- old doc contrast setting
-      config:save("kopt_contrast", config:readFloat("gamma"))
+      local gamma = config:readFloat("gamma")
+      if gamma ~= nil then
+        config:save("kopt_contrast", gamma)
+      end
       config:delete("gamma")
     end
   end

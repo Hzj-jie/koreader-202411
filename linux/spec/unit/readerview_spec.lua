@@ -594,5 +594,22 @@ describe("Readerview module", function()
       view:onReadSettings(LuaSettings:extend({ data = {} }))
       assert.are.equal(Screen:scaleBySize(7.5), view.page_gap.height)
     end)
+
+    it(
+      "preserves kopt_contrast when legacy gamma is corrupted on migration",
+      function()
+        local LuaSettings = require("luasettings")
+        local conf = LuaSettings:extend({
+          data = {
+            gamma = "bad",
+            kopt_contrast = 1.4,
+          },
+          flush = function() end,
+        })
+        view:onReadSettings(conf)
+        assert.are.equal(1.4, conf:readFloat("kopt_contrast"))
+        assert.is_nil(conf.data["gamma"])
+      end
+    )
   end)
 end)
