@@ -538,9 +538,13 @@ function Screensaver:setup(event, event_message)
     end
   end
   if self.screensaver_type == "random_image" then
-    local screensaver_dir = G_reader_settings:readStr(
-      self.prefix .. "screensaver_dir"
-    ) or G_reader_settings:readStr("screensaver_dir")
+    local screensaver_dir
+    if self.prefix ~= "" then
+      screensaver_dir =
+        G_reader_settings:readStr(self.prefix .. "screensaver_dir")
+    end
+    screensaver_dir = screensaver_dir
+      or G_reader_settings:readStr("screensaver_dir")
     self.image_file = _getRandomImage(screensaver_dir)
       or "resources/koreader.png" -- Fallback image
   end
@@ -688,8 +692,11 @@ function Screensaver:show()
   local message_height
   if self.show_message then
     -- Handle user settings & fallbacks, with that prefix mess on top...
-    local screensaver_message =
-      G_reader_settings:readStr(self.prefix .. "screensaver_message")
+    local screensaver_message
+    if self.prefix ~= "" then
+      screensaver_message =
+        G_reader_settings:readStr(self.prefix .. "screensaver_message")
+    end
     if screensaver_message == nil then
       screensaver_message = G_reader_settings:readStr("screensaver_message")
     end
@@ -713,9 +720,13 @@ function Screensaver:show()
       )
     end
 
-    local message_pos =
-      G_reader_settings:readStr(self.prefix .. "screensaver_message_position")
-        or G_reader_settings:readStr("screensaver_message_position")
+    local message_pos
+    if self.prefix ~= "" then
+      message_pos =
+        G_reader_settings:readStr(self.prefix .. "screensaver_message_position")
+    end
+    message_pos = message_pos
+      or G_reader_settings:readStr("screensaver_message_position")
 
     local message_widget
     if message_pos == "middle" then

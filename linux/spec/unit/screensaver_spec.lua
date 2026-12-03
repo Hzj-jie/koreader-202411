@@ -367,5 +367,41 @@ describe("Screensaver module", function()
         assert.is_not_nil(Screensaver.screensaver_widget)
       end
     )
+
+    it("skips duplicate prefixed reads when event is nil", function()
+      local orig_show = UIManager.show
+      local orig_readStr = G_reader_settings.readStr
+      finally(function()
+        Screensaver:cleanup()
+        UIManager.show = orig_show
+        G_reader_settings.readStr = orig_readStr
+        G_reader_settings:delete("screensaver_type")
+        G_reader_settings:delete("screensaver_show_message")
+        G_reader_settings:delete("screensaver_dir")
+        G_reader_settings:delete("screensaver_message")
+        G_reader_settings:delete("screensaver_message_position")
+      end)
+      UIManager.show = function() end
+
+      G_reader_settings:save("screensaver_type", "random_image")
+      G_reader_settings:save("screensaver_show_message", true)
+      G_reader_settings:save("screensaver_dir", 123)
+      G_reader_settings:save("screensaver_message", { bad = true })
+      G_reader_settings:save("screensaver_message_position", 42)
+
+      local calls = {}
+      G_reader_settings.readStr = function(s, key, ...)
+        calls[key] = (calls[key] or 0) + 1
+        return orig_readStr(s, key, ...)
+      end
+
+      Screensaver:setup(nil)
+      assert.has_no.errors(function()
+        Screensaver:show()
+      end)
+      assert.are.equal(1, calls.screensaver_dir)
+      assert.are.equal(1, calls.screensaver_message)
+      assert.are.equal(1, calls.screensaver_message_position)
+    end)
   end)
 end)
