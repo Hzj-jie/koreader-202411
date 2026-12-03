@@ -37,6 +37,12 @@ describe("FileManagerHistory", function()
       read = spy.new(function(self, key)
         return mock_settings[key]
       end),
+      readStr = spy.new(function(self, key, default)
+        if type(mock_settings[key]) == "string" then
+          return mock_settings[key]
+        end
+        return default
+      end),
       nilOrTrue = spy.new(function(self, key)
         return mock_settings[key]
       end),

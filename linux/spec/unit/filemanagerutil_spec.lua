@@ -67,6 +67,12 @@ describe("filemanagerutil", function()
               end
               return nil
             end,
+            readStr = function(self, key, default)
+              if key == "doc_path" then
+                return file
+              end
+              return default
+            end,
             readTableRef = function(self, key)
               if key == "summary" then
                 return mock_doc_settings.mock_summary

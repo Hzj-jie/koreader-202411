@@ -26,6 +26,12 @@ describe("filemanagerfilesearcher", function()
           return "/home/user"
         end
       end,
+      readStr = function(self, key, default)
+        if key == "home_dir" then
+          return "/home/user"
+        end
+        return default
+      end,
     }
 
     mock_fs = {

@@ -84,6 +84,22 @@ describe("filemanagermenu", function()
       read = spy.new(function(self, key)
         return reader_settings_data[key]
       end),
+      readInt = spy.new(function(self, key, default)
+        return require("luasettings").validateTyped(
+          "int",
+          key,
+          reader_settings_data[key],
+          default
+        )
+      end),
+      readStr = spy.new(function(self, key, default)
+        return require("luasettings").validateTyped(
+          "str",
+          key,
+          reader_settings_data[key],
+          default
+        )
+      end),
       save = spy.new(function(self, key, val)
         reader_settings_data[key] = val
       end),
@@ -837,6 +853,21 @@ describe("filemanagermenu", function()
         exited = true
       end)
       assert.is_true(exited)
+    end)
+
+    it("falls back safely on corrupted tab_index and lastfile settings", function()
+      local gettext = require("gettext")
+      G_reader_settings:save("filemanagermenu_tab_index", "bad")
+      G_reader_settings:save("open_last_menu_show_filename", true)
+      G_reader_settings:save("lastfile", 123)
+      local menu = FileManagerMenu:new({ ui = mock_ui })
+      menu:setUpdateItemTable()
+
+      assert.are.equal(1, menu:_getTabIndexFromLocation())
+      assert.are.equal(
+        gettext("Open last document"),
+        menu.menu_items.open_previous_document.text_func()
+      )
     end)
   end)
 end)
