@@ -454,7 +454,7 @@ Note that your selected font size is not affected by this setting.]]
         spacing = 15,
         item_font_size = G_defaults:readTable("DCREREADER_CONFIG_FONT_SIZES"),
         values = G_defaults:readTable("DCREREADER_CONFIG_FONT_SIZES"),
-        default_value = G_defaults:readInt("DCREREADER_CONFIG_DEFAULT_FONT_SIZE"),
+        default_value = G_defaults:readFloat("DCREREADER_CONFIG_DEFAULT_FONT_SIZE"),
         args = G_defaults:readTable("DCREREADER_CONFIG_FONT_SIZES"),
         event = "SetFontSize",
       },

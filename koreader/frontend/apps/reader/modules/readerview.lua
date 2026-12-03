@@ -1056,8 +1056,8 @@ function ReaderView:onReadSettings(config)
     or G_reader_settings:readStr("page_overlap_style")
     or "dim"
   self.page_gap.height = Screen:scaleBySize(
-    config:readInt("kopt_page_gap_height")
-      or G_reader_settings:readInt("kopt_page_gap_height")
+    config:readFloat("kopt_page_gap_height")
+      or G_reader_settings:readFloat("kopt_page_gap_height")
       or 8
   )
 end

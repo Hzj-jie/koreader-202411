@@ -216,4 +216,21 @@ describe("CreOptions", function()
     assert.are.equal("SetStatusLine", opt.event)
     assert.are.equal(opt, findOption("status_line"))
   end)
+
+  it(
+    "supports fractional DCREREADER_CONFIG_DEFAULT_FONT_SIZE defaults",
+    function()
+      finally(function()
+        G_defaults:delete("DCREREADER_CONFIG_DEFAULT_FONT_SIZE")
+        package.loaded["ui/data/creoptions"] = nil
+        CreOptions = require("ui/data/creoptions")
+      end)
+      G_defaults:save("DCREREADER_CONFIG_DEFAULT_FONT_SIZE", 18.5)
+      package.loaded["ui/data/creoptions"] = nil
+      CreOptions = require("ui/data/creoptions")
+      local font_size_opt = findOption("font_size")
+      assert.is_table(font_size_opt)
+      assert.are.equal(18.5, font_size_opt.default_value)
+    end
+  )
 end)

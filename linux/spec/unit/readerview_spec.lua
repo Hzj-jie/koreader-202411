@@ -577,5 +577,22 @@ describe("Readerview module", function()
       G_reader_settings:save("invert_ui_layout_mirroring", true)
       assert.is_true(view:shouldInvertBiDiLayoutMirroring())
     end)
+
+    it("supports fractional kopt_page_gap_height settings", function()
+      local LuaSettings = require("luasettings")
+      local orig_gap = G_reader_settings:read("kopt_page_gap_height")
+      finally(function()
+        G_reader_settings:save("kopt_page_gap_height", orig_gap)
+      end)
+
+      view:onReadSettings(LuaSettings:extend({
+        data = { kopt_page_gap_height = 6.5 },
+      }))
+      assert.are.equal(Screen:scaleBySize(6.5), view.page_gap.height)
+
+      G_reader_settings:save("kopt_page_gap_height", 7.5)
+      view:onReadSettings(LuaSettings:extend({ data = {} }))
+      assert.are.equal(Screen:scaleBySize(7.5), view.page_gap.height)
+    end)
   end)
 end)
