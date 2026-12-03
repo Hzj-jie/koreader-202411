@@ -638,10 +638,10 @@ function Kindle:init()
 
   -- Follow user preference for the hall effect sensor's state
   if self.powerd:hasHallSensor() then
-    if G_reader_settings:has("kindle_hall_effect_sensor_enabled") then
-      self.powerd:onToggleHallSensor(
-        G_reader_settings:read("kindle_hall_effect_sensor_enabled")
-      )
+    if G_reader_settings:isTrue("kindle_hall_effect_sensor_enabled") then
+      self.powerd:onToggleHallSensor(true)
+    elseif G_reader_settings:isFalse("kindle_hall_effect_sensor_enabled") then
+      self.powerd:onToggleHallSensor(false)
     end
   end
 

@@ -167,5 +167,44 @@ describe("CervantesPowerD", function()
       assert.is_true(powerd.initial_is_fl_on)
       assert.are.equal(50, powerd.hw_intensity)
     end)
+
+    it("_syncLightOnStart honors saved false state and ignores corrupted settings", function()
+      local logger = require("logger")
+      local warn_stub = stub(logger, "warn")
+      finally(function()
+        warn_stub:revert()
+        G_reader_settings:delete("natural_light_config")
+      end)
+
+      G_reader_settings:save("is_frontlight_on", false)
+      G_reader_settings:save("frontlight_intensity", 0)
+      powerd:_syncLightOnStart()
+      assert.is_false(powerd.initial_is_fl_on)
+      assert.are.equal(1, powerd.hw_intensity)
+
+      G_reader_settings:save("frontlight_warmth", "bad")
+      assert.are.equal(0, powerd:frontlightWarmthHW())
+      assert.stub(warn_stub).was_called(1)
+      G_reader_settings:delete("frontlight_warmth")
+
+      mock_device.hasNaturalLight = function()
+        return true
+      end
+      G_reader_settings:save("natural_light_config", "not-a-table")
+      warn_stub:clear()
+      assert.has_no.errors(function()
+        CervantesPowerD:new({
+          device = mock_device,
+          capacity_file = "/tmp/mock_cervantes_capacity",
+          status_file = "/tmp/mock_cervantes_status",
+        })
+      end)
+      assert.stub(warn_stub).was_called_with(
+        "LuaSetting ",
+        "natural_light_config",
+        " was not a table, override it with the default value ",
+        "{}"
+      )
+    end)
   end)
 end)

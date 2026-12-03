@@ -94,26 +94,23 @@ describe("KoboPowerD", function()
       "should restore settings from G_reader_settings when KOBO_LIGHT_ON_START is -1",
       function()
         local orig_defaults = G_defaults.read
-        local orig_settings = G_reader_settings.read
+        local orig_intensity = G_reader_settings.data.frontlight_intensity
+        local orig_fl_on = G_reader_settings.data.is_frontlight_on
+        local orig_warmth = G_reader_settings.data.frontlight_warmth
         G_defaults.read = function(self_d, key)
           if key == "KOBO_LIGHT_ON_START" then
             return "-1"
           end
           return orig_defaults(self_d, key)
         end
-        G_reader_settings.read = function(self_s, key)
-          if key == "frontlight_intensity" then
-            return 33
-          elseif key == "is_frontlight_on" then
-            return true
-          elseif key == "frontlight_warmth" then
-            return 50
-          end
-          return orig_settings(self_s, key)
-        end
+        G_reader_settings:save("frontlight_intensity", 33)
+        G_reader_settings:save("is_frontlight_on", true)
+        G_reader_settings:save("frontlight_warmth", 50)
         finally(function()
           G_defaults.read = orig_defaults
-          G_reader_settings.read = orig_settings
+          G_reader_settings:save("frontlight_intensity", orig_intensity)
+          G_reader_settings:save("is_frontlight_on", orig_fl_on)
+          G_reader_settings:save("frontlight_warmth", orig_warmth)
         end)
 
         mock_powerd.fl_warmth = 0
@@ -121,6 +118,39 @@ describe("KoboPowerD", function()
         assert.are.equal(33, mock_powerd.hw_intensity)
         assert.is_true(mock_powerd.initial_is_fl_on)
         assert.are.equal(50, mock_powerd.fl_warmth)
+      end
+    )
+
+    it(
+      "should safely ignore corrupted natural_light_config on init",
+      function()
+        local logger = require("logger")
+        local warn_stub = stub(logger, "warn")
+        local orig_has_fl = mock_powerd.device.hasFrontlight
+        local orig_has_nl = mock_powerd.device.hasNaturalLight
+        local orig_nl_cfg = G_reader_settings.data.natural_light_config
+        mock_powerd.device.hasFrontlight = function()
+          return true
+        end
+        mock_powerd.device.hasNaturalLight = function()
+          return true
+        end
+        G_reader_settings:save("natural_light_config", "not-a-table")
+        finally(function()
+          warn_stub:revert()
+          mock_powerd.device.hasFrontlight = orig_has_fl
+          mock_powerd.device.hasNaturalLight = orig_has_nl
+          G_reader_settings:save("natural_light_config", orig_nl_cfg)
+        end)
+
+        assert.has_no.errors(function()
+          KoboPowerD:new({
+            device = mock_powerd.device,
+            battery_sysfs = "/sys/class/power_supply/mc13892_bat",
+            aux_battery_sysfs = "/sys/class/power_supply/bd71827_bat",
+          })
+        end)
+        assert.stub(warn_stub).was_called(1)
       end
     )
 

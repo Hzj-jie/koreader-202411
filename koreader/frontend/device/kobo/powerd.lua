@@ -61,15 +61,19 @@ function KoboPowerD:_syncKoboLightOnStart()
         -- frontlight was toggled off in nickel, and we have no
         -- level-before-toggle-off (firmware without "FrontLightState"):
         -- use the one from koreader settings
-        new_intensity = G_reader_settings:read("frontlight_intensity")
+        new_intensity = G_reader_settings:readInt("frontlight_intensity")
       end
     else -- if kobo_light_on_start == -1 or other unexpected value then
       -- As we can't read value from the OS or hardware, use last values
       -- stored in koreader settings
-      new_intensity = G_reader_settings:read("frontlight_intensity")
-      is_frontlight_on = G_reader_settings:read("is_frontlight_on")
+      new_intensity = G_reader_settings:readInt("frontlight_intensity")
+      if G_reader_settings:isTrue("is_frontlight_on") then
+        is_frontlight_on = true
+      elseif G_reader_settings:isFalse("is_frontlight_on") then
+        is_frontlight_on = false
+      end
       if self.fl_warmth ~= nil then
-        new_warmth = G_reader_settings:read("frontlight_warmth")
+        new_warmth = G_reader_settings:readInt("frontlight_warmth")
       end
     end
   end
@@ -153,7 +157,7 @@ function KoboPowerD:init()
     -- NOTE: On the Forma, nickel still appears to prefer using ntx_io to handle the FL,
     --       but it does use sysfs for the NL...
     if self.device:hasNaturalLight() then
-      local nl_config = G_reader_settings:read("natural_light_config")
+      local nl_config = G_reader_settings:readTable("natural_light_config")
       if nl_config then
         for key, val in pairs(nl_config) do
           self.device.frontlight_settings[key] = val
