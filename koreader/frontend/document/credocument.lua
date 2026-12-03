@@ -106,7 +106,7 @@ end
 -- TODO: Remove cre_storage_size_factor configuration in the long run
 -- (note: libkoreader-cre still prints a warning suggesting increasing it).
 function CreDocument.getStorageSizeFactor()
-  return math.min(G_reader_settings:read("cre_storage_size_factor") or 5, 5)
+  return math.min(G_reader_settings:readFloat("cre_storage_size_factor", 5), 5)
 end
 
 function CreDocument:cacheInit()
@@ -118,10 +118,7 @@ function CreDocument:cacheInit()
   -- the less recently used ones when this limit is reached
   cre.initCache(
     DataStorage:getCacheDir() .. "/cr3cache",
-    (
-      G_reader_settings:read("cre_disk_cache_max_size")
-      or 64 -- in MB units
-    )
+    G_reader_settings:readFloat("cre_disk_cache_max_size", 64) -- in MB units
       * 1024
       * 1024,
     G_reader_settings:nilOrTrue("cre_compress_cached_data"),
@@ -323,7 +320,7 @@ function CreDocument:setupDefaultView()
 
   -- set monospace fonts size scaling
   self:setMonospaceFontScaling(
-    G_reader_settings:read("cre_monospace_scaling") or 100
+    G_reader_settings:readInt("cre_monospace_scaling", 100)
   )
 
   -- adjust font sizes according to dpi set in canvas context
@@ -332,15 +329,17 @@ function CreDocument:setupDefaultView()
   -- set top status bar font size
   self._document:setIntProperty(
     "crengine.page.header.font.size",
-    CreUtil.font_size(G_reader_settings:read("cre_header_status_font_size"))
+    CreUtil.font_size(G_reader_settings:readInt("cre_header_status_font_size"))
   )
 
   -- One can set these to change from white background
-  if G_reader_settings:has("cre_background_color") then
-    self:setBackgroundColor(G_reader_settings:read("cre_background_color"))
+  local bg_color = G_reader_settings:readInt("cre_background_color")
+  if bg_color then
+    self:setBackgroundColor(bg_color)
   end
-  if G_reader_settings:has("cre_background_image") then
-    self:setBackgroundImage(G_reader_settings:read("cre_background_image"))
+  local bg_image = G_reader_settings:readStr("cre_background_image")
+  if bg_image then
+    self:setBackgroundImage(bg_image)
   end
 end
 
@@ -1192,7 +1191,7 @@ function CreDocument:setOtherFontBiases()
   -- if other monospace fonts were registered (same factor as above so its
   -- synthetic bold or italic are used, in case some other monospace font
   -- has real bold or italic variants)
-  local monospace_font = G_reader_settings:read("monospace_font")
+  local monospace_font = G_reader_settings:readStr("monospace_font")
     or self.monospace_font
   cre.setAsPreferredFontWithBias(monospace_font, 1 + 128 * 5 + 256 * 5, false)
 end
@@ -1216,7 +1215,7 @@ end
 function CreDocument:setupFallbackFontFaces()
   local fallbacks = {}
   local seen_fonts = {}
-  local user_fallback = G_reader_settings:read("fallback_font")
+  local user_fallback = G_reader_settings:readStr("fallback_font")
   if user_fallback then
     table.insert(fallbacks, user_fallback)
     seen_fonts[user_fallback] = true

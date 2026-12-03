@@ -46,45 +46,57 @@ describe("CreDocument unit tests", function()
 
   describe("getStorageSizeFactor", function()
     it("should return 5 by default when unset", function()
-      local orig_read = G_reader_settings.read
+      local orig_readFloat = G_reader_settings.readFloat
       finally(function()
-        G_reader_settings.read = orig_read
+        G_reader_settings.readFloat = orig_readFloat
       end)
-      G_reader_settings.read = function(self_settings, key)
+      G_reader_settings.readFloat = function(self_settings, key, default)
         if key == "cre_storage_size_factor" then
-          return nil
+          return default
         end
-        return orig_read(self_settings, key)
+        return orig_readFloat(self_settings, key, default)
       end
       assert.are.equal(5, CreDocument.getStorageSizeFactor())
     end)
 
     it("should return the configured factor when <= 5", function()
-      local orig_read = G_reader_settings.read
+      local orig_readFloat = G_reader_settings.readFloat
       finally(function()
-        G_reader_settings.read = orig_read
+        G_reader_settings.readFloat = orig_readFloat
       end)
-      G_reader_settings.read = function(self_settings, key)
+      G_reader_settings.readFloat = function(self_settings, key, default)
         if key == "cre_storage_size_factor" then
           return 2
         end
-        return orig_read(self_settings, key)
+        return orig_readFloat(self_settings, key, default)
       end
       assert.are.equal(2, CreDocument.getStorageSizeFactor())
     end)
 
     it("should cap the factor at 5 when configured > 5", function()
-      local orig_read = G_reader_settings.read
+      local orig_readFloat = G_reader_settings.readFloat
       finally(function()
-        G_reader_settings.read = orig_read
+        G_reader_settings.readFloat = orig_readFloat
       end)
-      G_reader_settings.read = function(self_settings, key)
+      G_reader_settings.readFloat = function(self_settings, key, default)
         if key == "cre_storage_size_factor" then
           return 40
         end
-        return orig_read(self_settings, key)
+        return orig_readFloat(self_settings, key, default)
       end
       assert.are.equal(5, CreDocument.getStorageSizeFactor())
+    end)
+
+    it("warns and falls back to 5 when cre_storage_size_factor is corrupted", function()
+      local logger = require("logger")
+      local warn_stub = stub(logger, "warn")
+      finally(function()
+        warn_stub:revert()
+        G_reader_settings:delete("cre_storage_size_factor")
+      end)
+      G_reader_settings:save("cre_storage_size_factor", "bad-factor")
+      assert.are.equal(5, CreDocument.getStorageSizeFactor())
+      assert.stub(warn_stub).was_called(1)
     end)
   end)
 
@@ -107,13 +119,13 @@ describe("CreDocument unit tests", function()
       function()
         local cre_lib = require("libs/libkoreader-cre")
         local orig_initCache = cre_lib.initCache
-        local orig_read = G_reader_settings.read
+        local orig_readFloat = G_reader_settings.readFloat
         local captured_dir = nil
         local captured_factor = nil
 
         finally(function()
           cre_lib.initCache = orig_initCache
-          G_reader_settings.read = orig_read
+          G_reader_settings.readFloat = orig_readFloat
         end)
 
         cre_lib.initCache = function(dir, _, _, factor)
@@ -128,11 +140,11 @@ describe("CreDocument unit tests", function()
         )
         assert.are.equal(5, captured_factor)
 
-        G_reader_settings.read = function(self_settings, key)
+        G_reader_settings.readFloat = function(self_settings, key, default)
           if key == "cre_storage_size_factor" then
             return 40
           end
-          return orig_read(self_settings, key)
+          return orig_readFloat(self_settings, key, default)
         end
         doc:cacheInit()
         assert.are.equal(5, captured_factor)
