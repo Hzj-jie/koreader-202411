@@ -1732,6 +1732,17 @@ function util.wrapMethod(
   return wrapped
 end
 
+--- Checks whether f is callable (a function or a table with a __call metamethod).
+-- @param f value to inspect
+-- @treturn bool true if f is a function or has a table metatable with __call
+function util.isCallable(f)
+  if type(f) == "function" then
+    return true
+  end
+  local mt = getmetatable(f)
+  return type(mt) == "table" and mt.__call ~= nil
+end
+
 -- Round a given "num" to the decimal points of "points"
 -- (i.e. `round_decimal(0.000000001, 2)` will yield `0.00`)
 function util.round_decimal(num, points)
