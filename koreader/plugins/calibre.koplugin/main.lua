@@ -334,9 +334,13 @@ function Calibre:getWirelessMenuTable()
     {
       text_func = function()
         local address = gettext("automatic")
-        if G_reader_settings:has("calibre_wireless_url") then
-          address = G_reader_settings:read("calibre_wireless_url")
-          address = string.format("%s:%s", address["address"], address["port"])
+        local calibre_url = G_reader_settings:readTable("calibre_wireless_url")
+        if calibre_url and calibre_url["address"] and calibre_url["port"] then
+          address = string.format(
+            "%s:%s",
+            calibre_url["address"],
+            calibre_url["port"]
+          )
         end
         return T(gettext("Server address (%1)"), BD.ltr(address))
       end,
@@ -345,7 +349,13 @@ function Calibre:getWirelessMenuTable()
         {
           text = C_("Configuration type", "Automatic"),
           checked_func = function()
-            return G_reader_settings:hasNot("calibre_wireless_url")
+            local calibre_url =
+              G_reader_settings:readTable("calibre_wireless_url")
+            return not (
+              calibre_url
+              and calibre_url["address"]
+              and calibre_url["port"]
+            )
           end,
           callback = function()
             G_reader_settings:delete("calibre_wireless_url")
@@ -354,12 +364,17 @@ function Calibre:getWirelessMenuTable()
         {
           text = C_("Configuration type", "Manual"),
           checked_func = function()
-            return G_reader_settings:has("calibre_wireless_url")
+            local calibre_url =
+              G_reader_settings:readTable("calibre_wireless_url")
+            return calibre_url
+              and calibre_url["address"]
+              and calibre_url["port"]
           end,
           callback = function(menu)
             local MultiInputDialog = require("ui/widget/multiinputdialog")
             local url_dialog
-            local calibre_url = G_reader_settings:read("calibre_wireless_url")
+            local calibre_url =
+              G_reader_settings:readTable("calibre_wireless_url")
             local calibre_url_address, calibre_url_port
             if calibre_url then
               calibre_url_address = calibre_url["address"]

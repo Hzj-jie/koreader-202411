@@ -75,10 +75,9 @@ end
 
 local function getFeedConfigLocation()
   local settings = NewsDownloader.getSettings()
-  local download_dir
-  if settings:has(NewsDownloader.config_key_custom_dl_dir) then
-    download_dir = settings:read(NewsDownloader.config_key_custom_dl_dir)
-  else
+  local download_dir =
+    settings:readStr(NewsDownloader.config_key_custom_dl_dir)
+  if not download_dir then
     download_dir = ("%s/%s/"):format(
       DataStorage:getFullDataDir(),
       NewsDownloader.download_dir_name

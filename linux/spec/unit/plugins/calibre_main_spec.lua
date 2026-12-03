@@ -299,5 +299,38 @@ describe("Calibre plugin main module", function()
       assert.is_table(saved)
       assert.are.equal(65500, saved.port)
     end)
+
+    it("handles corrupted calibre_wireless_url without crashing", function()
+      local gettext = require("gettext")
+      local C_ = gettext.pgettext
+      local plugin = Calibre:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+      })
+      local menu_table = plugin:getWirelessMenuTable()
+      local server_entry
+      for _, item in ipairs(menu_table) do
+        if
+          item.sub_item_table
+          and item.sub_item_table[1]
+          and item.sub_item_table[1].text == C_("Configuration type", "Automatic")
+        then
+          server_entry = item
+          break
+        end
+      end
+      assert.is_table(server_entry)
+
+      finally(function()
+        G_reader_settings:delete("calibre_wireless_url")
+      end)
+      for _, corrupted in ipairs({ 123, "bad" }) do
+        G_reader_settings:save("calibre_wireless_url", corrupted)
+        local label
+        assert.has_no.errors(function()
+          label = server_entry.text_func()
+        end)
+        assert.is_truthy(label:find(gettext("automatic"), 1, true))
+      end
+    end)
   end)
 end)

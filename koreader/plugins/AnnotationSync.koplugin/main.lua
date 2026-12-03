@@ -67,8 +67,8 @@ function AnnotationSyncPlugin:init()
 
   -- Fallback/migration for legacy cloud_server_object
   if not self.settings.sync_server then
-    local server_json = G_reader_settings:read("cloud_server_object")
-    if type(server_json) == "string" and server_json ~= "" then
+    local server_json = G_reader_settings:readStr("cloud_server_object")
+    if server_json and server_json ~= "" then
       local ok, server = pcall(json.decode, server_json)
       if ok and type(server) == "table" then
         self.settings.sync_server = server

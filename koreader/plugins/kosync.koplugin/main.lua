@@ -76,13 +76,13 @@ function KOSync:init()
     sync_backward = SYNC_STRATEGY.DISABLE,
     checksum_method = CHECKSUM_METHOD.BINARY,
   })
-  self.device_id = G_reader_settings:read("device_id")
+  self.device_id = G_reader_settings:readStr("device_id")
 
   -- Disable auto-sync if beforeWifiAction was reset to "prompt" behind our back...
   if
     self.settings.auto_sync
     and Device:hasSeamlessWifiToggle()
-    and G_reader_settings:read("wifi_enable_action") ~= "turn_on"
+    and G_reader_settings:readStr("wifi_enable_action") ~= "turn_on"
   then
     self.settings.auto_sync = false
     logger.warn(
@@ -93,7 +93,7 @@ function KOSync:init()
   self.ui.menu:registerToMainMenu(self)
 
   if
-    self.ui.doc_settings and self.ui.doc_settings:read("partial_md5_checksum")
+    self.ui.doc_settings and self.ui.doc_settings:readStr("partial_md5_checksum")
   then
     self:initDocumentState()
   end
@@ -259,7 +259,7 @@ function KOSync:addToMainMenu(menu_items)
           -- Actively recommend switching the before wifi action to "turn_on" instead of prompt, as prompt will just not be practical (or even plain usable) here.
           if
             Device:hasSeamlessWifiToggle()
-            and G_reader_settings:read("wifi_enable_action") ~= "turn_on"
+            and G_reader_settings:readStr("wifi_enable_action") ~= "turn_on"
             and not self.settings.auto_sync
           then
             UIManager:show(InfoMessage:new({
@@ -598,7 +598,7 @@ function KOSync:_getDocumentDigest()
   local digest
   if self.settings.checksum_method ~= CHECKSUM_METHOD.FILENAME then
     assert(self.ui.doc_settings, "KOSync: missing doc_settings")
-    digest = self.ui.doc_settings:read("partial_md5_checksum")
+    digest = self.ui.doc_settings:readStr("partial_md5_checksum")
   else
     local file = self.ui.document.file
     assert(file, "KOSync: missing document file")
