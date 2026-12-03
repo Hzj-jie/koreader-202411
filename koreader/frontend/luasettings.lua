@@ -110,7 +110,7 @@ function LuaSettings:read(key)
   return r
 end
 
---[[-- Validates a scalar setting value against an expected kind (`"int"`, `"float"`, `"str"`).
+--[[-- Validates a setting value against an expected kind (`"int"`, `"float"`, `"str"`, `"table"`).
 Asserts that any non-nil `default` satisfies the same constraint, logs a warning
 when a non-nil stored `value` fails validation, and returns `(result, is_valid)`.
 ]]
