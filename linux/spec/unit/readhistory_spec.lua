@@ -325,7 +325,7 @@ describe("ReadHistory module", function()
     finally(function()
       warn_stub:revert()
       G_reader_settings:delete("history_size")
-      rm(test_file("history.lua"))
+      rm(file("history.lua"))
       rm(test_file("corrupt_hist"))
     end)
 
