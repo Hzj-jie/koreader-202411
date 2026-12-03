@@ -810,4 +810,34 @@ describe("util module", function()
       assert.are.equal("", ffiUtil.basename(""))
     end)
   end)
+
+  describe("isCallable()", function()
+    it("identifies functions, callable tables, protected metatables, and primitives", function()
+      assert.is_true(util.isCallable(function() end))
+
+      local callable = setmetatable({}, {
+        __call = function() end,
+      })
+      assert.is_true(util.isCallable(callable))
+
+      assert.is_false(util.isCallable({}))
+      assert.is_false(util.isCallable(setmetatable({}, {})))
+      assert.is_false(util.isCallable(setmetatable({}, { __metatable = true })))
+      assert.is_false(util.isCallable(setmetatable({}, {
+        __metatable = "locked",
+        __call = function() end,
+      })))
+      assert.is_false(util.isCallable(setmetatable({}, { __metatable = {} })))
+
+      assert.is_false(util.isCallable(nil))
+      assert.is_false(util.isCallable(true))
+      assert.is_false(util.isCallable(false))
+      assert.is_false(util.isCallable(123))
+      assert.is_false(util.isCallable("abc"))
+
+      local obj = { fn = function() end }
+      util.wrapMethod(obj, "fn")
+      assert.is_true(util.isCallable(obj.fn))
+    end)
+  end)
 end)

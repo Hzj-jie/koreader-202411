@@ -167,9 +167,15 @@ describe("devicelistener", function()
       end,
     }
 
-    package.loaded["gettext"] = function(text)
-      return text
-    end
+    package.loaded["gettext"] = setmetatable({
+      pgettext = function(_ctx, text)
+        return text
+      end,
+    }, {
+      __call = function(_, text)
+        return text
+      end,
+    })
     package.loaded["ffi/util"] = {
       template = function(tmpl, ...)
         local args = { ... }
@@ -204,6 +210,8 @@ describe("devicelistener", function()
     package.loaded["ui/event"] = nil
     package.loaded["gettext"] = nil
     package.loaded["ffi/util"] = nil
+    package.loaded["util"] = nil
+    package.loaded["ui/widget/eventlistener"] = nil
     package.loaded["device/devicelistener"] = nil
     _G.G_reader_settings = nil
     _G.G_named_settings = nil
