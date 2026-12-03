@@ -7,15 +7,9 @@ will call a method "onEventName" for an event with name
 "EventName"
 ]]
 
-local EventListener = {}
+local util = require("util")
 
-local function isCallable(f)
-  if type(f) == "function" then
-    return true
-  end
-  local mt = getmetatable(f)
-  return type(mt) == "table" and mt.__call ~= nil
-end
+local EventListener = {}
 
 function EventListener:extend(subclass_prototype)
   local o = subclass_prototype or {}
@@ -33,7 +27,7 @@ function EventListener:new(o)
 end
 
 function EventListener:_runEvent(f, event)
-  assert(isCallable(f))
+  assert(util.isCallable(f))
   return f(self, unpack(event.args, 1, event.args.n))
 end
 
@@ -58,7 +52,7 @@ function EventListener:handleEvent(event)
   if self[event.handler] == nil then
     return self:isShownModal() and event:isUserInput()
   end
-  if isCallable(self[event.handler]) then
+  if util.isCallable(self[event.handler]) then
     local r = self:_runEvent(self[event.handler], event)
     if r then
       return true
