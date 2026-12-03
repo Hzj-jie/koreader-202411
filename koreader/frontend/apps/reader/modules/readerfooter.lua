@@ -11,7 +11,6 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
 local LeftContainer = require("ui/widget/container/leftcontainer")
 local LineWidget = require("ui/widget/linewidget")
-local LuaSettings = require("luasettings")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
 local ProgressWidget = require("ui/widget/progresswidget")
 local RightContainer = require("ui/widget/container/rightcontainer")
@@ -551,10 +550,8 @@ local DEFAULT_SETTINGS = {
 }
 
 function ReaderFooter:init()
-  self.settings = LuaSettings.checkSchema(
-    G_reader_settings:readTableRef("footer"),
-    DEFAULT_SETTINGS
-  )
+  self.settings =
+    G_reader_settings:readTableRefAndCheck("footer", DEFAULT_SETTINGS)
 
   self.additional_footer_content = {} -- array, where additional header content can be inserted.
 

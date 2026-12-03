@@ -91,6 +91,15 @@ function LuaSettings:readTableRef(key, default)
   return v
 end
 
+--[[-- Reads a table reference setting and validates it recursively against `sample`.
+
+@param key The setting's key
+@param sample Schema table describing expected keys, types, and default values
+]]
+function LuaSettings:readTableRefAndCheck(key, sample)
+  return LuaSettings.checkSchema(self:readTableRef(key), sample)
+end
+
 --[[-- Reads a setting but not creates an empty table, expects to call
        saveSetting or the setting will not be persisted.
 ]]

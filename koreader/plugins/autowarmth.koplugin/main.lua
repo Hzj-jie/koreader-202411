@@ -17,7 +17,6 @@ local FFIUtil = require("ffi/util")
 local Font = require("ui/font")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
-local LuaSettings = require("luasettings")
 local Math = require("optmath")
 local Notification = require("ui/widget/notification")
 local SpinWidget = require("ui/widget/spinwidget")
@@ -73,8 +72,8 @@ function AutoWarmth:init()
     "autowarmth_scheduler_times",
     { 0.0, 5.5, 6.0, 6.5, 7.0, 13.0, 21.5, 22.0, 22.5, 23.0, 24.0 }
   )
-  self.warmth = LuaSettings.checkSchema(
-    G_reader_settings:readTableRef("autowarmth_warmth"),
+  self.warmth = G_reader_settings:readTableRefAndCheck(
+    "autowarmth_warmth",
     { 90, 90, 80, 60, 20, 20, 20, 60, 80, 90, 90 }
   )
 

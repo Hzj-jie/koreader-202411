@@ -10,7 +10,6 @@ local DocSettings = require("docsettings")
 local FFIUtil = require("ffi/util")
 local InfoMessage = require("ui/widget/infomessage")
 local KeyValuePage = require("ui/widget/keyvaluepage")
-local LuaSettings = require("luasettings")
 local Math = require("optmath")
 local NetworkMgr = require("ui/network/manager")
 local Notification = require("ui/widget/notification")
@@ -145,20 +144,17 @@ function ReaderStatistics:init()
   end
   self:resetVolatileStats()
 
-  self.settings = LuaSettings.checkSchema(
-    G_reader_settings:readTableRef("statistics"),
-    {
-      min_sec = DEFAULT_MIN_READ_SEC,
-      max_sec = DEFAULT_MAX_READ_SEC,
-      freeze_finished_books = false,
-      auto_sync = false,
-      is_enabled = true,
-      calendar_start_day_of_week = DEFAULT_CALENDAR_START_DAY_OF_WEEK,
-      calendar_nb_book_spans = DEFAULT_CALENDAR_NB_BOOK_SPANS,
-      calendar_show_histogram = true,
-      calendar_browse_future_months = false,
-    }
-  )
+  self.settings = G_reader_settings:readTableRefAndCheck("statistics", {
+    min_sec = DEFAULT_MIN_READ_SEC,
+    max_sec = DEFAULT_MAX_READ_SEC,
+    freeze_finished_books = false,
+    auto_sync = false,
+    is_enabled = true,
+    calendar_start_day_of_week = DEFAULT_CALENDAR_START_DAY_OF_WEEK,
+    calendar_nb_book_spans = DEFAULT_CALENDAR_NB_BOOK_SPANS,
+    calendar_show_histogram = true,
+    calendar_browse_future_months = false,
+  })
 
   self.ui.menu:registerToMainMenu(self)
   self:onDispatcherRegisterActions()
@@ -222,10 +218,8 @@ function ReaderStatistics:_initDocState(config)
   end
   self.data_initialized = true
 
-  self.data = LuaSettings.checkSchema(
-    config:readTableRef("stats"),
-    { performance_in_pages = {} }
-  )
+  self.data =
+    config:readTableRefAndCheck("stats", { performance_in_pages = {} })
   self.doc_md5 = config:read("partial_md5_checksum")
 
   self:_initData()

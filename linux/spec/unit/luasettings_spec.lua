@@ -381,4 +381,103 @@ describe("luasettings module", function()
       end)
     end)
   end)
+
+  describe("readTableRefAndCheck", function()
+    local LuaSettings
+    local logger
+
+    setup(function()
+      LuaSettings = require("frontend/luasettings")
+      logger = require("logger")
+    end)
+
+    it("initializes missing key as live ref without aliasing sample and supports save pruning", function()
+      local warn_stub = stub(logger, "warn")
+      finally(function()
+        warn_stub:revert()
+        Settings:delete("rt_cfg")
+      end)
+
+      local sample = {
+        enabled = false,
+        nested = { ratio = 1.5, items = {} },
+      }
+
+      Settings:delete("rt_cfg")
+      local cfg = Settings:readTableRefAndCheck("rt_cfg", sample)
+      assert.stub(warn_stub).was_not_called()
+      assert.are.same(sample, cfg)
+      assert.are.equal(Settings:readTableRef("rt_cfg"), cfg)
+      assert.are_not.equal(sample, cfg)
+      assert.are_not.equal(sample.nested, cfg.nested)
+      assert.are_not.equal(sample.nested.items, cfg.nested.items)
+
+      cfg.enabled = true
+      cfg.nested.ratio = 2.5
+      cfg.extra = "keep"
+      assert.is_true(Settings:readTableRef("rt_cfg").enabled)
+      assert.are.equal(2.5, Settings:readTableRef("rt_cfg").nested.ratio)
+      assert.are.equal("keep", Settings:readTableRef("rt_cfg").extra)
+      assert.is_false(sample.enabled)
+      assert.are.equal(1.5, sample.nested.ratio)
+
+      Settings:delete("rt_cfg")
+      local fresh = Settings:readTableRefAndCheck("rt_cfg", sample)
+      Settings:save("rt_cfg", fresh, sample)
+      assert.is_true(Settings:hasNot("rt_cfg"))
+    end)
+
+    it("recovers corrupted non-table entry with a single warning and repairs invalid fields in place", function()
+      local warn_stub = stub(logger, "warn")
+      finally(function()
+        warn_stub:revert()
+        Settings:delete("rt_corrupt")
+        Settings:delete("rt_partial")
+      end)
+
+      local sample = {
+        enabled = false,
+        nested = { ratio = 1.5 },
+      }
+
+      Settings:save("rt_corrupt", "not-a-table")
+      local recovered = Settings:readTableRefAndCheck("rt_corrupt", sample)
+      assert.stub(warn_stub).was_called(1)
+      assert.are.same(sample, recovered)
+      assert.are.equal(Settings:readTableRef("rt_corrupt"), recovered)
+      assert.are_not.equal(sample, recovered)
+      assert.are_not.equal(sample.nested, recovered.nested)
+
+      local existing_nested = { ratio = 0 / 0, extra = "stay" }
+      Settings:save("rt_partial", {
+        enabled = "bad",
+        nested = existing_nested,
+        keep_top = 42,
+      })
+      local repaired = Settings:readTableRefAndCheck("rt_partial", sample)
+      assert.stub(warn_stub).was_called(3)
+      assert.is_false(repaired.enabled)
+      assert.are.equal(existing_nested, repaired.nested)
+      assert.are.equal(1.5, repaired.nested.ratio)
+      assert.are.equal("stay", repaired.nested.extra)
+      assert.are.equal(42, repaired.keep_top)
+    end)
+
+    it("asserts invalid sample schemas and works on inherited subclasses", function()
+      local DocSettings = require("docsettings")
+      local sub = DocSettings:extend({ data = {} })
+      local stats = sub:readTableRefAndCheck("stats", { performance_in_pages = {} })
+      assert.are.same({ performance_in_pages = {} }, stats)
+      assert.are.equal(sub.data.stats, stats)
+
+      assert.has_error(function()
+        Settings:readTableRefAndCheck("rt_bad_sample", "not-a-table")
+      end)
+      assert.has_error(function()
+        Settings:readTableRefAndCheck("rt_nan_sample", { n = 0 / 0 })
+      end)
+      Settings:delete("rt_bad_sample")
+      Settings:delete("rt_nan_sample")
+    end)
+  end)
 end)

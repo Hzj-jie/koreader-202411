@@ -98,6 +98,7 @@ describe("ReaderStatistics plugin main spec", function()
           end
           return default or {}
         end,
+        readTableRefAndCheck = require("luasettings").readTableRefAndCheck,
       },
       annotation = {
         getNumberOfHighlightsAndNotes = function()

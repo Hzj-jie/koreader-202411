@@ -2,7 +2,6 @@ local Dispatcher = require("dispatcher")
 local Event = require("ui/event")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
-local LuaSettings = require("luasettings")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local docsettings = require("frontend/docsettings")
@@ -47,8 +46,8 @@ function AnnotationSyncPlugin:init()
 
   self:onDispatcherRegisterActions()
 
-  self.settings = LuaSettings.checkSchema(
-    G_reader_settings:readTableRef(self.plugin_id),
+  self.settings = G_reader_settings:readTableRefAndCheck(
+    self.plugin_id,
     self.default_settings
   )
   -- sync_server is optional (defaults to nil), so validate it separately.

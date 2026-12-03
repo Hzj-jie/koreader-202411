@@ -4,7 +4,6 @@ local Device = require("device")
 local Dispatcher = require("dispatcher")
 local Event = require("ui/event")
 local InfoMessage = require("ui/widget/infomessage")
-local LuaSettings = require("luasettings")
 local Math = require("optmath")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
 local NetworkMgr = require("ui/network/manager")
@@ -67,19 +66,16 @@ function KOSync:init()
   self.pull_timestamp = 0
   self.last_page_turn_timestamp = 0
 
-  self.settings = LuaSettings.checkSchema(
-    G_reader_settings:readTableRef("kosync"),
-    {
-      custom_server = nil,
-      username = nil,
-      userkey = nil,
-      -- Do *not* default to auto-sync, as wifi may not be on at all times, and the nagging enabling this may cause requires careful consideration.
-      auto_sync = false,
-      sync_forward = SYNC_STRATEGY.PROMPT,
-      sync_backward = SYNC_STRATEGY.DISABLE,
-      checksum_method = CHECKSUM_METHOD.BINARY,
-    }
-  )
+  self.settings = G_reader_settings:readTableRefAndCheck("kosync", {
+    custom_server = nil,
+    username = nil,
+    userkey = nil,
+    -- Do *not* default to auto-sync, as wifi may not be on at all times, and the nagging enabling this may cause requires careful consideration.
+    auto_sync = false,
+    sync_forward = SYNC_STRATEGY.PROMPT,
+    sync_backward = SYNC_STRATEGY.DISABLE,
+    checksum_method = CHECKSUM_METHOD.BINARY,
+  })
   self.device_id = G_reader_settings:read("device_id")
 
   -- Disable auto-sync if beforeWifiAction was reset to "prompt" behind our back...
