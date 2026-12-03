@@ -9,6 +9,48 @@ local util = require("util")
 
 local LuaSettings = {}
 
+local function isFiniteNumber(v)
+  return type(v) == "number"
+    and v == v
+    and v ~= math.huge
+    and v ~= -math.huge
+end
+
+local function toInt(v)
+  -- Restrict to signed 64-bit integer range identically on LuaJIT and Lua 5.5,
+  -- and normalize -0.0 and integer-valued floats to integer 0 / math.floor(v).
+  if
+    isFiniteNumber(v)
+    and v >= -9223372036854775808.0
+    and v < 9223372036854775808.0
+    and math.floor(v) == v
+  then
+    local iv = math.floor(v)
+    return iv == 0 and 0 or iv
+  end
+  return nil
+end
+
+local function toFloat(v)
+  if isFiniteNumber(v) then
+    return v
+  end
+  return nil
+end
+
+local function toStr(v)
+  if type(v) == "string" then
+    return v
+  end
+  return nil
+end
+
+local TYPED_VALIDATORS = {
+  int = { expected = "integer", coerce = toInt },
+  float = { expected = "finite number", coerce = toFloat },
+  str = { expected = "string", coerce = toStr },
+}
+
 function LuaSettings:extend(o)
   o = o or {}
   setmetatable(o, self)
@@ -58,6 +100,66 @@ function LuaSettings:read(key)
     )
   end
   return r
+end
+
+--[[-- Validates a scalar setting value against an expected kind (`"int"`, `"float"`, `"str"`).
+Asserts that any non-nil `default` satisfies the same constraint, logs a warning
+when a non-nil stored `value` fails validation, and returns `(result, is_valid)`.
+]]
+function LuaSettings.validateTyped(kind, key, value, default)
+  local spec = assert(TYPED_VALIDATORS[kind], "invalid typed setting kind")
+  local fallback
+  if default ~= nil then
+    fallback = spec.coerce(default)
+    assert(
+      fallback ~= nil,
+      "LuaSettings default for "
+        .. tostring(key)
+        .. " must be "
+        .. spec.expected
+    )
+  end
+  if value == nil then
+    return fallback, false
+  end
+  local parsed = spec.coerce(value)
+  if parsed ~= nil then
+    return parsed, true
+  end
+  logger.warn(
+    "LuaSettings: unexpected value for key",
+    key,
+    "(" .. type(value) .. "), expected",
+    spec.expected
+  )
+  return fallback, false
+end
+
+--[[-- Reads an integer setting, returning `default` (or nil) if missing or invalid.
+
+@param key The setting's key
+@param default Optional fallback integer value
+]]
+function LuaSettings:readInt(key, default)
+  return (LuaSettings.validateTyped("int", key, self.data[key], default))
+end
+
+--[[-- Reads a finite number setting, returning `default` (or nil) if missing or invalid.
+
+@param key The setting's key
+@param default Optional fallback finite number
+]]
+function LuaSettings:readFloat(key, default)
+  return (LuaSettings.validateTyped("float", key, self.data[key], default))
+end
+
+--[[-- Reads a string setting, returning `default` (or nil) if missing or invalid.
+
+@param key The setting's key
+@param default Optional fallback string
+]]
+function LuaSettings:readStr(key, default)
+  return (LuaSettings.validateTyped("str", key, self.data[key], default))
 end
 
 --[[-- Reads a setting or creates an empty table, returned table can be directly
