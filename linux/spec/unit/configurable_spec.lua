@@ -1,8 +1,10 @@
 describe("Configurable", function()
-  local Configurable
+  local Configurable, LuaSettings, logger
   setup(function()
     require("commonrequire")
     Configurable = require("configurable")
+    LuaSettings = require("luasettings")
+    logger = require("logger")
   end)
 
   describe("new", function()
@@ -83,32 +85,20 @@ describe("Configurable", function()
     )
 
     it("should load values from G_reader_settings when they exist", function()
-      local mock_settings = {
-        test_pref_opt1 = "saved1",
-        test_pref_opt2 = 20,
-        test_pref_opt3 = { val = 30 },
-      }
-
-      local original_has = G_reader_settings.has
-      local original_read = G_reader_settings.read
-      local original_readTableRef = G_reader_settings.readTableRef
-
-      G_reader_settings.has = function(self, key)
-        return mock_settings[key] ~= nil
-      end
-      G_reader_settings.read = function(self, key)
-        return mock_settings[key]
-      end
-      G_reader_settings.readTableRef = function(self, key)
-        return mock_settings[key]
-      end
+      local orig_settings = _G.G_reader_settings
+      _G.G_reader_settings = LuaSettings:extend({
+        data = {
+          test_pref_opt1 = "saved1",
+          test_pref_opt2 = 20,
+          test_pref_opt3 = { val = 30 },
+        },
+      })
+      finally(function()
+        _G.G_reader_settings = orig_settings
+      end)
 
       local conf = Configurable:new()
       conf:loadDefaults(config_options)
-
-      G_reader_settings.has = original_has
-      G_reader_settings.read = original_read
-      G_reader_settings.readTableRef = original_readTableRef
 
       assert.are.equal("saved1", conf.opt1)
       assert.are.equal(20, conf.opt2)
@@ -119,29 +109,46 @@ describe("Configurable", function()
       assert.are.equal(20, conf.defaults.opt2)
       assert.are.same({ val = 30 }, conf.defaults.opt3)
     end)
+
+    it(
+      "falls back to default_value in loadDefaults when stored scalar type is corrupted",
+      function()
+        local warn_stub = stub(logger, "warn")
+        local orig_settings = _G.G_reader_settings
+        _G.G_reader_settings = LuaSettings:extend({
+          data = {
+            test_pref_opt1 = 999,
+            test_pref_opt2 = "not-a-number",
+            test_pref_opt3 = { val = 30 },
+          },
+        })
+        finally(function()
+          _G.G_reader_settings = orig_settings
+          warn_stub:revert()
+        end)
+
+        local conf = Configurable:new()
+        conf:loadDefaults(config_options)
+
+        assert.are.equal("default1", conf.opt1)
+        assert.are.equal(2, conf.opt2)
+        assert.are.same({ val = 30 }, conf.opt3)
+        assert.stub(warn_stub).was_called(2)
+      end
+    )
   end)
 
   describe("load", function()
     it(
       "should load settings from provided settings object with prefix",
       function()
-        local mock_settings_data = {
-          pref_opt1 = "loaded1",
-          pref_opt2 = 200,
-          pref_opt3 = { val = 300 },
-        }
-
-        local mock_settings = {
-          has = function(self, key)
-            return mock_settings_data[key] ~= nil
-          end,
-          read = function(self, key)
-            return mock_settings_data[key]
-          end,
-          readTableRef = function(self, key)
-            return mock_settings_data[key]
-          end,
-        }
+        local mock_settings = LuaSettings:extend({
+          data = {
+            pref_opt1 = "loaded1",
+            pref_opt2 = 200,
+            pref_opt3 = { val = 300 },
+          },
+        })
 
         local conf = Configurable:new({
           opt1 = "default1",
@@ -157,6 +164,32 @@ describe("Configurable", function()
       end
     )
 
+    it(
+      "falls back to current value in load when stored scalar type is corrupted",
+      function()
+        local warn_stub = stub(logger, "warn")
+        local mock_settings = LuaSettings:extend({
+          data = {
+            pref_opt1 = true,
+            pref_opt2 = "bad",
+          },
+        })
+        finally(function()
+          warn_stub:revert()
+        end)
+
+        local conf = Configurable:new({
+          opt1 = "default1",
+          opt2 = 1.5,
+        })
+        conf:load(mock_settings, "pref_")
+
+        assert.are.equal("default1", conf.opt1)
+        assert.are.equal(1.5, conf.opt2)
+        assert.stub(warn_stub).was_called(2)
+      end
+    )
+
     it("should assert if loaded value is nil", function()
       local mock_settings = {
         has = function()
@@ -165,6 +198,9 @@ describe("Configurable", function()
         read = function()
           return nil
         end, -- returns nil even if has is true
+        readStr = function()
+          return nil
+        end,
       }
 
       local conf = Configurable:new({

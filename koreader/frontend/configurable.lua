@@ -3,6 +3,21 @@ local util = require("util")
 
 local Configurable = {}
 
+local function readOptionValue(settings, settings_key, fallback)
+  if not settings:has(settings_key) then
+    return fallback
+  end
+  local value_type = type(fallback)
+  if value_type == "number" then
+    return settings:readFloat(settings_key, fallback)
+  elseif value_type == "string" then
+    return settings:readStr(settings_key, fallback)
+  elseif value_type == "table" then
+    return settings:readTableRef(settings_key)
+  end
+  assert(false)
+end
+
 function Configurable:new(o)
   o = o or {}
   setmetatable(o, self)
@@ -29,20 +44,8 @@ function Configurable:loadDefaults(config_options)
       if default_value ~= nil then
         -- This is dedicated for font_fine_tune, it shouldn't be saved at all,
         -- thus no default value.
-        local settings_key = prefix .. key
-        if G_reader_settings:has(settings_key) then
-          if
-            type(default_value) == "number" or type(default_value) == "string"
-          then
-            self[key] = G_reader_settings:read(settings_key)
-          elseif type(default_value) == "table" then
-            self[key] = G_reader_settings:readTableRef(settings_key)
-          else
-            assert(false)
-          end
-        else
-          self[key] = default_value
-        end
+        self[key] =
+          readOptionValue(G_reader_settings, prefix .. key, default_value)
         assert(self[key] ~= nil)
       end
     end
@@ -54,18 +57,10 @@ end
 
 function Configurable:load(settings, prefix)
   for key, value in pairs(self) do
-    local settings_key = prefix .. key
-    if settings:has(settings_key) then
-      local value_type = type(value)
-      if value_type == "number" or value_type == "string" then
-        self[key] = settings:read(settings_key)
-      elseif value_type == "table" then
-        self[key] = settings:readTableRef(settings_key)
-      else
-        assert(false)
-      end
+    if key ~= "defaults" then
+      self[key] = readOptionValue(settings, prefix .. key, value)
+      assert(self[key] ~= nil)
     end
-    assert(self[key] ~= nil)
   end
 end
 
