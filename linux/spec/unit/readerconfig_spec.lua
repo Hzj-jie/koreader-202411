@@ -5,6 +5,7 @@ describe("ReaderConfig module", function()
   local Device
   local Event
   local KoptOptions
+  local LuaSettings
   local UIManager
 
   setup(function()
@@ -15,6 +16,7 @@ describe("ReaderConfig module", function()
     Device = require("device")
     Event = require("ui/event")
     KoptOptions = require("ui/data/koptoptions")
+    LuaSettings = require("luasettings")
     UIManager = require("ui/uimanager")
   end)
 
@@ -28,15 +30,9 @@ describe("ReaderConfig module", function()
           table.insert(touch_zones, z)
         end
       end,
-      doc_settings = {
-        save = function(_self, key, val)
-          doc_settings_data[key] = val
-        end,
-        read = function(_self, key)
-          return doc_settings_data[key]
-        end,
+      doc_settings = LuaSettings:extend({
         data = doc_settings_data,
-      },
+      }),
     }
   end
 
@@ -251,33 +247,26 @@ describe("ReaderConfig module", function()
         configurable = Configurable:new(),
       })
 
-      local mock_config = {
-        has = function(_self, _key)
-          return false
-        end,
-        read = function(_self, key)
-          if key == "config_panel_index" then
-            return 999
-          end
-        end,
+      local mock_config = LuaSettings:extend({
         readSetting = function() end,
-      }
+        data = { config_panel_index = 999 },
+      })
 
       rc:onReadSettings(mock_config)
       assert.are.equal(#rc.options, rc.last_panel_index)
 
-      local mock_config_default = {
-        has = function(_self, _key)
-          return false
-        end,
-        read = function(_self, key)
-          if key == "config_panel_index" then
-            return nil
-          end
-        end,
+      local mock_config_default = LuaSettings:extend({
         readSetting = function() end,
-      }
+        data = {},
+      })
       rc:onReadSettings(mock_config_default)
+      assert.are.equal(1, rc.last_panel_index)
+
+      local bad_config = LuaSettings:extend({
+        readSetting = function() end,
+        data = { config_panel_index = "bad" },
+      })
+      rc:onReadSettings(bad_config)
       assert.are.equal(1, rc.last_panel_index)
     end)
 

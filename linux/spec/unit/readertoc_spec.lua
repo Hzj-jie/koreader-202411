@@ -387,21 +387,14 @@ describe("Readertoc module", function()
 
   describe("settings management", function()
     it("should read and save TOC settings", function()
-      local mock_config = {
-        readTableRef = function(self, key)
-          if key == "toc_ticks_ignored_levels" then
-            return { [2] = true }
-          end
-        end,
-        read = function(self, key)
-          if key == "toc_chapter_navigation_bind_to_ticks" then
-            return true
-          end
-          if key == "toc_chapter_title_bind_to_ticks" then
-            return false
-          end
-        end,
-      }
+      local LuaSettings = require("luasettings")
+      local mock_config = LuaSettings:extend({
+        data = {
+          toc_ticks_ignored_levels = { [2] = true },
+          toc_chapter_navigation_bind_to_ticks = true,
+          toc_chapter_title_bind_to_ticks = false,
+        },
+      })
       toc:onReadSettings(mock_config)
       assert.is_true(toc.toc_ticks_ignored_levels[2])
       assert.is_true(toc.toc_chapter_navigation_bind_to_ticks)
@@ -437,9 +430,10 @@ describe("Readertoc module", function()
           return false
         end,
       }
+      local LuaSettings = require("luasettings")
       local mock_ui = {
         document = mock_doc,
-        doc_settings = { read = function() end, isTrue = function() end },
+        doc_settings = LuaSettings:extend({ data = {} }),
         menu = { registerToMainMenu = function() end },
       }
       local test_toc = ReaderToc:new({ ui = mock_ui })
@@ -470,9 +464,10 @@ describe("Readertoc module", function()
           return false
         end,
       }
+      local LuaSettings = require("luasettings")
       local mock_ui = {
         document = mock_doc,
-        doc_settings = { read = function() end, isTrue = function() end },
+        doc_settings = LuaSettings:extend({ data = {} }),
         menu = { registerToMainMenu = function() end },
       }
       local test_toc = ReaderToc:new({ ui = mock_ui })

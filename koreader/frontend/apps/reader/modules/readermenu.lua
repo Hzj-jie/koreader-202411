@@ -271,7 +271,7 @@ function ReaderMenu:setUpdateItemTable()
     local ss_book_settings = {
       text = gettext("Do not show this book cover on sleep screen"),
       enabled_func = function()
-        local screensaverType = G_reader_settings:read("screensaver_type")
+        local screensaverType = G_reader_settings:readStr("screensaver_type")
         return screensaverType == "cover" or screensaverType == "disable"
       end,
       checked_func = function()
@@ -498,7 +498,7 @@ function ReaderMenu:closeMenu()
 end
 
 function ReaderMenu:onReadSettings(config)
-  self.last_tab_index = config:read("readermenu_tab_index") or 1
+  self.last_tab_index = config:readInt("readermenu_tab_index") or 1
 end
 
 function ReaderMenu:onSaveSettings()

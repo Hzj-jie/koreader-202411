@@ -204,7 +204,7 @@ end
 
 function ReaderConfig:onReadSettings(config)
   self.configurable:load(config, self.options.prefix .. "_")
-  local config_panel_index = config:read("config_panel_index")
+  local config_panel_index = config:readInt("config_panel_index")
   if config_panel_index then
     config_panel_index = math.min(config_panel_index, #self.options)
   end

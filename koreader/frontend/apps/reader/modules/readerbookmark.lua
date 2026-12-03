@@ -24,8 +24,8 @@ local Screen = require("device").screen
 local T = require("ffi/util").template
 
 local function get_bookmarks_items_per_page()
-  return G_reader_settings:read("bookmarks_items_per_page")
-    or G_reader_settings:read("items_per_page")
+  return G_reader_settings:readInt("bookmarks_items_per_page")
+    or G_reader_settings:readInt("items_per_page")
     or Menu.items_per_page_default
 end
 
@@ -33,7 +33,7 @@ local function save_bookmarks_items_per_page(value)
   return G_reader_settings:save(
     "bookmarks_items_per_page",
     value,
-    G_reader_settings:read("items_per_page") or Menu.items_per_page_default
+    G_reader_settings:readInt("items_per_page") or Menu.items_per_page_default
   )
 end
 
@@ -43,8 +43,8 @@ local function get_default_bookmarks_font_size()
 end
 
 local function get_bookmarks_items_font_size()
-  return G_reader_settings:read("bookmarks_items_font_size")
-    or G_reader_settings:read("items_font_size")
+  return G_reader_settings:readInt("bookmarks_items_font_size")
+    or G_reader_settings:readInt("items_font_size")
     or get_default_bookmarks_font_size()
 end
 
@@ -52,7 +52,7 @@ local function save_bookmarks_items_font_size(value)
   return G_reader_settings:save(
     "bookmarks_items_font_size",
     value,
-    G_reader_settings:read("items_font_size")
+    G_reader_settings:readInt("items_font_size")
       or get_default_bookmarks_font_size()
   )
 end
@@ -74,9 +74,9 @@ local ReaderBookmark = InputContainer:extend({
 function ReaderBookmark:init()
   self:registerKeyEvents()
 
-  self.items_text = G_reader_settings:read("bookmarks_items_text_type")
+  self.items_text = G_reader_settings:readStr("bookmarks_items_text_type")
     or "note"
-  self.items_max_lines = G_reader_settings:read("bookmarks_items_max_lines")
+  self.items_max_lines = G_reader_settings:readInt("bookmarks_items_max_lines")
 
   self.ui.menu:registerToMainMenu(self)
   -- NOP our own gesture handling
@@ -298,7 +298,7 @@ function ReaderBookmark:genShowInItemsMenuItems(value)
     note = gettext("note if set, otherwise highlighted text"),
   }
   if value == nil then
-    value = G_reader_settings:read("bookmarks_items_text_type") or "note"
+    value = G_reader_settings:readStr("bookmarks_items_text_type") or "note"
     return strings[value]
   end
   return {
@@ -324,7 +324,7 @@ function ReaderBookmark:genSortByMenuItems(value, separator)
     date = gettext("date, reverse"),
   }
   if value == nil then
-    local curr_value = G_reader_settings:read("bookmarks_items_sorting")
+    local curr_value = G_reader_settings:readStr("bookmarks_items_sorting")
       or "page"
     if G_reader_settings:isTrue("bookmarks_items_reverse_sorting") then
       return strings_reverse[curr_value]
@@ -336,7 +336,7 @@ function ReaderBookmark:genSortByMenuItems(value, separator)
     text = strings[value],
     checked_func = function()
       return value
-        == (G_reader_settings:read("bookmarks_items_sorting") or "page")
+        == (G_reader_settings:readStr("bookmarks_items_sorting") or "page")
     end,
     radio = true,
     callback = function()
@@ -679,7 +679,7 @@ end
 -- bookmark list, dialogs
 
 function ReaderBookmark:onShowBookmark()
-  self.sorting_mode = G_reader_settings:read("bookmarks_items_sorting")
+  self.sorting_mode = G_reader_settings:readStr("bookmarks_items_sorting")
     or "page"
   self.is_reverse_sorting =
     G_reader_settings:isTrue("bookmarks_items_reverse_sorting")
