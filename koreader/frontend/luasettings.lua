@@ -45,10 +45,18 @@ local function toStr(v)
   return nil
 end
 
+local function toTable(v)
+  if type(v) == "table" then
+    return v
+  end
+  return nil
+end
+
 local TYPED_VALIDATORS = {
   int = { expected = "integer", coerce = toInt },
   float = { expected = "finite number", coerce = toFloat },
   str = { expected = "string", coerce = toStr },
+  table = { expected = "table", coerce = toTable },
 }
 
 function LuaSettings:extend(o)

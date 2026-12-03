@@ -171,7 +171,7 @@ function ReaderDictionary:init()
   if self.ui then
     self.ui.menu:registerToMainMenu(self)
   end
-  self.data_dir = G_defaults:read("STARDICT_DATA_DIR")
+  self.data_dir = G_defaults:readStr("STARDICT_DATA_DIR")
     or os.getenv("STARDICT_DATA_DIR")
     or DataStorage:getDataDir() .. "/data/dict"
 

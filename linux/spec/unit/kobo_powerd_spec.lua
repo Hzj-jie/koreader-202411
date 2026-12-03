@@ -56,15 +56,9 @@ describe("KoboPowerD", function()
     it(
       "should set fixed intensity when KOBO_LIGHT_ON_START is positive",
       function()
-        local orig_read = G_defaults.read
-        G_defaults.read = function(self_d, key)
-          if key == "KOBO_LIGHT_ON_START" then
-            return "45"
-          end
-          return orig_read(self_d, key)
-        end
+        G_defaults:save("KOBO_LIGHT_ON_START", 45)
         finally(function()
-          G_defaults.read = orig_read
+          G_defaults:delete("KOBO_LIGHT_ON_START")
         end)
 
         mock_powerd:_syncKoboLightOnStart()
@@ -74,15 +68,9 @@ describe("KoboPowerD", function()
     )
 
     it("should turn off light when KOBO_LIGHT_ON_START is zero", function()
-      local orig_read = G_defaults.read
-      G_defaults.read = function(self_d, key)
-        if key == "KOBO_LIGHT_ON_START" then
-          return "0"
-        end
-        return orig_read(self_d, key)
-      end
+      G_defaults:save("KOBO_LIGHT_ON_START", 0)
       finally(function()
-        G_defaults.read = orig_read
+        G_defaults:delete("KOBO_LIGHT_ON_START")
       end)
 
       mock_powerd:_syncKoboLightOnStart()
@@ -93,21 +81,15 @@ describe("KoboPowerD", function()
     it(
       "should restore settings from G_reader_settings when KOBO_LIGHT_ON_START is -1",
       function()
-        local orig_defaults = G_defaults.read
         local orig_intensity = G_reader_settings.data.frontlight_intensity
         local orig_fl_on = G_reader_settings.data.is_frontlight_on
         local orig_warmth = G_reader_settings.data.frontlight_warmth
-        G_defaults.read = function(self_d, key)
-          if key == "KOBO_LIGHT_ON_START" then
-            return "-1"
-          end
-          return orig_defaults(self_d, key)
-        end
+        G_defaults:save("KOBO_LIGHT_ON_START", -1)
         G_reader_settings:save("frontlight_intensity", 33)
         G_reader_settings:save("is_frontlight_on", true)
         G_reader_settings:save("frontlight_warmth", 50)
         finally(function()
-          G_defaults.read = orig_defaults
+          G_defaults:delete("KOBO_LIGHT_ON_START")
           G_reader_settings:save("frontlight_intensity", orig_intensity)
           G_reader_settings:save("is_frontlight_on", orig_fl_on)
           G_reader_settings:save("frontlight_warmth", orig_warmth)
@@ -157,17 +139,11 @@ describe("KoboPowerD", function()
     it(
       "should read intensity and warmth from NickelConf when KOBO_LIGHT_ON_START is -2",
       function()
-        local orig_defaults = G_defaults.read
         local orig_get_level = NickelConf.frontLightLevel.get
         local orig_get_state = NickelConf.frontLightState.get
         local orig_get_color = NickelConf.colorSetting.get
 
-        G_defaults.read = function(self_d, key)
-          if key == "KOBO_LIGHT_ON_START" then
-            return "-2"
-          end
-          return orig_defaults(self_d, key)
-        end
+        G_defaults:save("KOBO_LIGHT_ON_START", -2)
         NickelConf.frontLightLevel.get = function()
           return 60
         end
@@ -179,7 +155,7 @@ describe("KoboPowerD", function()
         end
 
         finally(function()
-          G_defaults.read = orig_defaults
+          G_defaults:delete("KOBO_LIGHT_ON_START")
           NickelConf.frontLightLevel.get = orig_get_level
           NickelConf.frontLightState.get = orig_get_state
           NickelConf.colorSetting.get = orig_get_color
@@ -268,16 +244,10 @@ describe("KoboPowerD", function()
     it(
       "should persist intensity and sync with NickelConf when enabled",
       function()
-        local orig_read = G_defaults.read
         local saved_settings = {}
         local nickel_saved = {}
 
-        G_defaults.read = function(self_d, key)
-          if key == "KOBO_SYNC_BRIGHTNESS_WITH_NICKEL" then
-            return true
-          end
-          return orig_read(self_d, key)
-        end
+        G_defaults:save("KOBO_SYNC_BRIGHTNESS_WITH_NICKEL", true)
 
         local orig_save = G_reader_settings.save
         G_reader_settings.save = function(self_s, key, val)
@@ -303,7 +273,7 @@ describe("KoboPowerD", function()
         end
 
         finally(function()
-          G_defaults.read = orig_read
+          G_defaults:delete("KOBO_SYNC_BRIGHTNESS_WITH_NICKEL")
           G_reader_settings.save = orig_save
           NickelConf.frontLightState.get = orig_state_get
           NickelConf.frontLightState.set = orig_state_set

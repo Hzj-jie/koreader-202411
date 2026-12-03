@@ -489,7 +489,7 @@ local ReaderFooter = WidgetContainer:extend({
   pages = nil,
   footer_text = nil,
   text_font_face = "ffont",
-  height = Screen:scaleBySize(G_defaults:read("DMINIBAR_CONTAINER_HEIGHT")),
+  height = Screen:scaleBySize(G_defaults:readInt("DMINIBAR_CONTAINER_HEIGHT")),
   horizontal_margin = Size.span.horizontal_default,
   bottom_padding = Size.padding.tiny,
   settings = nil, -- table
@@ -526,7 +526,7 @@ local DEFAULT_SETTINGS = {
   toc_markers_width = 2, -- unscaled_size_check: ignore
   text_font_size = 14, -- unscaled_size_check: ignore
   text_font_bold = false,
-  container_height = G_defaults:read("DMINIBAR_CONTAINER_HEIGHT"),
+  container_height = G_defaults:readInt("DMINIBAR_CONTAINER_HEIGHT"),
   container_bottom_padding = 1, -- unscaled_size_check: ignore
   progress_margin_width = Device:isAndroid() and Screen:scaleByDPI(16) or 10, -- android: guidelines for rounded corner margins
   progress_margin = false, -- true if progress bar margins same as book margins
@@ -850,7 +850,7 @@ function ReaderFooter:setupTouchZones()
   if not Device:isTouchDevice() then
     return
   end
-  local DTAP_ZONE_MINIBAR = G_defaults:read("DTAP_ZONE_MINIBAR")
+  local DTAP_ZONE_MINIBAR = G_defaults:readTable("DTAP_ZONE_MINIBAR")
   local footer_screen_zone = {
     ratio_x = DTAP_ZONE_MINIBAR.x,
     ratio_y = DTAP_ZONE_MINIBAR.y,
@@ -1068,7 +1068,7 @@ function ReaderFooter:addToMainMenu(menu_items)
   end
 
   -- menu item to fake footer tapping when touch area is disabled
-  local DTAP_ZONE_MINIBAR = G_defaults:read("DTAP_ZONE_MINIBAR")
+  local DTAP_ZONE_MINIBAR = G_defaults:readTable("DTAP_ZONE_MINIBAR")
   if DTAP_ZONE_MINIBAR.h == 0 or DTAP_ZONE_MINIBAR.w == 0 then
     table.insert(sub_items, {
       text = gettext("Toggle mode"),

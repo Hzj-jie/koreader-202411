@@ -17,7 +17,7 @@ if G_reader_settings == nil then
     DataStorage:getDataDir() .. "/settings.reader.lua"
   )
 end
-local lang_locale = G_reader_settings:read("language")
+local lang_locale = G_reader_settings:readStr("language")
 if lang_locale then
   gettext.changeLang(lang_locale)
 end

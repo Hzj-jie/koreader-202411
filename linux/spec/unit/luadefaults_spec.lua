@@ -238,6 +238,35 @@ describe("LuaDefaults", function()
         defaults.rw.DHINTCOUNT = false
         assert.are.equal(1, defaults:readInt("DHINTCOUNT", 99))
         assert.stub(warn_stub).was_called(1)
+
+        -- readTable validates table values across rw, ro, and optional defaults.
+        warn_stub:clear()
+        defaults.rw.DTAP_ZONE_MENU = nil
+        assert.are.same(
+          { x = 0, y = 0, w = 1, h = 1 / 8 },
+          defaults:readTable("DTAP_ZONE_MENU")
+        )
+        assert.are.same({ a = 1 }, defaults:readTable("DUNKNOWN_TBL", { a = 1 }))
+        assert.is_nil(defaults:readTable("DUNKNOWN_TBL"))
+        assert.is_false(defaults:hasBeenCustomized("DUNKNOWN_TBL"))
+        assert.has.errors(function()
+          defaults:readTable("DTAP_ZONE_MENU", 123)
+        end)
+
+        defaults:save("DTAP_ZONE_MENU", { x = 0, y = 0, w = 0.5, h = 0.5 })
+        assert.are.same(
+          { x = 0, y = 0, w = 0.5, h = 0.5 },
+          defaults:readTable("DTAP_ZONE_MENU")
+        )
+        assert.stub(warn_stub).was_not_called()
+
+        defaults.rw.DTAP_ZONE_MENU = "bad"
+        assert.are.same(
+          { x = 0, y = 0, w = 1, h = 1 / 8 },
+          defaults:readTable("DTAP_ZONE_MENU")
+        )
+        assert.stub(warn_stub).was_called(1)
+        assert.are.equal("bad", defaults.rw.DTAP_ZONE_MENU)
       end
     )
   end)

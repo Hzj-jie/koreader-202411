@@ -158,24 +158,17 @@ describe("filemanagermenu", function()
     }
     _G.G_named_settings = mock_named_settings
 
-    mock_defaults = {
-      read = spy.new(function(self, key)
-        if key == "DTAP_ZONE_MENU" then
-          return { x = 0, y = 0, w = 1, h = 0.1 }
-        elseif key == "DTAP_ZONE_MENU_EXT" then
-          return { x = 0, y = 0, w = 1, h = 0.2 }
-        elseif key == "DGLOBAL_CACHE_FREE_PROPORTION" then
-          return 0.2
-        elseif key == "DGLOBAL_CACHE_SIZE_MINIMUM" then
-          return 8 * 1024 * 1024
-        elseif key == "DGLOBAL_CACHE_SIZE_MAXIMUM" then
-          return 64 * 1024 * 1024
-        elseif key == "DHINTCOUNT" then
-          return 10
-        end
-        return 0
-      end),
-    }
+    mock_defaults = require("luadefaults"):extend({
+      ro = {
+        DTAP_ZONE_MENU = { x = 0, y = 0, w = 1, h = 0.1 },
+        DTAP_ZONE_MENU_EXT = { x = 0, y = 0, w = 1, h = 0.2 },
+        DGLOBAL_CACHE_FREE_PROPORTION = 0.2,
+        DGLOBAL_CACHE_SIZE_MINIMUM = 8 * 1024 * 1024,
+        DGLOBAL_CACHE_SIZE_MAXIMUM = 64 * 1024 * 1024,
+        DHINTCOUNT = 10,
+      },
+      rw = {},
+    })
     _G.G_defaults = mock_defaults
 
     package.loaded["ui/bidi"] = setmetatable({

@@ -81,8 +81,8 @@ function FileManagerMenu:initGesListener()
     return
   end
 
-  local DTAP_ZONE_MENU = G_defaults:read("DTAP_ZONE_MENU")
-  local DTAP_ZONE_MENU_EXT = G_defaults:read("DTAP_ZONE_MENU_EXT")
+  local DTAP_ZONE_MENU = G_defaults:readTable("DTAP_ZONE_MENU")
+  local DTAP_ZONE_MENU_EXT = G_defaults:readTable("DTAP_ZONE_MENU_EXT")
   self:registerTouchZones({
     {
       id = "filemanager_tap",

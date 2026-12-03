@@ -27,7 +27,7 @@ function KoboPowerD:_syncKoboLightOnStart()
   local new_intensity = nil
   local is_frontlight_on = nil
   local new_warmth = nil
-  local kobo_light_on_start = tonumber(G_defaults:read("KOBO_LIGHT_ON_START"))
+  local kobo_light_on_start = G_defaults:readInt("KOBO_LIGHT_ON_START")
 
   if kobo_light_on_start then
     if kobo_light_on_start > 0 then
@@ -227,7 +227,7 @@ function KoboPowerD:saveSettings()
       G_reader_settings:save("frontlight_warmth", cur_warmth)
     end
     -- And to "Kobo eReader.conf" if needed
-    if G_defaults:read("KOBO_SYNC_BRIGHTNESS_WITH_NICKEL") then
+    if G_defaults:isTrue("KOBO_SYNC_BRIGHTNESS_WITH_NICKEL") then
       if NickelConf.frontLightState.get() ~= nil then
         if NickelConf.frontLightState.get() ~= cur_is_fl_on then
           NickelConf.frontLightState.set(cur_is_fl_on)

@@ -80,11 +80,12 @@ function PdfDocument:convertKoptToReflowableFontSize(font_size)
   size = size or G_reader_settings:readFloat("kopt_font_size")
   if size then
     return size * default_font_size
-  elseif G_defaults:read("DKOPTREADER_CONFIG_FONT_SIZE") then
-    return G_defaults:read("DKOPTREADER_CONFIG_FONT_SIZE") * default_font_size
-  else
-    return default_font_size
   end
+  size = G_defaults:readFloat("DKOPTREADER_CONFIG_FONT_SIZE")
+  if size then
+    return size * default_font_size
+  end
+  return default_font_size
 end
 
 function PdfDocument:unlock(password)

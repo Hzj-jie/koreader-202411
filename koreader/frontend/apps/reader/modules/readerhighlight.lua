@@ -313,7 +313,7 @@ function ReaderHighlight:setupTouchZones()
   if not Device:isTouchDevice() then
     return
   end
-  local DTAP_ZONE_TOP_LEFT = G_defaults:read("DTAP_ZONE_TOP_LEFT")
+  local DTAP_ZONE_TOP_LEFT = G_defaults:readTable("DTAP_ZONE_TOP_LEFT")
   self.ui:registerTouchZones({
     {
       id = "readerhighlight_tap_select_mode",

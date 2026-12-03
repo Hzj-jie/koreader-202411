@@ -192,7 +192,7 @@ function CreDocument:init()
   end
 
   -- This mode must be the same as the default one set as ReaderView.view_mode
-  self._view_mode = G_defaults:read("DCREREADER_VIEW_MODE") == "scroll"
+  self._view_mode = G_defaults:readStr("DCREREADER_VIEW_MODE") == "scroll"
       and self.SCROLL_VIEW_MODE
     or self.PAGE_VIEW_MODE
 

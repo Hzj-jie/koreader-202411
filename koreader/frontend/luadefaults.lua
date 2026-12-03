@@ -73,6 +73,11 @@ function LuaDefaults:readStr(key, default)
   return self:_readTyped("str", key, default)
 end
 
+--- Reads a customized or default table setting without mutating `rw`.
+function LuaDefaults:readTable(key, default)
+  return self:_readTyped("table", key, default)
+end
+
 --- Saves a setting.
 function LuaDefaults:save(key, value)
   if util.tableEquals(self.ro[key], value, true) then

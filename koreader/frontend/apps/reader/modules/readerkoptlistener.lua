@@ -79,10 +79,10 @@ function ReaderKoptListener:onDocLangUpdate(lang)
     or lang == "kor"
   then
     self.document.configurable.word_spacing =
-      G_defaults:read("DKOPTREADER_CONFIG_WORD_SPACINGS")[1]
+      G_defaults:readTable("DKOPTREADER_CONFIG_WORD_SPACINGS")[1]
   else
     self.document.configurable.word_spacing =
-      G_defaults:read("DKOPTREADER_CONFIG_WORD_SPACINGS")[3]
+      G_defaults:readTable("DKOPTREADER_CONFIG_WORD_SPACINGS")[3]
   end
 end
 

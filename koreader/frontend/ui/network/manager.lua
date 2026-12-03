@@ -1177,10 +1177,11 @@ end
 
 local http_proxy = G_reader_settings:isTrue("http_proxy_enabled")
   and G_reader_settings:readStr("http_proxy")
+local default_proxy = G_defaults:readStr("NETWORK_PROXY")
 if http_proxy then
   NetworkMgr:setHTTPProxy(http_proxy)
-elseif G_defaults:read("NETWORK_PROXY") then
-  NetworkMgr:setHTTPProxy(G_defaults:read("NETWORK_PROXY"))
+elseif default_proxy then
+  NetworkMgr:setHTTPProxy(default_proxy)
 end
 
 if util.isTesting() then

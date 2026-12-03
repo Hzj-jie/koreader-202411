@@ -33,7 +33,7 @@ local ReaderView = OverlapGroup:extend({
   -- single page state
   state = nil, -- table
   outer_page_color = Blitbuffer.gray(
-    G_defaults:read("DOUTER_PAGE_COLOR") * (1 / 15)
+    G_defaults:readInt("DOUTER_PAGE_COLOR") * (1 / 15)
   ),
   -- highlight with "lighten" or "underscore" or "strikeout" or "invert"
   highlight = nil, -- table
@@ -45,7 +45,7 @@ local ReaderView = OverlapGroup:extend({
   -- PDF/DjVu continuous paging
   page_scroll = nil,
   page_bgcolor = Blitbuffer.gray(
-    G_defaults:read("DBACKGROUND_COLOR") * (1 / 15)
+    G_defaults:readInt("DBACKGROUND_COLOR") * (1 / 15)
   ),
   page_states = nil, -- table
   -- properties of the gap drawn between each page in scroll mode:
@@ -53,7 +53,7 @@ local ReaderView = OverlapGroup:extend({
   -- DjVu page rendering mode (used in djvu.c:drawPage())
   render_mode = nil, -- default to COLOR, will be set in onReadSettings()
   -- Crengine view mode
-  view_mode = G_defaults:read("DCREREADER_VIEW_MODE"), -- default to page mode
+  view_mode = G_defaults:readStr("DCREREADER_VIEW_MODE"), -- default to page mode
   hinting = true,
   emitHintPageEvent = nil,
 
@@ -1022,7 +1022,7 @@ function ReaderView:onReadSettings(config)
   if self.ui.paging then
     self.document:setTileCacheValidity(config:readInt("tile_cache_validity_ts"))
     self.render_mode = config:readInt("render_mode")
-      or G_defaults:read("DRENDER_MODE")
+      or G_defaults:readInt("DRENDER_MODE")
     self.document.render_mode = self.render_mode
     if config:has("gamma") then -- old doc contrast setting
       config:save("kopt_contrast", config:readFloat("gamma"))
@@ -1051,7 +1051,7 @@ function ReaderView:onReadSettings(config)
     or G_reader_settings:isTrue("inverse_reading_order")
   self.page_overlap_enable = config:isTrue("show_overlap_enable")
     or G_reader_settings:isTrue("page_overlap_enable")
-    or G_defaults:read("DSHOWOVERLAP")
+    or G_defaults:isTrue("DSHOWOVERLAP")
   self.page_overlap_style = config:readStr("page_overlap_style")
     or G_reader_settings:readStr("page_overlap_style")
     or "dim"

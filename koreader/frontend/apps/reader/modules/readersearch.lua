@@ -17,7 +17,7 @@ local C_ = gettext.pgettext
 local Screen = Device.screen
 local T = require("ffi/util").template
 
-local DGENERIC_ICON_SIZE = G_defaults:read("DGENERIC_ICON_SIZE")
+local DGENERIC_ICON_SIZE = G_defaults:readInt("DGENERIC_ICON_SIZE")
 
 local ReaderSearch = InputContainer:extend({
   direction = 0, -- 0 for search forward, 1 for search backward

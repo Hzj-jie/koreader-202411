@@ -30,7 +30,7 @@ local ReaderPaging = InputContainer:extend({
   number_of_pages = 0,
   visible_area = nil,
   page_area = nil,
-  overlap = Screen:scaleBySize(G_defaults:read("DOVERLAPPIXELS")),
+  overlap = Screen:scaleBySize(G_defaults:readInt("DOVERLAPPIXELS")),
 
   page_flipping_mode = false,
   bookmark_flipping_mode = false,

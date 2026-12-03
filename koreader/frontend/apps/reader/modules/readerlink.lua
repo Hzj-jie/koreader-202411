@@ -749,7 +749,7 @@ function ReaderLink:showLinkBox(link, allow_footnote_popup)
     if sbox then
       self:showWidget(LinkBox:new({
         box = sbox,
-        timeout = G_defaults:read("FOLLOW_LINK_TIMEOUT"),
+        timeout = G_defaults:readFloat("FOLLOW_LINK_TIMEOUT"),
         callback = function()
           self:onGotoLink(link.link, false, allow_footnote_popup)
         end,

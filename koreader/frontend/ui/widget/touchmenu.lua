@@ -39,7 +39,7 @@ local T = ffiUtil.template
 local Input = Device.input
 local Screen = Device.screen
 
-local DGENERIC_ICON_SIZE = G_defaults:read("DGENERIC_ICON_SIZE")
+local DGENERIC_ICON_SIZE = G_defaults:readInt("DGENERIC_ICON_SIZE")
 
 --[[
 TouchMenuItem widget
