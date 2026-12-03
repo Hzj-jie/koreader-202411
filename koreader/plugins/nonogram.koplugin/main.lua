@@ -641,7 +641,7 @@ function NonogramBoardWidget:updateMetrics()
   self.total_height = (rows + top_hint_rows) * cell_size
   self.grid_origin_x = self.paint_rect.x + left_hint_cols * cell_size
   self.grid_origin_y = self.paint_rect.y + top_hint_rows * cell_size
-  self.dimen = Geom:new({ w = self.total_width, h = self.total_height })
+  self:mergeSize(self.total_width, self.total_height)
 end
 
 function NonogramBoardWidget:getCellFromPoint(x, y)
@@ -917,6 +917,8 @@ function NonogramBoardWidget:paintTo(bb, x, y)
     h = self.total_height or 10,
   })
   self:updateMetrics()
+  self:getSize()
+  self:mergePosition(x, y)
   self.paint_rect.w = self.total_width
   self.paint_rect.h = self.total_height
   bb:paintRect(
@@ -938,7 +940,7 @@ local NonogramScreen = InputContainer:extend({})
 
 function NonogramScreen:init()
   self.dimen =
-    Geom:new({ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() })
+    Geom:new({ w = Screen:getWidth(), h = Screen:getHeight() })
   if Device:hasKeys() then
     self.key_events.Exit = { { Device.input.group.Back } }
   end
@@ -1108,8 +1110,8 @@ function NonogramScreen:buildLayout()
 end
 
 function NonogramScreen:paintTo(bb, x, y)
-  self.dimen.x = x
-  self.dimen.y = y
+  self:getSize()
+  self:mergePosition(x, y)
   bb:paintRect(x, y, self.dimen.w, self.dimen.h, Blitbuffer.COLOR_WHITE)
   local top_offset = (self.layout_vertical_margin or Size.padding.large)
   local layout_size = self.layout.dimen or self.layout:getSize()
@@ -1125,12 +1127,6 @@ function NonogramScreen:paintTo(bb, x, y)
   local action_size = self.action_buttons:getSize()
   local action_x = x + math.floor((self.dimen.w - action_size.w) / 2)
   local action_y = status_y + status_size.h + Size.span.vertical_default
-  self.action_buttons.dimen = Geom:new({
-    x = action_x,
-    y = action_y,
-    w = action_size.w,
-    h = action_size.h,
-  })
   self.action_buttons:paintTo(bb, action_x, action_y)
 end
 

@@ -58,8 +58,6 @@ end
 function Screen:init()
   local screen_dev = Device.screen
   self.dimen = Geom:new({
-    x = 0,
-    y = 0,
     w = screen_dev:getWidth(),
     h = screen_dev:getHeight(),
   })
@@ -528,8 +526,8 @@ end
 -- Painting ---------------------------------------------------------------
 
 function Screen:paintTo(bb, x, y)
-  self.dimen.x = x
-  self.dimen.y = y
+  self:getSize()
+  self:mergePosition(x, y)
   bb:paintRect(x, y, self.dimen.w, self.dimen.h, Blitbuffer.COLOR_WHITE)
   local content_size = self.layout:getSize()
   local offset_x = x + math.floor((self.dimen.w - content_size.w) / 2)

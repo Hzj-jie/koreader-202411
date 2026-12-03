@@ -135,7 +135,8 @@ function Board:getSize()
   self._padding_right = self.padding_right or self.padding
   self._padding_bottom = self.padding_bottom or self.padding
   self._padding_left = self.padding_left or self.padding
-  return Geom:new({ x = 0, y = 0, w = self.width, h = self.height })
+  self:mergeSize(self.width, self.height)
+  return self.dimen
 end
 
 function Board:init()

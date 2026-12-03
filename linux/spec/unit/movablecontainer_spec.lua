@@ -2019,7 +2019,10 @@ describe("MovableContainer widget", function()
         for _, entry in ipairs(cases) do
           local widget, movable = entry[1], entry[2]
           assert.is_not_nil(movable)
+          assert.is_true(movable:unpainted())
+          assert.is_nil(movable:getMovedDimen())
           widget:paintTo(bb, 0, 0)
+          assert.is_false(movable:unpainted())
           assert.are.same(Screen:getSize(), widget:getSize())
           assert.are.same(movable:dirtyRegion(), widget:dirtyRegion())
           assert.are.same(movable:getMovedDimen(), widget:dirtyRegion())
@@ -2028,5 +2031,30 @@ describe("MovableContainer widget", function()
         end
       end
     )
+
+    it("tracks painted state via unpainted() without _is_painted", function()
+      assert.is_nil(MovableContainer._is_painted)
+      local empty = MovableContainer:new()
+      local bb = Blitbuffer.new(100, 100)
+      finally(function()
+        bb:free()
+      end)
+      empty:paintTo(bb, 10, 20)
+      assert.is_true(empty:unpainted())
+      assert.is_nil(empty:getMovedDimen())
+
+      local child = Widget:new({ dimen = Geom:new({ w = 20, h = 10 }) })
+      local movable = MovableContainer:new({ child })
+      movable:getSize()
+      assert.is_true(movable:unpainted())
+      assert.is_nil(rawget(movable, "_is_painted"))
+      movable:paintTo(bb, 10, 20)
+      assert.is_false(movable:unpainted())
+      assert.is_nil(rawget(movable, "_is_painted"))
+      assert.are.same(
+        Geom:new({ x = 10, y = 20, w = 20, h = 10 }),
+        movable:getMovedDimen()
+      )
+    end)
   end)
 end)
