@@ -333,5 +333,39 @@ describe("Screensaver module", function()
         assert.are.equal("100", res)
       end
     )
+
+    it(
+      "handles corrupted non-string screensaver and lastfile settings safely",
+      function()
+        local orig_show = UIManager.show
+        finally(function()
+          Screensaver:cleanup()
+          UIManager.show = orig_show
+          G_reader_settings:delete("lastfile")
+          G_reader_settings:delete("screensaver_type")
+          G_reader_settings:delete("screensaver_show_message")
+          G_reader_settings:delete("poweroff_screensaver_type")
+          G_reader_settings:delete("poweroff_screensaver_message")
+          G_reader_settings:delete("poweroff_screensaver_message_position")
+        end)
+        UIManager.show = function() end
+
+        G_reader_settings:save("lastfile", { "bad" })
+        assert.are.equal("fallback", Screensaver:expandSpecial("%T", "fallback"))
+        assert.is_false(Screensaver:isExcluded())
+
+        G_reader_settings:save("screensaver_type", "disable")
+        G_reader_settings:save("screensaver_show_message", true)
+        G_reader_settings:save("poweroff_screensaver_type", 99)
+        G_reader_settings:save("poweroff_screensaver_message", { bad = true })
+        G_reader_settings:save("poweroff_screensaver_message_position", 42)
+        Screensaver:setup("poweroff", "Powering off")
+        assert.are.equal("disable", Screensaver.screensaver_type)
+        assert.has_no.errors(function()
+          Screensaver:show()
+        end)
+        assert.is_not_nil(Screensaver.screensaver_widget)
+      end
+    )
   end)
 end)
