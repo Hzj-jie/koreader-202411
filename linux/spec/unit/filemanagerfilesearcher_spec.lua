@@ -862,5 +862,32 @@ describe("filemanagerfilesearcher", function()
         assert.truthy(files)
       end
     )
+
+    it(
+      "disables Home folder button when home_dir setting is corrupted",
+      function()
+        local LuaSettings = require("luasettings")
+        local logger = require("logger")
+        local saved_reader_settings = _G.G_reader_settings
+        local warn_stub = stub(logger, "warn")
+        finally(function()
+          warn_stub:revert()
+          _G.G_reader_settings = saved_reader_settings
+        end)
+
+        _G.G_reader_settings = LuaSettings:extend({
+          data = { home_dir = 123 },
+        })
+        searcher.ui = mock_ui
+        searcher:onShowFileSearch("query")
+        local dialog = UIManager.getLastShownWidget()
+        assert.truthy(dialog)
+
+        local home_btn = dialog.buttons[1][2]
+        assert.are.equal("Home folder", home_btn.text)
+        assert.is_false(home_btn.enabled)
+        assert.stub(warn_stub).was_called(1)
+      end
+    )
   end)
 end)

@@ -42,6 +42,7 @@ end
 
 function FileSearcher:onShowFileSearch(search_string)
   local search_dialog, check_button_case, check_button_subfolders, check_button_metadata
+  local home_dir = G_reader_settings:readStr("home_dir")
   local function _doSearch()
     local search_str = search_dialog:getInputText()
     if search_str == "" then
@@ -72,9 +73,9 @@ function FileSearcher:onShowFileSearch(search_string)
         },
         {
           text = gettext("Home folder"),
-          enabled = G_reader_settings:has("home_dir"),
+          enabled = home_dir ~= nil,
           callback = function()
-            self.path = G_reader_settings:readStr("home_dir")
+            self.path = home_dir
             _doSearch()
           end,
         },
