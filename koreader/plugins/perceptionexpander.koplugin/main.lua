@@ -35,7 +35,7 @@ function PerceptionExpander:init()
   self.is_enabled = self.settings:isTrue("is_enabled")
 
   if
-    self.ui.doc_settings and self.ui.doc_settings:read("partial_md5_checksum")
+    self.ui.doc_settings and self.ui.doc_settings:readStr("partial_md5_checksum")
   then
     self:onReaderReady()
   end
@@ -60,12 +60,11 @@ end
 
 function PerceptionExpander:createUI(readSettings)
   if readSettings then
-    self.line_thickness = tonumber(self.settings:read("line_thick"))
-    self.margin = tonumber(self.settings:read("margin"))
-    self.line_color_intensity =
-      tonumber(self.settings:read("line_color_intensity"))
-    self.shift_each_pages = tonumber(self.settings:read("shift_each_pages"))
-    self.page_counter = tonumber(self.settings:read("page_counter"))
+    self.line_thickness = self.settings:readFloat("line_thick")
+    self.margin = self.settings:readFloat("margin")
+    self.line_color_intensity = self.settings:readFloat("line_color_intensity")
+    self.shift_each_pages = self.settings:readInt("shift_each_pages")
+    self.page_counter = self.settings:readInt("page_counter")
   end
 
   self.screen_width = Screen:getWidth()

@@ -96,13 +96,13 @@ describe("Japanese plugin & Deinflector", function()
 
     it("should toggle text conversion options in menu callbacks", function()
       local saved_key, saved_val
-      _G.G_reader_settings = {
-        read = function() end,
+      _G.G_reader_settings = require("luasettings"):extend({
+        data = {},
         save = function(_self, key, val)
           saved_key = key
           saved_val = val
         end,
-      }
+      })
 
       local deinflector = Deinflector:new()
       local menu_items = deinflector:genMenuItems()

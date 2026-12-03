@@ -45,14 +45,9 @@ describe("PerceptionExpander plugin module", function()
           registered_view = true
         end,
       },
-      doc_settings = {
-        read = function(self_s, key)
-          if key == "partial_md5_checksum" then
-            return "12345"
-          end
-          return nil
-        end,
-      },
+      doc_settings = LuaSettings:extend({
+        data = { partial_md5_checksum = "12345" },
+      }),
     }
 
     local inst = PerceptionExpander:new({ ui = mock_ui })

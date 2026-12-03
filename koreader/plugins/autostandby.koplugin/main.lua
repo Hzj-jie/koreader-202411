@@ -70,7 +70,7 @@ function AutoStandby:addToMainMenu(menu_items)
       self:genSpinMenuItem(gettext("Min input idle seconds"), "min", function()
         return 0
       end, function()
-        return self.settings:read("max")
+        return self.settings:readInt("max")
       end),
       self:genSpinMenuItem(gettext("Max input idle seconds"), "max", function()
         return 0
@@ -78,7 +78,7 @@ function AutoStandby:addToMainMenu(menu_items)
       self:genSpinMenuItem(gettext("Input window seconds"), "win", function()
         return 0
       end, function()
-        return self.settings:read("max")
+        return self.settings:readInt("max")
       end),
       self:genSpinMenuItem(
         gettext("Always standby if battery below"),
@@ -177,7 +177,7 @@ function AutoStandby:genSpinMenuItem(text, cfg, min, max)
     end,
     callback = function()
       local spin = SpinWidget:new({
-        value = self.settings:read(cfg),
+        value = self.settings:readInt(cfg),
         value_min = min and min() or 0,
         value_max = max and max() or 9999,
         value_hold_step = 10,

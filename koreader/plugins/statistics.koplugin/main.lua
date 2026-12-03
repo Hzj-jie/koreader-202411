@@ -205,7 +205,7 @@ end
 function ReaderStatistics:_isDocReady()
   return self.ui.doc_props
     and self.ui.doc_settings
-    and self.ui.doc_settings:read("partial_md5_checksum") ~= nil
+    and self.ui.doc_settings:readStr("partial_md5_checksum") ~= nil
 end
 
 function ReaderStatistics:_initDocState(config)
@@ -219,7 +219,7 @@ function ReaderStatistics:_initDocState(config)
   self.data_initialized = true
 
   self.data = config:readTableRef("stats", { performance_in_pages = {} })
-  self.doc_md5 = config:read("partial_md5_checksum")
+  self.doc_md5 = config:readStr("partial_md5_checksum")
 
   self:_initData()
 end
@@ -1089,7 +1089,7 @@ function ReaderStatistics:onBookMetadataChanged(prop_updated)
     -- Not the current document: we have to find its id in the db, from the (old) title/authors/md5
     local db_md5, db_title, db_authors, db_authors_legacy
     if DocSettings:hasSidecarFile(filepath) then
-      db_md5 = DocSettings:open(filepath):read("partial_md5_checksum")
+      db_md5 = DocSettings:open(filepath):readStr("partial_md5_checksum")
       -- Note: stats.title and stats.authors may be osbolete, if the metadata
       -- has previously been updated and the document never re-opened since.
       logger.dbg(log_prefix, "got md5 from docsettings:", db_md5)

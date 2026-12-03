@@ -79,26 +79,13 @@ describe("ReaderStatistics plugin main spec", function()
         series = "Test Series",
         series_index = "1",
       },
-      doc_settings = {
-        read = function(self, key)
-          if key == "partial_md5_checksum" then
-            return "12345678901234567890123456789012"
-          end
-        end,
-        readTable = function(self, key)
-          if key == "stats" then
-            return { performance_in_pages = {} }
-          end
-        end,
-        readTableRef = function(self, key, default)
-          if key == "stats" then
-            return default or { performance_in_pages = {} }
-          elseif key == "summary" then
-            return { status = "reading" }
-          end
-          return default or {}
-        end,
-      },
+      doc_settings = require("luasettings"):extend({
+        data = {
+          partial_md5_checksum = "12345678901234567890123456789012",
+          stats = { performance_in_pages = {} },
+          summary = { status = "reading" },
+        },
+      }),
       annotation = {
         getNumberOfHighlightsAndNotes = function()
           return 5, 2

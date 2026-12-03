@@ -677,7 +677,7 @@ end
 -- yomichan-deflect.json.
 function Deinflector:init()
   self.enabled_text_conversions = self.enabled_text_conversions
-    or G_reader_settings:read("language_japanese_text_conversions")
+    or G_reader_settings:readTable("language_japanese_text_conversions")
     or DEFAULT_TEXT_CONVERSIONS
   if self.rules ~= nil then
     return
