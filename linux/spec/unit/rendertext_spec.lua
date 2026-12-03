@@ -153,6 +153,10 @@ describe("RenderText", function()
     function()
       local face = Font:getFace("infofont", 14)
 
+      assert.are.equal("", RenderText:getSubTextByWidth(nil, face, 500, false, false))
+      assert.are.equal("", RenderText:getSubTextByWidth("你好", face, 0, false, false))
+      local cjk_sub = RenderText:getSubTextByWidth("你好世界", face, 20, false, false)
+      assert.is_true(#cjk_sub < #"你好世界")
       assert.are.equal(
         "a\xEF\xBF\xBDb",
         RenderText:getSubTextByWidth("a\x80b", face, 500, false, false)
@@ -175,16 +179,28 @@ describe("RenderText", function()
       RenderText:sizeUtf8Text(0, 500, face, "a\xC0\xAF\xED\xA0\x80\0b", false, false)
       assert.are.same({ 0x61, 0xFFFD, 0xFFFD, 0, 0x62 }, seen_size)
 
+      RenderText.getGlyph = orig_getGlyph
+      local bb = Blitbuffer.new(300, 50)
+      finally(function()
+        bb:free()
+      end)
+      local w_no_pads = RenderText:renderUtf8Text(
+        bb,
+        0,
+        25,
+        face,
+        "a\x80\0b",
+        false,
+        false,
+        Blitbuffer.COLOR_BLACK,
+        300
+      )
       local seen_render = {}
       RenderText.getGlyph = function(self, f, charcode, bold)
         table.insert(seen_render, charcode)
         return orig_getGlyph(self, f, charcode, bold)
       end
-      local bb = Blitbuffer.new(300, 50)
-      finally(function()
-        bb:free()
-      end)
-      local w = RenderText:renderUtf8Text(
+      local w_with_pads = RenderText:renderUtf8Text(
         bb,
         0,
         25,
@@ -196,7 +212,7 @@ describe("RenderText", function()
         300,
         { 1, 2, 1, 1 }
       )
-      assert.is_true(w >= 5)
+      assert.are.equal(5, w_with_pads - w_no_pads)
       assert.are.same({ 0x61, 0xFFFD, 0, 0x62 }, seen_render)
     end
   )

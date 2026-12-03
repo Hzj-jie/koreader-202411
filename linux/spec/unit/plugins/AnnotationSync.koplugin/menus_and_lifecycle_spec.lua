@@ -522,7 +522,10 @@ describe("AnnotationSync menus, lifecycle, and settings edge cases", function()
         confirm_box.ok_callback()
         assert.are.equal(3, #readerui.annotation.annotations)
         assert.are.equal(
-          "Restored 3 annotations.",
+          require("ffi/util").template(
+            gettext.ngettext("Restored 1 annotation.", "Restored %1 annotations.", 3),
+            3
+          ),
           shown_widgets[#shown_widgets].text
         )
       end

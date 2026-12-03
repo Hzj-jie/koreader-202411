@@ -145,4 +145,48 @@ describe("SlidePuzzle Screen module", function()
       assert.is_false(UIManager:isWindowWidget(screen))
     end
   )
+
+  it(
+    "aligns monospace columns in showStats() using full-width CJK charwidth",
+    function()
+      local I18n = require("plugins/slidepuzzle.koplugin/slidepuzzle_i18n")
+      local Utf8Proc = require("ffi/utf8proc")
+      local orig_choice = I18n.getChoice()
+      local shown = {}
+      local orig_show = UIManager.show
+      UIManager.show = function(self, widget, ...)
+        table.insert(shown, widget)
+        return orig_show(self, widget, ...)
+      end
+      finally(function()
+        I18n.setActive(orig_choice)
+        UIManager.show = orig_show
+        for _, w in ipairs(shown) do
+          UIManager:closeIfShown(w)
+        end
+      end)
+
+      I18n.setActive("zh_cn")
+      local game = Game:new(3)
+      local screen = Screen:new({
+        plugin = create_mock_plugin(game),
+        game = game,
+      })
+      finally(function()
+        screen:stopTicker()
+      end)
+
+      screen:showStats()
+      local msg = shown[#shown]
+      assert.is_table(msg)
+      local lines = {}
+      for line in msg.text:gmatch("[^\n]+") do
+        table.insert(lines, line)
+      end
+      local header, rule, row1 = lines[2], lines[3], lines[4]
+      assert.are.equal(Utf8Proc.charwidth(header), #rule)
+      assert.are.equal(#rule, Utf8Proc.charwidth(row1))
+      assert.is_true(Utf8Proc.charwidth(header) < #header)
+    end
+  )
 end)
