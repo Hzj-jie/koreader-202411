@@ -251,31 +251,60 @@ describe("luasettings module", function()
 
       -- Missing keys silently return nil or validated default without mutating.
       assert.is_nil(s:readInt("missing"))
+      assert.are.equal(1, select("#", s:readInt("missing")))
       assert.are.equal(42, s:readInt("missing", 42))
+      assert.are.equal(1, select("#", s:readInt("missing", 42)))
       assert.are.equal(0, s:readInt("missing", -0.0))
       assert.is_true(s:hasNot("missing"))
       assert.stub(warn_stub).was_not_called()
 
       -- Invalid defaults assert even when the stored value is valid.
       s:save("ok_int", 10)
-      for _, bad_default in ipairs({ 0.5, "10", true, {}, 0 / 0, math.huge }) do
+      for _, bad_default in ipairs({
+        0.5,
+        "10",
+        true,
+        {},
+        0 / 0,
+        math.huge,
+        -math.huge,
+        -9223372036854777856.0,
+        -1e20,
+      }) do
         assert.has.errors(function()
           s:readInt("ok_int", bad_default)
         end)
       end
 
-      -- Valid integers and integer-valued floats (normalized across LuaJIT / Lua 5.5).
-      for _, case in ipairs({
+      local math_type = rawget(math, "type")
+      local valid_cases = {
         { raw = 0, expected = 0 },
         { raw = -0.0, expected = 0 },
         { raw = 1, expected = 1 },
         { raw = 2 / 2, expected = 1 },
         { raw = -7, expected = -7 },
         { raw = -9223372036854775808.0, expected = -9223372036854775808.0 },
-      }) do
+      }
+      local min_int = rawget(math, "mininteger")
+      local max_int = rawget(math, "maxinteger")
+      if min_int ~= nil then
+        table.insert(valid_cases, { raw = min_int, expected = min_int })
+      end
+      if max_int ~= nil then
+        table.insert(valid_cases, { raw = max_int, expected = max_int })
+      end
+      -- Valid integers and integer-valued floats (normalized across LuaJIT / Lua 5.5).
+      for _, case in ipairs(valid_cases) do
         s:save("v", case.raw)
         local got = s:readInt("v", 99)
+        assert.are.equal(1, select("#", s:readInt("v", 99)))
         assert.are.equal(case.expected, got)
+        if math_type then
+          assert.are.equal("integer", math_type(got))
+        end
+      end
+      if math_type then
+        assert.are.equal("integer", math_type(s:readInt("missing", 4 / 2)))
       end
       assert.stub(warn_stub).was_not_called()
 
@@ -302,6 +331,8 @@ describe("luasettings module", function()
         -math.huge,
         9223372036854775808.0,
         1e20,
+        -9223372036854777856.0,
+        -1e20,
       }
       for i, bad in ipairs(invalid_values) do
         local key = "bad_int_" .. i
@@ -309,8 +340,10 @@ describe("luasettings module", function()
         warn_stub:clear()
         info_stub:clear()
         assert.is_nil(s:readInt(key))
+        assert.are.equal(1, select("#", s:readInt(key)))
         assert.are.equal(77, s:readInt(key, 77))
-        assert.stub(warn_stub).was_called(2)
+        assert.are.equal(1, select("#", s:readInt(key, 77)))
+        assert.stub(warn_stub).was_called(4)
         -- Must not double-log LuaSettings:read's FixMe table warning.
         assert.stub(info_stub).was_not_called()
         -- Stored data remains untouched on failed read.
@@ -329,7 +362,9 @@ describe("luasettings module", function()
       end)
 
       assert.is_nil(s:readFloat("missing"))
+      assert.are.equal(1, select("#", s:readFloat("missing")))
       assert.are.equal(1.5, s:readFloat("missing", 1.5))
+      assert.are.equal(1, select("#", s:readFloat("missing", 1.5)))
       assert.are.equal(2, s:readFloat("missing", 2))
       assert.is_true(s:hasNot("missing"))
       assert.stub(warn_stub).was_not_called()
@@ -345,6 +380,7 @@ describe("luasettings module", function()
       for _, valid in ipairs({ 0, 1, -3, 1.5, -0.25, 1e20 }) do
         s:save("f", valid)
         assert.are.equal(valid, s:readFloat("f", 9.5))
+        assert.are.equal(1, select("#", s:readFloat("f", 9.5)))
       end
       assert.stub(warn_stub).was_not_called()
 
@@ -359,8 +395,10 @@ describe("luasettings module", function()
         warn_stub:clear()
         info_stub:clear()
         assert.is_nil(s:readFloat(key))
+        assert.are.equal(1, select("#", s:readFloat(key)))
         assert.are.equal(3.25, s:readFloat(key, 3.25))
-        assert.stub(warn_stub).was_called(2)
+        assert.are.equal(1, select("#", s:readFloat(key, 3.25)))
+        assert.stub(warn_stub).was_called(4)
         assert.stub(info_stub).was_not_called()
         assert.is_true(s:has(key))
       end
@@ -377,7 +415,9 @@ describe("luasettings module", function()
       end)
 
       assert.is_nil(s:readStr("missing"))
+      assert.are.equal(1, select("#", s:readStr("missing")))
       assert.are.equal("fallback", s:readStr("missing", "fallback"))
+      assert.are.equal(1, select("#", s:readStr("missing", "fallback")))
       assert.are.equal("", s:readStr("missing", ""))
       assert.is_true(s:hasNot("missing"))
       assert.stub(warn_stub).was_not_called()
@@ -393,6 +433,7 @@ describe("luasettings module", function()
       assert.are.equal("", s:readStr("s", "fallback"))
       s:save("s", "abc")
       assert.are.equal("abc", s:readStr("s", "fallback"))
+      assert.are.equal(1, select("#", s:readStr("s", "fallback")))
       assert.stub(warn_stub).was_not_called()
 
       for i, bad in ipairs({ 0, 123, 1.5, true, false, { "a" } }) do
@@ -401,8 +442,10 @@ describe("luasettings module", function()
         warn_stub:clear()
         info_stub:clear()
         assert.is_nil(s:readStr(key))
+        assert.are.equal(1, select("#", s:readStr(key)))
         assert.are.equal("def", s:readStr(key, "def"))
-        assert.stub(warn_stub).was_called(2)
+        assert.are.equal(1, select("#", s:readStr(key, "def")))
+        assert.stub(warn_stub).was_called(4)
         assert.stub(info_stub).was_not_called()
         assert.is_true(s:has(key))
       end

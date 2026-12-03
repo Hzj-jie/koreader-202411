@@ -190,14 +190,33 @@ describe("Configurable", function()
       end
     )
 
+    it(
+      "should not overwrite defaults field when pref_defaults exists in settings",
+      function()
+        local LuaSettings = require("luasettings")
+        local orig_defaults = { opt1 = "d1" }
+        local mock_settings = LuaSettings:extend({
+          data = {
+            pref_defaults = { opt1 = "overwritten" },
+            pref_opt1 = "loaded1",
+          },
+        })
+        local conf = Configurable:new({
+          opt1 = "d1",
+          defaults = orig_defaults,
+        })
+
+        conf:load(mock_settings, "pref_")
+        assert.are.equal(orig_defaults, conf.defaults)
+        assert.are.equal("loaded1", conf.opt1)
+      end
+    )
+
     it("should assert if loaded value is nil", function()
       local mock_settings = {
         has = function()
           return true
         end,
-        read = function()
-          return nil
-        end, -- returns nil even if has is true
         readStr = function()
           return nil
         end,

@@ -161,11 +161,20 @@ describe("LuaDefaults", function()
 
         local defaults = LuaDefaults:open(TEST_FILE)
         assert.are.equal(1, defaults:readInt("DHINTCOUNT", 99))
+        assert.are.equal(1, select("#", defaults:readInt("DHINTCOUNT", 99)))
         assert.are.equal(
           0.4,
           defaults:readFloat("DGLOBAL_CACHE_FREE_PROPORTION", 0.9)
         )
+        assert.are.equal(
+          1,
+          select("#", defaults:readFloat("DGLOBAL_CACHE_FREE_PROPORTION", 0.9))
+        )
         assert.are.equal("page", defaults:readStr("DCREREADER_VIEW_MODE", "scroll"))
+        assert.are.equal(
+          1,
+          select("#", defaults:readStr("DCREREADER_VIEW_MODE", "scroll"))
+        )
         assert.stub(warn_stub).was_not_called()
 
         -- Valid rw customization overrides ro.
@@ -174,14 +183,25 @@ describe("LuaDefaults", function()
         defaults:save("DCREREADER_VIEW_MODE", "scroll")
         defaults.rw.CUSTOM_INT = 7
         assert.are.equal(5, defaults:readInt("DHINTCOUNT", 99))
+        assert.are.equal(1, select("#", defaults:readInt("DHINTCOUNT", 99)))
         assert.are.equal(1, defaults:readFloat("DGLOBAL_CACHE_FREE_PROPORTION", 0.9))
+        assert.are.equal(
+          1,
+          select("#", defaults:readFloat("DGLOBAL_CACHE_FREE_PROPORTION", 0.9))
+        )
         assert.are.equal("scroll", defaults:readStr("DCREREADER_VIEW_MODE", "page"))
+        assert.are.equal(
+          1,
+          select("#", defaults:readStr("DCREREADER_VIEW_MODE", "page"))
+        )
         assert.are.equal(7, defaults:readInt("CUSTOM_INT", 99))
         assert.stub(warn_stub).was_not_called()
 
         -- Missing key in both rw and ro silently returns default without mutating rw.
         assert.are.equal(11, defaults:readInt("DUNKNOWN_KEY", 11))
+        assert.are.equal(1, select("#", defaults:readInt("DUNKNOWN_KEY", 11)))
         assert.is_nil(defaults:readStr("DUNKNOWN_KEY"))
+        assert.are.equal(1, select("#", defaults:readStr("DUNKNOWN_KEY")))
         assert.is_false(defaults:hasBeenCustomized("DUNKNOWN_KEY"))
         assert.stub(warn_stub).was_not_called()
 
@@ -196,14 +216,28 @@ describe("LuaDefaults", function()
         defaults.rw.DCREREADER_VIEW_MODE = 123
         defaults.rw.CUSTOM_INT = 1.5
         assert.are.equal(1, defaults:readInt("DHINTCOUNT", 99))
+        assert.are.equal(1, select("#", defaults:readInt("DHINTCOUNT", 99)))
         assert.are.equal(
           0.4,
           defaults:readFloat("DGLOBAL_CACHE_FREE_PROPORTION", 0.9)
         )
+        assert.are.equal(
+          1,
+          select("#", defaults:readFloat("DGLOBAL_CACHE_FREE_PROPORTION", 0.9))
+        )
         assert.are.equal("page", defaults:readStr("DCREREADER_VIEW_MODE", "fallback"))
+        assert.are.equal(
+          1,
+          select("#", defaults:readStr("DCREREADER_VIEW_MODE", "fallback"))
+        )
         assert.are.equal(99, defaults:readInt("CUSTOM_INT", 99))
-        assert.stub(warn_stub).was_called(4)
+        assert.stub(warn_stub).was_called(7)
         assert.are.equal("bad", defaults.rw.DHINTCOUNT)
+
+        warn_stub:clear()
+        defaults.rw.DHINTCOUNT = false
+        assert.are.equal(1, defaults:readInt("DHINTCOUNT", 99))
+        assert.stub(warn_stub).was_called(1)
       end
     )
   end)
