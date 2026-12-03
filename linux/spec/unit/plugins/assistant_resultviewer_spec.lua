@@ -1303,6 +1303,10 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       local ask_btn = dict_popup.button_table:getButtonById("assistant")
       assert.is_not_nil(ask_btn)
       assert.are.equal(T(gettext("Ask %1"), "OpenAI"), ask_btn.text)
+      local last_row =
+        dict_popup.button_table.buttons_layout[#dict_popup.button_table.buttons_layout]
+      assert.are.equal(1, #last_row)
+      assert.are.equal(ask_btn, last_row[1])
 
       -- Toggle Highlight in DictQuickLookup before opening Assistant to verify
       -- closing DictQuickLookup after annotating does not save a duplicate highlight.
