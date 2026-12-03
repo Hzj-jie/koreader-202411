@@ -447,6 +447,10 @@ describe("InputText widget module", function()
         text = "hello world",
         parent = {},
       })
+      finally(function()
+        input:closeKeyboard()
+        input:onClose()
+      end)
       local handled = input:onTapTextBox(nil, {
         pos = { x = 50, y = 50 },
       })
