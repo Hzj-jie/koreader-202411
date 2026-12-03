@@ -1154,12 +1154,17 @@ function KoptInterface:getTextFromBoxes(boxes, pos0, pos1)
             -- should be stuck
             add_space = false
           elseif dist_from_prev_word < box_height * 0.8 then
-            local prev_word_end = prev_word:match(util.UTF8_CHAR_PATTERN .. "$")
-            local word_start = word:match(util.UTF8_CHAR_PATTERN)
-            if util.isCJKChar(prev_word_end) and util.isCJKChar(word_start) then
-              -- Two CJK chars whose spacing is not large enough,
-              -- but even so they must not have a space added.
-              add_space = false
+            if (prev_word:byte(-1) or 0) >= 0x80 and (word:byte(1) or 0) >= 0x80 then
+              local prev_chars = Utf8Proc.splitToChars(prev_word)
+              local word_chars = Utf8Proc.splitToChars(word)
+              if
+                Utf8Proc.isCJKChar(prev_chars[#prev_chars])
+                and Utf8Proc.isCJKChar(word_chars[1])
+              then
+                -- Two CJK chars whose spacing is not large enough,
+                -- but even so they must not have a space added.
+                add_space = false
+              end
             end
           end
           if add_space then
@@ -1616,18 +1621,18 @@ local function get_pattern_list(pattern, case_insensitive)
   local plist = {}
   -- (as in util.splitToWords(), but only splitting on spaces, keeping punctuations)
   for word in util.gsplit(pattern, "%s+") do
-    if util.hasCJKChar(word) then
-      for char in util.gsplit(word, "[\192-\255][\128-\191]+", true) do
+    if Utf8Proc.hasCJKChar(word) then
+      for _, char in ipairs(Utf8Proc.splitNonASCII(word)) do
         table.insert(
           plist,
-          case_insensitive and Utf8Proc.lowercase(util.fixUtf8(char, "?"))
+          case_insensitive and Utf8Proc.lowercase(Utf8Proc.fixUtf8(char, "?"))
             or char
         )
       end
     else
       table.insert(
         plist,
-        case_insensitive and Utf8Proc.lowercase(util.fixUtf8(word, "?")) or word
+        case_insensitive and Utf8Proc.lowercase(Utf8Proc.fixUtf8(word, "?")) or word
       )
     end
   end

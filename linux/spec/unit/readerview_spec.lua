@@ -595,6 +595,25 @@ describe("Readerview module", function()
 
       G_reader_settings:save("invert_ui_layout_mirroring", true)
       assert.is_true(view:shouldInvertBiDiLayoutMirroring())
+
+      local orig_rolling = view.ui.rolling
+      local orig_doc = view.document
+      finally(function()
+        view.ui.rolling = orig_rolling
+        view.document = orig_doc
+      end)
+      view.ui.rolling = true
+      view.document = {
+        getTextFromPositions = function()
+          return { text = "BBC纪录片", pos0 = 0, pos1 = 1 }
+        end,
+        getScreenBoxesFromPositions = function()
+          return { { x = 0 } }
+        end,
+      }
+      local lines_nb, words_nb = view:getCurrentPageLineWordCounts()
+      assert.are.equal(1, lines_nb)
+      assert.are.equal(4, words_nb)
     end)
   end)
 end)

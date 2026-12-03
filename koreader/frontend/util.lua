@@ -13,9 +13,6 @@ local C_ = gettext.pgettext
 local T = ffiUtil.template
 
 local lshift = bit.lshift
-local rshift = bit.rshift
-local band = bit.band
-local bor = bit.bor
 
 local util = {}
 
@@ -477,132 +474,24 @@ To find . you need to escape it.
 ---- @string ch
 ---- @treturn int last occurrence or -1 if not found
 
---- Pattern which matches a single well-formed UTF-8 character, including
---- theoretical >4-byte extensions.
--- Taken from <https://www.lua.org/manual/5.4/manual.html#pdf-utf8.charpattern>
-util.UTF8_CHAR_PATTERN = "[%z\1-\127\194-\253][\128-\191]*"
-
 --- Reverse the individual greater-than-single-byte characters
 -- @string string to reverse
--- Taken from <https://github.com/blitmap/lua-utf8-simple#utf8reverses>
-function util.utf8Reverse(text)
-  text = text:gsub(util.UTF8_CHAR_PATTERN, function(c)
-    return #c > 1 and c:reverse()
-  end)
-  return text:reverse()
-end
+util.utf8Reverse = Utf8Proc.utf8Reverse
 
---- Splits string into a list of UTF-8 characters.
+--- Splits string into a list of UTF-8 characters (with WTF-8 surrogate pair support).
 ---- @string text the string to be split.
 ---- @treturn table list of UTF-8 chars
-function util.splitToChars(text)
-  local tab = {}
-  if text ~= nil then
-    local charcode
-    -- Supports WTF-8 : https://en.wikipedia.org/wiki/UTF-8#WTF-8
-    -- a superset of UTF-8, that includes UTF-16 surrogates
-    -- in UTF-8 bytes (forbidden in well-formed UTF-8).
-    -- We may get that from bad producers or converters.
-    -- (luajson, used to decode Wikipedia API json, will not correctly decode
-    -- this sample: <span lang=\"got\">\ud800\udf45</span> : single Unicode
-    -- char https://www.compart.com/en/unicode/U+10345 and will give us
-    -- "\xed\xa0\x80\xed\xbd\x85" as UTF8, instead of the correct "\xf0\x90\x8d\x85")
-    -- From http://www.unicode.org/faq/utf_bom.html#utf16-1
-    --   Surrogates are code points from two special ranges of
-    --   Unicode values, reserved for use as the leading, and
-    --   trailing values of paired code units in UTF-16. Leading,
-    --   also called high, surrogates are from D800 to DBFF, and
-    --   trailing, or low, surrogates are from DC00 to DFFF. They
-    --   are called surrogates, since they do not represent
-    --   characters directly, but only as a pair.
-    local hi_surrogate
-    local hi_surrogate_uchar
-
-    for uchar in text:gmatch(util.UTF8_CHAR_PATTERN) do
-      charcode = ffiUtil.utf8charcode(uchar)
-
-      if charcode and charcode >= 0xD800 and charcode <= 0xDBFF then
-        if hi_surrogate then -- previous unconsumed one, add it even if invalid
-          table.insert(tab, hi_surrogate_uchar)
-        end
-        hi_surrogate = charcode
-        hi_surrogate_uchar = uchar -- will be added if not followed by low surrogate
-      elseif
-        hi_surrogate
-        and charcode
-        and charcode >= 0xDC00
-        and charcode <= 0xDFFF
-      then
-        -- low surrogate following a high surrogate, good, let's make them a single char
-        charcode = lshift((hi_surrogate - 0xD800), 10)
-          + (charcode - 0xDC00)
-          + 0x10000
-        table.insert(tab, util.unicodeCodepointToUtf8(charcode))
-        hi_surrogate = nil
-      else
-        if hi_surrogate then -- previous unconsumed one, add it even if invalid
-          table.insert(tab, hi_surrogate_uchar)
-        end
-        hi_surrogate = nil
-        table.insert(tab, uchar)
-      end
-    end
-  end
-  return tab
-end
+util.splitToChars = Utf8Proc.splitToChars
 
 --- Tests whether c is a CJK character
 ---- @string c
 ---- @treturn boolean true if CJK
-function util.isCJKChar(c)
-  -- Smallest CJK codepoint is 0x1100 which requires at least 3 utf8 bytes to
-  -- encode (U+07FF is the largest codepoint that can be represented in 2
-  -- bytes with utf8). So if the character is shorter than 3 bytes it's
-  -- definitely not CJK and no need to decode it.
-  if #c < 3 then
-    return false
-  end
-  local code = ffiUtil.utf8charcode(c)
-  if not code then
-    return false
-  end
-  -- The weird bracketing is intentional -- we use the lowest possible
-  -- codepoint as a shortcut so if the codepoint is below U+1100 we
-  -- immediately return false.
-  return -- BMP (Plane 0)
-    code >= 0x1100
-      and (
-        code <= 0x11FF -- Hangul Jamo
-        or (code >= 0x2E80 and code <= 0x9FFF) -- Numerous CJK Blocks (NB: has some gaps)
-        or (code >= 0xA960 and code <= 0xA97F) -- Hangul Jamo Extended-A
-        or (code >= 0xAC00 and code <= 0xD7AF) -- Hangul Syllables
-        or (code >= 0xD7B0 and code <= 0xD7FF) -- Hangul Jame Extended-B
-        or (code >= 0xF900 and code <= 0xFAFF) -- CJK Compatibility Ideographs
-        or (code >= 0xFE30 and code <= 0xFE4F) -- CJK Compatibility Forms
-        or (code >= 0xFF00 and code <= 0xFFEF) -- Halfwidth and Fullwidth Forms
-        -- SIP (Plane 2)
-        or (code >= 0x20000 and code <= 0x2A6DF) -- CJK Unified Ideographs Extension B
-        or (code >= 0x2A700 and code <= 0x2B73F) -- CJK Unified Ideographs Extension C
-        or (code >= 0x2B740 and code <= 0x2B81F) -- CJK Unified Ideographs Extension D
-        or (code >= 0x2B820 and code <= 0x2CEAF) -- CJK Unified Ideographs Extension E
-        or (code >= 0x2CEB0 and code <= 0x2EBEF) -- CJK Unified Ideographs Extension F
-        or (code >= 0x2F800 and code <= 0x2FA1F) -- CJK Compatibility Ideographs Supplement
-        -- TIP (Plane 3)
-        or (code >= 0x30000 and code <= 0x3134F)
-      ) -- CJK Unified Ideographs Extension G
-end
+util.isCJKChar = Utf8Proc.isCJKChar
 
 --- Tests whether str contains CJK characters
 ---- @string str
 ---- @treturn boolean true if CJK
-function util.hasCJKChar(str)
-  for c in str:gmatch(util.UTF8_CHAR_PATTERN) do
-    if util.isCJKChar(c) then
-      return true
-    end
-  end
-  return false
-end
+util.hasCJKChar = Utf8Proc.hasCJKChar
 
 --- Split texts into a list of words, spaces and punctuation marks.
 ---- @string text text to split
@@ -611,12 +500,10 @@ function util.splitToWords(text)
   local wlist = {}
   for word in util.gsplit(text, "[%s%p]+", true) do
     -- if space split word contains CJK characters
-    if util.hasCJKChar(word) then
-      -- split all non-ASCII characters separately (FIXME ideally we
-      -- would split only the CJK characters, but you cannot define CJK
-      -- characters trivially with a byte-only Lua pattern).
-      for char in util.gsplit(word, "[\192-\255][\128-\191]+", true) do
-        table.insert(wlist, char)
+    if Utf8Proc.hasCJKChar(word) then
+      -- split all non-ASCII characters separately
+      for _, chunk in ipairs(Utf8Proc.splitNonASCII(word)) do
+        table.insert(wlist, chunk)
       end
     else
       table.insert(wlist, word)
@@ -1407,42 +1294,11 @@ end
 --[[--
 Replaces invalid UTF-8 characters with a replacement string.
 
-Based on <http://notebook.kulchenko.com/programming/fixing-malformed-utf8-in-lua>.
-c.f.,  FixUTF8 @ <https://github.com/pkulchenko/ZeroBraneStudio/blob/master/src/util.lua>.
-
 @string str the string to be checked for invalid characters
-@string replacement the string to replace invalid characters with
+@string replacement the string to replace invalid characters with (defaults to U+FFFD)
 @treturn string valid UTF-8
 ]]
-function util.fixUtf8(str, replacement)
-  local pos = 1
-  local len = #str
-  while pos <= len do
-    if str:find("^[%z\1-\127]", pos) then
-      pos = pos + 1
-    elseif str:find("^[\194-\223][\128-\191]", pos) then
-      pos = pos + 2
-    elseif
-      str:find("^\224[\160-\191][\128-\191]", pos)
-      or str:find("^[\225-\236][\128-\191][\128-\191]", pos)
-      or str:find("^\237[\128-\159][\128-\191]", pos)
-      or str:find("^[\238-\239][\128-\191][\128-\191]", pos)
-    then
-      pos = pos + 3
-    elseif
-      str:find("^\240[\144-\191][\128-\191][\128-\191]", pos)
-      or str:find("^[\241-\243][\128-\191][\128-\191][\128-\191]", pos)
-      or str:find("^\244[\128-\143][\128-\191][\128-\191]", pos)
-    then
-      pos = pos + 4
-    else
-      str = str:sub(1, pos - 1) .. replacement .. str:sub(pos + 1)
-      pos = pos + #replacement
-      len = len + #replacement - 1
-    end
-  end
-  return str
-end
+util.fixUtf8 = Utf8Proc.fixUtf8
 
 --- Splits input string with the splitter into a table. This function ignores the last empty entity.
 --
@@ -1459,37 +1315,10 @@ function util.splitToArray(str, splitter, capture_empty_entity)
 end
 
 --- Convert a Unicode codepoint (number) to UTF-8 char
---- c.f., <https://stackoverflow.com/a/4609989>
----   & <https://stackoverflow.com/a/38492214>
 --- See utf8charcode in ffi/util for a decoder.
---
 --- @int c Unicode codepoint
 --- @treturn string UTF-8 char
-function util.unicodeCodepointToUtf8(c)
-  if c < 0x80 then
-    return string.char(c)
-  elseif c < 0x800 then
-    return string.char(bor(0xC0, rshift(c, 6)), bor(0x80, band(c, 0x3F)))
-  elseif c < 0x10000 then
-    if c >= 0xD800 and c <= 0xDFFF then
-      return "�" -- Surrogates -> U+FFFD REPLACEMENT CHARACTER
-    end
-    return string.char(
-      bor(0xE0, rshift(c, 12)),
-      bor(0x80, band(rshift(c, 6), 0x3F)),
-      bor(0x80, band(c, 0x3F))
-    )
-  elseif c < 0x110000 then
-    return string.char(
-      bor(0xF0, rshift(c, 18)),
-      bor(0x80, band(rshift(c, 12), 0x3F)),
-      bor(0x80, band(rshift(c, 6), 0x3F)),
-      bor(0x80, band(c, 0x3F))
-    )
-  else
-    return "�" -- Invalid -> U+FFFD REPLACEMENT CHARACTER
-  end
-end
+util.unicodeCodepointToUtf8 = Utf8Proc.encode
 
 -- we need to use an array of arrays to keep them ordered as written
 local HTML_ENTITIES_TO_UTF8 = {
