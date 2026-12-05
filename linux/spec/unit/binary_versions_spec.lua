@@ -8,10 +8,10 @@ describe("BinaryVersions", function()
     gettext = require("gettext")
   end)
 
-  it("enumerates all 42 ELF binaries in order", function()
+  it("enumerates all 43 ELF binaries in order", function()
     assert.is_nil(BinaryVersions.getKeyValuePairs)
     local items = BinaryVersions:getMenuItems()
-    assert.are.equal(42, #items)
+    assert.are.equal(43, #items)
 
     local section = 1
     local prev_path = ""
@@ -39,9 +39,9 @@ describe("BinaryVersions", function()
       ["libs/libgif.so.7"] = true,
       ["libs/libk2pdfopt.so.2"] = true,
       ["libs/libkoreader-cre.so"] = true,
+      ["libs/libkoreader-djvu.so"] = true,
       ["libs/libkoreader-nnsvg.so"] = true,
       ["libs/libkoreader-xtext.so"] = true,
-      ["libs/liblunasvg.so"] = true,
     }
 
     local by_path = {}
@@ -67,8 +67,11 @@ describe("BinaryVersions", function()
     assert.is_truthy(by_path["common/lpeg.so"]:match("%d+%.%d+"))
     assert.is_truthy(by_path["libs/libfreetype.so.6"]:match("^%d+%.%d+%.%d+$"))
     assert.is_truthy(by_path["libs/libfribidi.so.0"]:match("%d+%.%d+"))
-    assert.is_truthy(by_path["libs/libunibreak.so.6"]:match("^%d+%.%d+$"))
+    assert.is_truthy(by_path["libs/libunibreak.so.8"]:match("^%d+%.%d+$"))
     assert.is_truthy(by_path["libs/liblodepng.so"]:match("%d+"))
+    assert.are.equal("3.5.0", by_path["libs/liblunasvg.so"])
+    assert.is_truthy(by_path["libs/libarchive.so.13"]:match("^libarchive "))
+    assert.is_truthy(by_path["libs/libxxhash.so.0"]:match("^%d+%.%d+%.%d+$"))
     assert.are.equal(
       require("ffi/mupdf").version,
       by_path["libs/libwrap-mupdf.so"]
@@ -144,7 +147,7 @@ describe("BinaryVersions", function()
     assert.is_true(menu.title_bar_fm_style)
     assert.is_true(menu.multilines_show_more_text)
     assert.is_table(menu.item_table)
-    assert.are.equal(42, #menu.item_table)
+    assert.are.equal(43, #menu.item_table)
     assert.is_false(menu.item_table[1].select_enabled)
     assert.is_nil(menu.item_table[1].dim)
 
