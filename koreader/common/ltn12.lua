@@ -280,12 +280,25 @@ end
 -- creates a file sink
 function sink.file(handle, io_err)
   if handle then
-    return function(chunk, err)
+    return function(chunk)
+      if not handle then
+        return nil, "closed"
+      end
       if not chunk then
-        handle:close()
+        local ok, close_err = handle:close()
+        handle = nil
+        if not ok then
+          return nil, close_err
+        end
         return 1
       else
-        return handle:write(chunk)
+        local ok, write_err = handle:write(chunk)
+        if not ok then
+          handle:close()
+          handle = nil
+          return nil, write_err
+        end
+        return ok
       end
     end
   else
