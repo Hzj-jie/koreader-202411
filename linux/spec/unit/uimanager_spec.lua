@@ -1309,11 +1309,26 @@ describe("UIManager spec", function()
               width = 400,
               height = 300,
             })
-            local nonmodal_overlay = Widget:new({ modal = false })
+            local nonmodal_overlay = Widget:new({
+              modal = false,
+              isAlwaysOnTop = function()
+                return true
+              end,
+            })
+            local keypress_overlay = Widget:new({
+              allowOutOfOrderInput = function(_, input_event)
+                return input_event.handler == "onKeyPress"
+              end,
+            })
             local modal_overlay = Widget:new({ modal = true })
 
             finally(function()
-              for _, w in ipairs({ modal_overlay, nonmodal_overlay, vk }) do
+              for _, w in ipairs({
+                modal_overlay,
+                keypress_overlay,
+                nonmodal_overlay,
+                vk,
+              }) do
                 if UIManager:isWindowWidget(w) then
                   UIManager:close(w)
                 end
@@ -1383,6 +1398,10 @@ describe("UIManager spec", function()
 
             -- Transient non-modal overlay (e.g. Notification) does not block keyboard taps.
             UIManager:show(nonmodal_overlay)
+            assert.are.equal(
+              nonmodal_overlay,
+              UIManager:getTopmostVisibleWidget()
+            )
             UIManager:handleInputEvent({
               handler = "onGesture",
               args = { { ges = "tap", time = tap_time, pos = inside_pos } },
@@ -1414,6 +1433,16 @@ describe("UIManager spec", function()
               args = { { ges = "tap", time = tap_time, pos = inside_pos } },
             })
             assert.are.equal(0, #called_events)
+
+            -- Custom widget opting into onKeyPress bypasses stale key press filtering.
+            called_events = {}
+            UIManager:show(keypress_overlay)
+            UIManager:handleInputEvent({
+              handler = "onKeyPress",
+              time = tap_time,
+            })
+            assert.are.equal(1, #called_events)
+            UIManager:close(keypress_overlay)
           end
         )
       end
