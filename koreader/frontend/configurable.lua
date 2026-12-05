@@ -20,7 +20,6 @@ local function readOptionValue(settings, settings_key, fallback)
   end
   assert(false)
 end
-
 function Configurable:new(o)
   o = o or {}
   setmetatable(o, self)
