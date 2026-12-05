@@ -140,6 +140,9 @@ describe("SyncService", function()
         mock_ffiutil.copy_src = src
         mock_ffiutil.copy_dest = dest
       end,
+      df = function()
+        return 1024 * 1024 * 1024, 1024 * 1024 * 1024
+      end,
     }
     package.loaded["ffi/util"] = mock_ffiutil
 
@@ -236,6 +239,7 @@ describe("SyncService", function()
 
     package.loaded["logger"] = {
       err = function() end,
+      warn = function() end,
     }
 
     package.loaded["apps/cloudstorage/syncservice"] = nil
@@ -942,6 +946,255 @@ describe("SyncService", function()
           mock_network_mgr.cb()
           assert.are.equal(1, finish_count)
           assert.is_true(finish_res)
+        end
+      )
+
+      it(
+        "proactively uses persistent fallback when /tmp free space is below 2x local size + 4 MiB or nil",
+        function()
+          local lfs = require("libs/libkoreader-lfs")
+          local base = os.tmpname()
+          original_os_remove(base)
+          assert(lfs.mkdir(base))
+          local persist_dir = base .. "/persist"
+          local tmp_dir = base .. "/tmp"
+          assert(lfs.mkdir(persist_dir))
+          assert(lfs.mkdir(tmp_dir))
+          local db_path = persist_dir .. "/stats.sqlite3"
+          finally(function()
+            os.execute(string.format("rm -rf %q", base))
+          end)
+
+          package.loaded["datastorage"].getTmpDir = function()
+            return tmp_dir
+          end
+          local f = assert(io.open(db_path, "wb"))
+          f:write(string.rep("x", 100 * 1024))
+          f:close()
+
+          local min_headroom = 4 * 1024 * 1024
+          for _, free_bytes in ipairs({ min_headroom + 100 * 1024, false }) do
+            mock_ffiutil.df = function()
+              if not free_bytes then
+                return nil, nil
+              end
+              return 16 * 1024 * 1024, free_bytes
+            end
+            local seen_income, finish_res
+            mock_dropbox_api.download_dest = nil
+            SyncService.sync(
+              server,
+              db_path,
+              function(_, _, income)
+                seen_income = income
+                return nil
+              end,
+              true,
+              function(res)
+                finish_res = res
+              end
+            )
+            mock_network_mgr.cb()
+            assert.is_nil(finish_res)
+            assert.are.equal(db_path .. ".temp", mock_dropbox_api.download_dest)
+            assert.are.equal(db_path .. ".temp", seen_income)
+          end
+        end
+      )
+
+      it(
+        "uses boundary-safe tmp matching and settings dir fallback when file_path is inside tmp_dir",
+        function()
+          mock_ffiutil.df = function()
+            return 16 * 1024 * 1024, 1024 * 1024
+          end
+          package.loaded["datastorage"].getTmpDir = function()
+            return "/tmp/"
+          end
+          package.loaded["datastorage"].getSettingsDir = function()
+            return "/mnt/us/koreader/settings"
+          end
+
+          -- Sibling prefix /tmp2/... must use /tmp2/book.db.temp directly rather than settings dir.
+          local seen_sibling
+          SyncService.sync(server, "/tmp2/book.db", function(_, _, income)
+            seen_sibling = income
+            return nil
+          end, true)
+          mock_network_mgr.cb()
+          assert.are.equal("/tmp2/book.db.temp", seen_sibling)
+
+          -- File actually inside /tmp resolves fallback to persistent settings dir.
+          local seen_anno
+          SyncService.sync(server, "/tmp/anno.json", function(_, _, income)
+            seen_anno = income
+            return nil
+          end, true)
+          mock_network_mgr.cb()
+          assert.are.equal(
+            "/mnt/us/koreader/settings/anno.json.temp",
+            seen_anno
+          )
+        end
+      )
+
+      it(
+        "retries download in persistent storage on ENOSPC, preserves fallback across 412 retries, and stops if persistent storage is also full",
+        function()
+          local attempts = {}
+          local fail_all = false
+          mock_dropbox_api.downloadFile = function(self, _, _, dest)
+            table.insert(attempts, dest)
+            if #attempts == 1 or fail_all then
+              return "No space left on device"
+            end
+            return 200, "etag_" .. #attempts
+          end
+          mock_dropbox_api.upload_code_list = { 412, 200 }
+
+          local seen_incomes = {}
+          local finish_res
+          SyncService.sync(
+            server,
+            "/persistent/stats.sqlite3",
+            function(_, _, income)
+              table.insert(seen_incomes, income)
+              return true
+            end,
+            true,
+            function(res)
+              finish_res = res
+            end
+          )
+          mock_network_mgr.cb()
+
+          assert.is_true(finish_res)
+          assert.are.same({
+            "/tmp/stats.sqlite3.temp",
+            "/persistent/stats.sqlite3.temp",
+            "/persistent/stats.sqlite3.temp",
+          }, attempts)
+          assert.are.same({
+            "/persistent/stats.sqlite3.temp",
+            "/persistent/stats.sqlite3.temp",
+          }, seen_incomes)
+
+          -- Reactive fallback does not loop endlessly if persistent write also fails with ENOSPC.
+          attempts = {}
+          fail_all = true
+          local fail_res
+          SyncService.sync(
+            server,
+            "/persistent/stats.sqlite3",
+            function()
+              return true
+            end,
+            false,
+            function(res)
+              fail_res = res
+            end
+          )
+          mock_network_mgr.cb()
+          assert.is_false(fail_res)
+          assert.are.same({
+            "/tmp/stats.sqlite3.temp",
+            "/persistent/stats.sqlite3.temp",
+          }, attempts)
+          assert.truthy(mock_uimanager.shown_widget)
+        end
+      )
+
+      it(
+        "relocates downloaded tmp file to persistent storage when post-download headroom is low and aborts if copyFile fails",
+        function()
+          local lfs = require("libs/libkoreader-lfs")
+          local base = os.tmpname()
+          original_os_remove(base)
+          assert(lfs.mkdir(base))
+          local tmp_dir = base .. "/tmp"
+          local persist_dir = base .. "/persist"
+          assert(lfs.mkdir(tmp_dir))
+          assert(lfs.mkdir(persist_dir))
+          finally(function()
+            os.execute(string.format("rm -rf %q", base))
+          end)
+
+          package.loaded["datastorage"].getTmpDir = function()
+            return tmp_dir
+          end
+          local df_calls = 0
+          mock_ffiutil.df = function()
+            df_calls = df_calls + 1
+            if df_calls == 1 then
+              return 16 * 1024 * 1024, 5 * 1024 * 1024
+            end
+            return 16 * 1024 * 1024, 3 * 1024 * 1024
+          end
+          mock_dropbox_api.downloadFile = function(_, _, _, dest)
+            local fh = assert(io.open(dest, "wb"))
+            fh:write(string.rep("a", 2 * 1024 * 1024))
+            fh:close()
+            return 200, "etag1"
+          end
+
+          local db_path = persist_dir .. "/vocab.sqlite3"
+          local seen_income, finish_res
+          SyncService.sync(
+            server,
+            db_path,
+            function(_, _, income)
+              seen_income = income
+              return nil
+            end,
+            true,
+            function(res)
+              finish_res = res
+            end
+          )
+          mock_network_mgr.cb()
+
+          assert.is_nil(finish_res)
+          assert.is_true(mock_ffiutil.copyFile_called)
+          assert.are.equal(tmp_dir .. "/vocab.sqlite3.temp", mock_ffiutil.copy_src)
+          assert.are.equal(db_path .. ".temp", mock_ffiutil.copy_dest)
+          assert.are.equal(db_path .. ".temp", seen_income)
+
+          -- If copyFile fails during post-download relocate, abort without calling sync_cb and clean both paths.
+          df_calls = 0
+          mock_ffiutil.copyFile = function()
+            return "disk full"
+          end
+          local cb_called = false
+          local relocate_fail_res
+          mock_os.removed_files = {}
+          SyncService.sync(
+            server,
+            db_path,
+            function()
+              cb_called = true
+              return true
+            end,
+            false,
+            function(res)
+              relocate_fail_res = res
+            end
+          )
+          mock_network_mgr.cb()
+
+          assert.is_false(cb_called)
+          assert.is_false(relocate_fail_res)
+          assert.truthy(mock_uimanager.shown_widget)
+          local saw_fallback_rm = false
+          local saw_tmp_rm = false
+          for _, p in ipairs(mock_os.removed_files) do
+            if p == db_path .. ".temp" then
+              saw_fallback_rm = true
+            elseif p == tmp_dir .. "/vocab.sqlite3.temp" then
+              saw_tmp_rm = true
+            end
+          end
+          assert.is_true(saw_fallback_rm)
+          assert.is_true(saw_tmp_rm)
         end
       )
     end)

@@ -9,15 +9,48 @@ local Screen = require("device").screen
 local UIManager = require("ui/uimanager")
 local ffiutil = require("ffi/util")
 local lfs = require("libs/libkoreader-lfs")
+local logger = require("logger")
 local util = require("util")
 
 local gettext = require("gettext")
+
+local TMP_MIN_HEADROOM = 4 * 1024 * 1024
 
 local server_types = {
   dropbox = gettext("Dropbox"),
   webdav = gettext("WebDAV"),
 }
 local indent = ""
+
+local function isPathInDir(path, dir)
+  local norm = dir:gsub("/+$", "")
+  return path == norm or util.stringStartsWith(path, norm .. "/")
+end
+
+local function resolvePersistentTempPath(file_path, file_name, tmp_dir)
+  local candidate
+  if not isPathInDir(file_path, tmp_dir) then
+    candidate = file_path .. ".temp"
+  else
+    local settings_dir = DataStorage:getSettingsDir()
+    if settings_dir and not isPathInDir(settings_dir, tmp_dir) then
+      candidate = settings_dir .. "/" .. file_name .. ".temp"
+    end
+  end
+  if candidate and not isPathInDir(candidate, tmp_dir) then
+    return candidate
+  end
+  return nil
+end
+
+local function isNoSpaceError(code_response)
+  if type(code_response) ~= "string" then
+    return false
+  end
+  local lower = code_response:lower()
+  return lower:find("no space", 1, true) ~= nil
+    or lower:find("disk quota", 1, true) ~= nil
+end
 
 local SyncService = Menu:extend({
   no_title = false,
@@ -177,11 +210,34 @@ function SyncService.sync(server, file_path, sync_cb, is_silent, finish_cb)
       return false
     end
     local file_name = ffiutil.basename(file_path)
-    local income_file_path = tmp_dir .. "/" .. file_name .. ".temp" -- file downloaded from server
     local cached_file_path = file_path .. ".sync" -- file uploaded to server last time
     if server.type ~= "dropbox" and server.type ~= "webdav" then
       show_msg(gettext("Wrong server type."))
       return false
+    end
+    local fallback_path =
+      resolvePersistentTempPath(file_path, file_name, tmp_dir)
+    local income_file_path = tmp_dir .. "/" .. file_name .. ".temp" -- file downloaded from server
+    local using_tmp = true
+    if fallback_path then
+      local _, tmp_free = ffiutil.df(tmp_dir)
+      if
+        not tmp_free
+        or tmp_free
+          < math.max(
+              lfs.attributes(file_path, "size") or 0,
+              lfs.attributes(cached_file_path, "size") or 0
+            )
+            * 2
+            + TMP_MIN_HEADROOM
+      then
+        logger.warn(
+          "SyncService: insufficient space in tmp dir, using persistent fallback:",
+          fallback_path
+        )
+        income_file_path = fallback_path
+        using_tmp = false
+      end
     end
     local code_response = 412 -- If-Match header failed
     local etag
@@ -195,22 +251,33 @@ function SyncService.sync(server, file_path, sync_cb, is_silent, finish_cb)
     then
       token = api:getAccessToken(server.password, server.address)
     end
-    while code_response == 412 do
+    local function downloadToIncome()
       os.remove(income_file_path)
       if server.type == "dropbox" then
         local url_base = server.url:sub(-1) == "/" and server.url
           or server.url .. "/"
-        code_response, etag =
-          api:downloadFile(url_base .. file_name, token, income_file_path)
-      elseif server.type == "webdav" then
+        return api:downloadFile(url_base .. file_name, token, income_file_path)
+      else
         local path = api:getJoinedPath(server.address, server.url)
-        path = api:getJoinedPath(path, file_name)
-        code_response, etag = api:downloadFile(
-          path,
+        return api:downloadFile(
+          api:getJoinedPath(path, file_name),
           server.username,
           server.password,
           income_file_path
         )
+      end
+    end
+    while code_response == 412 do
+      code_response, etag = downloadToIncome()
+      if using_tmp and fallback_path and isNoSpaceError(code_response) then
+        logger.warn(
+          "SyncService: download hit low space in tmp dir, retrying in persistent storage:",
+          fallback_path
+        )
+        os.remove(income_file_path)
+        income_file_path = fallback_path
+        using_tmp = false
+        code_response, etag = downloadToIncome()
       end
       if
         code_response ~= 200
@@ -220,6 +287,27 @@ function SyncService.sync(server, file_path, sync_cb, is_silent, finish_cb)
         os.remove(income_file_path)
         show_msg()
         return false
+      end
+      if using_tmp and fallback_path and code_response == 200 then
+        local dl_size = lfs.attributes(income_file_path, "size") or 0
+        if dl_size > 0 then
+          local _, free_after = ffiutil.df(tmp_dir)
+          if not free_after or free_after < dl_size + TMP_MIN_HEADROOM then
+            logger.warn(
+              "SyncService: relocating downloaded file to persistent storage for merge:",
+              fallback_path
+            )
+            if ffiutil.copyFile(income_file_path, fallback_path) ~= nil then
+              os.remove(fallback_path)
+              os.remove(income_file_path)
+              show_msg()
+              return false
+            end
+            os.remove(income_file_path)
+            income_file_path = fallback_path
+            using_tmp = false
+          end
+        end
       end
       local ok, cb_return = pcall(
         sync_cb,
@@ -231,7 +319,7 @@ function SyncService.sync(server, file_path, sync_cb, is_silent, finish_cb)
       if not ok then
         os.remove(income_file_path)
         show_msg()
-        require("logger").err("sync service callback failed:", cb_return)
+        logger.err("sync service callback failed:", cb_return)
         return false
       end
       if not cb_return then
