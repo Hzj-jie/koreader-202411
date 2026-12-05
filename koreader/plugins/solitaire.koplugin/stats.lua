@@ -45,24 +45,13 @@ end
 
 function Stats:load()
   local ok, settings = pcall(LuaSettings.open, LuaSettings, self.stats_path)
-  if ok and settings then
-    local data = settings:readTable("stats")
-    if data then
-      local defaults = self:getDefaults()
-      for k, v in pairs(defaults) do
-        self[k] = data[k] or v
-      end
-      if type(self.leaderboard) ~= "table" then
-        self.leaderboard = {}
-      end
-      self.max_leaderboard = defaults.max_leaderboard
-      return
-    end
-  end
   local defaults = self:getDefaults()
-  for k, v in pairs(defaults) do
-    self[k] = v
+  local raw_data = ok and settings and settings:readTable("stats") or nil
+  local data = LuaSettings.checkSchema(raw_data, defaults)
+  for k in pairs(defaults) do
+    self[k] = data[k]
   end
+  self.max_leaderboard = defaults.max_leaderboard
 end
 
 function Stats:save()

@@ -1412,6 +1412,67 @@ describe("Readerfooter module", function()
   )
 
   it(
+    "validates and repairs corrupted footer settings via LuaSettings.checkSchema",
+    function()
+      local sample_epub = footer_sample_epub
+      local function openFooterWith(raw_footer)
+        purgeDir(DocSettings:open(sample_epub).candidates[1].dir)
+        os.remove(DocSettings:getHistoryPath(sample_epub))
+        if raw_footer == nil then
+          G_reader_settings:delete("footer")
+        else
+          G_reader_settings:save("footer", raw_footer)
+        end
+        local readerui = ReaderUI:new({
+          dimen = Screen:getSize(),
+          document = DocumentRegistry:openDocument(sample_epub),
+        })
+        local settings = readerui.view.footer.settings
+        readerui:onExit()
+        readerui:onClose()
+        return settings
+      end
+
+      -- First run: populates missing schema without aliasing default_settings.
+      local fresh = openFooterWith(nil)
+      assert.is_false(fresh.disable_progress_bar)
+      if ReaderFooter.default_settings then
+        assert.are_not.equal(ReaderFooter.default_settings, fresh)
+      end
+
+      -- Non-table container falls back to valid schema defaults.
+      local repaired_container = openFooterWith("corrupt")
+      assert.are.equal(
+        G_defaults:read("DMINIBAR_CONTAINER_HEIGHT"),
+        repaired_container.container_height
+      )
+
+      -- Corrupted scalar, NaN, and non-table order are repaired while preserving valid & extra keys.
+      local repaired = openFooterWith({
+        disable_progress_bar = "bad",
+        container_height = 0 / 0,
+        time = false,
+        order = 123,
+        custom_key = "keep",
+      })
+      assert.is_false(repaired.disable_progress_bar)
+      assert.are.equal(
+        G_defaults:read("DMINIBAR_CONTAINER_HEIGHT"),
+        repaired.container_height
+      )
+      assert.is_false(repaired.time)
+      assert.is_nil(repaired.order)
+      assert.are.equal("keep", repaired.custom_key)
+
+      -- Valid order table is preserved.
+      local with_order = openFooterWith({
+        order = { [0] = "off", "time" },
+      })
+      assert.are.same({ [0] = "off", "time" }, with_order.order)
+    end
+  )
+
+  it(
     "omits wifi_status from footer text and menu when Device:hasNetwork() is false",
     function()
       local Device = require("device")

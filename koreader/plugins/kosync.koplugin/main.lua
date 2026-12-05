@@ -70,7 +70,7 @@ function KOSync:init()
   self.pull_timestamp = 0
   self.last_page_turn_timestamp = 0
 
-  self.settings = G_reader_settings:readTableRef("kosync", {
+  self.settings = G_reader_settings:readTableRefAndCheck("kosync", {
     custom_server = nil,
     username = nil,
     userkey = nil,

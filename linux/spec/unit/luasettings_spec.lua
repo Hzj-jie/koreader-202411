@@ -227,4 +227,257 @@ describe("luasettings module", function()
     Settings:save("tbl_prune", {}, {})
     assert.is_true(Settings:hasNot("tbl_prune"))
   end)
+
+  describe("checkSchema", function()
+    local LuaSettings
+    local logger
+
+    setup(function()
+      LuaSettings = require("frontend/luasettings")
+      logger = require("logger")
+    end)
+
+    it("fills missing keys silently and preserves valid values and extra keys", function()
+      local warn_stub = stub(logger, "warn")
+      finally(function()
+        warn_stub:revert()
+      end)
+
+      local sample = {
+        flag = true,
+        count = 10,
+        label = "default",
+        nested = {
+          enabled = false,
+          ratio = 1.5,
+        },
+        dynamic_map = {},
+      }
+      local nested_ref = {
+        enabled = true,
+        extra_nested = "stay",
+      }
+      local dynamic_ref = {
+        custom_a = true,
+        [1] = "entry",
+      }
+      local dest = {
+        flag = false,
+        count = 0,
+        extra_top = { keep = 42 },
+        nested = nested_ref,
+        dynamic_map = dynamic_ref,
+      }
+
+      local ret, extra_ret = LuaSettings.checkSchema(dest, sample)
+      assert.are.equal(dest, ret)
+      assert.is_nil(extra_ret)
+      assert.are.equal(1, select("#", LuaSettings.checkSchema(dest, sample)))
+      assert.are.equal(false, dest.flag)
+      assert.are.equal(0, dest.count)
+      assert.are.equal("default", dest.label)
+      assert.are.same({ keep = 42 }, dest.extra_top)
+      assert.are.equal(nested_ref, dest.nested)
+      assert.are.equal(true, dest.nested.enabled)
+      assert.are.equal(1.5, dest.nested.ratio)
+      assert.are.equal("stay", dest.nested.extra_nested)
+      assert.are.equal(dynamic_ref, dest.dynamic_map)
+      assert.are.same({ custom_a = true, [1] = "entry" }, dest.dynamic_map)
+      assert.stub(warn_stub).was_not_called()
+    end)
+
+    it("resets mismatched types and non-finite numbers while warning", function()
+      local warn_stub = stub(logger, "warn")
+      finally(function()
+        warn_stub:revert()
+      end)
+
+      local sample = {
+        flag = false,
+        count = 3,
+        name = "ok",
+        nested = { n = 7, list = {} },
+      }
+      local dest = {
+        flag = "yes",
+        count = 0 / 0,
+        name = 99,
+        nested = { n = math.huge, list = "bad" },
+      }
+
+      LuaSettings.checkSchema(dest, sample)
+      assert.are.equal(false, dest.flag)
+      assert.are.equal(3, dest.count)
+      assert.are.equal("ok", dest.name)
+      assert.are.equal(7, dest.nested.n)
+      assert.are.same({}, dest.nested.list)
+      assert.are_not.equal(sample.nested.list, dest.nested.list)
+
+      local inf_dest = { count = -math.huge }
+      LuaSettings.checkSchema(inf_dest, sample)
+      assert.are.equal(3, inf_dest.count)
+      assert.stub(warn_stub).was_called(6)
+    end)
+
+    it("handles nil and non-table dest without aliasing sample or breaking default save pruning", function()
+      local warn_stub = stub(logger, "warn")
+      local DataStorage = require("datastorage")
+      local test_file = DataStorage:getSettingsDir() .. "/checkschema_save_test.lua"
+      finally(function()
+        warn_stub:revert()
+        os.remove(test_file)
+      end)
+
+      local sample = {
+        enabled = false,
+        text = "abc",
+        sub = { a = 1, deep = { b = true } },
+      }
+
+      local from_nil = LuaSettings.checkSchema(nil, sample)
+      assert.stub(warn_stub).was_not_called()
+      assert.are.same(sample, from_nil)
+      assert.are_not.equal(sample, from_nil)
+      assert.are_not.equal(sample.sub, from_nil.sub)
+      assert.are_not.equal(sample.sub.deep, from_nil.sub.deep)
+
+      from_nil.sub.deep.b = false
+      assert.is_true(sample.sub.deep.b)
+
+      local settings = LuaSettings:open(test_file)
+      local fresh = LuaSettings.checkSchema(settings:readTableRef("cfg"), sample)
+      settings:save("cfg", fresh, sample)
+      assert.is_true(settings:hasNot("cfg"))
+
+      local from_bad = LuaSettings.checkSchema("corrupted", sample)
+      assert.stub(warn_stub).was_called(1)
+      assert.are.same(sample, from_bad)
+      assert.are_not.equal(sample.sub, from_bad.sub)
+    end)
+
+    it("terminates on cyclic dest and asserts invalid sample schemas", function()
+      local cyclic = {}
+      cyclic.sub = cyclic
+
+      local sample = { sub = { a = 1 } }
+      local ret = LuaSettings.checkSchema(cyclic, sample)
+      assert.are.equal(cyclic, ret)
+      assert.are.equal(1, cyclic.a)
+
+      assert.has_error(function()
+        LuaSettings.checkSchema({}, nil)
+      end)
+      assert.has_error(function()
+        LuaSettings.checkSchema({}, "not-a-table")
+      end)
+      assert.has_error(function()
+        LuaSettings.checkSchema(nil, { sub = { bad = 0 / 0 } })
+      end)
+      assert.has_error(function()
+        LuaSettings.checkSchema({}, { inf = math.huge })
+      end)
+      assert.has_error(function()
+        LuaSettings.checkSchema({}, { neg_inf = -math.huge })
+      end)
+    end)
+  end)
+
+  describe("readTableRefAndCheck", function()
+    local LuaSettings
+    local logger
+
+    setup(function()
+      LuaSettings = require("frontend/luasettings")
+      logger = require("logger")
+    end)
+
+    it("initializes missing key as live ref without aliasing sample and supports save pruning", function()
+      local warn_stub = stub(logger, "warn")
+      finally(function()
+        warn_stub:revert()
+        Settings:delete("rt_cfg")
+      end)
+
+      local sample = {
+        enabled = false,
+        nested = { ratio = 1.5, items = {} },
+      }
+
+      Settings:delete("rt_cfg")
+      local cfg = Settings:readTableRefAndCheck("rt_cfg", sample)
+      assert.stub(warn_stub).was_not_called()
+      assert.are.same(sample, cfg)
+      assert.are.equal(Settings:readTableRef("rt_cfg"), cfg)
+      assert.are_not.equal(sample, cfg)
+      assert.are_not.equal(sample.nested, cfg.nested)
+      assert.are_not.equal(sample.nested.items, cfg.nested.items)
+
+      cfg.enabled = true
+      cfg.nested.ratio = 2.5
+      cfg.extra = "keep"
+      assert.is_true(Settings:readTableRef("rt_cfg").enabled)
+      assert.are.equal(2.5, Settings:readTableRef("rt_cfg").nested.ratio)
+      assert.are.equal("keep", Settings:readTableRef("rt_cfg").extra)
+      assert.is_false(sample.enabled)
+      assert.are.equal(1.5, sample.nested.ratio)
+
+      Settings:delete("rt_cfg")
+      local fresh = Settings:readTableRefAndCheck("rt_cfg", sample)
+      Settings:save("rt_cfg", fresh, sample)
+      assert.is_true(Settings:hasNot("rt_cfg"))
+    end)
+
+    it("recovers corrupted non-table entry with a single warning and repairs invalid fields in place", function()
+      local warn_stub = stub(logger, "warn")
+      finally(function()
+        warn_stub:revert()
+        Settings:delete("rt_corrupt")
+        Settings:delete("rt_partial")
+      end)
+
+      local sample = {
+        enabled = false,
+        nested = { ratio = 1.5 },
+      }
+
+      Settings:save("rt_corrupt", "not-a-table")
+      local recovered = Settings:readTableRefAndCheck("rt_corrupt", sample)
+      assert.stub(warn_stub).was_called(1)
+      assert.are.same(sample, recovered)
+      assert.are.equal(Settings:readTableRef("rt_corrupt"), recovered)
+      assert.are_not.equal(sample, recovered)
+      assert.are_not.equal(sample.nested, recovered.nested)
+
+      local existing_nested = { ratio = 0 / 0, extra = "stay" }
+      Settings:save("rt_partial", {
+        enabled = "bad",
+        nested = existing_nested,
+        keep_top = 42,
+      })
+      local repaired = Settings:readTableRefAndCheck("rt_partial", sample)
+      assert.stub(warn_stub).was_called(3)
+      assert.is_false(repaired.enabled)
+      assert.are.equal(existing_nested, repaired.nested)
+      assert.are.equal(1.5, repaired.nested.ratio)
+      assert.are.equal("stay", repaired.nested.extra)
+      assert.are.equal(42, repaired.keep_top)
+    end)
+
+    it("asserts invalid sample schemas and works on inherited subclasses", function()
+      local DocSettings = require("docsettings")
+      local sub = DocSettings:extend({ data = {} })
+      local stats = sub:readTableRefAndCheck("stats", { performance_in_pages = {} })
+      assert.are.same({ performance_in_pages = {} }, stats)
+      assert.are.equal(sub.data.stats, stats)
+
+      assert.has_error(function()
+        Settings:readTableRefAndCheck("rt_bad_sample", "not-a-table")
+      end)
+      assert.has_error(function()
+        Settings:readTableRefAndCheck("rt_nan_sample", { n = 0 / 0 })
+      end)
+      Settings:delete("rt_bad_sample")
+      Settings:delete("rt_nan_sample")
+    end)
+  end)
 end)

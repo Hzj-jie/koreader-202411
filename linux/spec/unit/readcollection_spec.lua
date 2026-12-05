@@ -422,7 +422,10 @@ describe("ReadCollection module", function()
       local rc_mixed = reload_with(
         "return {\n"
           .. "  favorites = { settings = 'bad' },\n"
-          .. '  bad_coll = "not-a-table",\n'
+          .. "  bad_coll = \"not-a-table\",\n"
+          .. "  nan_coll = { settings = { order = 0 / 0 } },\n"
+          .. "  inf_coll = { settings = { order = 1 / 0 } },\n"
+          .. "  ninf_coll = { settings = { order = -1 / 0 } },\n"
           .. "  [42] = { { file = "
           .. string.format("%q", valid_real)
           .. ", order = 1 } },\n"
@@ -441,6 +444,9 @@ describe("ReadCollection module", function()
       assert.is_nil(rc_mixed.coll["bad_coll"])
       assert.is_nil(rc_mixed.coll[42])
       assert.are.equal(1, rc_mixed.coll_order["favorites"])
+      assert.are.equal(1, rc_mixed.coll_order["nan_coll"])
+      assert.are.equal(1, rc_mixed.coll_order["inf_coll"])
+      assert.are.equal(1, rc_mixed.coll_order["ninf_coll"])
       assert.are.equal(1, rc_mixed.coll_order["good_coll"])
       assert.are.equal(2, rc_mixed:getCollectionMaxOrder("good_coll"))
       local ordered = rc_mixed:getOrderedCollection("good_coll")

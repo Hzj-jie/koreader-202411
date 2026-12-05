@@ -18,6 +18,7 @@ describe("Statistics plugin", function()
             end
             return default
           end,
+          readTableRefAndCheck = require("luasettings").readTableRefAndCheck,
           read = function(_, key)
             if key == "partial_md5_checksum" then
               return opts.doc_md5 or "dummy_md5"

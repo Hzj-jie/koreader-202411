@@ -30,17 +30,35 @@ local AutoStandby = WidgetContainer:extend({
 
 function AutoStandby:init()
   logger.dbg("AutoStandby:init() instance=", tostring(self))
-  if not self.settings:has("filter") then
+  local defaults = {
+    forbidden = false, -- If forbidden, standby is never allowed to occur
+    filter = 1, -- Consider input only further than this many seconds apart
+    min = 1, -- Initial delay period during which we won't standby
+    mul = 1.5, -- Multiply the delay with each subsequent input that happens, scales up to max
+    max = 30, -- Input that happens further than 30 seconds since last input one reset delay back to 'min'
+    win = 5, -- Additional time window to consider input contributing to standby delay
+    bat = 60, -- If battery is below this percent, make auto-standby aggressive again (disables scaling by mul)
+  }
+  local needs_flush = not self.settings:has("filter")
+  local prev
+  if needs_flush then
     logger.dbg("AutoStandby: No settings found, initializing defaults")
-    self.settings.data = {
-      forbidden = false, -- If forbidden, standby is never allowed to occur
-      filter = 1, -- Consider input only further than this many seconds apart
-      min = 1, -- Initial delay period during which we won't standby
-      mul = 1.5, -- Multiply the delay with each subsequent input that happens, scales up to max
-      max = 30, -- Input that happens further than 30 seconds since last input one reset delay back to 'min'
-      win = 5, -- Additional time window to consider input contributing to standby delay
-      bat = 60, -- If battery is below this percent, make auto-standby aggressive again (disables scaling by mul)
-    }
+  else
+    prev = {}
+    for k in pairs(defaults) do
+      prev[k] = self.settings.data[k]
+    end
+  end
+  self.settings.data = LuaSettings.checkSchema(self.settings.data, defaults)
+  if not needs_flush then
+    for k in pairs(defaults) do
+      if self.settings.data[k] ~= prev[k] then
+        needs_flush = true
+        break
+      end
+    end
+  end
+  if needs_flush then
     self.settings:flush()
   end
 

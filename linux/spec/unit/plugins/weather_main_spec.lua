@@ -68,6 +68,42 @@ describe("Weather main plugin module", function()
         os.remove(tmp_file)
       end
     )
+
+    it(
+      "validates and repairs corrupted weather settings via LuaSettings.checkSchema",
+      function()
+        local util = require("util")
+        local tmp_file = os.tmpname()
+        finally(function()
+          os.remove(tmp_file)
+        end)
+
+        util.writeToFile(
+          [[return {
+  ["postal_code"] = 12345,
+  ["api_key"] = {},
+  ["temp_scale"] = 99,
+  ["clock_style"] = 24,
+  ["extra_key"] = "keep",
+}
+]],
+          tmp_file
+        )
+
+        local inst = Weather:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+          settings_file = tmp_file,
+        })
+        inst:loadSettings()
+
+        assert.are.equal(inst.default_postal_code, inst.postal_code)
+        assert.are.equal(inst.default_api_key, inst.api_key)
+        assert.are.equal(inst.default_temp_scale, inst.temp_scale)
+        assert.are.equal(inst.default_clock_style, inst.clock_style)
+        assert.are.equal(inst.default_postal_code, inst.settings:read("postal_code"))
+        assert.are.equal("keep", inst.settings:read("extra_key"))
+      end
+    )
   end)
 
   describe("menu item callbacks and settings submenus", function()
