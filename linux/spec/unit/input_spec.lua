@@ -630,4 +630,67 @@ Event: time 1510346969.076908, -------------- SYN_REPORT ------------
       assert.spy(mock_uimgr.scheduleIn).was_not.called()
     end)
   end)
+
+  describe("init custom event_map loading", function()
+    it(
+      "ignores missing or corrupted event_map.lua and loads valid table",
+      function()
+        local DataStorage = require("datastorage")
+        local InputClass = require("device/input")
+        local ffiutil = require("ffi/util")
+        local util = require("util")
+        local tmp_dir = ffiutil.realpath(".") .. "/tmp_event_map_test"
+        util.makePath(tmp_dir)
+        local orig_get_settings_dir = DataStorage.getSettingsDir
+        finally(function()
+          DataStorage.getSettingsDir = orig_get_settings_dir
+          ffiutil.purgeDir(tmp_dir)
+        end)
+
+        DataStorage.getSettingsDir = function()
+          return tmp_dir
+        end
+
+        local function create_input()
+          return InputClass:new({
+            input = true,
+            device = require("device"),
+            group = { Back = {}, Dismiss = {} },
+            event_map = {},
+          })
+        end
+
+        local missing_inst = create_input()
+        assert.are.equal("IntoSS", missing_inst.event_map[10000])
+
+        local map_path = tmp_dir .. "/event_map.lua"
+        for _, payload in ipairs({
+          "",
+          "return",
+          "return nil",
+          "return 1",
+          "return true",
+          'return "invalid"',
+          "return { broken syntax",
+        }) do
+          local f = assert(io.open(map_path, "w"))
+          f:write(payload)
+          f:close()
+
+          local corrupted_inst = create_input()
+          assert.are.equal("IntoSS", corrupted_inst.event_map[10000])
+        end
+
+        local valid_f = assert(io.open(map_path, "w"))
+        valid_f:write(
+          "return { [999] = 'CustomKey', [10000] = 'CustomIntoSS' }"
+        )
+        valid_f:close()
+
+        local valid_inst = create_input()
+        assert.are.equal("CustomKey", valid_inst.event_map[999])
+        assert.are.equal("CustomIntoSS", valid_inst.event_map[10000])
+      end
+    )
+  end)
 end)
