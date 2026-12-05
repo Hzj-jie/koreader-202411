@@ -11,6 +11,7 @@ local BD = require("ui/bidi")
 local CalibreExtensions = require("plugins/calibre.koplugin/extensions")
 local CalibreSearch = require("plugins/calibre.koplugin/search")
 local CalibreWireless = require("plugins/calibre.koplugin/wireless")
+local Device = require("device")
 local Dispatcher = require("dispatcher")
 local InfoMessage = require("ui/widget/infomessage")
 local LuaSettings = require("luasettings")
@@ -104,22 +105,26 @@ function Calibre:onDispatcherRegisterActions()
     general = true,
     separator = true,
   })
-  Dispatcher:registerAction("calibre_start_connection", {
-    category = "none",
-    event = "StartWirelessConnection",
-    title = gettext("Calibre wireless connect"),
-    general = true,
-  })
-  Dispatcher:registerAction("calibre_close_connection", {
-    category = "none",
-    event = "CloseWirelessConnection",
-    title = gettext("Calibre wireless disconnect"),
-    general = true,
-  })
+  if Device:hasNetwork() then
+    Dispatcher:registerAction("calibre_start_connection", {
+      category = "none",
+      event = "StartWirelessConnection",
+      title = gettext("Calibre wireless connect"),
+      general = true,
+    })
+    Dispatcher:registerAction("calibre_close_connection", {
+      category = "none",
+      event = "CloseWirelessConnection",
+      title = gettext("Calibre wireless disconnect"),
+      general = true,
+    })
+  end
 end
 
 function Calibre:init()
-  CalibreWireless:init()
+  if Device:hasNetwork() then
+    CalibreWireless:init()
+  end
   self:onDispatcherRegisterActions()
   self.ui.menu:registerToMainMenu(self)
 end
@@ -161,6 +166,10 @@ function Calibre:addToMainMenu(menu_items)
       },
     },
   }
+  if not Device:hasNetwork() then
+    table.remove(menu_items.calibre.sub_item_table, 3)
+    table.remove(menu_items.calibre.sub_item_table, 1)
+  end
   -- insert the metadata search
   if
     G_reader_settings:isTrue("calibre_search_from_reader") or not self.ui.view
