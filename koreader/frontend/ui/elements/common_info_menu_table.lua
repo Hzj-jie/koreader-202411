@@ -13,11 +13,26 @@ local dbg = require("dbg")
 local dump = require("dump")
 local gettext = require("gettext")
 local lfs = require("libs/libkoreader-lfs")
+local C_ = gettext.pgettext
 local T = FfiUtil.template
 
 local common_info = {}
 
 -- main tab
+
+if
+  not G_defaults:isTrue("DISABLE_OTA_UPDATE")
+  and Device:hasNetwork()
+  and (Device:isKindle() or Device:isKobo())
+then
+  assert(lfs.attributes("./ko_update.sh", "mode") == "file")
+  common_info.ota_update = {
+    text = C_("Application update | Menu", "Update"),
+    callback = function()
+      require("ui/updater"):update()
+    end,
+  }
+end
 
 common_info.help = {
   text = gettext("Help"),

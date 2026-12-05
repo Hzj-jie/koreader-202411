@@ -3,6 +3,7 @@ local ButtonDialog = require("ui/widget/buttondialog")
 local ConfirmBox = require("ui/widget/confirmbox")
 local Device = require("device")
 local DocSettings = require("docsettings")
+local Event = require("ui/event")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
 local Menu = require("ui/widget/menu")
@@ -286,6 +287,17 @@ function FileManagerCollection:onMenuHold(item)
       filemanagerutil.genExecuteScriptButton(file, close_dialog_menu_callback),
     })
   end
+
+  self.ui:broadcastEvent(
+    Event:new(
+      "FileDialogButtonsReady",
+      buttons,
+      file,
+      true,
+      self.book_props,
+      close_dialog_callback
+    )
+  )
 
   self.collfile_dialog = ButtonDialog:new({
     title = BD.filename(item.text),

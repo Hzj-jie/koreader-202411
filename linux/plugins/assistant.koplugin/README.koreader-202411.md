@@ -1,0 +1,1 @@
+../../../koreader/plugins/assistant.koplugin/README.koreader-202411.md
