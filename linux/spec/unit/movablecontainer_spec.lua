@@ -1379,7 +1379,8 @@ describe("MovableContainer widget", function()
             setStyleTweaks = function() end,
           },
           menu = { registerToMainMenu = function() end },
-          doc_settings = {
+          doc_settings = require("luasettings"):extend({
+            data = {},
             readTableRef = function()
               return {}
             end,
@@ -1392,7 +1393,7 @@ describe("MovableContainer widget", function()
             end,
             save = function() end,
             delete = function() end,
-          },
+          }),
         }
         local tweak = ReaderStyleTweak:new({ ui = mock_ui })
         tweak:onReadSettings(mock_ui.doc_settings)
@@ -1938,7 +1939,8 @@ describe("MovableContainer widget", function()
             setStyleTweaks = function() end,
           },
           menu = { registerToMainMenu = function() end },
-          doc_settings = {
+          doc_settings = require("luasettings"):extend({
+            data = {},
             readTableRef = function()
               return {}
             end,
@@ -1951,7 +1953,7 @@ describe("MovableContainer widget", function()
             end,
             save = function() end,
             delete = function() end,
-          },
+          }),
         }
         local tweak = ReaderStyleTweak:new({ ui = tweak_mock_ui })
         tweak:onReadSettings(tweak_mock_ui.doc_settings)
