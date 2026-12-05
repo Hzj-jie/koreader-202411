@@ -195,6 +195,37 @@ describe("ScrollableContainer module", function()
     container:_scrollBy(0, 150)
     container:_scrollBy(0, -150)
   end)
+
+  it("matches VerticalScrollBar width so vertical scroll does not spawn horizontal scrollbar", function()
+    local VerticalScrollBar = require("ui/widget/verticalscrollbar")
+    finally(function()
+      Screen:setDPI(nil)
+    end)
+    Screen:setDPI(160)
+
+    local sb_w = ScrollableContainer:getScrollbarWidth()
+    assert.are.equal(
+      VerticalScrollBar.getRequiredWidth({ width = ScrollableContainer.scroll_bar_width }),
+      sb_w
+    )
+    assert.are.equal(
+      VerticalScrollBar.getRequiredWidth({ width = 10 }),
+      ScrollableContainer:getScrollbarWidth(10)
+    )
+
+    local content = createContent(200 - sb_w, 300)
+    local container = ScrollableContainer:new({
+      width = 200,
+      height = 200,
+      [1] = content,
+    })
+    container:initState()
+
+    assert.is_not_nil(container._v_scroll_bar)
+    assert.is_nil(container._h_scroll_bar)
+    assert.are.equal(0, container._max_scroll_offset_x)
+    assert.are.equal(200, container._crop_h)
+  end)
 end)
 
 
