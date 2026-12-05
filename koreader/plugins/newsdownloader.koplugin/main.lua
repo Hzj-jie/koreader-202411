@@ -92,6 +92,23 @@ local function getFeedConfigLocation()
   return download_dir, download_dir .. NewsDownloader.feed_config_file
 end
 
+local function loadFeedConfig(path)
+  local ok, feed_config = pcall(dofile, path)
+  if not ok then
+    return nil, tostring(feed_config)
+  end
+  if type(feed_config) ~= "table" then
+    return nil, "expected table, got " .. type(feed_config)
+  end
+  for i, feed in ipairs(feed_config) do
+    if type(feed) ~= "table" then
+      return nil,
+        string.format("expected table at index %d, got %s", i, type(feed))
+    end
+  end
+  return feed_config, nil
+end
+
 local triggerNextQueueItem
 
 local function backgroundSingleFeedAction()
@@ -322,13 +339,12 @@ end
 
 function NewsDownloader:syncNewsFeeds()
   self:lazyInitialization()
-  local ok, feed_config = pcall(dofile, self.feed_config_path)
-  if not ok or type(feed_config) ~= "table" then
+  local feed_config, err = loadFeedConfig(self.feed_config_path)
+  if not feed_config then
     UIManager:show(InfoMessage:new({
       text = T(
         gettext("Invalid configuration file. Detailed error message:\n%1"),
-        ok and ("expected table, got " .. type(feed_config))
-          or tostring(feed_config)
+        err
       ),
     }))
     return
@@ -467,8 +483,8 @@ function NewsDownloader.syncWhenIdle()
     return
   end
 
-  local ok, feed_config = pcall(dofile, feed_config_path)
-  if not ok or type(feed_config) ~= "table" or #feed_config == 0 then
+  local feed_config = loadFeedConfig(feed_config_path)
+  if not feed_config or #feed_config == 0 then
     return
   end
 
@@ -860,9 +876,9 @@ end
 function NewsDownloader:viewFeedList()
   local UI = require("ui/trapper")
   UI:info(gettext("Loading news feed list…"))
-  -- Protected call to see if feed config path returns a file that can be opened.
-  local ok, feed_config = pcall(dofile, self.feed_config_path)
-  if not ok or not feed_config then
+  -- Protected call to see if feed config path returns a valid feed list table.
+  local feed_config = loadFeedConfig(self.feed_config_path)
+  if not feed_config then
     local change_feed_config = UI:confirm(
       gettext("Could not open feed list. Feeds configuration file is invalid."),
       gettext("Close"),
@@ -1043,12 +1059,12 @@ function NewsDownloader:updateFeedConfig(id, key, value)
     return
   end
 
-  local ok, feed_config = pcall(dofile, self.feed_config_path)
-  if not ok or not feed_config then
+  local feed_config, err = loadFeedConfig(self.feed_config_path)
+  if not feed_config then
     UI:info(
       T(
         gettext("Invalid configuration file. Detailed error message:\n%1"),
-        feed_config
+        err
       )
     )
     return
@@ -1108,12 +1124,12 @@ function NewsDownloader:deleteFeed(id)
   local UI = require("ui/trapper")
   logger.dbg("Newsdownloader: attempting to delete feed")
   -- Check to see if we can get the config file.
-  local ok, feed_config = pcall(dofile, self.feed_config_path)
-  if not ok or not feed_config then
+  local feed_config, err = loadFeedConfig(self.feed_config_path)
+  if not feed_config then
     UI:info(
       T(
         gettext("Invalid configuration file. Detailed error message:\n%1"),
-        feed_config
+        err
       )
     )
     return
