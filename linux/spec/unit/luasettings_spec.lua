@@ -78,6 +78,51 @@ describe("luasettings module", function()
     assert.is_nil(Settings:read("test_prune"))
   end)
 
+  it("keeps same-size differing tables and drops equal or empty default tables on save", function()
+    local LuaSettings = require("frontend/luasettings")
+    local DataStorage = require("datastorage")
+    local test_file = DataStorage:getSettingsDir() .. "/test_table_default_save.lua"
+    os.remove(test_file)
+    finally(function()
+      os.remove(test_file)
+    end)
+
+    local s = LuaSettings:open(test_file)
+    s:save("margins", { 1, 2, 3, 4 }, { 0, 0, 0, 0 })
+    assert.are.same({ 1, 2, 3, 4 }, s.data.margins)
+    s:save("map", { a = 1 }, { b = 1 })
+    assert.are.same({ a = 1 }, s.data.map)
+
+    s:save("margins", { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
+    assert.is_nil(s.data.margins)
+    s:save("map", { b = 1 }, { b = 1 })
+    assert.is_nil(s.data.map)
+    s:save("empty", {}, {})
+    assert.is_nil(s.data.empty)
+  end)
+
+  it("returns stored booleans or falls back to default in isTrueOr", function()
+    finally(function()
+      Settings:delete("bool_true_or")
+    end)
+
+    Settings:save("bool_true_or", true)
+    assert.is_true(Settings:isTrueOr("bool_true_or", false))
+    assert.is_true(Settings:isTrueOr("bool_true_or", true))
+
+    Settings:save("bool_true_or", false)
+    assert.is_false(Settings:isTrueOr("bool_true_or", true))
+    assert.is_false(Settings:isTrueOr("bool_true_or", false))
+
+    Settings:save("bool_true_or", "yes")
+    assert.is_false(Settings:isTrueOr("bool_true_or", true))
+
+    Settings:delete("bool_true_or")
+    assert.is_true(Settings:isTrueOr("bool_true_or", true))
+    assert.is_false(Settings:isTrueOr("bool_true_or", false))
+    assert.is_nil(Settings:isTrueOr("bool_true_or", nil))
+  end)
+
   describe("table wrapper", function()
     setup(function()
       Settings:delete("key")
