@@ -1,19 +1,63 @@
 local ffiUtil = require("ffi/util")
+local logger = require("logger")
 local util = require("util")
 
 local Configurable = {}
 
+local function validateTable(dest, sample)
+  if type(dest) ~= "table" then
+    if dest ~= nil then
+      logger.warn("Configurable: unexpected table value type", type(dest))
+    end
+    dest = {}
+  end
+  for k, sv in pairs(sample) do
+    local sv_type = type(sv)
+    if sv_type == "table" then
+      dest[k] = validateTable(dest[k], sv)
+    else
+      local dv = dest[k]
+      local dv_type = type(dv)
+      if
+        dv_type ~= sv_type
+        or (
+          sv_type == "number"
+          and (dv ~= dv or dv == math.huge or dv == -math.huge)
+        )
+      then
+        if dv ~= nil then
+          logger.warn(
+            "Configurable: unexpected value type for key",
+            k,
+            dv_type,
+            "expected",
+            sv_type
+          )
+        end
+        dest[k] = sv
+      end
+    end
+  end
+  return dest
+end
+
 local function readOptionValue(settings, settings_key, fallback)
+  local value_type = type(fallback)
   if not settings:has(settings_key) then
+    if value_type == "table" then
+      return util.tableDeepCopy(fallback)
+    end
     return fallback
   end
-  local value_type = type(fallback)
   if value_type == "number" then
     return settings:readFloat(settings_key, fallback)
   elseif value_type == "string" then
     return settings:readStr(settings_key, fallback)
   elseif value_type == "table" then
-    return settings:readTableRef(settings_key)
+    return validateTable(
+      settings:readTableRef(settings_key, util.tableDeepCopy(fallback)),
+      fallback
+    )
   end
   assert(false)
 end

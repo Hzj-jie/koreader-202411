@@ -1889,5 +1889,79 @@ describe("KOSync plugin tests", function()
         assert.is_true(G_reader_settings:hasNot("device_id"))
       end
     )
+
+    it(
+      "sanitizes non-string credentials or custom_server and empty custom_server on init",
+      function()
+        local logger = require("logger")
+        local warn_stub = stub(logger, "warn")
+        finally(function()
+          warn_stub:revert()
+        end)
+
+        G_reader_settings:save("kosync", {
+          custom_server = 123,
+          username = {},
+          userkey = true,
+          auto_sync = false,
+        })
+        local fresh = KOSyncClass:new({
+          ui = mock_ui,
+          path = "plugins/kosync.koplugin",
+        })
+        assert.is_nil(fresh.settings.custom_server)
+        assert.is_nil(fresh.settings.username)
+        assert.is_nil(fresh.settings.userkey)
+        assert.stub(warn_stub).was_called(3)
+        local menu_items = {}
+        fresh:addToMainMenu(menu_items)
+        assert.are.equal(
+          "https://",
+          menu_items.progress_sync.sub_item_table[1].tap_input_func().input
+        )
+        fresh:onKOSyncPullProgress()
+
+        warn_stub:clear()
+        G_reader_settings:save("kosync", {
+          custom_server = {},
+          username = "alice",
+          userkey = "secret",
+        })
+        kosync:init()
+        assert.is_nil(kosync.settings.custom_server)
+        assert.are.equal("alice", kosync.settings.username)
+        assert.are.equal("secret", kosync.settings.userkey)
+        assert.stub(warn_stub).was_called(1)
+
+        warn_stub:clear()
+        G_reader_settings:save("kosync", {
+          custom_server = "",
+          username = "alice",
+          userkey = "secret",
+        })
+        local empty_server_inst = KOSyncClass:new({
+          ui = mock_ui,
+          path = "plugins/kosync.koplugin",
+        })
+        assert.is_nil(empty_server_inst.settings.custom_server)
+        empty_server_inst:onKOSyncPullProgress()
+        assert.is_nil(mock_client.custom_url)
+
+        warn_stub:clear()
+        G_reader_settings:save("kosync", {
+          custom_server = "https://sync.example.com/1",
+          username = "alice",
+          userkey = "secret",
+        })
+        kosync:init()
+        assert.are.equal(
+          "https://sync.example.com/1",
+          kosync.settings.custom_server
+        )
+        assert.are.equal("alice", kosync.settings.username)
+        assert.are.equal("secret", kosync.settings.userkey)
+        assert.stub(warn_stub).was_not_called()
+      end
+    )
   end)
 end)
