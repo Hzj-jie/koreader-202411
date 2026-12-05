@@ -284,9 +284,22 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
             true
           )
         )
+        assert.is_truthy(
+          viewer.scroll_html.html_body:find(
+            T(
+              gettext("You can tap %1 again to resend the request."),
+              gettext("Summarize")
+            ),
+            1,
+            true
+          )
+        )
         assert.is_nil(
           viewer.scroll_html.html_body:find(
-            gettext("You can tap Ask… again to resend the request."),
+            T(
+              gettext("You can tap %1 again to resend the request."),
+              gettext("Ask…")
+            ),
             1,
             true
           )
@@ -869,9 +882,22 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
             true
           )
         )
+        assert.is_truthy(
+          viewer.scroll_html.html_body:find(
+            T(
+              gettext("You can tap %1 again to resend the request."),
+              gettext("Save conversation as note")
+            ),
+            1,
+            true
+          )
+        )
         assert.is_nil(
           viewer.scroll_html.html_body:find(
-            gettext("You can tap Ask… again to resend the request."),
+            T(
+              gettext("You can tap %1 again to resend the request."),
+              gettext("Ask…")
+            ),
             1,
             true
           )
@@ -1471,11 +1497,14 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       })
       UIManager:show(viewer)
 
-      -- 1. Quick prompt failure renders error without Ask hint and leaves Ask inputbox empty.
+      -- 1. Quick prompt failure renders its own resend hint and leaves Ask inputbox empty.
       finish_cb(500, json.encode({ error = { message = "Upstream error" } }))
-      assert.is_nil(
+      assert.is_truthy(
         viewer.scroll_html.html_body:find(
-          gettext("You can tap Ask… again to resend the request."),
+          T(
+            gettext("You can tap %1 again to resend the request."),
+            gettext("Explain")
+          ),
           1,
           true
         )
@@ -1492,7 +1521,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       local d2 = top_titled_widget()
       assert.are.equal("", d2:getInputText())
 
-      -- 2. Ask error keeps raw inputbox text and displays resend hint in ResultViewer.
+      -- 2. Ask error keeps raw inputbox text and displays Ask resend hint in ResultViewer.
       local raw_draft = "  Needs retry\nline 2  "
       d2:setInputText(raw_draft)
       find_button(d2, gettext("Send")).callback()
@@ -1507,7 +1536,10 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       )
       assert.is_truthy(
         viewer.scroll_html.html_body:find(
-          gettext("You can tap Ask… again to resend the request."),
+          T(
+            gettext("You can tap %1 again to resend the request."),
+            gettext("Ask…")
+          ),
           1,
           true
         )
@@ -1526,7 +1558,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       assert.are.equal(raw_draft, d4:getInputText())
       find_button(d4, gettext("Cancel")).callback()
 
-      -- 3. Quick prompts (success & error) and summarizeAndAnnotate error neither clobber Ask draft nor show Ask hint.
+      -- 3. Quick prompts (success & error) and summarizeAndAnnotate error render their button's resend hint without touching Ask draft.
       viewer.button_table:getButtonById("quick_1").callback()
       finish_cb(
         200,
@@ -1535,24 +1567,30 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       assert.are.equal(2, #conv.turns)
       viewer.button_table:getButtonById("quick_2").callback()
       finish_cb(502, json.encode({ error = { message = "Bad gateway" } }))
-      assert.is_nil(
+      assert.is_truthy(
         viewer.scroll_html.html_body:find(
-          gettext("You can tap Ask… again to resend the request."),
+          T(
+            gettext("You can tap %1 again to resend the request."),
+            gettext("Summarize")
+          ),
           1,
           true
         )
       )
       viewer.button_table:getButtonById("annotate").callback()
       finish_cb(503, json.encode({ error = { message = "Unavailable" } }))
-      assert.is_nil(
+      assert.is_truthy(
         viewer.scroll_html.html_body:find(
-          gettext("You can tap Ask… again to resend the request."),
+          T(
+            gettext("You can tap %1 again to resend the request."),
+            gettext("Save conversation as note")
+          ),
           1,
           true
         )
       )
 
-      -- Ask still holds raw_draft; edit to "Second try" and test offline -> missing key error path.
+      -- Ask still holds raw_draft; edit to "Second try" and test offline -> missing key error path on Ask and quick prompt.
       ask_btn.callback()
       local d5 = top_titled_widget()
       assert.are.equal(raw_draft, d5:getInputText())
@@ -1565,11 +1603,27 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       queued_cb()
       assert.is_truthy(
         viewer.scroll_html.html_body:find(
-          gettext("You can tap Ask… again to resend the request."),
+          T(
+            gettext("You can tap %1 again to resend the request."),
+            gettext("Ask…")
+          ),
           1,
           true
         )
       )
+      online_mode = true
+      viewer.button_table:getButtonById("quick_2").callback()
+      assert.is_truthy(
+        viewer.scroll_html.html_body:find(
+          T(
+            gettext("You can tap %1 again to resend the request."),
+            gettext("Summarize")
+          ),
+          1,
+          true
+        )
+      )
+      online_mode = false
 
       -- Reopening Ask shows updated "Second try"; offline Cancel before firing still keeps it; resend on 200 clears draft.
       assert.is_true(Settings.writeKeyFile("OpenAI", "sk-1"))

@@ -161,14 +161,18 @@ describe("assistant.koplugin conversation", function()
       local errored_with_hint = conv:renderHtml({
         label = "What does <this> mean?",
         error = "[429] Rate limited",
-        hint = gettext("You can tap Ask… again to resend the request.")
-          .. " <retry> &",
+        hint = T(
+          gettext("You can tap %1 again to resend the request."),
+          gettext("Ask…")
+        ) .. " <retry> &",
       })
       assert.is_truthy(errored_with_hint:find('class="hint"', 1, true))
       assert.is_truthy(
         errored_with_hint:find(
-          gettext("You can tap Ask… again to resend the request.")
-            .. " &lt;retry&gt; &amp;",
+          T(
+            gettext("You can tap %1 again to resend the request."),
+            gettext("Ask…")
+          ) .. " &lt;retry&gt; &amp;",
           1,
           true
         )

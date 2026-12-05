@@ -14,6 +14,7 @@ local Request = require("plugins/assistant.koplugin/request")
 local ScrollHtmlWidget = require("ui/widget/scrollhtmlwidget")
 local Settings = require("plugins/assistant.koplugin/settings")
 local Size = require("ui/size")
+local T = require("ffi/util").template
 local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
@@ -312,7 +313,7 @@ function ResultViewer:openAskDialog()
   UIManager:show(dialog)
 end
 
-function ResultViewer:runRequest(prompt, display_label, on_reply, error_hint)
+function ResultViewer:runRequest(prompt, display_label, on_reply)
   assert(not self.closed, "cannot send on a closed ResultViewer")
   assert(not self.in_flight, "request already in flight")
 
@@ -321,7 +322,10 @@ function ResultViewer:runRequest(prompt, display_label, on_reply, error_hint)
       self.conversation:renderHtml({
         label = display_label or prompt,
         error = err_msg,
-        hint = error_hint,
+        hint = T(
+          gettext("You can tap %1 again to resend the request."),
+          display_label or gettext("Ask…")
+        ),
       }),
       target_page
     )
@@ -386,20 +390,14 @@ function ResultViewer:runRequest(prompt, display_label, on_reply, error_hint)
 end
 
 function ResultViewer:send(prompt, display_label, from_ask)
-  self:runRequest(
-    prompt,
-    display_label,
-    function(reply, thinking_page)
-      if from_ask then
-        self.ask_draft = nil
-      end
-      self.conversation:addExchange(prompt, reply, display_label)
-      self:updateContent(self.conversation:renderHtml(), thinking_page)
-      self:updateButtons()
-    end,
-    from_ask and gettext("You can tap Ask… again to resend the request.")
-      or nil
-  )
+  self:runRequest(prompt, display_label, function(reply, thinking_page)
+    if from_ask then
+      self.ask_draft = nil
+    end
+    self.conversation:addExchange(prompt, reply, display_label)
+    self:updateContent(self.conversation:renderHtml(), thinking_page)
+    self:updateButtons()
+  end)
 end
 
 function ResultViewer:summarizeAndAnnotate()
