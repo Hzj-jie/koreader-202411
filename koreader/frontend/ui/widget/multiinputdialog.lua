@@ -81,6 +81,7 @@ local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
 local InputDialog = require("ui/widget/inputdialog")
 local InputText = require("ui/widget/inputtext")
+local MovableContainer = require("ui/widget/container/movablecontainer")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local UIManager = require("ui/uimanager")
@@ -228,13 +229,24 @@ function MultiInputDialog:init()
 
   self._input_widget = self.input_fields[self.focused_field_idx]
 
+  local frame = self.dialog_frame
+  if self.is_movable then
+    self.movable = MovableContainer:new({
+      self.dialog_frame,
+    })
+    if self._moved_offset then
+      self.movable:setMovedOffset(self._moved_offset)
+    end
+    frame = self.movable
+  end
+
   self[1] = CenterContainer:new({
     dimen = Geom:new({
       w = Screen:getWidth(),
       h = Screen:getHeight() - self._input_widget:getKeyboardDimen().h,
     }),
     ignore_if_over = "height",
-    self.dialog_frame,
+    frame,
   })
 
   if self._added_widgets then
@@ -243,9 +255,7 @@ function MultiInputDialog:init()
     end
   end
 
-  self:setDirty(function()
-    return "ui", self.dialog_frame.dimen
-  end)
+  self:scheduleRepaint()
 end
 
 function MultiInputDialog:getFields()
@@ -260,9 +270,7 @@ function MultiInputDialog:onSwitchFocus(inputbox)
   -- unfocus current inputbox and close its existing keyboard
   self:_closeKeyboard()
 
-  UIManager:setDirty(nil, function()
-    return "ui", self.dialog_frame.dimen
-  end)
+  UIManager:setDirty(nil, "ui", self:dirtyRegion())
 
   -- focus new inputbox
   self._input_widget = inputbox

@@ -185,7 +185,7 @@ function ButtonDialog:init()
     -- (Comment the next line to test ScrollableContainer behaviour when things do not fit)
     max_height = row_height * fit_rows
     scrollbar_width = ScrollableContainer:getScrollbarWidth()
-    self.cropping_widget = ScrollableContainer:new({
+    self.scroll_container = ScrollableContainer:new({
       dimen = Geom:new({
         -- We'll be exceeding the provided width in this case (let's not bother
         -- ensuring it, we'd need to re-setup the ButtonTable...)
@@ -193,11 +193,12 @@ function ButtonDialog:init()
         h = max_height,
       }),
       step_scroll_grid = step_scroll_grid,
+      hide_truncated_grid_items = true,
       self.buttontable,
     })
     scontainer = VerticalGroup:new({
       VerticalSpan:new({ height = Size.padding.buttontable }),
-      self.cropping_widget,
+      self.scroll_container,
       VerticalSpan:new({ height = Size.padding.buttontable }),
     })
   end
@@ -244,23 +245,19 @@ function ButtonDialog:init()
   })
 end
 
-function ButtonDialog:getContentSize()
-  return self.movable:getSize()
-end
-
 function ButtonDialog:getButtonById(id)
   return self.buttontable:getButtonById(id)
 end
 
 function ButtonDialog:getScrolledOffset()
-  if self.cropping_widget then
-    return self.cropping_widget:getScrolledOffset()
+  if self.scroll_container then
+    return self.scroll_container:getScrolledOffset()
   end
 end
 
 function ButtonDialog:setScrolledOffset(offset_point)
-  if offset_point and self.cropping_widget then
-    return self.cropping_widget:setScrolledOffset(offset_point)
+  if offset_point and self.scroll_container then
+    return self.scroll_container:setScrolledOffset(offset_point)
   end
 end
 
@@ -303,15 +300,16 @@ function ButtonDialog:onFocusMove(args)
   local ret = FocusManager.onFocusMove(self, args)
 
   -- If we're using a ScrollableContainer, ask it to scroll to the focused item
-  if self.cropping_widget then
+  if self.scroll_container then
     local focus = self:getFocusItem()
-    if self.dimen and focus and focus.dimen then
+    local moved = self.movable:getMovedDimen()
+    if moved and focus and focus.dimen then
       local button_y_offset = focus:getSize().y
-        - self:getSize().y
+        - moved.y
         - self.top_to_content_offset
       -- NOTE: The final argument ensures we'll always keep the neighboring item visible.
       --       (i.e., the top/bottom of the scrolled view is actually the previous/next item).
-      self.cropping_widget:_scrollBy(0, button_y_offset, true)
+      self.scroll_container:scrollBy(0, button_y_offset, true)
     end
   end
 

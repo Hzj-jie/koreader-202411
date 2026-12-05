@@ -225,19 +225,30 @@ describe("ConfirmBox", function()
         timeout = 3,
       })
 
+      local set_dirty_calls = 0
+      UIManager.setDirty = function()
+        set_dirty_calls = set_dirty_calls + 1
+      end
       box:onShow()
       assert.truthy(box._timeout_func)
+      assert.are.equal(0, set_dirty_calls)
 
       box:onClose()
       assert.is_nil(box._timeout_func)
+      assert.are.equal(0, set_dirty_calls)
     end)
 
     it("should handle onExit and onTapClose", function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local bb = Blitbuffer.new(600, 800)
       local cancel_called = false
       local closed = false
       UIManager.close = function(_, widget)
         closed = true
       end
+      finally(function()
+        bb:free()
+      end)
 
       local box = ConfirmBox:new({
         text = "Tap test",
@@ -246,15 +257,26 @@ describe("ConfirmBox", function()
         end,
       })
 
-      box.movable.dimen = Geom:new({ x = 100, y = 100, w = 200, h = 200 })
+      box:paintTo(bb, 0, 0)
+      local moved = box.movable:getMovedDimen()
+      assert.are.same(box[1]:getSize(), box:getSize())
+      assert.are.same(moved, box:dirtyRegion())
 
       -- Tap inside
-      local inside_ev = { pos = Geom:new({ x = 150, y = 150, w = 1, h = 1 }) }
+      local inside_ev = {
+        pos = Geom:new({
+          x = moved.x + math.floor(moved.w / 2),
+          y = moved.y + math.floor(moved.h / 2),
+          w = 1,
+          h = 1,
+        }),
+      }
       assert.is_true(box:onTapClose(nil, inside_ev))
       assert.is_false(closed)
 
       -- Tap outside
-      local outside_ev = { pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }) }
+      local outside_ev = { pos = Geom:new({ x = 0, y = 0, w = 1, h = 1 }) }
+      assert.is_true(outside_ev.pos:notIntersectWith(moved))
       assert.is_true(box:onTapClose(nil, outside_ev))
       assert.is_true(closed)
       assert.is_true(cancel_called)

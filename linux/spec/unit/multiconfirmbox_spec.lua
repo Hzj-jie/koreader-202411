@@ -158,28 +158,54 @@ describe("MultiConfirmBox", function()
   end)
 
   describe("lifecycle and event handlers", function()
-    it("should handle onShow and onClose setting dirty regions", function()
-      local dirty_regions = {}
-      UIManager.setDirty = function(_, widget, fn)
-        if type(widget) == "function" then
-          fn = widget
-        end
-        if type(fn) == "function" then
-          local _, region = fn()
-          table.insert(dirty_regions, region)
-        end
+    it("refreshes moved dialog bounds on show and close without setDirty handlers", function()
+      local orig_schedule = UIManager.scheduleRefresh
+      local set_dirty_calls = 0
+      local scheduled = {}
+      UIManager.setDirty = function(self_uim, ...)
+        set_dirty_calls = set_dirty_calls + 1
+        return orig_setDirty(self_uim, ...)
+      end
+      UIManager.show = orig_show
+      UIManager.close = orig_close
+      UIManager.scheduleRefresh = function(self_uim, mode, region, dither)
+        table.insert(scheduled, {
+          mode = mode,
+          region = region and region:copy(),
+        })
+        return orig_schedule(self_uim, mode, region, dither)
       end
 
       local box = MultiConfirmBox:new({
         text = "Lifecycle test",
       })
-      box[1][1].dimen = Geom:new({ x = 10, y = 10, w = 200, h = 100 })
+      finally(function()
+        UIManager.scheduleRefresh = orig_schedule
+        if UIManager:isWindowWidget(box) then
+          UIManager:close(box)
+        end
+        UIManager:clearRenderStack()
+      end)
 
-      box:onShow()
-      assert.are.equal(1, #dirty_regions)
+      assert.is_nil(MultiConfirmBox.onShow)
+      assert.is_nil(MultiConfirmBox.onClose)
 
-      box:onClose()
-      assert.are.equal(2, #dirty_regions)
+      UIManager:clearRenderStack()
+      box.movable:setMovedOffset(Geom:new({ x = 0, y = -80 }))
+      UIManager:show(box)
+      UIManager:forceRepaint()
+      assert.are.equal(0, set_dirty_calls)
+      local shown_rect = box:dirtyRegion():copy()
+      assert.are.same("ui", scheduled[#scheduled].mode)
+      assert.are.same(shown_rect, scheduled[#scheduled].region)
+
+      scheduled = {}
+      box.movable:setMovedOffset(Geom:new({ x = 0, y = -120 }))
+      UIManager:close(box)
+      UIManager:_refreshScreen()
+      assert.are.equal(0, set_dirty_calls)
+      assert.are.same("ui", scheduled[#scheduled].mode)
+      assert.are.same(box:dirtyRegion(), scheduled[#scheduled].region)
     end)
 
     it("should handle onExit", function()
@@ -199,24 +225,40 @@ describe("MultiConfirmBox", function()
     it(
       "should handle onTapClose dismissing when tapped outside and ignoring inside",
       function()
+        local Blitbuffer = require("ffi/blitbuffer")
+        local bb = Blitbuffer.new(600, 800)
         local closed = false
         UIManager.close = function(_, widget)
           closed = true
         end
+        finally(function()
+          bb:free()
+        end)
 
         local box = MultiConfirmBox:new({
           text = "Tap test",
         })
 
-        box[1][1].dimen = Geom:new({ x = 100, y = 100, w = 200, h = 200 })
+        box:paintTo(bb, 0, 0)
+        local moved = box[1][1]:getMovedDimen()
+        assert.are.same(box[1]:getSize(), box:getSize())
+        assert.are.same(moved, box:dirtyRegion())
 
         -- Tap inside MovableContainer
-        local inside_ev = { pos = Geom:new({ x = 150, y = 150, w = 1, h = 1 }) }
+        local inside_ev = {
+          pos = Geom:new({
+            x = moved.x + math.floor(moved.w / 2),
+            y = moved.y + math.floor(moved.h / 2),
+            w = 1,
+            h = 1,
+          }),
+        }
         assert.is_false(box:onTapClose(nil, inside_ev))
         assert.is_false(closed)
 
         -- Tap outside MovableContainer
-        local outside_ev = { pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }) }
+        local outside_ev = { pos = Geom:new({ x = 0, y = 0, w = 1, h = 1 }) }
+        assert.is_true(outside_ev.pos:notIntersectWith(moved))
         assert.is_true(box:onTapClose(nil, outside_ev))
         assert.is_true(closed)
       end

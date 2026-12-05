@@ -118,15 +118,13 @@ function KeyboardLayoutDialog:init()
     max_radio_button_container_height
   )
 
-  -- Our scrollable container needs to be known as widget.cropping_widget in
-  -- the widget that is passed to UIManager:show() for UIManager to ensure
-  -- proper interception of inner widget self repainting/invert (mostly used
-  -- when flashing for UI feedback that we want to limit to the cropped area).
-  self.cropping_widget = ScrollableContainer:new({
+  self.scroll_container = ScrollableContainer:new({
     dimen = Geom:new({
       w = self.width,
       h = radio_button_container_height,
     }),
+    step_scroll_grid = self.radio_button_table:getStepScrollGrid(),
+    hide_truncated_grid_items = true,
     CenterContainer:new({
       dimen = Geom:new({
         w = scroll_container_inner_width,
@@ -135,6 +133,7 @@ function KeyboardLayoutDialog:init()
       self.radio_button_table,
     }),
   })
+  self.radio_button_table.scroll_container = self.scroll_container
   self.dialog_frame = FrameContainer:new({
     radius = Size.radius.window,
     bordersize = Size.border.window,
@@ -147,7 +146,7 @@ function KeyboardLayoutDialog:init()
       VerticalSpan:new({
         height = Size.span.vertical_large * 2,
       }),
-      self.cropping_widget, -- our ScrollableContainer
+      self.scroll_container, -- our ScrollableContainer
       VerticalSpan:new({
         height = Size.span.vertical_large * 2,
       }),
@@ -175,16 +174,7 @@ function KeyboardLayoutDialog:init()
   self.key_events.ExitDialog = { { Device.input.group.Back } }
 end
 
-function KeyboardLayoutDialog:onShow()
-  UIManager:setDirty(self, function()
-    return "ui", self.dialog_frame.dimen
-  end)
-end
-
 function KeyboardLayoutDialog:onClose()
-  UIManager:setDirty(nil, function()
-    return "ui", self.movable:getMovedDimen()
-  end)
   if self.parent then
     self.parent.keyboard_layout_dialog = nil
   end
@@ -197,6 +187,24 @@ function KeyboardLayoutDialog:onCloseDialog()
     return true
   end
   return false
+end
+
+function KeyboardLayoutDialog:onFocusMove(args)
+  local ret = FocusManager.onFocusMove(self, args)
+  if self.scroll_container and not self.scroll_container:unpainted() then
+    local step_grid = self.radio_button_table:getStepScrollGrid()
+    if self.selected and self.selected.y <= #step_grid then
+      local grid_row = step_grid[self.selected.y]
+      local offset_y = self.scroll_container:getScrolledOffset().y
+      if
+        grid_row.top < offset_y
+        or grid_row.bottom >= offset_y + self.scroll_container:getCropRegion().h
+      then
+        self.scroll_container:scrollBy(0, grid_row.top - offset_y, true)
+      end
+    end
+  end
+  return ret
 end
 
 return KeyboardLayoutDialog

@@ -84,4 +84,90 @@ describe("RadioButtonTable", function()
     table_widget:addHorizontalSep(true, true, true, true)
     assert.is_true(#table_widget.container > initial_count)
   end)
+
+  it(
+    "builds contiguous step_scroll_grid and skips dirty repaint on off-screen previous selection",
+    function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local Geom = require("ui/geometry")
+      local Size = require("ui/size")
+      local ScrollableContainer =
+        require("ui/widget/container/scrollablecontainer")
+      local UIManager = require("ui/uimanager")
+
+      for _, zero_sep in ipairs({ false, true }) do
+        local rows = {}
+        for i = 1, 6 do
+          table.insert(rows, { { text = "Item " .. i, provider = "p" .. i } })
+        end
+        local tbl = RadioButtonTable:new({
+          width = 300,
+          zero_sep = zero_sep,
+          radio_buttons = rows,
+        })
+        local grid = tbl:getStepScrollGrid()
+        local leading_h = (zero_sep and tbl.sep_width or 0)
+          + Size.span.vertical_default
+        assert.are.equal(6, #grid)
+        assert.are.equal(0, grid[1].top)
+        assert.is_true(grid[1].content_top > 0)
+        assert.are.equal(leading_h, grid[1].content_top)
+        assert.are.equal(tbl:getSize().h - 1, grid[#grid].bottom)
+        assert.is_true(grid[#grid].content_bottom < grid[#grid].bottom)
+        assert.are.equal(
+          grid[#grid].bottom - Size.span.vertical_default,
+          grid[#grid].content_bottom
+        )
+        for i = 1, #grid do
+          assert.are.equal(i, grid[i].row_num)
+          local row_h = tbl.radio_buttons_layout[i][1]:getSize().h
+          assert.are.equal(row_h, grid[i].content_bottom - grid[i].content_top + 1)
+          if i > 1 then
+            assert.are.equal(grid[i - 1].bottom + 1, grid[i].top)
+          end
+        end
+      end
+
+      local many = {}
+      for i = 1, 15 do
+        table.insert(many, { { text = "Lang " .. i, provider = "l" .. i } })
+      end
+      local rbt = RadioButtonTable:new({
+        width = 300,
+        radio_buttons = many,
+      })
+      local scroller = ScrollableContainer:new({
+        dimen = Geom:new({ w = 320, h = 150 }),
+        hide_truncated_grid_items = true,
+        step_scroll_grid = rbt:getStepScrollGrid(),
+        rbt,
+      })
+      rbt.scroll_container = scroller
+      local bb = Blitbuffer.new(320, 400)
+      UIManager:show(scroller)
+      finally(function()
+        UIManager:close(scroller)
+        bb:free()
+        scroller:onClose()
+      end)
+      scroller:paintTo(bb, 0, 100)
+      -- Scroll to bottom so row 1 (checked_button) is off-screen above viewport.
+      scroller:scrollToRatio(nil, 1.0)
+      scroller:paintTo(bb, 0, 100)
+
+      local dirty_targets = {}
+      local orig_setDirty = UIManager.setDirty
+      UIManager.setDirty = function(_, w)
+        table.insert(dirty_targets, w)
+      end
+      finally(function()
+        UIManager.setDirty = orig_setDirty
+      end)
+
+      local last_btn = rbt.radio_buttons_layout[15][1]
+      last_btn.callback()
+      assert.are.equal(1, #dirty_targets)
+      assert.are.equal(last_btn, dirty_targets[1])
+    end
+  )
 end)

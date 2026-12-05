@@ -264,8 +264,6 @@ function SpinWidget:update(numberpicker_value, numberpicker_value_index)
   self[1] = WidgetContainer:new({
     align = "center",
     dimen = Geom:new({
-      x = 0,
-      y = 0,
       w = self.screen_width,
       h = self.screen_height,
     }),
@@ -282,9 +280,7 @@ function SpinWidget:update(numberpicker_value, numberpicker_value_index)
     self.movable:setMovedOffset(prev_movable_offset)
   end
   self:refocusWidget()
-  self:setDirty(function()
-    return "ui", self.spin_frame.dimen
-  end)
+  self:scheduleRepaint()
 end
 
 -- This is almost the same functionality as in InputDialog, except positioning
@@ -317,21 +313,8 @@ function SpinWidget:hasMoved()
   return offset.x ~= 0 or offset.y ~= 0
 end
 
-function SpinWidget:onClose()
-  UIManager:setDirty(nil, function()
-    return "ui", self.spin_frame.dimen
-  end)
-end
-
-function SpinWidget:onShow()
-  UIManager:setDirty(self, function()
-    return "ui", self.spin_frame.dimen
-  end)
-  return true
-end
-
 function SpinWidget:onTapClose(arg, ges_ev)
-  if ges_ev.pos:notIntersectWith(self.spin_frame.dimen) then
+  if ges_ev.pos:notIntersectWith(self.movable:getMovedDimen()) then
     self:onExit()
   end
   return true

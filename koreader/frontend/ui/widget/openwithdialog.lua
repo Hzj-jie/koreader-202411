@@ -12,7 +12,6 @@ local LineWidget = require("ui/widget/linewidget")
 local MovableContainer = require("ui/widget/container/movablecontainer")
 local RadioButtonTable = require("ui/widget/radiobuttontable")
 local Size = require("ui/size")
-local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local gettext = require("gettext")
@@ -120,13 +119,6 @@ function OpenWithDialog:init()
     self.movable,
   })
   self:refocusWidget()
-end
-
-function OpenWithDialog:onClose()
-  InputDialog.onClose(self)
-  UIManager:setDirty(nil, function()
-    return "ui", self.dialog_frame.dimen
-  end)
 end
 
 return OpenWithDialog

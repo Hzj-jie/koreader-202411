@@ -41,8 +41,8 @@ function OverlapGroup:init()
 end
 
 function OverlapGroup:paintTo(bb, x, y)
-  self:mergePosition(x, y)
   local size = self:getSize()
+  self:mergePosition(x, y)
 
   for i, wget in ipairs(self) do
     local wget_size = wget:getSize()

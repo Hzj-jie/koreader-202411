@@ -449,13 +449,25 @@ describe("MovableContainer widget", function()
       })
       local container = MovableContainer:new({
         [1] = child,
-        dimen = Geom:new({ x = 50, y = 50, w = 100, h = 50 }),
       })
+      local bb = Blitbuffer.new(screen_w, screen_h)
+      finally(function()
+        bb:free()
+      end)
+
+      assert.has_error(function()
+        container:_moveBy(10, 10, false)
+      end)
+      container:paintTo(bb, 50, 50)
 
       -- Unconstrained move
       container:_moveBy(25, 35, false)
       assert.are.equal(25, container._moved_offset_x)
       assert.are.equal(35, container._moved_offset_y)
+      assert.are.equal(50, container:getSize().x)
+      assert.are.equal(50, container:getSize().y)
+      assert.are.equal(75, container:getMovedDimen().x)
+      assert.are.equal(85, container:getMovedDimen().y)
 
       -- Move with restrict_to_screen exceeding top-left
       container:_moveBy(-200, -200, true)
@@ -485,13 +497,20 @@ describe("MovableContainer widget", function()
       Widget:new({ dimen = Geom:new({ x = 100, y = 100, w = 100, h = 100 }) })
     local container = MovableContainer:new({
       [1] = inner_widget,
-      dimen = Geom:new({ x = 100, y = 100, w = 100, h = 100 }),
     })
+    local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
+    finally(function()
+      bb:free()
+    end)
+    container:paintTo(bb, 100, 100)
 
-    -- Unpainted container (dimen is nil)
+    -- Unpainted container returns nil from getMovedDimen() even after getSize() and dirtyRegion().
     local unpainted = MovableContainer:new({ [1] = inner_widget })
+    unpainted:getSize()
+    unpainted:dirtyRegion()
+    assert.is_nil(unpainted:getMovedDimen())
     assert.is_false(
-      unpainted:onMovableSwipe(nil, { pos = Geom:new({ x = 110, y = 110 }) })
+      unpainted:onMovableSwipe(nil, { pos = Geom:new({ x = 10, y = 10 }) })
     )
 
     -- Swipe outside container
@@ -529,27 +548,29 @@ describe("MovableContainer widget", function()
         Widget:new({ dimen = Geom:new({ x = 100, y = 100, w = 100, h = 100 }) })
       local container = MovableContainer:new({
         [1] = inner_widget,
-        dimen = Geom:new({ x = 100, y = 100, w = 100, h = 100 }),
       })
+      local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
+      finally(function()
+        bb:free()
+      end)
+      container:paintTo(bb, 100, 100)
 
-      -- Unpainted container returns false
+      -- Unpainted container returns false even after getSize().
       local unpainted = MovableContainer:new({ [1] = inner_widget })
+      unpainted:getSize()
       assert.is_false(
-        unpainted:onMovableTouch(nil, { pos = Geom:new({ x = 110, y = 110 }) })
+        unpainted:onMovableTouch(nil, { pos = Geom:new({ x = 10, y = 10 }) })
       )
       assert.is_false(
-        unpainted:onMovableHold(nil, { pos = Geom:new({ x = 110, y = 110 }) })
+        unpainted:onMovableHold(nil, { pos = Geom:new({ x = 10, y = 10 }) })
       )
       assert.is_false(
-        unpainted:onMovableHoldPan(
-          nil,
-          { pos = Geom:new({ x = 110, y = 110 }) }
-        )
+        unpainted:onMovableHoldPan(nil, { pos = Geom:new({ x = 10, y = 10 }) })
       )
       assert.is_false(
         unpainted:onMovableHoldRelease(
           nil,
-          { pos = Geom:new({ x = 110, y = 110 }) }
+          { pos = Geom:new({ x = 10, y = 10 }) }
         )
       )
 
@@ -633,18 +654,23 @@ describe("MovableContainer widget", function()
         Widget:new({ dimen = Geom:new({ x = 100, y = 100, w = 100, h = 100 }) })
       local container = MovableContainer:new({
         [1] = inner_widget,
-        dimen = Geom:new({ x = 100, y = 100, w = 100, h = 100 }),
       })
+      local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
+      finally(function()
+        bb:free()
+      end)
+      container:paintTo(bb, 100, 100)
 
-      -- Unpainted container returns false
+      -- Unpainted container returns false even after getSize().
       local unpainted = MovableContainer:new({ [1] = inner_widget })
+      unpainted:getSize()
       assert.is_false(
-        unpainted:onMovablePan(nil, { pos = Geom:new({ x = 110, y = 110 }) })
+        unpainted:onMovablePan(nil, { pos = Geom:new({ x = 10, y = 10 }) })
       )
       assert.is_false(
         unpainted:onMovablePanRelease(
           nil,
-          { pos = Geom:new({ x = 110, y = 110 }) }
+          { pos = Geom:new({ x = 10, y = 10 }) }
         )
       )
 
@@ -689,7 +715,11 @@ describe("MovableContainer widget", function()
       local container = MovableContainer:new({
         [1] = inner_widget,
       })
-      container.dimen = Geom:new({ x = 100, y = 100, w = 100, h = 100 })
+      local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
+      finally(function()
+        bb:free()
+      end)
+      container:paintTo(bb, 100, 100)
       container:setMovedOffset(Geom:new({ x = 200, y = 200 }))
 
       local inside_moved_pos = Geom:new({ x = 350, y = 350 })
@@ -705,7 +735,11 @@ describe("MovableContainer widget", function()
         local container = MovableContainer:new({
           [1] = inner_widget,
         })
-        container.dimen = Geom:new({ x = 100, y = 100, w = 100, h = 100 })
+        local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
+        finally(function()
+          bb:free()
+        end)
+        container:paintTo(bb, 100, 100)
         container:setMovedOffset(Geom:new({ x = 200, y = 200 }))
 
         local vacated_pos = Geom:new({ x = 150, y = 150 })
@@ -726,19 +760,31 @@ describe("MovableContainer widget", function()
     end)
 
     it(
-      "returns nil from getMovedDimen before paint and moved bounds after move",
+      "returns getMovedDimen() nil before paint, keeps getSize() unmoved, and returns moved bounds from dirtyRegion() and getMovedDimen()",
       function()
         local container = MovableContainer:new({
           [1] = Widget:new({
             dimen = Geom:new({ x = 0, y = 0, w = 100, h = 50 }),
           }),
         })
+        container:getSize()
+        container:dirtyRegion()
         assert.is_nil(container:getMovedDimen())
 
-        container.dimen = Geom:new({ x = 200, y = 300, w = 100, h = 50 })
+        local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
+        finally(function()
+          bb:free()
+        end)
+        container:paintTo(bb, 200, 300)
+        assert.is_not_nil(container:getMovedDimen())
         container:setMovedOffset(Geom:new({ x = -50, y = -150 }))
+        assert.are.same(
+          Geom:new({ x = 200, y = 300, w = 100, h = 50 }),
+          container:getSize()
+        )
         local moved = container:getMovedDimen()
         assert.are.same(Geom:new({ x = 150, y = 150, w = 100, h = 50 }), moved)
+        assert.are.same(moved, container:dirtyRegion())
 
         -- Own gesture handlers hit the moved rect and miss the old unmoved rect.
         local old_pos = {
@@ -794,10 +840,8 @@ describe("MovableContainer widget", function()
         })
         dialog:paintTo(bb, 0, 0)
 
-        local unmoved = dialog.movable.dimen
         local moved = dialog.movable:getMovedDimen()
-        assert.is_not_nil(unmoved)
-        assert.is_not_nil(moved)
+        local unmoved = dialog.movable:getSize():copy()
         assert.is_true(moved.y + moved.h < unmoved.y + unmoved.h)
 
         -- Tap on the moved dialog's own border (outside unmoved center) keeps it open.
@@ -849,7 +893,7 @@ describe("MovableContainer widget", function()
         })
         dialog:paintTo(bb, 0, 0)
 
-        local unmoved = dialog.movable.dimen
+        local unmoved = dialog.movable:getSize():copy()
         assert.is_true(dialog.movable:onMovableSwipe(nil, {
           pos = Geom:new({
             x = unmoved.x + 10,
@@ -888,7 +932,7 @@ describe("MovableContainer widget", function()
       end
     )
 
-    it("dismisses ButtonDialog on tap before first paint without error", function()
+    it("dismisses ButtonDialog on tap before first paint even after getSize without error", function()
       local closed = false
       local orig_close = UIManager.close
       UIManager.close = function()
@@ -901,7 +945,9 @@ describe("MovableContainer widget", function()
       local dialog = ButtonDialog:new({
         buttons = { { { text = "A", callback = function() end } } },
       })
-      assert.is_nil(dialog.movable.dimen)
+      dialog.movable:getSize()
+      dialog.movable:dirtyRegion()
+      assert.is_nil(dialog.movable:getMovedDimen())
       assert.is_true(dialog:onTapClose(nil, {
         pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }),
       }))
@@ -925,9 +971,12 @@ describe("MovableContainer widget", function()
         bb:free()
       end)
 
-      -- Pre-paint tap closes without crashing.
+      -- Pre-paint tap closes even if getSize() and dirtyRegion() populated dimen.
       local pre_paint = create_widget()
-      assert.is_nil(get_movable(pre_paint).dimen)
+      local pre_movable = get_movable(pre_paint)
+      pre_movable:getSize()
+      pre_movable:dirtyRegion()
+      assert.is_nil(pre_movable:getMovedDimen())
       pre_paint[tap_method](pre_paint, nil, {
         pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }),
       })
@@ -938,7 +987,7 @@ describe("MovableContainer widget", function()
       local widget = create_widget()
       widget:paintTo(bb, 0, 0)
       local movable = get_movable(widget)
-      local unmoved = movable.dimen
+      local unmoved = movable:getSize():copy()
       assert.is_true(movable:onMovableSwipe(nil, {
         pos = Geom:new({
           x = unmoved.x + 10,
@@ -1060,7 +1109,9 @@ describe("MovableContainer widget", function()
 
       -- Pre-paint tap outside css_frame closes without crashing.
       local pre_paint = createInfoWidget()
-      assert.is_nil(pre_paint.movable.dimen)
+      pre_paint.movable:getSize()
+      pre_paint.movable:dirtyRegion()
+      assert.is_nil(pre_paint.movable:getMovedDimen())
       local pre_paint_pos = Geom:new({ x = 590, y = 790, w = 1, h = 1 })
       assert.is_true(pre_paint_pos:notIntersectWith(pre_paint.css_frame.dimen))
       assert.is_true(pre_paint:onTap(nil, { pos = pre_paint_pos }))
@@ -1070,7 +1121,7 @@ describe("MovableContainer widget", function()
       closed = false
       local info = createInfoWidget()
       info:paintTo(bb, 0, 0)
-      local unmoved = info.movable.dimen
+      local unmoved = info.movable:getSize():copy()
       assert.is_true(info.movable:onMovableSwipe(nil, {
         pos = Geom:new({
           x = unmoved.x + 10,
@@ -1165,7 +1216,9 @@ describe("MovableContainer widget", function()
 
       -- Pre-paint tap closes without crashing.
       local pre_paint = createWordInfo()
-      assert.is_nil(pre_paint[1][1].dimen)
+      pre_paint[1][1]:getSize()
+      pre_paint[1][1]:dirtyRegion()
+      assert.is_nil(pre_paint[1][1]:getMovedDimen())
       assert.is_true(pre_paint:onTap(nil, {
         pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }),
       }))
@@ -1176,7 +1229,7 @@ describe("MovableContainer widget", function()
       local word_info = createWordInfo()
       word_info:paintTo(bb, 0, 0)
       local movable = word_info[1][1]
-      local unmoved = movable.dimen
+      local unmoved = movable:getSize():copy()
       assert.is_true(movable:onMovableSwipe(nil, {
         pos = Geom:new({
           x = unmoved.x + 10,
@@ -1245,14 +1298,15 @@ describe("MovableContainer widget", function()
       local movable = get_movable(widget)
       movable:setMovedOffset(Geom:new({ x = 0, y = -120 }))
 
+      scheduled = {}
       UIManager:show(widget)
       UIManager:_repaintDirtyWidgets()
-      scheduled = {}
       UIManager:_refreshScreen()
 
       local moved = movable:getMovedDimen()
+      local unmoved = movable:getSize():copy()
       assert.is_not_nil(moved)
-      assert.are_not.same(movable.dimen, moved)
+      assert.are_not.same(unmoved, moved)
       local found_show = false
       for _, call in ipairs(scheduled) do
         if
@@ -1264,7 +1318,7 @@ describe("MovableContainer widget", function()
         then
           found_show = true
         end
-        assert.are_not.same(movable.dimen, call.region)
+        assert.are_not.same(unmoved, call.region)
       end
       assert.is_true(found_show)
 
@@ -1277,7 +1331,7 @@ describe("MovableContainer widget", function()
       UIManager:_refreshScreen()
 
       local moved_close = movable:getMovedDimen()
-      assert.are_not.same(movable.dimen, moved_close)
+      assert.are_not.same(unmoved, moved_close)
       local found_close = false
       for _, call in ipairs(scheduled) do
         if
@@ -1289,7 +1343,7 @@ describe("MovableContainer widget", function()
         then
           found_close = true
         end
-        assert.are_not.same(movable.dimen, call.region)
+        assert.are_not.same(unmoved, call.region)
       end
       assert.is_true(found_close)
     end
@@ -1443,18 +1497,28 @@ describe("MovableContainer widget", function()
         UIManager:clearRenderStack()
         local movable = widget[1][1]
         movable:setMovedOffset(Geom:new({ x = 0, y = -120 }))
+        local set_dirty_spy = spy.on(UIManager, "setDirty")
+        finally(function()
+          set_dirty_spy:revert()
+        end)
         UIManager:show(widget)
+        assert.spy(set_dirty_spy).was_called_with(
+          match.is_ref(UIManager),
+          match.is_ref(widget),
+          match.is_function()
+        )
         UIManager:_repaintDirtyWidgets()
         scheduled = {}
         UIManager:_refreshScreen()
 
         local moved = movable:getMovedDimen()
+        local unmoved = movable:getSize():copy()
         local found_show = false
         for _, call in ipairs(scheduled) do
           if call.region and call.region == moved then
             found_show = true
           end
-          assert.are_not.same(movable.dimen, call.region)
+          assert.are_not.same(unmoved, call.region)
         end
         assert.is_true(found_show)
 
@@ -1471,7 +1535,7 @@ describe("MovableContainer widget", function()
           if call.region and call.region == moved_close then
             found_close = true
           end
-          assert.are_not.same(movable.dimen, call.region)
+          assert.are_not.same(unmoved, call.region)
         end
         assert.is_true(found_close)
       end
@@ -1523,12 +1587,13 @@ describe("MovableContainer widget", function()
       UIManager:_refreshScreen()
 
       local moved = movable:getMovedDimen()
+      local unmoved = movable:getSize():copy()
       local found = false
       for _, call in ipairs(scheduled) do
         if call.region and call.region == moved then
           found = true
         end
-        assert.are_not.same(movable.dimen, call.region)
+        assert.are_not.same(unmoved, call.region)
       end
       assert.is_true(found)
     end)
@@ -1578,7 +1643,8 @@ describe("MovableContainer widget", function()
         end
 
         local moved = dialog.movable:getMovedDimen()
-        assert.are_not.same(dialog.movable.dimen, moved)
+        local unmoved = dialog.movable:getSize():copy()
+        assert.are_not.same(unmoved, moved)
 
         -- scrollToRatio alpha reset
         dialog.movable.alpha = 0.7
@@ -1590,7 +1656,7 @@ describe("MovableContainer widget", function()
           if call.region and call.region == moved then
             found_ratio = true
           end
-          assert.are_not.same(dialog.movable.dimen, call.region)
+          assert.are_not.same(unmoved, call.region)
         end
         assert.is_true(found_ratio)
 
@@ -1605,7 +1671,7 @@ describe("MovableContainer widget", function()
           if call.region and call.region == moved then
             found_text = true
           end
-          assert.are_not.same(dialog.movable.dimen, call.region)
+          assert.are_not.same(unmoved, call.region)
         end
         assert.is_true(found_text)
       end
@@ -1680,8 +1746,9 @@ describe("MovableContainer widget", function()
           Trapper.current_widget.movable:setMovedOffset(
             Geom:new({ x = 0, y = -120 })
           )
+          Trapper.current_widget:paintTo(Screen.bb, 0, 0)
           UIManager:_repaintDirtyWidgets()
-          unmoved = Trapper.current_widget.movable.dimen:copy()
+          unmoved = Trapper.current_widget.movable:getSize():copy()
           assert.is_true(Trapper:info("Second status message", true))
           done = true
         end))
@@ -1691,10 +1758,303 @@ describe("MovableContainer widget", function()
 
         assert.is_true(done)
         local moved = Trapper.current_widget.movable:getMovedDimen()
+        unmoved = Trapper.current_widget.movable:getSize():copy()
         assert.are_not.same(unmoved, moved)
         assert.are.same(moved, refreshed_rect)
         assert.are_not.same(unmoved, refreshed_rect)
       end
     )
+
+    it(
+      "refreshes both vacated old rect and moved new rect across _moveBy and repaint",
+      function()
+        local CenterContainer = require("ui/widget/container/centercontainer")
+        local Screen = require("device").screen
+        local scheduled = {}
+        local orig_schedule = UIManager.scheduleRefresh
+        local movable = MovableContainer:new({
+          Widget:new({ dimen = Geom:new({ w = 120, h = 80 }) }),
+        })
+        local win = CenterContainer:new({
+          dimen = Screen:getSize(),
+          movable,
+        })
+        finally(function()
+          UIManager.scheduleRefresh = orig_schedule
+          if UIManager:isWindowWidget(win) then
+            UIManager:close(win)
+          end
+          UIManager:clearRenderStack()
+        end)
+
+        UIManager:clearRenderStack()
+        UIManager:show(win)
+        UIManager:forceRepaint()
+
+        local old_rect = movable:getSize():copy()
+        UIManager.scheduleRefresh = function(self_uim, mode, region, dither)
+          if region then
+            table.insert(scheduled, region:copy())
+          end
+          return orig_schedule(self_uim, mode, region, dither)
+        end
+
+        assert.is_true(movable:onMovableSwipe(nil, {
+          pos = Geom:new({
+            x = old_rect.x + 10,
+            y = old_rect.y + 10,
+            w = 1,
+            h = 1,
+          }),
+          direction = "north",
+          distance = 120,
+        }))
+        UIManager:forceRepaint()
+
+        local new_rect = movable:dirtyRegion()
+        assert.are.same(new_rect, movable:getMovedDimen())
+        assert.are.same(old_rect, movable:getSize())
+        assert.are.equal(old_rect.y - 120, new_rect.y)
+
+        local saw_old, saw_new = false, false
+        for _, rect in ipairs(scheduled) do
+          if rect == old_rect then
+            saw_old = true
+          end
+          if rect == new_rect then
+            saw_new = true
+          end
+        end
+        assert.is_true(saw_old)
+        assert.is_true(saw_new)
+      end
+    )
+
+    it(
+      "returns screen bounds from getSize() and movable covered bounds from dirtyRegion() across all movable dialogs",
+      function()
+        local Screen = require("device").screen
+        local ConfirmBox = require("ui/widget/confirmbox")
+        local InfoMessage = require("ui/widget/infomessage")
+        local MultiConfirmBox = require("ui/widget/multiconfirmbox")
+        local TextViewer = require("ui/widget/textviewer")
+        local OpenWithDialog = require("ui/widget/openwithdialog")
+        local KeyboardLayoutDialog = require("ui/widget/keyboardlayoutdialog")
+        local Calculator = require("plugins/calculator.koplugin/main")
+        local CalculatorSettingsDialog =
+          require("plugins/calculator.koplugin/calculatorsettingsdialog")
+        local CalculatorUnitsDialog =
+          require("plugins/calculator.koplugin/calculatorunitsdialog")
+        local CalculatorConvertDialog =
+          require("plugins/calculator.koplugin/calculatorconvertdialog")
+        local DataStorage = require("datastorage")
+        local DB = require("plugins/vocabbuilder.koplugin/db")
+        local VocabBuilder = require("plugins/vocabbuilder.koplugin/main")
+        local ReaderStyleTweak =
+          require("apps/reader/modules/readerstyletweak")
+
+        local db_location = DataStorage:getSettingsDir()
+          .. "/vocabulary_builder.sqlite3"
+        local orig_layouts = G_reader_settings:read("keyboard_layouts")
+        local orig_show = UIManager.show
+        local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
+        local builder
+        local shown_dialogs = {}
+        finally(function()
+          UIManager.show = orig_show
+          for _, d in ipairs(shown_dialogs) do
+            if d._input_widget and d._input_widget.onClose then
+              d._input_widget:onClose()
+            end
+          end
+          if
+            builder
+            and builder.widget
+            and UIManager:isWindowWidget(builder.widget)
+          then
+            UIManager:close(builder.widget)
+          end
+          if orig_layouts ~= nil then
+            G_reader_settings:save("keyboard_layouts", orig_layouts)
+          else
+            G_reader_settings:delete("keyboard_layouts")
+          end
+          os.remove(db_location)
+          UIManager:clearRenderStack()
+          bb:free()
+        end)
+
+        local confirm = ConfirmBox:new({ text = "Size check" })
+        local info = InfoMessage:new({ text = "Info check" })
+        local multi = MultiConfirmBox:new({ text = "Multi check" })
+        local tv = TextViewer:new({
+          title = "TV",
+          text = "Body",
+          width = 300,
+          height = 200,
+        })
+        local ow = OpenWithDialog:new({
+          file = "sample.epub",
+          radio_buttons = {
+            {
+              {
+                text = "Engine",
+                provider = { disable_file = false, disable_type = false },
+              },
+            },
+          },
+        })
+        table.insert(shown_dialogs, ow)
+
+        G_reader_settings:save("keyboard_layouts", { "en_US" })
+        local kld = KeyboardLayoutDialog:new({
+          parent = {
+            keyboard = {
+              lang_to_keyboard_layout = { en_US = {} },
+              getKeyboardLayout = function()
+                return "en_US"
+              end,
+            },
+          },
+          keyboard_state = {},
+        })
+
+        local calc = Calculator:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+        local calc_settings = CalculatorSettingsDialog:new({ parent = calc })
+        local calc_units = CalculatorUnitsDialog:new({
+          parent = calc,
+          units = { { "cm", 0.01 }, { "inch", 254 } },
+        })
+        local calc_conv = CalculatorConvertDialog:new({
+          formula_parser = calc.formula_parser,
+          formula_text = "1",
+        })
+
+        local tweak_mock_ui = {
+          document = {
+            info = { has_crengine = true },
+            setStyleTweaks = function() end,
+          },
+          menu = { registerToMainMenu = function() end },
+          doc_settings = {
+            readTableRef = function()
+              return {}
+            end,
+            readTable = function()
+              return {}
+            end,
+            read = function() end,
+            nilOrTrue = function()
+              return true
+            end,
+            save = function() end,
+            delete = function() end,
+          },
+        }
+        local tweak = ReaderStyleTweak:new({ ui = tweak_mock_ui })
+        tweak:onReadSettings(tweak_mock_ui.doc_settings)
+        local best_item
+        local function findTweakItem(menu_table)
+          for _, item in ipairs(menu_table) do
+            if item.tweak_id and item.hold_callback then
+              if not best_item or item.tweak_id < best_item.tweak_id then
+                best_item = item
+              end
+            elseif item.sub_item_table then
+              findTweakItem(item.sub_item_table)
+            end
+          end
+        end
+        findTweakItem(tweak.tweaks_table)
+
+        local intercepted
+        UIManager.show = function(_, w)
+          intercepted = w
+        end
+        best_item.hold_callback({})
+        local tweak_info = assert(intercepted)
+
+        os.remove(db_location)
+        DB:init()
+        DB:insertOrUpdate({
+          word = "sizecheckword",
+          book_title = "Book",
+          time = os.time() - 100,
+          due_time = os.time() - 100,
+          prev_context = "p ",
+          next_context = " n",
+          highlight = "sizecheckword",
+        })
+        builder = VocabBuilder:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+        builder:onShowVocabBuilder()
+        local vocab_item
+        for _, entry in ipairs(builder.widget.main_content) do
+          if entry.showMore then
+            vocab_item = entry
+            break
+          end
+        end
+        intercepted = nil
+        assert(vocab_item):showMore()
+        local word_info = assert(intercepted)
+        UIManager.show = orig_show
+
+        local cases = {
+          { confirm, confirm.movable },
+          { info, info.movable },
+          { multi, multi.movable },
+          { tv, tv.movable },
+          { ow, ow.movable },
+          { kld, kld.movable },
+          { calc_settings, calc_settings.movable },
+          { calc_units, calc_units.movable },
+          { calc_conv, calc_conv[1].movable },
+          { tweak_info, tweak_info.movable },
+          { word_info, word_info.movable },
+        }
+        for _, entry in ipairs(cases) do
+          local widget, movable = entry[1], entry[2]
+          assert.is_not_nil(movable)
+          assert.is_true(movable:unpainted())
+          assert.is_nil(movable:getMovedDimen())
+          widget:paintTo(bb, 0, 0)
+          assert.is_false(movable:unpainted())
+          assert.are.same(Screen:getSize(), widget:getSize())
+          assert.are.same(movable:dirtyRegion(), widget:dirtyRegion())
+          assert.are.same(movable:getMovedDimen(), widget:dirtyRegion())
+          assert.is_true(widget:dirtyRegion().w < Screen:getWidth())
+          assert.is_true(widget:dirtyRegion().h < Screen:getHeight())
+        end
+      end
+    )
+
+    it("tracks painted state via unpainted() without _is_painted", function()
+      assert.is_nil(MovableContainer._is_painted)
+      local empty = MovableContainer:new()
+      local bb = Blitbuffer.new(100, 100)
+      finally(function()
+        bb:free()
+      end)
+      empty:paintTo(bb, 10, 20)
+      assert.is_true(empty:unpainted())
+      assert.is_nil(empty:getMovedDimen())
+
+      local child = Widget:new({ dimen = Geom:new({ w = 20, h = 10 }) })
+      local movable = MovableContainer:new({ child })
+      movable:getSize()
+      assert.is_true(movable:unpainted())
+      assert.is_nil(rawget(movable, "_is_painted"))
+      movable:paintTo(bb, 10, 20)
+      assert.is_false(movable:unpainted())
+      assert.is_nil(rawget(movable, "_is_painted"))
+      assert.are.same(
+        Geom:new({ x = 10, y = 20, w = 20, h = 10 }),
+        movable:getMovedDimen()
+      )
+    end)
   end)
 end)

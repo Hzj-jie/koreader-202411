@@ -145,71 +145,6 @@ function UIManager:_widgetWindow(w)
   return window
 end
 
-function UIManager:cropping_region(widget)
-  assert(_isWidget(widget))
-  local dimen = widget:getSize()
-  assert(dimen ~= nil)
-  -- It's possible that the function is called before the paintTo call, so x or
-  -- y may not present.
-  local x, y, w, h = dimen.x, dimen.y, dimen.w, dimen.h
-
-  local window = self:_widgetWindow(widget)
-  if (not x or not y) and window then
-    -- Before the initial paintTo call, widget.dimen isn't available. In the
-    -- case, it's expected to paintTo a showParent which starts from the top
-    -- left of a window.
-    if window.widget ~= widget then
-      logger.warn(
-        "FixMe: ",
-        _widgetDebugStr(widget),
-        " is painted directly into its window without its location.",
-        " It should be painted by its parent widget first."
-      )
-    end
-    x = x or window.x
-    y = y or window.y
-  end
-
-  if not x or not y or not w or not h then
-    logger.warn(
-      "Cannot calculate cropping region of widget ",
-      _widgetDebugStr(widget),
-      " without its dimen."
-    )
-    return nil
-  end
-
-  if w == 0 and h == 0 then
-    logger.warn(
-      "FixMe: widget ",
-      _widgetDebugStr(widget),
-      " returns empty Geom."
-    )
-  end
-
-  if window then
-    -- window.x and window.y are never used, but keep the potential logic right.
-    x = x + window.x
-    y = y + window.y
-    local parent = window.widget
-    if parent and parent.cropping_widget then
-      -- The main widget parent of this subwidget has a cropping container: see
-      -- if this widget is a child of this cropping container
-      local cropping_widget = parent.cropping_widget
-      if util.arrayDfSearch(cropping_widget, widget) then
-        -- Invert only what intersects with the cropping container
-        return cropping_widget:getCropRegion():intersect(Geom:new({
-          x = x,
-          y = y,
-          w = w,
-          h = h,
-        }))
-      end
-    end
-  end
-  return Geom:new({ x = x, y = y, w = w, h = h })
-end
-
 function UIManager:init()
   self.event_handlers = {
     Power = function(input_event)
@@ -1130,9 +1065,20 @@ function UIManager:_repaintDirtyWidgets()
     local window = self._window_stack[i]
     for _, widget in ipairs(dirty_widgets[i]) do
       logger.dbg("painting widget:", _widgetDebugStr(widget))
-      local paint_region = self:cropping_region(widget)
-      assert(paint_region ~= nil)
-      widget:paintTo(Screen.bb, paint_region.x, paint_region.y)
+      if widget:unpainted() then
+        if window.widget ~= widget then
+          logger.warn(
+            "FixMe: ",
+            _widgetDebugStr(widget),
+            " is painted directly into its window without its location.",
+            " It should be painted by its parent widget first."
+          )
+        end
+        widget:paintTo(Screen.bb, window.x, window.y)
+      else
+        local dimen = widget:getSize()
+        widget:paintTo(Screen.bb, dimen.x, dimen.y)
+      end
       self:_scheduleRefreshWindowWidget(window, widget)
     end
   end
@@ -1368,12 +1314,13 @@ user interactions.
 --]]
 function UIManager:repaintWidget(widget)
   assert(_isWidget(widget))
-  assert(widget:getSize() ~= nil)
-  local paint_region = self:cropping_region(widget)
-  assert(paint_region ~= nil)
-  widget:paintTo(Screen.bb, paint_region.x, paint_region.y)
+  if widget:unpainted() then
+    return
+  end
+  local dimen = widget:getSize()
+  widget:paintTo(Screen.bb, dimen.x, dimen.y)
   -- Explicitly using "fast" to reduce the cost of showing feedbacks.
-  self:scheduleRefresh("fast", paint_region, widget.dithered)
+  self:scheduleRefresh("fast", widget:dirtyRegion(), widget.dithered)
 end
 
 --[[--
@@ -1391,10 +1338,10 @@ user interactions.
 --]]
 function UIManager:invertWidget(widget)
   assert(_isWidget(widget))
-  local invert_region = self:cropping_region(widget)
-  if invert_region == nil then
+  if widget:unpainted() then
     return
   end
+  local invert_region = widget:dirtyRegion()
 
   logger.dbg(
     "Explicit widgetInvert:",
