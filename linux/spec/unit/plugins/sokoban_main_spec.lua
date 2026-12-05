@@ -353,4 +353,21 @@ describe("Sokoban main plugin module", function()
       assert.are.equal(3, plugin.furthest_reached["Minicosmos"])
     end
   )
+
+  it("returns disabled table when Device:isTouchDevice() is false", function()
+    local Device = require("device")
+    local orig_is_touch = Device.isTouchDevice
+    local orig_loaded = package.loaded["plugins/sokoban.koplugin/main"]
+    finally(function()
+      Device.isTouchDevice = orig_is_touch
+      package.loaded["plugins/sokoban.koplugin/main"] = orig_loaded
+    end)
+
+    Device.isTouchDevice = function()
+      return false
+    end
+    package.loaded["plugins/sokoban.koplugin/main"] = nil
+    local mod = require("plugins/sokoban.koplugin/main")
+    assert.are.same({ disabled = true }, mod)
+  end)
 end)
