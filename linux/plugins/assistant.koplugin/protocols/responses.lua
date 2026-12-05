@@ -1,0 +1,1 @@
+../../../../koreader/plugins/assistant.koplugin/protocols/responses.lua

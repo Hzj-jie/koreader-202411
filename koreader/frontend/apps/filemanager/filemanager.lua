@@ -372,6 +372,17 @@ function FileManager:setupLayout()
       })
     end
 
+    file_manager:broadcastEvent(
+      Event:new(
+        "FileDialogButtonsReady",
+        buttons,
+        file,
+        is_file,
+        is_file and self.book_props or nil,
+        close_dialog_callback
+      )
+    )
+
     self.file_dialog = ButtonDialog:new({
       title = is_file and BD.filename(file:match("([^/]+)$"))
         or BD.directory(file:match("([^/]+)$")),
