@@ -358,5 +358,231 @@ describe("Weather main plugin module", function()
         )
       end
     )
+
+    local function makeForecastResponse()
+      return {
+        location = { name = "City", localtime_epoch = 1715774400 },
+        current = {
+          feelslike_c = 19,
+          feelslike_f = 66,
+          condition = { text = "Clear" },
+        },
+        forecast = {
+          forecastday = {
+            {
+              date = "2024-05-15",
+              day = {
+                avgtemp_c = 20,
+                maxtemp_c = 25,
+                mintemp_c = 15,
+                avgtemp_f = 68,
+                maxtemp_f = 77,
+                mintemp_f = 59,
+                condition = { text = "Sunny" },
+              },
+              astro = {
+                moon_phase = "Waxing",
+                moon_illumination = "50",
+                moonrise = "10:00",
+                moonset = "22:00",
+                sunrise = "06:00",
+                sunset = "20:00",
+              },
+              hour = {},
+            },
+          },
+        },
+      }
+    end
+
+    it(
+      "shows today's forecast from menu immediately before weekly forecast without back return",
+      function()
+        local FFIUtil = require("ffi/util")
+        local KeyValuePage = require("ui/widget/keyvaluepage")
+        local NetworkMgr = require("ui/network/manager")
+        local WeatherApi = require("plugins/weather.koplugin/weatherapi")
+        local gettext = require("gettext")
+        local tmp_file = os.tmpname()
+        local inst = Weather:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+          settings_file = tmp_file,
+        })
+        inst:loadSettings()
+
+        local old_run_online = NetworkMgr.runWhenOnline
+        local old_get_forecast = WeatherApi.getForecast
+        local old_show = UIManager.show
+        local old_close = UIManager.close
+        finally(function()
+          NetworkMgr.runWhenOnline = old_run_online
+          WeatherApi.getForecast = old_get_forecast
+          UIManager.show = old_show
+          UIManager.close = old_close
+          os.remove(tmp_file)
+        end)
+
+        local menu_items = {}
+        inst:addToMainMenu(menu_items)
+        local sub_items = menu_items.weather.sub_item_table_func()
+        local today_idx, weekly_idx
+        for idx, item in ipairs(sub_items) do
+          if item.text == gettext("Today's forecast") then
+            today_idx = idx
+          elseif item.text == gettext("View weather forecast") then
+            weekly_idx = idx
+          end
+        end
+        assert.is_number(today_idx)
+        assert.are.equal(today_idx + 1, weekly_idx)
+        assert.is_true(sub_items[today_idx].keep_menu_open)
+
+        local stale_kv = { title = "Stale Forecast" }
+        inst.kv = stale_kv
+        local closed_widgets = {}
+        local shown_widgets = {}
+        local fetched_api_key, fetched_days, fetched_postal
+        NetworkMgr.runWhenOnline = function(_, cb)
+          return cb()
+        end
+        WeatherApi.getForecast = function(api, days, postal_code)
+          fetched_api_key = api.api_key
+          fetched_days = days
+          fetched_postal = postal_code
+          return makeForecastResponse()
+        end
+        UIManager.close = function(_, widget)
+          table.insert(closed_widgets, widget)
+        end
+        UIManager.show = function(_, widget)
+          table.insert(shown_widgets, widget)
+        end
+
+        sub_items[today_idx].callback()
+
+        assert.are.equal(inst.default_api_key, fetched_api_key)
+        assert.are.equal(1, fetched_days)
+        assert.are.equal(inst.default_postal_code, fetched_postal)
+        assert.are.same({}, closed_widgets)
+        assert.are.equal(1, #shown_widgets)
+        assert.are.equal(KeyValuePage, getmetatable(shown_widgets[1]))
+        assert.are.equal(inst.kv, shown_widgets[1])
+        assert.is_nil(shown_widgets[1].callback_return)
+        assert.are.equal(
+          FFIUtil.template(gettext("%1 forecast"), os.date("%a", 1715774400)),
+          shown_widgets[1].title
+        )
+        assert.are.equal("Currently feels like ", shown_widgets[1].kv_pairs[1][1])
+        assert.are.equal("High of", shown_widgets[1].kv_pairs[3][1])
+        assert.are.equal(
+          gettext("Hourly forecast"),
+          shown_widgets[1].kv_pairs[#shown_widgets[1].kv_pairs][1]
+        )
+      end
+    )
+
+    it(
+      "keeps weekly forecast on 7-day fetch, handles error/false payloads, and restores active kv on drill-down return",
+      function()
+        local InfoMessage = require("ui/widget/infomessage")
+        local KeyValuePage = require("ui/widget/keyvaluepage")
+        local NetworkMgr = require("ui/network/manager")
+        local WeatherApi = require("plugins/weather.koplugin/weatherapi")
+        local gettext = require("gettext")
+        local tmp_file = os.tmpname()
+        local inst = Weather:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+          settings_file = tmp_file,
+        })
+        inst:loadSettings()
+
+        local old_run_online = NetworkMgr.runWhenOnline
+        local old_get_forecast = WeatherApi.getForecast
+        local old_show = UIManager.show
+        local old_close = UIManager.close
+        finally(function()
+          NetworkMgr.runWhenOnline = old_run_online
+          WeatherApi.getForecast = old_get_forecast
+          UIManager.show = old_show
+          UIManager.close = old_close
+          os.remove(tmp_file)
+        end)
+
+        local menu_items = {}
+        inst:addToMainMenu(menu_items)
+        local sub_items = menu_items.weather.sub_item_table_func()
+        local today_item, weekly_item
+        for _, item in ipairs(sub_items) do
+          if item.text == gettext("Today's forecast") then
+            today_item = item
+          elseif item.text == gettext("View weather forecast") then
+            weekly_item = item
+          end
+        end
+        assert.is_table(today_item)
+        assert.is_table(weekly_item)
+
+        local fetched_days
+        local mock_response = makeForecastResponse()
+        local shown_widgets = {}
+        NetworkMgr.runWhenOnline = function(_, cb)
+          return cb()
+        end
+        WeatherApi.getForecast = function(_, days)
+          fetched_days = days
+          return mock_response
+        end
+        UIManager.show = function(_, widget)
+          table.insert(shown_widgets, widget)
+        end
+        UIManager.close = function() end
+
+        weekly_item.callback()
+        assert.are.equal(7, fetched_days)
+        assert.are.equal(1, #shown_widgets)
+        local weekly_kv = shown_widgets[1]
+        assert.are.equal(KeyValuePage, getmetatable(weekly_kv))
+        assert.are.equal(inst.kv, weekly_kv)
+
+        -- Drill-down from weekly forecast closes weekly_kv and restores it on callback_return.
+        weekly_kv.kv_pairs[4].callback()
+        assert.are.equal(2, #shown_widgets)
+        local day_kv = shown_widgets[2]
+        assert.are.equal(KeyValuePage, getmetatable(day_kv))
+        assert.is_function(day_kv.callback_return)
+        day_kv.callback_return()
+        assert.are.equal(weekly_kv, shown_widgets[3])
+        assert.are.equal(weekly_kv, inst.kv)
+
+        -- Error payload shows InfoMessage without replacing inst.kv on either menu item.
+        mock_response = { error = { message = "API quota exceeded" } }
+        today_item.callback()
+        assert.are.equal(1, fetched_days)
+        assert.are.equal(4, #shown_widgets)
+        assert.are.equal(InfoMessage, getmetatable(shown_widgets[4]))
+        assert.are.equal(
+          gettext("Error: API quota exceeded"),
+          shown_widgets[4].text
+        )
+        assert.are.equal(weekly_kv, inst.kv)
+
+        weekly_item.callback()
+        assert.are.equal(7, fetched_days)
+        assert.are.equal(5, #shown_widgets)
+        assert.are.equal(InfoMessage, getmetatable(shown_widgets[5]))
+        assert.are.equal(
+          gettext("Error: API quota exceeded"),
+          shown_widgets[5].text
+        )
+        assert.are.equal(weekly_kv, inst.kv)
+
+        -- Failed request returning false opens neither InfoMessage nor forecast page.
+        mock_response = false
+        today_item.callback()
+        assert.are.equal(1, fetched_days)
+        assert.are.equal(5, #shown_widgets)
+        assert.are.equal(weekly_kv, inst.kv)
+      end
+    )
   end)
 end)

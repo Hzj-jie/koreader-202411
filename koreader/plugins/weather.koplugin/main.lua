@@ -33,7 +33,7 @@ local Weather = WidgetContainer:new({
   default_temp_scale = "C",
   default_clock_style = "12",
   composer = nil,
-  kv = {},
+  kv = nil,
 })
 
 function Weather:init()
@@ -227,33 +227,49 @@ function Weather:getSubMenuItems()
       },
     },
     {
+      text = gettext("Today's forecast"),
+      keep_menu_open = true,
+      callback = function()
+        self:_fetchForecast(1, function(result)
+          local day = result.forecast.forecastday[1]
+          day.current = result.current
+          day.location = result.location
+          self.kv = nil
+          self:forecastForDay(day)
+        end)
+      end,
+    },
+    {
       text = gettext("View weather forecast"),
       keep_menu_open = true,
       callback = function()
-        NetworkMgr:runWhenOnline(function()
-          -- Init the weather API
-          local api = WeatherApi:new({
-            api_key = self.api_key,
-          })
-          -- Fetch the forecast, may return results less than 7 days.
-          local result = api:getForecast(7, self.postal_code)
-          if result == false then
-            return false
-          end
-          if result.error ~= nil then
-            UIManager:show(InfoMessage:new({
-              text = gettext("Error: " .. result.error.message),
-              height = Screen:scaleBySize(400),
-              show_icon = true,
-            }))
-          else
-            self:weeklyForecast(result)
-          end
+        self:_fetchForecast(7, function(result)
+          self:weeklyForecast(result)
         end)
       end,
     },
   }
   return sub_item_table
+end
+
+function Weather:_fetchForecast(days, on_success)
+  NetworkMgr:runWhenOnline(function()
+    local result = WeatherApi:new({
+      api_key = self.api_key,
+    }):getForecast(days, self.postal_code)
+    if result == false then
+      return false
+    end
+    if result.error ~= nil then
+      UIManager:show(InfoMessage:new({
+        text = gettext("Error: " .. result.error.message),
+        height = Screen:scaleBySize(400),
+        show_icon = true,
+      }))
+    else
+      on_success(result)
+    end
+  end)
 end
 --
 --
@@ -313,12 +329,10 @@ function Weather:forecastForDay(data)
     ),
     return_button = true,
     kv_pairs = view_content,
-    callback_return = function()
-      if kv ~= nil then
-        UIManager:show(kv)
-        self.kv = kv
-      end
-    end,
+    callback_return = kv ~= nil and function()
+      UIManager:show(kv)
+      self.kv = kv
+    end or nil,
   })
   -- Show it
   UIManager:show(self.kv)
