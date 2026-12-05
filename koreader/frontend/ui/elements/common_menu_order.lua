@@ -160,6 +160,8 @@ local function mergeWith(b)
       "dictionary_lookup_history",
       "vocabbuilder",
       "----------------------------",
+      "ai_assistant",
+      "----------------------------",
       "wikipedia_lookup",
       "wikipedia_history",
       "----------------------------",
