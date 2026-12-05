@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: KOReader\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-26 01:46-0800\n"
+"POT-Creation-Date: 2026-11-26 01:47-0800\n"
 "PO-Revision-Date: 2023-11-21 21:04+0000\n"
 "Last-Translator: Laurynas <laurynastautvydas11@gmail.com>\n"
 "Language-Team: Lithuanian <https://hosted.weblate.org/projects/koreader/"
@@ -5603,14 +5603,6 @@ msgid "No default gateway to ping"
 msgstr ""
 
 msgid ""
-"Couldn't extract archive:\n"
-"\n"
-"%1\n"
-"\n"
-"Unrecognized filename extension."
-msgstr ""
-
-msgid ""
 "Extracting archive failed:\n"
 "\n"
 "%1"
@@ -8273,6 +8265,11 @@ msgstr ""
 msgid "Switch to LuaJIT"
 msgstr ""
 
+#, fuzzy
+msgctxt "Application update | Menu"
+msgid "Update"
+msgstr "Atnaujinti"
+
 msgid "Help"
 msgstr "Pagalba"
 
@@ -10322,6 +10319,34 @@ msgstr ""
 
 msgid "Settings changed. Reload file manager to take effect?"
 msgstr ""
+
+msgid "Not enough free space to download and unpack the update."
+msgstr ""
+
+msgid "Downloading may take several minutes…"
+msgstr ""
+
+msgid ""
+"Failed to download update:\n"
+"%1"
+msgstr ""
+
+msgid ""
+"Failed to unpack update:\n"
+"%1"
+msgstr ""
+
+msgid "Download and unpack the latest update (%1)?"
+msgstr ""
+
+msgid ""
+"Network connection is offline or unstable. The update download may fail."
+msgstr ""
+
+#, fuzzy
+msgctxt "Application update | Button"
+msgid "Update"
+msgstr "Atnaujinti"
 
 msgid "Switch to standard view"
 msgstr ""
@@ -14482,9 +14507,6 @@ msgstr ""
 "\n"
 "%1"
 
-msgid "Downloading may take several minutes…"
-msgstr ""
-
 msgid "The file %1 already exists. Do you want to overwrite it?"
 msgstr ""
 
@@ -16461,18 +16483,8 @@ msgstr "Pasukimas"
 #~ msgid "Development"
 #~ msgstr "Kūrėjo"
 
-#, fuzzy
-#~ msgctxt "Application update | Button"
-#~ msgid "Update"
-#~ msgstr "Atnaujinti"
-
 #~ msgid "Downgrade"
 #~ msgstr "Gražinti senesnę versiją"
-
-#, fuzzy
-#~ msgctxt "Application update | Menu"
-#~ msgid "Update"
-#~ msgstr "Atnaujinti"
 
 #, fuzzy
 #~ msgid "Dimmer duration: %1"
