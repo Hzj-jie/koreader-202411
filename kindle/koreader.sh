@@ -22,6 +22,7 @@ PROC_FIVEWAY="/proc/fiveway"
 
 # KOReader's working directory
 export KOREADER_DIR="/mnt/us/koreader"
+FB_DUMP="${KOREADER_DIR}/koreader-fb.dump"
 
 # NOTE: Same vfat+fuse shenanigans needed for FBInk, before we source libko...
 cp -pf "${KOREADER_DIR}/fbink" /var/tmp/fbink
@@ -216,7 +217,9 @@ if [ "${STOP_FRAMEWORK}" = "no" ] && [ "${INIT_TYPE}" = "upstart" ]; then
     # c.f., https://github.com/koreader/koreader/commit/60f83e842ccce57931cbed5ffcebb28515f6f5d7
     if [ "${kpv_launch_count}" = "" ] || [ "${kpv_launch_count}" = "0" ]; then
         # NOTE: Dump the fb so we can restore something useful on exit...
-        cat /dev/fb0 >/var/tmp/koreader-fb.dump
+        if ! cat /dev/fb0 >"${FB_DUMP}"; then
+            rm -f "${FB_DUMP}"
+        fi
         # We're going to need our current FW version...
         FW_VERSION="$(grep '^Kindle 5' /etc/prettyversion.txt 2>&1 | sed -n -r 's/^(Kindle)([[:blank:]]*)([[:digit:]\.]*)(.*?)$/\3/p')"
         # NOTE: We want to disable the status bar (at the very least). Unfortunately, the soft hide/unhide method doesn't work properly anymore since FW 5.6.5...
@@ -377,16 +380,16 @@ if [ "${STOP_FRAMEWORK}" = "no" ] && [ "${INIT_TYPE}" = "upstart" ]; then
     if [ "${PILLOW_HARD_DISABLED}" = "yes" ]; then
         logmsg "Enabling pillow . . ."
         # NOTE: Try to leave the user with a slightly more useful FB content than our own last screen...
-        cat /var/tmp/koreader-fb.dump >/dev/fb0
-        rm -f /var/tmp/koreader-fb.dump
+        [ -s "${FB_DUMP}" ] && cat "${FB_DUMP}" >/dev/fb0
+        rm -f "${FB_DUMP}"
         lipc-set-prop com.lab126.pillow disableEnablePillow enable
         lipc-set-prop com.lab126.appmgrd start app://com.lab126.booklet.home
     fi
     if [ "${PILLOW_SOFT_DISABLED}" = "yes" ]; then
         logmsg "Restoring the status bar . . ."
         # NOTE: Try to leave the user with a slightly more useful FB content than our own last screen...
-        cat /var/tmp/koreader-fb.dump >/dev/fb0
-        rm -f /var/tmp/koreader-fb.dump
+        [ -s "${FB_DUMP}" ] && cat "${FB_DUMP}" >/dev/fb0
+        rm -f "${FB_DUMP}"
         lipc-set-prop com.lab126.pillow interrogatePillow '{"pillowId": "default_status_bar", "function": "nativeBridge.showMe();"}'
         lipc-set-prop com.lab126.appmgrd start app://com.lab126.booklet.home
     fi
