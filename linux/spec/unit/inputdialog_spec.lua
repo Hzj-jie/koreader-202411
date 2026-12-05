@@ -848,7 +848,8 @@ describe("InputDialog widget", function()
         assert.is_true(dialog._should_show_keyboard, layout)
         assert.are.equal(11, dialog._input_widget.charpos, layout)
         assertNoKeyboardOverlap(dialog)
-        local open_kb_y = dialog._input_widget.keyboard:visibleSize().y
+        local open_frame_dim = dialog.dialog_frame.dimen:copy()
+        local orig_input_widget = dialog._input_widget
 
         -- Tapping inside textbox while keyboard is already open must keep keyboard
         -- open across full InputDialog dispatch and move cursor left.
@@ -880,12 +881,8 @@ describe("InputDialog widget", function()
 
           assert.is_falsy(dialog:isKeyboardVisible(), layout .. " cycle " .. cycle .. " closed")
           assert.is_falsy(dialog._should_show_keyboard, layout .. " cycle " .. cycle .. " flag")
-          -- Verify two-row dialog really extends into the keyboard area when centered.
-          local closed_frame_dim = dialog.dialog_frame.dimen
-          assert.is_true(
-            closed_frame_dim.y + closed_frame_dim.h > open_kb_y,
-            layout .. " cycle " .. cycle .. " centered overlap check non-vacuous"
-          )
+          assert.are.equal(orig_input_widget, dialog._input_widget, layout .. " cycle " .. cycle .. " reused")
+          assert.are.same(open_frame_dim, dialog.dialog_frame.dimen, layout .. " cycle " .. cycle .. " stationary")
 
           local text_dim = dialog._input_widget._frame_textwidget.dimen
           local tap_pos = cycle == 1
@@ -909,6 +906,8 @@ describe("InputDialog widget", function()
 
           assert.is_true(dialog:isKeyboardVisible(), layout .. " cycle " .. cycle .. " open")
           assert.is_true(dialog._should_show_keyboard, layout .. " cycle " .. cycle .. " flag open")
+          assert.are.equal(orig_input_widget, dialog._input_widget, layout .. " cycle " .. cycle .. " still reused")
+          assert.are.same(open_frame_dim, dialog.dialog_frame.dimen, layout .. " cycle " .. cycle .. " still stationary")
           assertNoKeyboardOverlap(dialog)
           if cycle == 1 then
             assert.is_true(dialog._input_widget.charpos > 5, layout .. " cursor end")
@@ -982,11 +981,12 @@ describe("InputDialog widget", function()
     end
   )
 
-  it("resets cached dimen across showKeyboard and closeKeyboard transitions", function()
+  it("resets cached dimen across showKeyboard and closeKeyboard transitions in fullscreen", function()
     local UIManager = require("ui/uimanager")
     local dialog = InputDialog:new({
       title = "Dimen Cache",
       input = "hello",
+      fullscreen = true,
     })
     finally(function()
       UIManager:close(dialog)
@@ -1009,5 +1009,312 @@ describe("InputDialog widget", function()
     local reopened_size = dialog:getSize()
     assert.are.equal(open_h, reopened_size.h)
     assert.are.equal(dialog[1]:getSize().h, reopened_size.h)
+  end)
+
+  it(
+    "repaints vacated dialog regions across showKeyboard and closeKeyboard",
+    function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local Device = require("device")
+      local FrameContainer = require("ui/widget/container/framecontainer")
+      local Screen = Device.screen
+      local UIManager = require("ui/uimanager")
+      local Widget = require("ui/widget/widget")
+
+      local screen_size = Screen:getSize()
+      local bg = FrameContainer:new({
+        dimen = screen_size:copy(),
+        width = screen_size.w,
+        height = screen_size.h,
+        bordersize = 0,
+        margin = 0,
+        padding = 0,
+        background = Blitbuffer.COLOR_GRAY_E,
+        Widget:new({ dimen = screen_size:copy() }),
+      })
+      local orig_has_dpad = Device.hasDPad
+      local dialog
+      finally(function()
+        Device.hasDPad = orig_has_dpad
+        UIManager:closeIfShown(dialog)
+        UIManager:closeIfShown(bg)
+      end)
+
+      Device.hasDPad = function()
+        return false
+      end
+
+      UIManager:show(bg)
+      dialog = InputDialog:new({
+        title = "Repaint Region",
+        input = "hello",
+        fullscreen = true,
+        buttons = {
+          {
+            { text = "OK" },
+          },
+        },
+      })
+      UIManager:show(dialog)
+      UIManager:forceRepaint()
+
+      local open_dimen = dialog.dialog_frame.dimen:copy()
+      local kb_top = screen_size.h - dialog._input_widget:getKeyboardDimen().h
+      assert.are.equal(kb_top, open_dimen.h)
+
+      dialog:closeKeyboard()
+      UIManager:forceRepaint()
+      local closed_dimen = dialog.dialog_frame.dimen:copy()
+      assert.are.equal(screen_size.h, closed_dimen.h)
+      assert.are.equal(
+        Blitbuffer.COLOR_WHITE.a,
+        Screen.bb:getPixel(screen_size.w - 5, kb_top + 2).a
+      )
+
+      -- Re-showing the keyboard shrinks fullscreen dialog back up; VK paints bottom area cleanly.
+      dialog:showKeyboard()
+      UIManager:forceRepaint()
+      assert.are.equal(kb_top, dialog.dialog_frame.dimen.h)
+      assert.are.same(
+        Screen.bb:getPixel(screen_size.w - 2, kb_top + 2),
+        dialog._input_widget.keyboard[1][1].background
+      )
+
+      -- Even when keyboard window was already closed, closeKeyboard() must expand & repaint cleanly.
+      dialog._input_widget.keyboard:hideKeyboard()
+      UIManager:forceRepaint()
+      assert.are.equal(
+        Blitbuffer.COLOR_GRAY_E.a,
+        Screen.bb:getPixel(screen_size.w - 5, kb_top + 2).a
+      )
+      dialog:closeKeyboard()
+      UIManager:forceRepaint()
+      assert.are.equal(screen_size.h, dialog.dialog_frame.dimen.h)
+      assert.are.equal(
+        Blitbuffer.COLOR_WHITE.a,
+        Screen.bb:getPixel(screen_size.w - 5, kb_top + 2).a
+      )
+    end
+  )
+
+  it(
+    "keeps non-fullscreen InputDialog and MultiInputDialog stationary without rebuild on keyboard toggle or hidden reinit",
+    function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local FrameContainer = require("ui/widget/container/framecontainer")
+      local MultiInputDialog = require("ui/widget/multiinputdialog")
+      local Screen = require("device").screen
+      local UIManager = require("ui/uimanager")
+      local Widget = require("ui/widget/widget")
+
+      local screen_size = Screen:getSize()
+      local bg = FrameContainer:new({
+        dimen = screen_size:copy(),
+        width = screen_size.w,
+        height = screen_size.h,
+        bordersize = 0,
+        margin = 0,
+        padding = 0,
+        background = Blitbuffer.COLOR_GRAY_E,
+        Widget:new({ dimen = screen_size:copy() }),
+      })
+      local dialog, ro_dialog, multi_dialog
+      finally(function()
+        if multi_dialog then
+          UIManager:closeIfShown(multi_dialog)
+        end
+        if ro_dialog then
+          UIManager:closeIfShown(ro_dialog)
+        end
+        if dialog then
+          UIManager:closeIfShown(dialog)
+        end
+        UIManager:closeIfShown(bg)
+      end)
+
+      UIManager:show(bg)
+      dialog = InputDialog:new({
+        title = "Stationary",
+        input = "hello",
+        buttons = { { { text = "OK" } } },
+      })
+      UIManager:show(dialog)
+      UIManager:forceRepaint()
+
+      local kb_h = dialog._input_widget:getKeyboardDimen().h
+      local open_dimen = dialog.dialog_frame.dimen:copy()
+      local open_widget = dialog._input_widget
+      assert.are.equal(screen_size.h - kb_h, dialog:getSize().h)
+
+      -- Closing keyboard keeps dialog frame and _input_widget unchanged, and repaints VK area to bg.
+      dialog:closeKeyboard()
+      UIManager:forceRepaint()
+      assert.are.equal(open_widget, dialog._input_widget)
+      assert.are.same(open_dimen, dialog.dialog_frame.dimen)
+      assert.are.equal(screen_size.h - kb_h, dialog:getSize().h)
+      assert.are.equal(
+        Blitbuffer.COLOR_GRAY_E.a,
+        Screen.bb:getPixel(math.floor(screen_size.w / 2), screen_size.h - math.floor(kb_h / 2)).a
+      )
+
+      -- Reinit while hidden (e.g. rotation / dimension change) still reserves keyboard space.
+      dialog:reinit()
+      UIManager:forceRepaint()
+      assert.is_falsy(dialog:isKeyboardVisible())
+      assert.are.same(open_dimen, dialog.dialog_frame.dimen)
+      assert.are.equal(screen_size.h - kb_h, dialog:getSize().h)
+
+      local after_reinit_widget = dialog._input_widget
+      dialog:showKeyboard()
+      UIManager:forceRepaint()
+      assert.is_true(dialog:isKeyboardVisible())
+      assert.are.equal(after_reinit_widget, dialog._input_widget)
+      assert.are.same(open_dimen, dialog.dialog_frame.dimen)
+      assert.is_true(
+        open_dimen.y + open_dimen.h <= dialog._input_widget.keyboard:visibleSize().y
+      )
+      UIManager:close(dialog)
+      dialog = nil
+
+      -- Readonly non-fullscreen and fullscreen dialogs use full height and no-op on keyboard toggles.
+      ro_dialog = InputDialog:new({
+        title = "Read Only",
+        input = "hello",
+        readonly = true,
+        use_available_height = true,
+      })
+      local ro_widget = ro_dialog._input_widget
+      UIManager:show(ro_dialog)
+      UIManager:forceRepaint()
+      local ro_dimen = ro_dialog.dialog_frame.dimen:copy()
+      assert.are.equal(screen_size.h, ro_dialog:getSize().h)
+      assert.is_true(ro_dimen.h > screen_size.h - kb_h)
+      assert.is_nil(ro_widget.keyboard)
+      ro_dialog:showKeyboard()
+      ro_dialog:closeKeyboard()
+      assert.are.equal(ro_widget, ro_dialog._input_widget)
+      assert.are.same(ro_dimen, ro_dialog.dialog_frame.dimen)
+      assert.is_falsy((ro_dialog:isKeyboardVisible()))
+      assert.is_false(ro_dialog._should_show_keyboard)
+      UIManager:close(ro_dialog)
+      ro_dialog = nil
+
+      ro_dialog = InputDialog:new({
+        title = "Read Only Fullscreen",
+        input = "hello",
+        fullscreen = true,
+        readonly = true,
+      })
+      local ro_fs_widget = ro_dialog._input_widget
+      UIManager:show(ro_dialog)
+      UIManager:forceRepaint()
+      local ro_fs_dimen = ro_dialog.dialog_frame.dimen:copy()
+      assert.are.equal(screen_size.h, ro_dialog:getSize().h)
+      assert.is_nil(ro_fs_widget.keyboard)
+      ro_dialog:showKeyboard()
+      ro_dialog:closeKeyboard()
+      assert.are.equal(ro_fs_widget, ro_dialog._input_widget)
+      assert.are.same(ro_fs_dimen, ro_dialog.dialog_frame.dimen)
+      assert.is_falsy((ro_dialog:isKeyboardVisible()))
+      assert.is_false(ro_dialog._should_show_keyboard)
+      UIManager:close(ro_dialog)
+      ro_dialog = nil
+
+      -- MultiInputDialog also toggles keyboard without rebuilding fields or moving frame.
+      multi_dialog = MultiInputDialog:new({
+        title = "Multi Stationary",
+        fields = {
+          { text = "one", hint = "first" },
+          { text = "two", hint = "second" },
+        },
+        buttons = { { { text = "OK" } } },
+      })
+      UIManager:show(multi_dialog)
+      UIManager:forceRepaint()
+      local m_open_dimen = multi_dialog.dialog_frame.dimen:copy()
+      local m_field1 = multi_dialog.input_fields[1]
+      local m_widget = multi_dialog._input_widget
+
+      multi_dialog:closeKeyboard()
+      UIManager:forceRepaint()
+      assert.is_falsy(multi_dialog:isKeyboardVisible())
+      assert.are.equal(m_field1, multi_dialog.input_fields[1])
+      assert.are.equal(m_widget, multi_dialog._input_widget)
+      assert.are.same(m_open_dimen, multi_dialog.dialog_frame.dimen)
+
+      multi_dialog:showKeyboard()
+      UIManager:forceRepaint()
+      assert.is_true(multi_dialog:isKeyboardVisible())
+      assert.are.equal(m_field1, multi_dialog.input_fields[1])
+      assert.are.equal(m_widget, multi_dialog._input_widget)
+      assert.are.same(m_open_dimen, multi_dialog.dialog_frame.dimen)
+    end
+  )
+
+  it("consumes tap outside without leaking to beneath widget on dismiss", function()
+    local Event = require("ui/event")
+    local Geom = require("ui/geometry")
+    local GestureRange = require("ui/gesturerange")
+    local InputContainer = require("ui/widget/container/inputcontainer")
+    local Screen = require("device").screen
+    local UIManager = require("ui/uimanager")
+
+    local under_tapped = 0
+    local under = InputContainer:new({
+      dimen = Screen:getSize(),
+    })
+    under.ges_events = {
+      Tap = {
+        GestureRange:new({
+          ges = "tap",
+          range = Screen:getSize(),
+        }),
+      },
+    }
+    function under:onTap()
+      under_tapped = under_tapped + 1
+      return true
+    end
+
+    local dialog
+    finally(function()
+      UIManager:closeIfShown(dialog)
+      UIManager:closeIfShown(under)
+    end)
+
+    UIManager:show(under)
+    dialog = InputDialog:new({
+      title = "Dismiss No Leak",
+      input = "hello",
+      buttons = {
+        {
+          {
+            text = "Cancel",
+            id = "close",
+            callback = function()
+              UIManager:close(dialog)
+            end,
+          },
+        },
+      },
+    })
+    UIManager:show(dialog)
+    UIManager:forceRepaint()
+
+    -- First tap outside hides keyboard without reaching beneath widget.
+    UIManager:userInput(
+      Event:new("Gesture", { ges = "tap", pos = Geom:new({ x = 10, y = 10 }) })
+    )
+    UIManager:forceRepaint()
+    assert.is_true(UIManager:isWindowWidget(dialog))
+    assert.is_falsy(dialog:isKeyboardVisible())
+    assert.are.equal(0, under_tapped)
+
+    -- Second tap outside dismisses dialog and must not leak to beneath widget.
+    UIManager:userInput(
+      Event:new("Gesture", { ges = "tap", pos = Geom:new({ x = 10, y = 10 }) })
+    )
+    assert.is_false(UIManager:isWindowWidget(dialog))
+    assert.are.equal(0, under_tapped)
   end)
 end)

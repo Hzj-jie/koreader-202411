@@ -282,26 +282,16 @@ function Weather:forecastForDay(data)
   end
 
   local view_content = {}
-
-  local day
-
-  if data.forecast == nil then
-    day = os.date("%a", data.location.localtime_epoch)
-    local vc_forecast = self.composer:createForecastFromDay(data)
-
-    if data.current ~= nil then
-      local vc_current = self.composer:createCurrentForecast(data.current)
-      view_content = KeyValuePage.flattenArray(view_content, vc_current)
-    end
-    view_content = KeyValuePage.flattenArray(view_content, vc_forecast)
-  else
-    day = "Today"
-    local vc_current = self.composer:createCurrentForecast(data.current)
-    local vc_forecast =
-      self.composer:createForecastForDay(data.forecast.forecastday[1])
-    view_content = KeyValuePage.flattenArray(view_content, vc_current)
-    view_content = KeyValuePage.flattenArray(view_content, vc_forecast)
+  if data.current ~= nil then
+    view_content = KeyValuePage.flattenArray(
+      view_content,
+      self.composer:createCurrentForecast(data.current)
+    )
   end
+  view_content = KeyValuePage.flattenArray(
+    view_content,
+    self.composer:createForecastFromDay(data)
+  )
 
   -- Add an hourly forecast button to forecast
   table.insert(view_content, {
@@ -313,7 +303,10 @@ function Weather:forecastForDay(data)
   })
   -- Create the KV page
   self.kv = KeyValuePage:new({
-    title = T(gettext("%1 forecast"), day),
+    title = T(
+      gettext("%1 forecast"),
+      os.date("%a", data.location.localtime_epoch)
+    ),
     return_button = true,
     kv_pairs = view_content,
     callback_return = function()

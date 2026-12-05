@@ -769,6 +769,10 @@ describe("docsettings module", function()
           shown_notifications[1].text:find("completely read%-only")
         )
 
+        d:save("page", 301)
+        assert.is_nil(d:flush())
+        assert.are.equal(1, #shown_notifications)
+
         d:close()
       end
     )
@@ -3410,6 +3414,137 @@ describe("docsettings module", function()
         assert.are.equal("ext-doc-cover", util.readFromFile(copy_cover))
       end
     )
+
+    it(
+      "migrates legacy doc_legacy sidecar to preferred location without fallback notification",
+      function()
+        local UIManager = require("ui/uimanager")
+        local orig_show = UIManager.show
+        local shown = {}
+        finally(function()
+          UIManager.show = orig_show
+        end)
+        UIManager.show = function(_, widget)
+          table.insert(shown, widget)
+        end
+
+        -- 1. Preferred location "doc"
+        local doc_orig = createBook("legacy_to_doc_orig.epub")
+        local doc_dest = temp_root .. "/legacy_to_doc_dest.epub"
+        G_reader_settings:save("document_metadata_folder", "doc")
+        local doc_orig_dir = getSidecarDir(doc_orig)
+        local doc_legacy = doc_orig_dir .. "/" .. ffiutil.basename(doc_orig) .. ".lua"
+        util.makePath(doc_orig_dir)
+        util.writeToFile('return {\n  ["last_page"] = 77,\n}\n', doc_legacy, false)
+
+        assert(os.rename(doc_orig, doc_dest))
+        docsettings.updateLocation(doc_orig, doc_dest, false)
+
+        assert.are.equal(0, #shown)
+        assert.is_false(util.fileExists(doc_legacy))
+        assert.is_nil(lfs.attributes(doc_orig_dir, "mode"))
+        assert.is_true(util.fileExists(getSidecarFile(doc_dest)))
+        assert.are.equal(77, docsettings:open(doc_dest):read("last_page"))
+
+        -- 2. Preferred location "dir" (verifies doc_legacy follows preference, not fixed "doc")
+        local dir_orig = createBook("legacy_to_dir_orig.epub")
+        local dir_dest = temp_root .. "/legacy_to_dir_dest.epub"
+        local dir_orig_doc_dir = getSidecarDir(dir_orig)
+        local dir_legacy =
+          dir_orig_doc_dir .. "/" .. ffiutil.basename(dir_orig) .. ".lua"
+        util.makePath(dir_orig_doc_dir)
+        util.writeToFile('return {\n  ["last_page"] = 88,\n}\n', dir_legacy, false)
+
+        G_reader_settings:save("document_metadata_folder", "dir")
+        assert(os.rename(dir_orig, dir_dest))
+        docsettings.updateLocation(dir_orig, dir_dest, false)
+
+        assert.are.equal(0, #shown)
+        assert.is_false(util.fileExists(dir_legacy))
+        assert.is_nil(lfs.attributes(dir_orig_doc_dir, "mode"))
+        assert.is_true(util.fileExists(getSidecarFile(dir_dest)))
+        assert.are.equal(88, docsettings:open(dir_dest):read("last_page"))
+      end
+    )
+
+    it(
+      "preserves dir storage mode on rename for custom-cover-only and custom-metadata-only books while doc is preferred",
+      function()
+        -- Case A: custom-cover-only in dir
+        local cover_orig = createBook("dir_cover_only_orig.epub")
+        local cover_dest = temp_root .. "/dir_cover_only_dest.epub"
+        local src_cover =
+          createTempCover("dir_cover_only_src.png", "dir-cover-only-payload")
+        G_reader_settings:save("document_metadata_folder", "dir")
+        local cover_orig_dir = getSidecarDir(cover_orig)
+        local cover_dest_dir = getSidecarDir(cover_dest)
+        assert.is_true(docsettings:flushCustomCover(cover_orig, src_cover))
+        assert.is_false(docsettings:hasSidecarFile(cover_orig))
+        assert.is_nil(docsettings:findCustomMetadataFile(cover_orig))
+
+        G_reader_settings:save("document_metadata_folder", "doc")
+        local cover_dest_doc_dir = getSidecarDir(cover_dest)
+        assert(os.rename(cover_orig, cover_dest))
+        docsettings.updateLocation(cover_orig, cover_dest, false)
+
+        assert.is_nil(lfs.attributes(cover_orig_dir, "mode"))
+        assert.is_nil(lfs.attributes(cover_dest_doc_dir, "mode"))
+        assert.is_false(docsettings:hasSidecarFile(cover_dest))
+        local dest_cover = docsettings:findCustomCoverFile(cover_dest)
+        assert.is_truthy(dest_cover)
+        assert.is_true(util.stringStartsWith(dest_cover, cover_dest_dir .. "/"))
+        assert.are.equal("dir-cover-only-payload", util.readFromFile(dest_cover))
+
+        -- Case B: custom-metadata-only in dir
+        local meta_orig = createBook("dir_meta_only_orig.epub")
+        local meta_dest = temp_root .. "/dir_meta_only_dest.epub"
+        G_reader_settings:save("document_metadata_folder", "dir")
+        local meta_orig_dir = getSidecarDir(meta_orig)
+        local meta_dest_dir = getSidecarDir(meta_dest)
+        local custom_meta = docsettings.openSettingsFile()
+        custom_meta:save("doc_props", { title = "Dir Meta Only" })
+        assert.is_true(custom_meta:flushCustomMetadata(meta_orig))
+        assert.is_false(docsettings:hasSidecarFile(meta_orig))
+        assert.is_nil(docsettings:findCustomCoverFile(meta_orig))
+
+        G_reader_settings:save("document_metadata_folder", "doc")
+        local meta_dest_doc_dir = getSidecarDir(meta_dest)
+        assert(os.rename(meta_orig, meta_dest))
+        docsettings.updateLocation(meta_orig, meta_dest, false)
+
+        assert.is_nil(lfs.attributes(meta_orig_dir, "mode"))
+        assert.is_nil(lfs.attributes(meta_dest_doc_dir, "mode"))
+        assert.is_false(docsettings:hasSidecarFile(meta_dest))
+        local dest_meta = docsettings:findCustomMetadataFile(meta_dest)
+        assert.is_truthy(dest_meta)
+        assert.is_true(util.stringStartsWith(dest_meta, meta_dest_dir .. "/"))
+        assert.are.equal(
+          "Dir Meta Only",
+          docsettings.openSettingsFile(dest_meta):read("doc_props").title
+        )
+      end
+    )
+
+    it(
+      "removes empty sidecar directory when purging only custom_metadata_file",
+      function()
+        local book = createBook("purge_custom_meta_only.epub")
+        G_reader_settings:save("document_metadata_folder", "doc")
+        local sdr_dir = getSidecarDir(book)
+        local d = docsettings:open(book)
+        local custom_meta = docsettings.openSettingsFile()
+        custom_meta:save("doc_props", { title = "Purge Custom Only" })
+        assert.is_true(custom_meta:flushCustomMetadata(book))
+        local custom_meta_file = d:findCustomMetadataFile()
+        assert.is_truthy(custom_meta_file)
+        assert.is_true(util.directoryExists(sdr_dir))
+
+        d:purge(nil, { custom_metadata_file = custom_meta_file })
+        assert.is_false(util.fileExists(custom_meta_file))
+        assert.is_nil(lfs.attributes(sdr_dir, "mode"))
+        d:close()
+      end
+    )
   end)
 
   it("supports typed readInt, readFloat, and readStr on reopened DocSettings", function()
@@ -3446,4 +3581,71 @@ describe("docsettings module", function()
     reloaded:close()
     reloaded:purge()
   end)
+  it(
+    "handles missing, nil, valid, and corrupted files in openSettingsFile",
+    function()
+      local tmp_dir = ffiutil.realpath(".") .. "/tmp_open_settings_file_test"
+      util.makePath(tmp_dir)
+      local book_file = tmp_dir .. "/corrupted_meta_book.epub"
+      local book_fh = assert(io.open(book_file, "w"))
+      book_fh:write("dummy epub")
+      book_fh:close()
+      finally(function()
+        docsettings.updateLocation(book_file, nil)
+        ffiutil.purgeDir(tmp_dir)
+        G_reader_settings:delete("document_metadata_folder")
+      end)
+
+      local nil_loaded = docsettings.openSettingsFile(nil)
+      assert.is_nil(nil_loaded.file)
+      assert.are.same({}, nil_loaded.data)
+      assert.is_nil(nil_loaded:read("doc_props"))
+      assert.are.same({}, nil_loaded:readTableRef("custom_props"))
+
+      local missing_path = tmp_dir .. "/missing.lua"
+      local missing_loaded = docsettings.openSettingsFile(missing_path)
+      assert.are.equal(missing_path, missing_loaded.file)
+      assert.are.same({}, missing_loaded.data)
+
+      G_reader_settings:save("document_metadata_folder", "doc")
+      local ds = docsettings:open(book_file)
+      ds:flush()
+      ds:flushCustomMetadata(book_file)
+      ds:close()
+
+      local custom_meta_file = docsettings:findCustomMetadataFile(book_file)
+      assert.is_truthy(custom_meta_file)
+
+      for _, payload in ipairs({
+        "",
+        "return",
+        "return nil",
+        "return 1",
+        "return true",
+        'return "corrupted"',
+        "return { broken syntax",
+        "return {}",
+      }) do
+        local f = assert(io.open(custom_meta_file, "w"))
+        f:write(payload)
+        f:close()
+
+        local loaded = docsettings.openSettingsFile(custom_meta_file)
+        assert.are.equal(custom_meta_file, loaded.file)
+        assert.are.same({}, loaded.data)
+        assert.is_nil(loaded:read("doc_props"))
+        assert.are.same({}, loaded:readTableRef("custom_props"))
+      end
+
+      local valid_f = assert(io.open(custom_meta_file, "w"))
+      valid_f:write(
+        "return { doc_props = { title = 'Recovered' }, custom_props = { authors = 'Ada' } }"
+      )
+      valid_f:close()
+
+      local valid_loaded = docsettings.openSettingsFile(custom_meta_file)
+      assert.are.equal("Recovered", valid_loaded:read("doc_props").title)
+      assert.are.equal("Ada", valid_loaded:readTableRef("custom_props").authors)
+    end
+  )
 end)
