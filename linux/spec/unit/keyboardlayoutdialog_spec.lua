@@ -224,7 +224,14 @@ describe("KeyboardLayoutDialog UI component", function()
       _G.G_reader_settings.has = function()
         return false
       end
+      local dialog, bb
       finally(function()
+        if bb then
+          bb:free()
+        end
+        if dialog then
+          dialog.scroll_container:onClose()
+        end
         Device.hasDPad = orig_has_dpad
         UIManager.setDirty = orig_set_dirty
         _G.G_reader_settings.nilOrTrue = orig_nil_or_true
@@ -236,7 +243,7 @@ describe("KeyboardLayoutDialog UI component", function()
       for i = 1, 25 do
         langs[string.format("l%02d_XX", i)] = {}
       end
-      local dialog = KeyboardLayoutDialog:new({
+      dialog = KeyboardLayoutDialog:new({
         parent = {
           keyboard = {
             lang_to_keyboard_layout = langs,
@@ -263,11 +270,7 @@ describe("KeyboardLayoutDialog UI component", function()
         dialog:onFocusMove({ 0, -1 })
       end
 
-      local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
-      finally(function()
-        bb:free()
-        dialog.scroll_container:onClose()
-      end)
+      bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
       dialog:paintTo(bb, 0, 0)
       assert.are.equal(0, dialog.scroll_container:getScrolledOffset().y)
 
