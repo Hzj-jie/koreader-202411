@@ -105,6 +105,10 @@ describe("EventListener class", function()
         end,
         __metatable = true,
       }),
+      onNonCallableFalse = setmetatable({}, { __call = false }),
+      onNonCallableNumber = setmetatable({}, { __call = 123 }),
+      onNonCallableTable = setmetatable({}, { __call = {} }),
+      onChainedCallable = setmetatable({}, { __call = callable }),
     })
 
     assert.is_true(el:handleEvent(Event:new("Callable", "arg1"):asUserInput()))
@@ -117,6 +121,16 @@ describe("EventListener class", function()
     assert.is_false(
       el:handleEvent(Event:new("ProtectedCallable", "arg2"):asUserInput())
     )
+    -- Non-function __call metamethods (including chained tables unsupported by LuaJIT) are not callable.
+    for _, ev_name in ipairs({
+      "NonCallableFalse",
+      "NonCallableNumber",
+      "NonCallableTable",
+      "ChainedCallable",
+    }) do
+      assert.is_false(el:handleEvent(Event:new(ev_name, "arg"):asUserInput()))
+    end
+    assert.are.same({ { "meta", "widget1", "arg1" } }, received)
 
     -- Callable table inside a handler array
     local list_calls = {}

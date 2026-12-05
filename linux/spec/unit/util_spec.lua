@@ -822,6 +822,10 @@ describe("util module", function()
 
       assert.is_false(util.isCallable({}))
       assert.is_false(util.isCallable(setmetatable({}, {})))
+      assert.is_false(util.isCallable(setmetatable({}, { __call = false })))
+      assert.is_false(util.isCallable(setmetatable({}, { __call = 123 })))
+      assert.is_false(util.isCallable(setmetatable({}, { __call = {} })))
+      assert.is_false(util.isCallable(setmetatable({}, { __call = callable })))
       assert.is_false(util.isCallable(setmetatable({}, { __metatable = true })))
       assert.is_false(util.isCallable(setmetatable({}, {
         __metatable = "locked",
