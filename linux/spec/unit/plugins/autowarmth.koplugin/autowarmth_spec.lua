@@ -806,4 +806,103 @@ describe("AutoWarmth plugin tests", function()
       )
     end)
   end)
+
+  describe("Scheduler time validation", function()
+    it(
+      "resets corrupted or non-finite scheduler_times slots while preserving nil and false",
+      function()
+        local logger = require("logger")
+        local warn_stub = stub(logger, "warn")
+        local aw
+        finally(function()
+          if aw then
+            aw:_onSuspend()
+          end
+          G_reader_settings:delete("autowarmth_scheduler_times")
+          warn_stub:revert()
+        end)
+
+        G_reader_settings:save("autowarmth_scheduler_times", {
+          "bad",
+          5.5,
+          true,
+          {},
+          0 / 0,
+          math.huge,
+          -math.huge,
+          false,
+          nil,
+          23.0,
+          24.0,
+        })
+
+        aw = class:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+
+        assert.are.equal(0.0, aw.scheduler_times[1])
+        assert.are.equal(5.5, aw.scheduler_times[2])
+        assert.are.equal(6.0, aw.scheduler_times[3])
+        assert.are.equal(6.5, aw.scheduler_times[4])
+        assert.are.equal(7.0, aw.scheduler_times[5])
+        assert.are.equal(13.0, aw.scheduler_times[6])
+        assert.are.equal(21.5, aw.scheduler_times[7])
+        assert.are.equal(false, aw.scheduler_times[8])
+        assert.is_nil(aw.scheduler_times[9])
+        assert.are.equal(23.0, aw.scheduler_times[10])
+        assert.are.equal(24.0, aw.scheduler_times[11])
+        assert.stub(warn_stub).was_called(6)
+      end
+    )
+
+    it(
+      "preserves invalidated nil and disabled false scheduler_times entries without warnings",
+      function()
+        local logger = require("logger")
+        local warn_stub = stub(logger, "warn")
+        local aw1, aw2
+        finally(function()
+          if aw1 then
+            aw1:_onSuspend()
+          end
+          if aw2 then
+            aw2:_onSuspend()
+          end
+          G_reader_settings:delete("autowarmth_scheduler_times")
+          warn_stub:revert()
+        end)
+
+        G_reader_settings:save("autowarmth_scheduler_times", {
+          [1] = 0.0,
+          [2] = false,
+          [5] = 7.0,
+          [11] = 24.0,
+        })
+
+        aw1 = class:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+        assert.are.equal(0.0, aw1.scheduler_times[1])
+        assert.are.equal(false, aw1.scheduler_times[2])
+        assert.is_nil(aw1.scheduler_times[3])
+        assert.are.equal(7.0, aw1.scheduler_times[5])
+        assert.are.equal(24.0, aw1.scheduler_times[11])
+        assert.stub(warn_stub).was_not_called()
+
+        -- Verify non-table setting recovers and default table is never aliased
+        G_reader_settings:delete("autowarmth_scheduler_times")
+        local default_aw = class:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+        default_aw.scheduler_times[1] = 1.0
+        default_aw:_onSuspend()
+
+        G_reader_settings:save("autowarmth_scheduler_times", "corrupted")
+        aw2 = class:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+        assert.are.equal(0.0, aw2.scheduler_times[1])
+      end
+    )
+  end)
 end)

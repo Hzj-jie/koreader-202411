@@ -1,8 +1,10 @@
 describe("Configurable", function()
-  local Configurable
+  local Configurable, LuaSettings, logger
   setup(function()
     require("commonrequire")
     Configurable = require("configurable")
+    LuaSettings = require("luasettings")
+    logger = require("logger")
   end)
 
   describe("new", function()
@@ -119,6 +121,71 @@ describe("Configurable", function()
       assert.are.equal(20, conf.defaults.opt2)
       assert.are.same({ val = 30 }, conf.defaults.opt3)
     end)
+
+    it(
+      "sanitizes corrupted or non-finite table options and preserves default_value in loadDefaults",
+      function()
+        config_options[1].options[4] = {
+          name = "margins",
+          default_value = { 10, 10 },
+        }
+        config_options[1].options[5] = {
+          name = "nested",
+          default_value = { inner = { x = 1 } },
+        }
+        local orig_settings = _G.G_reader_settings
+        local warn_stub = stub(logger, "warn")
+        _G.G_reader_settings = LuaSettings:extend({
+          data = {
+            test_pref_opt1 = "saved1",
+            test_pref_opt2 = 20,
+            test_pref_opt3 = { val = "bad" },
+            test_pref_margins = { 20, "bad" },
+            test_pref_nested = { inner = "bad" },
+          },
+        })
+        finally(function()
+          _G.G_reader_settings = orig_settings
+          warn_stub:revert()
+        end)
+
+        local conf = Configurable:new()
+        conf:loadDefaults(config_options)
+
+        assert.are.same({ val = 3 }, conf.opt3)
+        assert.are.same({ 20, 10 }, conf.margins)
+        assert.are.same({ inner = { x = 1 } }, conf.nested)
+        assert.are.same({ val = 3 }, conf.defaults.opt3)
+        assert.are.same({ 20, 10 }, conf.defaults.margins)
+        assert.are.same({ inner = { x = 1 } }, conf.defaults.nested)
+        assert.stub(warn_stub).was_called(3)
+
+        -- String/non-table, NaN, inf, and truncated array cases
+        _G.G_reader_settings = LuaSettings:extend({
+          data = {
+            test_pref_opt3 = "corrupted",
+            test_pref_margins = { 0 / 0, math.huge },
+          },
+        })
+        local conf_scalar = Configurable:new()
+        conf_scalar:loadDefaults(config_options)
+        assert.are.same({ val = 3 }, conf_scalar.opt3)
+        assert.are.same({ 10, 10 }, conf_scalar.margins)
+        assert.are.same({ inner = { x = 1 } }, conf_scalar.nested)
+
+        -- Truncated table repairs missing slot and missing setting deep-copies defaults
+        _G.G_reader_settings = LuaSettings:extend({
+          data = {
+            test_pref_margins = { 15 },
+          },
+        })
+        local conf_trunc = Configurable:new()
+        conf_trunc:loadDefaults(config_options)
+        assert.are.same({ 15, 10 }, conf_trunc.margins)
+        conf_trunc.nested.inner.x = 99
+        assert.are.equal(1, config_options[1].options[5].default_value.inner.x)
+      end
+    )
   end)
 
   describe("load", function()
@@ -175,6 +242,45 @@ describe("Configurable", function()
         conf:load(mock_settings, "pref_")
       end)
     end)
+
+    it(
+      "sanitizes corrupted or non-finite table options in load",
+      function()
+        local warn_stub = stub(logger, "warn")
+        finally(function()
+          warn_stub:revert()
+        end)
+
+        local mock_settings = LuaSettings:extend({
+          data = {
+            pref_opt3 = { val = "bad" },
+            pref_margins = { 25, "bad" },
+            pref_word_spacing = { 0 / 0, math.huge },
+            pref_truncated = { 12 },
+            pref_scalar = "corrupted",
+          },
+        })
+
+        local default_opt3 = { val = 3 }
+        local conf = Configurable:new({
+          opt3 = default_opt3,
+          margins = { 10, 10 },
+          word_spacing = { 50, 5 },
+          truncated = { 10, 20 },
+          scalar = { 7, 8 },
+        })
+
+        conf:load(mock_settings, "pref_")
+
+        assert.are.same({ val = 3 }, conf.opt3)
+        assert.are.same({ 25, 10 }, conf.margins)
+        assert.are.same({ 50, 5 }, conf.word_spacing)
+        assert.are.same({ 12, 20 }, conf.truncated)
+        assert.are.same({ 7, 8 }, conf.scalar)
+        assert.are.same({ val = 3 }, default_opt3)
+        assert.stub(warn_stub).was_called(5)
+      end
+    )
   end)
 
   describe("save", function()
