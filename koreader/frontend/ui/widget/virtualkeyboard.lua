@@ -988,6 +988,7 @@ function VirtualKeyboard:onShow()
   assert(active_instances <= 1, "Multiple VirtualKeyboard instances detected!")
   self:_refresh(true)
   self.visible = true
+  self._shown_time = time.realtime_coarse()
   Device:startTextInput()
   return true
 end
@@ -995,6 +996,7 @@ end
 function VirtualKeyboard:onClose()
   self:_refresh(true)
   self.visible = false
+  self._shown_time = nil
   -- NOTE: This effectively stops SDL text input when a keyboard is hidden (... but navigational stuff still works).
   --     If you instead wanted it to be enabled as long as an input dialog is displayed, regardless of VK's state,
   --     this could be moved to InputDialog's onShow/onClose handlers (but, it would allow input on unfocused fields).
@@ -1006,6 +1008,31 @@ function VirtualKeyboard:onClose()
   -- c.f., 2ccf7601fe1cbd9794aea0be754ea4166b9767d7 in #12361 and the comments surrounding it ;).
   Device:stopTextInput()
   active_instances = active_instances - 1
+end
+
+function VirtualKeyboard:allowOutOfOrderInput(input_event)
+  if input_event.handler ~= "onGesture" then
+    return false
+  end
+  local ges = input_event.args and input_event.args[1]
+  if
+    type(ges) ~= "table"
+    or (ges.ges ~= "tap" and ges.ges ~= "swipe")
+    or not self._shown_time
+    or not ges.time
+    or ges.time < self._shown_time
+    or not ges.pos
+  then
+    return false
+  end
+  local kb_size = self:visibleSize()
+  local screen_size = Screen:getSize()
+  return Geom:new({
+    x = math.floor((screen_size.w - kb_size.w) / 2),
+    y = screen_size.h - kb_size.h,
+    w = kb_size.w,
+    h = kb_size.h,
+  }):contains(ges.pos)
 end
 
 function VirtualKeyboard:setVisibility(toggle)

@@ -557,6 +557,125 @@ describe("VirtualKeyboard component", function()
     vk:hideKeyboard()
   end)
 
+  it(
+    "opts into out-of-order tap and swipe only while shown, within its bottom rect, and at or after show time",
+    function()
+      local Geom = require("ui/geometry")
+      local Screen = Device.screen
+      local time = require("ui/time")
+      local vk = VirtualKeyboard:new({
+        inputbox = createMockInputbox(),
+        width = 400,
+        height = 300,
+      })
+      finally(function()
+        if UIManager:isWindowWidget(vk) then
+          UIManager:close(vk)
+        end
+      end)
+
+      local screen_size = Screen:getSize()
+      local kb_size = vk:visibleSize()
+      local kb_x = math.floor((screen_size.w - kb_size.w) / 2)
+      local kb_y = screen_size.h - kb_size.h
+
+      local inside_pos = Geom:new({ x = kb_x + 10, y = kb_y + 10 })
+
+      assert.is_false(vk:allowOutOfOrderInput({
+        handler = "onGesture",
+        args = {
+          { ges = "tap", time = time.realtime_coarse(), pos = inside_pos },
+        },
+      }))
+
+      local before_show = time.realtime_coarse()
+      UIManager:show(vk)
+      local after_show = time.realtime_coarse()
+
+      for _, ges_name in ipairs({ "tap", "swipe" }) do
+        for _, pos in ipairs({
+          Geom:new({ x = kb_x, y = kb_y }),
+          inside_pos,
+          Geom:new({ x = kb_x + kb_size.w, y = kb_y + kb_size.h }),
+        }) do
+          assert.is_true(vk:allowOutOfOrderInput({
+            handler = "onGesture",
+            args = { { ges = ges_name, time = after_show, pos = pos } },
+          }))
+        end
+      end
+
+      -- Above keyboard rect (e.g. dialog buttons) and outside side/bottom edges must remain filtered.
+      for _, outside_pos in ipairs({
+        Geom:new({ x = kb_x + 10, y = kb_y - 1 }),
+        Geom:new({ x = kb_x - 1, y = kb_y + 10 }),
+        Geom:new({ x = kb_x + kb_size.w + 1, y = kb_y + 10 }),
+        Geom:new({ x = kb_x + 10, y = kb_y + kb_size.h + 1 }),
+      }) do
+        assert.is_false(vk:allowOutOfOrderInput({
+          handler = "onGesture",
+          args = { { ges = "tap", time = after_show, pos = outside_pos } },
+        }))
+      end
+
+      -- Non-keystroke gestures and key events are excluded.
+      for _, ges_name in ipairs({ "touch", "two_finger_tap", "two_finger_swipe" }) do
+        assert.is_false(vk:allowOutOfOrderInput({
+          handler = "onGesture",
+          args = { { ges = ges_name, time = after_show, pos = inside_pos } },
+        }))
+      end
+      assert.is_false(vk:allowOutOfOrderInput({
+        handler = "onKeyPress",
+        time = after_show,
+      }))
+
+      -- Taps timestamped before the keyboard was shown remain filtered.
+      assert.is_false(vk:allowOutOfOrderInput({
+        handler = "onGesture",
+        args = {
+          {
+            ges = "tap",
+            time = before_show - time.s(1),
+            pos = inside_pos,
+          },
+        },
+      }))
+
+      -- Layer changes keep bottom rect bounds accurate.
+      vk:setLayer("Shift")
+      local shift_size = vk:visibleSize()
+      local shift_x = math.floor((screen_size.w - shift_size.w) / 2)
+      local shift_y = screen_size.h - shift_size.h
+      assert.is_true(vk:allowOutOfOrderInput({
+        handler = "onGesture",
+        args = {
+          {
+            ges = "tap",
+            time = after_show,
+            pos = Geom:new({ x = shift_x + 5, y = shift_y + 5 }),
+          },
+        },
+      }))
+      assert.is_false(vk:allowOutOfOrderInput({
+        handler = "onGesture",
+        args = {
+          {
+            ges = "tap",
+            time = after_show,
+            pos = Geom:new({ x = shift_x + 5, y = shift_y - 1 }),
+          },
+        },
+      }))
+
+      UIManager:close(vk)
+      assert.is_false(vk:allowOutOfOrderInput({
+        handler = "onGesture",
+        args = { { ges = "tap", time = after_show, pos = inside_pos } },
+      }))
+    end
+  )
+
   it("should expose PhysicalKeyboard class safely", function()
     local PhysicalKeyboard = require("ui/widget/physicalkeyboard")
     assert.is_table(PhysicalKeyboard)

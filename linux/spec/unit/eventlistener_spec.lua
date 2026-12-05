@@ -124,6 +124,19 @@ describe("EventListener class", function()
     UIManager.isWindowWidget = orig_isWindowWidget
   end)
 
+  it("defaults allowOutOfOrderInput to false", function()
+    local el = EventListener:new({})
+    assert.is_false(el:allowOutOfOrderInput())
+    assert.is_false(el:allowOutOfOrderInput({
+      handler = "onGesture",
+      args = { { ges = "tap", time = 100 } },
+    }))
+    assert.is_false(el:allowOutOfOrderInput({
+      handler = "onKeyPress",
+      time = 100,
+    }))
+  end)
+
   it(
     "should handle broadcastEvent and table handlers with all returning false",
     function()

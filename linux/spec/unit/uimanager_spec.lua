@@ -1286,6 +1286,136 @@ describe("UIManager spec", function()
             assert.are.equal(1, #called_events)
           end
         )
+
+        it(
+          "bypasses out-of-order filtering for fast keyboard tap/swipe unless obscured by a modal or closed",
+          function()
+            local Device = require("device")
+            local Geom = require("ui/geometry")
+            local VirtualKeyboard = require("ui/widget/virtualkeyboard")
+            local orig_userInput = UIManager.userInput
+            local orig_last_repaint = UIManager._last_repaint_time
+            local orig_setting =
+              G_reader_settings:read("disable_out_of_order_input")
+            local orig_haptic = Device.performHapticFeedback
+            Device.performHapticFeedback = function() end
+            local called_events = {}
+            UIManager.userInput = function(_, ev)
+              table.insert(called_events, ev)
+            end
+
+            local vk = VirtualKeyboard:new({
+              inputbox = {},
+              width = 400,
+              height = 300,
+            })
+            local nonmodal_overlay = Widget:new({ modal = false })
+            local modal_overlay = Widget:new({ modal = true })
+
+            finally(function()
+              for _, w in ipairs({ modal_overlay, nonmodal_overlay, vk }) do
+                if UIManager:isWindowWidget(w) then
+                  UIManager:close(w)
+                end
+              end
+              UIManager.userInput = orig_userInput
+              UIManager._last_repaint_time = orig_last_repaint
+              G_reader_settings:save("disable_out_of_order_input", orig_setting)
+              Device.performHapticFeedback = orig_haptic
+            end)
+
+            G_reader_settings:save("disable_out_of_order_input", true)
+            UIManager:show(vk)
+            local shown_at = time.realtime_coarse()
+            local tap_time = shown_at + time.s(1)
+            UIManager._last_repaint_time = shown_at + time.s(2)
+
+            local screen_size = Device.screen:getSize()
+            local kb_size = vk:visibleSize()
+            local kb_x = math.floor((screen_size.w - kb_size.w) / 2)
+            local kb_y = screen_size.h - kb_size.h
+            local inside_pos = Geom:new({ x = kb_x + 10, y = kb_y + 10 })
+
+            -- Out-of-order tap and swipe inside keyboard rect bypass filtering.
+            UIManager:handleInputEvent({
+              handler = "onGesture",
+              args = { { ges = "tap", time = tap_time, pos = inside_pos } },
+            })
+            UIManager:handleInputEvent({
+              handler = "onGesture",
+              args = { { ges = "swipe", time = tap_time, pos = inside_pos } },
+            })
+            assert.are.equal(2, #called_events)
+
+            -- Taps outside keyboard rect, non-key gestures, pre-show taps, and key presses stay filtered.
+            called_events = {}
+            UIManager:handleInputEvent({
+              handler = "onGesture",
+              args = {
+                {
+                  ges = "tap",
+                  time = tap_time,
+                  pos = Geom:new({ x = kb_x + 10, y = kb_y - 1 }),
+                },
+              },
+            })
+            UIManager:handleInputEvent({
+              handler = "onGesture",
+              args = {
+                { ges = "two_finger_tap", time = tap_time, pos = inside_pos },
+              },
+            })
+            UIManager:handleInputEvent({
+              handler = "onGesture",
+              args = {
+                {
+                  ges = "tap",
+                  time = shown_at - time.s(1),
+                  pos = inside_pos,
+                },
+              },
+            })
+            UIManager:handleInputEvent({
+              handler = "onKeyPress",
+              time = tap_time,
+            })
+            assert.are.equal(0, #called_events)
+
+            -- Transient non-modal overlay (e.g. Notification) does not block keyboard taps.
+            UIManager:show(nonmodal_overlay)
+            UIManager:handleInputEvent({
+              handler = "onGesture",
+              args = { { ges = "tap", time = tap_time, pos = inside_pos } },
+            })
+            assert.are.equal(1, #called_events)
+            UIManager:close(nonmodal_overlay)
+
+            -- Modal overlay above keyboard (e.g. VirtualKeyPopup / ConfirmBox) blocks stale taps.
+            called_events = {}
+            UIManager:show(modal_overlay)
+            UIManager:handleInputEvent({
+              handler = "onGesture",
+              args = { { ges = "tap", time = tap_time, pos = inside_pos } },
+            })
+            assert.are.equal(0, #called_events)
+
+            UIManager:close(modal_overlay)
+            UIManager:handleInputEvent({
+              handler = "onGesture",
+              args = { { ges = "tap", time = tap_time, pos = inside_pos } },
+            })
+            assert.are.equal(1, #called_events)
+
+            -- Closing VirtualKeyboard restores filtering.
+            called_events = {}
+            UIManager:close(vk)
+            UIManager:handleInputEvent({
+              handler = "onGesture",
+              args = { { ges = "tap", time = tap_time, pos = inside_pos } },
+            })
+            assert.are.equal(0, #called_events)
+          end
+        )
       end
     )
 

@@ -86,6 +86,10 @@ function EventListener:isShownModal()
   return (self.modal == true) and require("ui/uimanager"):isWindowWidget(self)
 end
 
+function EventListener:allowOutOfOrderInput(_input_event)
+  return false
+end
+
 function EventListener:broadcastEvent(event) --> void
   self:handleEvent(event)
 end

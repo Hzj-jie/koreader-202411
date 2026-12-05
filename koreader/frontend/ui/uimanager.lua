@@ -1421,6 +1421,18 @@ end
 
 -- NOTE: The Event hook mechanism used to dispatch for *every* event, and would actually pass the event along.
 --     We've simplified that to once per input frame, and without passing anything (as we, in fact, have never made use of it).
+function UIManager:_allowOutOfOrderInput(input_event)
+  for window in self:topdown_windows_iter() do
+    if window.widget:allowOutOfOrderInput(input_event) then
+      return true
+    end
+    if window.widget:isShownModal() then
+      return false
+    end
+  end
+  return false
+end
+
 function UIManager:handleInputEvent(input_event)
   local handler = self.event_handlers[input_event]
   if handler then
@@ -1446,6 +1458,7 @@ function UIManager:handleInputEvent(input_event)
         )
         and input_event.args[1].time
         and self._last_repaint_time > input_event.args[1].time
+        and not self:_allowOutOfOrderInput(input_event)
       then
         logger.dbg("Ignore out of order tap event ", input_event.handler)
         return
@@ -1455,6 +1468,7 @@ function UIManager:handleInputEvent(input_event)
         input_event.handler == "onKeyPress"
         and input_event.time
         and self._last_repaint_time > input_event.time
+        and not self:_allowOutOfOrderInput(input_event)
       then
         logger.dbg("Ignore out of order key press event ", input_event.handler)
         return
