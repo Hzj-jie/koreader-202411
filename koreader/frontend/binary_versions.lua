@@ -8,6 +8,7 @@ require("ffi/freetype_h")
 require("ffi/utf8proc_h")
 
 ffi.cdef([[
+const char *archive_version_string(void);
 const char *OpenSSL_version(int);
 void zsys_version(int *, int *, int *);
 void FT_Library_Version(FT_Library, FT_Int *, FT_Int *, FT_Int *);
@@ -17,6 +18,7 @@ const char *hb_version_string(void);
 char *getLeptonicaVersion(void);
 void lept_free(void *);
 extern const char *LODEPNG_VERSION_STRING;
+const char *lunasvg_version_string(void);
 const char *png_get_libpng_ver(void *);
 int SharpYuvGetVersion(void);
 const char *sqlite3_libversion(void);
@@ -24,6 +26,7 @@ unsigned long http_parser_version(void);
 extern const int unibreak_version;
 int WebPGetDecoderVersion(void);
 int WebPGetDemuxVersion(void);
+unsigned int XXH_versionNumber(void);
 const char *zlibVersion(void);
 void zmq_version(int *, int *, int *);
 const char *ZSTD_versionString(void);
@@ -163,12 +166,6 @@ local resolvers = {
     end,
   },
   {
-    "^tar$",
-    function()
-      return readCommandFirstLine("./tar --version")
-    end,
-  },
-  {
     "^wmctrl$",
     function(path)
       return scanFilePattern(path, "wmctrl %d+%.%d+")
@@ -203,6 +200,12 @@ local resolvers = {
     "^ssl%.so$",
     function()
       return "LuaSec " .. require("ssl")._VERSION
+    end,
+  },
+  {
+    "^libarchive%.so",
+    function(path)
+      return ffi.string(ffi.load(path).archive_version_string())
     end,
   },
   {
@@ -293,6 +296,12 @@ local resolvers = {
     end,
   },
   {
+    "^liblunasvg%.so$",
+    function(path)
+      return ffi.string(ffi.load(path).lunasvg_version_string())
+    end,
+  },
+  {
     "^libpng16%.so",
     function(path)
       return ffi.string(ffi.load(path).png_get_libpng_ver(nil))
@@ -368,6 +377,18 @@ local resolvers = {
         bit.band(bit.rshift(v, 16), 0xff),
         bit.band(bit.rshift(v, 8), 0xff),
         bit.band(v, 0xff)
+      )
+    end,
+  },
+  {
+    "^libxxhash%.so",
+    function(path)
+      local v = ffi.load(path).XXH_versionNumber()
+      return string.format(
+        "%d.%d.%d",
+        math.floor(v / 10000),
+        math.floor(v / 100) % 100,
+        v % 100
       )
     end,
   },

@@ -17,6 +17,7 @@ plugins/timesync.koplugin
 plugins/weather.koplugin/settings.lua
 plugins/simpleui.koplugin
 plugins/kochess.koplugin
+plugins/findhistory.koplugin
 plugins/AnnotationSync.koplugin/l10n
 plugins/AnnotationSync.koplugin/defaults/settings/hotkeys.lua
 plugins/backgroundrunner.koplugin/keyed_job_filter.lua
@@ -26,4 +27,10 @@ zsync2
 spinning_zsync
 ffi.so
 libs/libcurl.so.4
+libs/libturbojpeg.so.0.3.0
+libs/libunibreak.so.6
+libs/libunibreak.so.7
+libs/libcrypto.so.1.1
+libs/libssl.so.1.1
+tar
 ../extensions/koreader/bin
