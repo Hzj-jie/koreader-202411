@@ -120,7 +120,7 @@ describe("assistant.koplugin main and registration", function()
     assert.are.same({ disabled = true }, mod)
   end)
 
-  it("is disabled by default in PluginLoader and ordered in Tools menu", function()
+  it("is disabled by default in PluginLoader and ordered in Search menu", function()
     PluginLoader.enabled_plugins = nil
     PluginLoader.disabled_plugins = nil
     PluginLoader.plugins_disabled = nil
@@ -148,8 +148,10 @@ describe("assistant.koplugin main and registration", function()
       end
       return false
     end
-    assert.is_true(has_entry(reader_menu_order.tools, "ai_assistant"))
-    assert.is_true(has_entry(filemanager_menu_order.tools, "ai_assistant"))
+    assert.is_false(has_entry(reader_menu_order.tools, "ai_assistant"))
+    assert.is_false(has_entry(filemanager_menu_order.tools, "ai_assistant"))
+    assert.is_true(has_entry(reader_menu_order.search, "ai_assistant"))
+    assert.is_true(has_entry(filemanager_menu_order.search, "ai_assistant"))
   end)
 
   it(

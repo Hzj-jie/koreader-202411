@@ -146,7 +146,6 @@ local function mergeWith(b)
       "clock",
       "weather",
       "calculator",
-      "ai_assistant",
       "games",
       "----------------------------",
       "plugin_management",
@@ -163,6 +162,8 @@ local function mergeWith(b)
       "----------------------------",
       "wikipedia_lookup",
       "wikipedia_history",
+      "----------------------------",
+      "ai_assistant",
       "----------------------------",
     },
     search_settings = {
