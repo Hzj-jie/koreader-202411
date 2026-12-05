@@ -318,15 +318,6 @@ describe("device module", function()
       assert.is.same(kindle_dev.powerd.fl_max, 25)
     end)
 
-    it("returns untar success only on exit status 0", function()
-      io.open = make_io_open_kindle_model_override("B013XX")
-      local kindle_dev = require("device/kindle/device")
-      os.execute.returns(0)
-      assert.is_true(kindle_dev:untar("archive.tar.gz", "/tmp/extracted"))
-      os.execute.returns(256)
-      assert.is_false(kindle_dev:untar("archive.tar.gz", "/tmp/extracted"))
-    end)
-
     it("should toggle frontlight", function()
       io.open = function(filename, mode)
         if filename == "/proc/usid" then
@@ -952,21 +943,390 @@ describe("device module", function()
         assert.is_false(test_dev:supportsScreensaver())
       end)
 
-      it("checks unpackArchive supported and unsupported formats", function()
-        os.execute.returns(0)
-        local ok = test_dev:unpackArchive("archive.tar.gz", "/tmp/extracted")
-        assert.is_true(ok)
+      describe("Device:unpackArchive", function()
+        local ffiUtil = require("ffi/util")
+        local base_tmp_dir = (os.getenv("TMPDIR") or "/tmp") .. "/device_spec_" .. ffiUtil.getpid()
 
-        os.execute.returns(256)
-        local fail_ok, fail_err =
-          test_dev:unpackArchive("archive.tar.gz", "/tmp/extracted")
-        assert.is_false(fail_ok)
-        assert.is_string(fail_err)
+        local function rm_rf(path)
+          local lfs = require("libs/libkoreader-lfs")
+          local attr = lfs.attributes(path)
+          if not attr then return end
+          if attr.mode == "directory" then
+            for file in lfs.dir(path) do
+              if file ~= "." and file ~= ".." then
+                rm_rf(path .. "/" .. file)
+              end
+            end
+            lfs.rmdir(path)
+          else
+            os.remove(path)
+          end
+        end
 
-        local bad_ok, err =
-          test_dev:unpackArchive("archive.zip", "/tmp/extracted")
-        assert.is_false(bad_ok)
-        assert.is_string(err)
+        local function mkdir_p(path)
+          local lfs = require("libs/libkoreader-lfs")
+          local current = ""
+          for part in path:gmatch("[^/]+") do
+            current = current .. "/" .. part
+            lfs.mkdir(current)
+          end
+        end
+
+        local function write_ustar_archive(path, entries)
+          local function make_tar_header(name, typeflag, linkname, size)
+            size = size or 0
+            local b = {}
+            for i = 1, 512 do b[i] = 0 end
+            local function put(offset, str)
+              for i = 1, #str do
+                b[offset + i] = str:byte(i)
+              end
+            end
+            put(0, name)
+            put(100, "0000644\0")
+            put(108, "0000000\0")
+            put(116, "0000000\0")
+            put(124, string.format("%011o\0", size))
+            put(136, "00000000000\0")
+            put(156, typeflag)
+            if linkname then
+              put(157, linkname)
+            end
+            put(257, "ustar\0")
+            put(263, "00")
+            local sum = 8 * 32
+            for i = 1, 512 do
+              if i < 149 or i > 156 then
+                sum = sum + b[i]
+              end
+            end
+            put(148, string.format("%06o\0 ", sum))
+            local chars = {}
+            for i = 1, 512 do
+              chars[i] = string.char(b[i])
+            end
+            return table.concat(chars)
+          end
+
+          local f = assert(io.open(path, "wb"))
+          for __, e in ipairs(entries) do
+            local data = e.data or ""
+            f:write(make_tar_header(e.name, e.typeflag, e.linkname, #data))
+            if #data > 0 then
+              f:write(data)
+              local pad = (512 - (#data % 512)) % 512
+              if pad > 0 then
+                f:write(string.rep("\0", pad))
+              end
+            end
+          end
+          f:write(string.rep("\0", 1024))
+          f:close()
+        end
+
+        it("unpacks archives using libarchive including stripped root", function()
+          finally(function()
+            rm_rf(base_tmp_dir)
+          end)
+          rm_rf(base_tmp_dir)
+          mkdir_p(base_tmp_dir)
+
+          local ZipWriter = require("ffi/zipwriter")
+          local test_zip = base_tmp_dir .. "/test_archive.zip"
+          local zw = ZipWriter:new()
+          assert.is_true(zw:open(test_zip))
+          zw:add("root_folder/hello.txt", "hello archive world\n", true)
+          assert.is_true(zw:close())
+
+          local out_normal = base_tmp_dir .. "/test_unpack_normal"
+          local out_stripped = base_tmp_dir .. "/test_unpack_stripped"
+
+          local ok, err = test_dev:unpackArchive(test_zip, out_normal, false)
+          assert.is_true(ok)
+          assert.is_nil(err)
+          local f1 = io.open(out_normal .. "/root_folder/hello.txt", "r")
+          assert.is_not_nil(f1)
+          assert.are.equal("hello archive world", f1:read("*l"))
+          f1:close()
+
+          local ok_strip, err_strip =
+            test_dev:unpackArchive(test_zip, out_stripped, true)
+          assert.is_true(ok_strip)
+          assert.is_nil(err_strip)
+          local f2 = io.open(out_stripped .. "/hello.txt", "r")
+          assert.is_not_nil(f2)
+          assert.are.equal("hello archive world", f2:read("*l"))
+          f2:close()
+
+          local bad_ok, bad_err =
+            test_dev:unpackArchive(base_tmp_dir .. "/nonexistent_archive.zip", base_tmp_dir .. "/test_unpack_bad")
+          assert.is_false(bad_ok)
+          assert.is_string(bad_err)
+
+          local inv_ok, inv_err =
+            test_dev:unpackArchive("spec/unit/data/sample.txt", base_tmp_dir .. "/test_unpack_bad")
+          assert.is_false(inv_ok)
+          assert.is_string(inv_err)
+        end)
+
+        it("refuses to extract symlinks and prevents writing outside destination", function()
+          finally(function()
+            rm_rf(base_tmp_dir)
+          end)
+          rm_rf(base_tmp_dir)
+          local outside_dir = base_tmp_dir .. "/outside"
+          local extract_to = base_tmp_dir .. "/extract"
+          local tar_path = base_tmp_dir .. "/symlink_attack.tar"
+          mkdir_p(outside_dir)
+          mkdir_p(extract_to)
+
+          write_ustar_archive(tar_path, {
+            { name = "dict/link", typeflag = "2", linkname = outside_dir },
+            { name = "dict/link/pwned.txt", typeflag = "0", data = "pwned\n" },
+          })
+
+          local ok, err = test_dev:unpackArchive(tar_path, extract_to, false)
+          assert.is_false(ok)
+          assert.is_string(err)
+
+          local f = io.open(outside_dir .. "/pwned.txt", "r")
+          assert.is_nil(f)
+        end)
+
+        it("refuses to extract hardlinks and preserves outside target files", function()
+          finally(function()
+            rm_rf(base_tmp_dir)
+          end)
+          rm_rf(base_tmp_dir)
+          local outside_target = base_tmp_dir .. "/outside_target.ifo"
+          local extract_to = base_tmp_dir .. "/extract"
+          local tar_path = base_tmp_dir .. "/hardlink_attack.tar"
+          mkdir_p(extract_to)
+
+          local f_target = assert(io.open(outside_target, "w"))
+          f_target:write("original target content\n")
+          f_target:close()
+
+          write_ustar_archive(tar_path, {
+            { name = "dict/x.ifo", typeflag = "1", linkname = outside_target },
+          })
+
+          local ok, err = test_dev:unpackArchive(tar_path, extract_to, false)
+          assert.is_false(ok)
+          assert.is_string(err)
+
+          local f_extracted = io.open(extract_to .. "/dict/x.ifo", "r")
+          assert.is_nil(f_extracted)
+
+          local lfs = require("libs/libkoreader-lfs")
+          assert.are.equal(1, lfs.attributes(outside_target, "nlink"))
+          local f_read = assert(io.open(outside_target, "r"))
+          assert.are.equal("original target content\n", f_read:read("*a"))
+          f_read:close()
+        end)
+
+        it("sets err when Reader:extractToPath receives a missing entry key", function()
+          local arc = require("ffi/archiver").Reader:new()
+          finally(function()
+            arc:close()
+            rm_rf(base_tmp_dir)
+          end)
+          rm_rf(base_tmp_dir)
+          mkdir_p(base_tmp_dir)
+
+          local tar_path = base_tmp_dir .. "/missing_key.tar"
+          write_ustar_archive(tar_path, {
+            { name = "present.txt", typeflag = "0", data = "ok\n" },
+          })
+          assert.is_true(arc:open(tar_path))
+
+          local ok, err = arc:extractToPath("missing.txt", base_tmp_dir .. "/out.txt")
+          assert.is_false(ok)
+          assert.are.equal("no such path", err)
+          assert.are.equal("no such path", arc.err)
+        end)
+
+        it("fails unpackArchive when extractToPath returns false with nil arc.err", function()
+          local Reader = require("ffi/archiver").Reader
+          stub(Reader, "extractToPath", function()
+            return false
+          end)
+          finally(function()
+            Reader.extractToPath:revert()
+            rm_rf(base_tmp_dir)
+          end)
+          rm_rf(base_tmp_dir)
+          mkdir_p(base_tmp_dir .. "/extract")
+
+          local tar_path = base_tmp_dir .. "/extract_fail.tar"
+          write_ustar_archive(tar_path, {
+            { name = "dict/a.txt", typeflag = "0", data = "hello\n" },
+          })
+
+          local ok, err = test_dev:unpackArchive(tar_path, base_tmp_dir .. "/extract", false)
+          assert.is_false(ok)
+          assert.is_string(err)
+        end)
+
+        it("returns error string from Reader:extractToPath when libarchive extraction fails", function()
+          local arc = require("ffi/archiver").Reader:new()
+          finally(function()
+            arc:close()
+            rm_rf(base_tmp_dir)
+          end)
+          rm_rf(base_tmp_dir)
+          mkdir_p(base_tmp_dir .. "/extract")
+
+          local tar_path = base_tmp_dir .. "/dotdot_attack.tar"
+          write_ustar_archive(tar_path, {
+            { name = "sub/../escape.txt", typeflag = "0", data = "escape\n" },
+          })
+          assert.is_true(arc:open(tar_path))
+
+          local entry = arc:next()
+          assert.is_not_nil(entry)
+          local ok, err = arc:extractToPath(entry.path, base_tmp_dir .. "/extract/" .. entry.path)
+          assert.is_false(ok)
+          assert.is_string(err)
+          assert.are.equal(arc.err, err)
+          assert.is_nil(io.open(base_tmp_dir .. "/extract/escape.txt", "r"))
+        end)
+
+        it("seeks and extracts after Reader:close(true)", function()
+          local arc = require("ffi/archiver").Reader:new()
+          finally(function()
+            arc:close()
+            rm_rf(base_tmp_dir)
+          end)
+          rm_rf(base_tmp_dir)
+          mkdir_p(base_tmp_dir .. "/out")
+
+          local tar_path = base_tmp_dir .. "/reopen_seek.tar"
+          write_ustar_archive(tar_path, {
+            { name = "first.txt", typeflag = "0", data = "first\n" },
+            { name = "second.txt", typeflag = "0", data = "second\n" },
+          })
+          assert.is_true(arc:open(tar_path))
+          for _ in arc:iterate() do end
+
+          arc:close(true)
+          local found = arc:seek("first.txt")
+          assert.is_not_nil(found)
+          assert.are.equal("first.txt", found.path)
+
+          local out_file = base_tmp_dir .. "/out/first.txt"
+          local ok, err = arc:extractToPath("first.txt", out_file)
+          assert.is_true(ok)
+          assert.is_nil(err)
+          local f = assert(io.open(out_file, "r"))
+          assert.are.equal("first", f:read("*l"))
+          f:close()
+        end)
+
+        it("refuses to extract through pre-existing symlinks in destination directory", function()
+          local lfs = require("libs/libkoreader-lfs")
+          local outside_dir = base_tmp_dir .. "/outside_pre"
+          local extract_to = base_tmp_dir .. "/extract_pre"
+          local link_path = extract_to .. "/linked_sub"
+          finally(function()
+            os.remove(link_path)
+            rm_rf(base_tmp_dir)
+          end)
+          rm_rf(base_tmp_dir)
+          mkdir_p(outside_dir)
+          mkdir_p(extract_to)
+          assert(lfs.link(outside_dir, link_path, true))
+
+          local tar_path = base_tmp_dir .. "/preexisting_symlink.tar"
+          write_ustar_archive(tar_path, {
+            { name = "linked_sub/pwned.txt", typeflag = "0", data = "pwned\n" },
+          })
+
+          local ok, err = test_dev:unpackArchive(tar_path, extract_to, false)
+          assert.is_false(ok)
+          assert.is_string(err)
+          assert.is_nil(io.open(outside_dir .. "/pwned.txt", "r"))
+        end)
+
+        it("logs arc.err and appends it to the error message on failure", function()
+          local logger = require("logger")
+          local gettext = require("gettext")
+          local BD = require("ui/bidi")
+          local warn_calls = {}
+          stub(logger, "warn", function(...)
+            table.insert(warn_calls, { ... })
+          end)
+          finally(function()
+            logger.warn:revert()
+            rm_rf(base_tmp_dir)
+          end)
+          rm_rf(base_tmp_dir)
+          mkdir_p(base_tmp_dir .. "/extract")
+
+          local bad_archive = "spec/unit/data/sample.txt"
+          local open_ok, open_err = test_dev:unpackArchive(bad_archive, base_tmp_dir .. "/extract", false)
+          assert.is_false(open_ok)
+          assert.are.equal(1, #warn_calls)
+          assert.is_string(warn_calls[1][3])
+          assert.is_true(#warn_calls[1][3] > 0)
+          assert.are.equal(
+            ffiUtil.template(gettext("Extracting archive failed:\n\n%1"), BD.filepath(bad_archive))
+              .. "\n\n"
+              .. warn_calls[1][3],
+            open_err
+          )
+
+          local tar_path = base_tmp_dir .. "/escape.tar"
+          write_ustar_archive(tar_path, {
+            { name = "sub/../escape.txt", typeflag = "0", data = "bad\n" },
+          })
+          local ext_ok, ext_err = test_dev:unpackArchive(tar_path, base_tmp_dir .. "/extract", false)
+          assert.is_false(ext_ok)
+          assert.are.equal(2, #warn_calls)
+          assert.is_string(warn_calls[2][3])
+          assert.is_true(#warn_calls[2][3] > 0)
+          assert.are.equal(
+            ffiUtil.template(gettext("Extracting archive failed:\n\n%1"), BD.filepath(tar_path))
+              .. "\n\n"
+              .. warn_calls[2][3],
+            ext_err
+          )
+        end)
+
+        it("extracts into existing and new dirs under a symlinked ancestor", function()
+          local lfs = require("libs/libkoreader-lfs")
+          local real_parent = base_tmp_dir .. "/real_parent"
+          local sym_parent = base_tmp_dir .. "/sym_parent"
+          local sym_extract = base_tmp_dir .. "/sym_extract"
+          finally(function()
+            os.remove(sym_parent)
+            os.remove(sym_extract)
+            rm_rf(base_tmp_dir)
+          end)
+          rm_rf(base_tmp_dir)
+          mkdir_p(real_parent .. "/existing")
+          mkdir_p(real_parent .. "/direct_target")
+          assert(lfs.link(real_parent, sym_parent, true))
+          assert(lfs.link(real_parent .. "/direct_target", sym_extract, true))
+
+          local tar_path = base_tmp_dir .. "/valid.tar"
+          write_ustar_archive(tar_path, {
+            { name = "a.txt", typeflag = "0", data = "hello\n" },
+          })
+
+          for _, case in ipairs({
+            { dest = sym_parent .. "/existing", verify = real_parent .. "/existing/a.txt" },
+            { dest = sym_parent .. "/new_sub/nested", verify = real_parent .. "/new_sub/nested/a.txt" },
+            { dest = sym_extract, verify = real_parent .. "/direct_target/a.txt" },
+          }) do
+            local ok, err = test_dev:unpackArchive(tar_path, case.dest, false)
+            assert.is_true(ok)
+            assert.is_nil(err)
+            local f = assert(io.open(case.verify, "r"))
+            assert.are.equal("hello", f:read("*l"))
+            f:close()
+          end
+        end)
       end)
 
       it(

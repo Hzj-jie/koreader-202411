@@ -1107,37 +1107,34 @@ end
 -- @return boolean or (boolean, string): true on success, false and an error message on failure.
 function Device:unpackArchive(archive, extract_to, with_stripped_root)
   require("dbg").dassert(type(archive) == "string")
-  local BD = require("ui/bidi")
-  local ok
-  if
-    archive:match("%.tar%.bz2$")
-    or archive:match("%.tar%.gz$")
-    or archive:match("%.tar%.lz$")
-    or archive:match("%.tgz$")
-  then
-    ok = self:untar(archive, extract_to, with_stripped_root)
-  else
-    return false,
-      T(
-        gettext(
-          "Couldn't extract archive:\n\n%1\n\nUnrecognized filename extension."
-        ),
-        BD.filepath(archive)
-      )
+  local arc = require("ffi/archiver").Reader:new()
+  local ok = arc:open(archive)
+  if ok then
+    util.makePath(extract_to)
+    extract_to = ffiUtil.realpath(extract_to) or extract_to
+    for entry in arc:iterate() do
+      local path = entry.path
+      if with_stripped_root then
+        path = path:gsub("^[^/]+/?", "")
+      end
+      if path ~= "" then
+        ok = arc:extractToPath(entry.path, extract_to .. "/" .. path)
+        if not ok then
+          break
+        end
+      end
+    end
+    ok = ok and not arc.err
   end
+  local arc_err = arc.err
+  arc:close()
   if not ok then
+    logger.warn("Device:unpackArchive:", archive, arc_err)
     return false,
-      T(gettext("Extracting archive failed:\n\n%1"), BD.filepath(archive))
+      T(gettext("Extracting archive failed:\n\n%1"), require("ui/bidi").filepath(archive))
+        .. (arc_err and "\n\n" .. arc_err or "")
   end
   return true
-end
-
-function Device:untar(archive, extract_to, with_stripped_root)
-  local cmd = "./tar xf %q -C %q"
-  if with_stripped_root then
-    cmd = cmd .. " --strip-components=1"
-  end
-  return os.execute(cmd:format(archive, extract_to)) == 0
 end
 
 -- Update our UIManager reference once it's ready
