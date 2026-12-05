@@ -73,11 +73,10 @@ local ScrollableContainer = InputContainer:extend({
 })
 
 function ScrollableContainer:getScrollbarWidth(scroll_bar_width)
-  -- Return the width taken by the (default) scroll bar and its paddings
-  if not scroll_bar_width then
-    scroll_bar_width = self.scroll_bar_width
-  end
-  return 3 * scroll_bar_width
+  -- Return the width taken by the (default) scroll bar, its touch zones, and safety margin
+  return VerticalScrollBar.getRequiredWidth({
+    width = scroll_bar_width or self.scroll_bar_width,
+  })
 end
 
 function ScrollableContainer:init()

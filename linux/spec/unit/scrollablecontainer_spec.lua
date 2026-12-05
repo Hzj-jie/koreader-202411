@@ -32,11 +32,15 @@ describe("ScrollableContainer module", function()
   end
 
   it("should calculate scrollbar width", function()
+    finally(function()
+      Screen:setDPI(nil)
+    end)
+    Screen:setDPI(160)
     local container = ScrollableContainer:new({
       scroll_bar_width = 10,
     })
-    assert.are.equal(30, container:getScrollbarWidth())
-    assert.are.equal(15, container:getScrollbarWidth(5))
+    assert.are.equal(35, container:getScrollbarWidth())
+    assert.are.equal(20, container:getScrollbarWidth(5))
   end)
 
   it("should initialize ignore_events and key events", function()
@@ -656,5 +660,36 @@ describe("ScrollableContainer module", function()
       assert.is_true(container._scroll_offset_x > 0)
       assert.are.equal(311, container._scroll_offset_x)
     end)
+  end)
+
+  it("matches VerticalScrollBar width so vertical scroll does not spawn horizontal scrollbar", function()
+    local VerticalScrollBar = require("ui/widget/verticalscrollbar")
+    finally(function()
+      Screen:setDPI(nil)
+    end)
+    Screen:setDPI(160)
+
+    local sb_w = ScrollableContainer:getScrollbarWidth()
+    assert.are.equal(
+      VerticalScrollBar.getRequiredWidth({ width = ScrollableContainer.scroll_bar_width }),
+      sb_w
+    )
+    assert.are.equal(
+      VerticalScrollBar.getRequiredWidth({ width = 10 }),
+      ScrollableContainer:getScrollbarWidth(10)
+    )
+
+    local content = createContent(200 - sb_w, 300)
+    local container = ScrollableContainer:new({
+      width = 200,
+      height = 200,
+      [1] = content,
+    })
+    container:initState()
+
+    assert.is_not_nil(container._v_scroll_bar)
+    assert.is_nil(container._h_scroll_bar)
+    assert.are.equal(0, container._max_scroll_offset_x)
+    assert.are.equal(200, container._crop_h)
   end)
 end)

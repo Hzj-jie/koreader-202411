@@ -569,6 +569,7 @@ function InputDialog:onTap(arg, ges)
       self:onCloseDialog()
     end
   end
+  return true
 end
 
 function InputDialog:getInputText()
@@ -627,6 +628,7 @@ function InputDialog:showKeyboard(ignore_first_hold_release)
     self.dimen = nil
     self._should_show_keyboard = true
     self:init()
+    UIManager:scheduleRepaintAll()
 
     local keyboard_button = self.button_table:getButtonById("keyboard")
     if keyboard_button then
@@ -648,6 +650,7 @@ function InputDialog:closeKeyboard()
     self.dimen = nil
     self._should_show_keyboard = false
     self:init()
+    UIManager:scheduleRepaintAll()
 
     local keyboard_button = self.button_table:getButtonById("keyboard")
     if keyboard_button then
