@@ -298,15 +298,14 @@ function InputDialog:init()
       lang = self.lang, -- these might influence height
       para_direction_rtl = self.para_direction_rtl,
       auto_para_direction = self.auto_para_direction,
+      readonly = self.readonly,
       for_measurement_only = true, -- flag it as a dummy, so it won't trigger any bogus repaint/refresh...
     })
     local content_height = input_widget:getTextHeight()
     local desired_height = self.text_height or content_height
     local line_height = input_widget:getLineHeight()
     local input_pad_height = input_widget:getSize().h - content_height
-    local keyboard_height = self._should_show_keyboard
-        and input_widget:getKeyboardDimen().h
-      or 0
+    local keyboard_height = self:_getReservedKeyboardHeight(input_widget)
     input_widget:onClose() -- free() textboxwidget and keyboard
     -- Find out available height
     local available_height = self.screen_height
@@ -465,13 +464,10 @@ function InputDialog:init()
     end
     frame = self.movable
   end
-  local keyboard_height = self._should_show_keyboard
-      and self._input_widget:getKeyboardDimen().h
-    or 0
   self[1] = CenterContainer:new({
     dimen = Geom:new({
       w = self.screen_width,
-      h = self.screen_height - keyboard_height,
+      h = self.screen_height - self:_getReservedKeyboardHeight(self._input_widget),
     }),
     ignore_if_over = "height",
     frame,
@@ -619,8 +615,19 @@ function InputDialog:onClose()
   self:saveViewPos()
 end
 
+function InputDialog:_getReservedKeyboardHeight(input_widget)
+  assert(not (self.readonly and self._should_show_keyboard))
+  if not self.fullscreen or self._should_show_keyboard then
+    return input_widget:getKeyboardDimen().h
+  end
+  return 0
+end
+
 function InputDialog:showKeyboard(ignore_first_hold_release)
-  if not self._should_show_keyboard then
+  if self.readonly then
+    return
+  end
+  if self.fullscreen and not self._should_show_keyboard then
     self.input = self:getInputText()
     self:saveViewPos()
     self._input_widget:onClose()
@@ -628,7 +635,6 @@ function InputDialog:showKeyboard(ignore_first_hold_release)
     self.dimen = nil
     self._should_show_keyboard = true
     self:init()
-    UIManager:scheduleRepaintAll()
 
     local keyboard_button = self.button_table:getButtonById("keyboard")
     if keyboard_button then
@@ -642,7 +648,10 @@ function InputDialog:showKeyboard(ignore_first_hold_release)
 end
 
 function InputDialog:closeKeyboard()
-  if self._should_show_keyboard then
+  if self.readonly then
+    return
+  end
+  if self.fullscreen and self._should_show_keyboard then
     self.input = self:getInputText()
     self:saveViewPos()
     self._input_widget:onClose()
@@ -650,7 +659,6 @@ function InputDialog:closeKeyboard()
     self.dimen = nil
     self._should_show_keyboard = false
     self:init()
-    UIManager:scheduleRepaintAll()
 
     local keyboard_button = self.button_table:getButtonById("keyboard")
     if keyboard_button then
