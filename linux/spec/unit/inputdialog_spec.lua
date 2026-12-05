@@ -687,6 +687,73 @@ describe("InputDialog widget", function()
       )
     end
   )
+
+  it("consumes tap outside without leaking to beneath widget on dismiss", function()
+    local Event = require("ui/event")
+    local Geom = require("ui/geometry")
+    local GestureRange = require("ui/gesturerange")
+    local InputContainer = require("ui/widget/container/inputcontainer")
+    local Screen = require("device").screen
+    local UIManager = require("ui/uimanager")
+
+    local under_tapped = 0
+    local under = InputContainer:new({
+      dimen = Screen:getSize(),
+    })
+    under.ges_events = {
+      Tap = {
+        GestureRange:new({
+          ges = "tap",
+          range = Screen:getSize(),
+        }),
+      },
+    }
+    function under:onTap()
+      under_tapped = under_tapped + 1
+      return true
+    end
+
+    local dialog
+    finally(function()
+      UIManager:closeIfShown(dialog)
+      UIManager:closeIfShown(under)
+    end)
+
+    UIManager:show(under)
+    dialog = InputDialog:new({
+      title = "Dismiss No Leak",
+      input = "hello",
+      buttons = {
+        {
+          {
+            text = "Cancel",
+            id = "close",
+            callback = function()
+              UIManager:close(dialog)
+            end,
+          },
+        },
+      },
+    })
+    UIManager:show(dialog)
+    UIManager:forceRepaint()
+
+    -- First tap outside hides keyboard without reaching beneath widget.
+    UIManager:userInput(
+      Event:new("Gesture", { ges = "tap", pos = Geom:new({ x = 10, y = 10 }) })
+    )
+    UIManager:forceRepaint()
+    assert.is_true(UIManager:isWindowWidget(dialog))
+    assert.is_falsy(dialog:isKeyboardVisible())
+    assert.are.equal(0, under_tapped)
+
+    -- Second tap outside dismisses dialog and must not leak to beneath widget.
+    UIManager:userInput(
+      Event:new("Gesture", { ges = "tap", pos = Geom:new({ x = 10, y = 10 }) })
+    )
+    assert.is_false(UIManager:isWindowWidget(dialog))
+    assert.are.equal(0, under_tapped)
+  end)
 end)
 
 

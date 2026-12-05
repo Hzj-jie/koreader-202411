@@ -560,6 +560,7 @@ function InputDialog:onTap(arg, ges)
       self:onCloseDialog()
     end
   end
+  return true
 end
 
 function InputDialog:getInputText()
