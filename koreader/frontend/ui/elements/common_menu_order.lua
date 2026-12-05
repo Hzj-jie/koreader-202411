@@ -160,6 +160,8 @@ local function mergeWith(b)
       "dictionary_lookup_history",
       "vocabbuilder",
       "----------------------------",
+      "ai_assistant",
+      "----------------------------",
       "wikipedia_lookup",
       "wikipedia_history",
       "----------------------------",
@@ -182,6 +184,7 @@ local function mergeWith(b)
       "developer_options",
       "----------------------------",
       "keyboard_shortcuts", -- explicitly place it here to save key presses
+      "ota_update",
       "help",
       "----------------------------",
       "exit_menu",

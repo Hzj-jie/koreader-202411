@@ -1346,6 +1346,53 @@ function ReaderBookmark:showBookmarkDetails(item_or_index)
   return true
 end
 
+function ReaderBookmark.combineNote(existing_note, new_note)
+  if existing_note and existing_note ~= "" then
+    return existing_note .. "\n\n" .. new_note
+  end
+  return new_note
+end
+
+function ReaderBookmark:saveBookmarkNote(index, value, item)
+  local annotation = self.ui.annotation.annotations[index]
+  assert(annotation ~= nil, "annotation index out of range")
+  if value == "" then -- blank input deletes note
+    value = nil
+  end
+  if annotation.note == value then
+    return false
+  end
+  local type_before = item and item.type or self.getBookmarkType(annotation)
+  annotation.note = value
+  ReaderAnnotation.markUpdated(annotation)
+  self.ui.highlight:writePdfAnnotation("content", annotation, value)
+  local type_after = self.getBookmarkType(annotation)
+  if type_before ~= type_after then
+    if type_before == "highlight" then
+      UIManager:broadcastEvent(Event:new("AnnotationsModified", {
+        annotation,
+        nb_highlights_added = -1,
+        nb_notes_added = 1,
+      }))
+    else
+      UIManager:broadcastEvent(Event:new("AnnotationsModified", {
+        annotation,
+        nb_highlights_added = 1,
+        nb_notes_added = -1,
+      }))
+    end
+  else
+    UIManager:broadcastEvent(Event:new("AnnotationsModified", { annotation }))
+  end
+  if item then
+    item.note = value
+    item.type = type_after
+    item.text = self:getBookmarkItemText(item)
+    item.datetime_updated = annotation.datetime_updated
+  end
+  return true
+end
+
 function ReaderBookmark:setBookmarkNote(
   item_or_index,
   is_new_note,
@@ -1360,14 +1407,9 @@ function ReaderBookmark:setBookmarkNote(
     index = item_or_index
   end
   local annotation = self.ui.annotation.annotations[index]
-  local type_before = item and item.type or self.getBookmarkType(annotation)
   local input_text = annotation.note
   if new_note then
-    if input_text then
-      input_text = input_text .. "\n\n" .. new_note
-    else
-      input_text = new_note
-    end
+    input_text = self.combineNote(input_text, new_note)
   end
   local input_dialog
   input_dialog = InputDialog:new({
@@ -1401,41 +1443,7 @@ function ReaderBookmark:setBookmarkNote(
           text = gettext("Save"),
           is_enter_default = true,
           callback = function()
-            local value = input_dialog:getInputText()
-            if value == "" then -- blank input deletes note
-              value = nil
-            end
-            if annotation.note ~= value then
-              annotation.note = value
-              ReaderAnnotation.markUpdated(annotation)
-              self.ui.highlight:writePdfAnnotation("content", annotation, value)
-              local type_after = self.getBookmarkType(annotation)
-              if type_before ~= type_after then
-                if type_before == "highlight" then
-                  UIManager:broadcastEvent(Event:new("AnnotationsModified", {
-                    annotation,
-                    nb_highlights_added = -1,
-                    nb_notes_added = 1,
-                  }))
-                else
-                  UIManager:broadcastEvent(Event:new("AnnotationsModified", {
-                    annotation,
-                    nb_highlights_added = 1,
-                    nb_notes_added = -1,
-                  }))
-                end
-              else
-                UIManager:broadcastEvent(
-                  Event:new("AnnotationsModified", { annotation })
-                )
-              end
-              if item then
-                item.note = value
-                item.type = type_after
-                item.text = self:getBookmarkItemText(item)
-                item.datetime_updated = annotation.datetime_updated
-              end
-            end
+            self:saveBookmarkNote(index, input_dialog:getInputText(), item)
             UIManager:close(input_dialog)
             caller_callback()
           end,

@@ -1,0 +1,380 @@
+describe("assistant.koplugin main and registration", function()
+  local DataStorage, Notification, PluginLoader, UIManager, filemanager_menu_order, reader_menu_order, ffiUtil, gettext
+  local settings_file
+
+  local function close_all_widgets()
+    local top = UIManager:getTopmostVisibleWidget()
+    while top do
+      UIManager:close(top)
+      local next_top = UIManager:getTopmostVisibleWidget()
+      if next_top == top then
+        break
+      end
+      top = next_top
+    end
+    UIManager:quit()
+  end
+
+  local function find_button(dialog, label)
+    for _, row in ipairs(dialog.buttons) do
+      for _, btn in ipairs(row) do
+        if btn.text == label then
+          return btn
+        end
+      end
+    end
+  end
+
+  local function top_titled_widget()
+    for i = #UIManager._window_stack, 1, -1 do
+      local w = UIManager._window_stack[i].widget
+      if w.title ~= nil then
+        return w
+      end
+    end
+  end
+
+  setup(function()
+    require("commonrequire")
+    package.unloadAll()
+    require("document/canvascontext"):init(require("device"))
+
+    DataStorage = require("datastorage")
+    Notification = require("ui/widget/notification")
+    PluginLoader = require("pluginloader")
+    UIManager = require("ui/uimanager")
+    filemanager_menu_order = require("ui/elements/filemanager_menu_order")
+    reader_menu_order = require("ui/elements/reader_menu_order")
+    ffiUtil = require("ffi/util")
+    gettext = require("gettext")
+    settings_file = DataStorage:getSettingsDir() .. "/assistant.lua"
+  end)
+
+  teardown(function()
+    close_all_widgets()
+    os.remove(settings_file)
+    package.unloadAll()
+    require("document/canvascontext"):init(require("device"))
+  end)
+
+  before_each(function()
+    close_all_widgets()
+    os.remove(settings_file)
+  end)
+
+  after_each(function()
+    close_all_widgets()
+    os.remove(settings_file)
+  end)
+
+  it(
+    "loads main.lua lazily without pulling settings, sockets, or spawning subprocesses",
+    function()
+      package.loaded["plugins/assistant.koplugin/main"] = nil
+      package.loaded["plugins/assistant.koplugin/settings"] = nil
+      package.loaded["plugins/assistant.koplugin/request"] = nil
+      package.loaded["plugins/assistant.koplugin/providersetup"] = nil
+      package.loaded["plugins/assistant.koplugin/conversation"] = nil
+      package.loaded["plugins/assistant.koplugin/resultviewer"] = nil
+      package.loaded["socket.http"] = nil
+      package.loaded["ssl.https"] = nil
+      package.loaded["rapidjson"] = nil
+
+      local before_procs = 0
+      for _ in pairs(ffiUtil.subprocesses) do
+        before_procs = before_procs + 1
+      end
+
+      local Assistant = require("plugins/assistant.koplugin/main")
+      assert.is_table(Assistant)
+      assert.is_nil(package.loaded["plugins/assistant.koplugin/settings"])
+      assert.is_nil(package.loaded["plugins/assistant.koplugin/request"])
+      assert.is_nil(package.loaded["plugins/assistant.koplugin/providersetup"])
+      assert.is_nil(package.loaded["plugins/assistant.koplugin/conversation"])
+      assert.is_nil(package.loaded["plugins/assistant.koplugin/resultviewer"])
+      assert.is_nil(package.loaded["socket.http"])
+      assert.is_nil(package.loaded["ssl.https"])
+      assert.is_nil(package.loaded["rapidjson"])
+
+      local after_procs = 0
+      for _ in pairs(ffiUtil.subprocesses) do
+        after_procs = after_procs + 1
+      end
+      assert.are.equal(before_procs, after_procs)
+    end
+  )
+
+  it("returns disabled when Device:hasNetwork() is false", function()
+    local Device = require("device")
+    local orig_has_network = Device.hasNetwork
+    finally(function()
+      Device.hasNetwork = orig_has_network
+      package.loaded["plugins/assistant.koplugin/main"] = nil
+    end)
+
+    Device.hasNetwork = function()
+      return false
+    end
+    package.loaded["plugins/assistant.koplugin/main"] = nil
+    local mod = require("plugins/assistant.koplugin/main")
+    assert.are.same({ disabled = true }, mod)
+  end)
+
+  it("is disabled by default in PluginLoader and ordered in Search menu", function()
+    PluginLoader.enabled_plugins = nil
+    PluginLoader.disabled_plugins = nil
+    PluginLoader.plugins_disabled = nil
+
+    local enabled, disabled = PluginLoader:loadPlugins()
+    local in_enabled, in_disabled = false, false
+    for _, p in ipairs(enabled) do
+      if p.code_name == "assistant" then
+        in_enabled = true
+      end
+    end
+    for _, p in ipairs(disabled) do
+      if p.code_name == "assistant" then
+        in_disabled = true
+      end
+    end
+    assert.is_false(in_enabled)
+    assert.is_true(in_disabled)
+
+    local function index_of(list, target)
+      for idx, id in ipairs(list) do
+        if id == target then
+          return idx
+        end
+      end
+      return nil
+    end
+    assert.is_nil(index_of(reader_menu_order.tools, "ai_assistant"))
+    assert.is_nil(index_of(filemanager_menu_order.tools, "ai_assistant"))
+    for _, search_order in ipairs({
+      reader_menu_order.search,
+      filemanager_menu_order.search,
+    }) do
+      local vocab_idx = index_of(search_order, "vocabbuilder")
+      local ai_idx = index_of(search_order, "ai_assistant")
+      local wiki_idx = index_of(search_order, "wikipedia_lookup")
+      assert.is_number(vocab_idx)
+      assert.is_number(ai_idx)
+      assert.is_number(wiki_idx)
+      assert.is_true(vocab_idx < ai_idx)
+      assert.is_true(ai_idx < wiki_idx)
+      assert.are.equal("----------------------------", search_order[ai_idx - 1])
+      assert.are.equal("----------------------------", search_order[ai_idx + 1])
+    end
+  end)
+
+  it(
+    "registers AI Assistant menu lazily and opens, edits, validates, and resets prompt editors",
+    function()
+      package.loaded["plugins/assistant.koplugin/settings"] = nil
+      local Assistant = require("plugins/assistant.koplugin/main")
+      local registered
+      local plugin = Assistant:new({
+        ui = {
+          menu = {
+            registerToMainMenu = function(_, mod)
+              registered = mod
+            end,
+          },
+        },
+      })
+      assert.are.equal(plugin, registered)
+
+      local menu_items = {}
+      plugin:addToMainMenu(menu_items)
+      assert.is_table(menu_items.ai_assistant)
+      assert.are.equal(gettext("AI Assistant"), menu_items.ai_assistant.text)
+      assert.is_nil(package.loaded["plugins/assistant.koplugin/settings"])
+
+      local sub = menu_items.ai_assistant.sub_item_table_func()
+      assert.is_not_nil(package.loaded["plugins/assistant.koplugin/settings"])
+      assert.is_nil(package.loaded["plugins/assistant.koplugin/providersetup"])
+      assert.are.equal(gettext("Providers"), sub[1].text)
+      assert.are.equal(gettext("System prompt"), sub[2].text)
+      assert.are.equal(gettext("Annotation summary prompt"), sub[3].text)
+      assert.are.equal(gettext("Highlight quick prompts"), sub[4].text)
+      assert.are.equal(gettext("Book quick prompts"), sub[5].text)
+
+      -- 1. System prompt editor: open, save, reopen, reset.
+      sub[2].callback()
+      local sys_dialog = top_titled_widget()
+      assert.are.equal(gettext("System prompt"), sys_dialog.title)
+      assert.is_true(sys_dialog:isKeyboardVisible())
+      sys_dialog:setInputText("Short plain prose.")
+      find_button(sys_dialog, gettext("Save")).callback()
+      assert.are.equal("Short plain prose.", plugin:getSettings():getSystemPrompt())
+      assert.is_nil(UIManager:getTopmostVisibleWidget())
+
+      sub[2].callback()
+      sys_dialog = top_titled_widget()
+      find_button(sys_dialog, gettext("Reset")).callback()
+      assert.are_not.equal(
+        "Short plain prose.",
+        plugin:getSettings():getSystemPrompt()
+      )
+
+      -- 2. Annotation summary prompt editor: open and save.
+      sub[3].callback()
+      local ann_dialog = top_titled_widget()
+      assert.are.equal(gettext("Annotation summary prompt"), ann_dialog.title)
+      ann_dialog:setInputText("One sentence.")
+      find_button(ann_dialog, gettext("Save")).callback()
+      assert.are.equal("One sentence.", plugin:getSettings():getAnnotatePrompt())
+
+      -- 3. Highlight quick prompts menu: keep_menu_open across edit, blank-save guard, add, delete, reset.
+      local notify_spy = spy.on(Notification, "notify")
+      local ok, err = pcall(function()
+        sub[4].callback()
+        local qmenu = UIManager:getTopmostVisibleWidget()
+        assert.are.equal(gettext("Highlight quick prompts"), qmenu.title)
+        local initial_count = #plugin:getSettings():getHighlightPrompts()
+
+        -- Edit first entry via Menu:onMenuSelect: menu must stay open underneath.
+        qmenu:onMenuSelect(qmenu.item_table[1])
+        local edit_dialog = top_titled_widget()
+        assert.are.equal(gettext("Edit quick prompt"), edit_dialog.title)
+
+        -- Blank label rejects Save and keeps dialog open.
+        edit_dialog.input_fields[1]:setText("   ")
+        find_button(edit_dialog, gettext("Save")).callback()
+        assert.are.equal(edit_dialog, top_titled_widget())
+        assert.spy(notify_spy).was.called(1)
+        assert.are.equal(
+          gettext("Label and prompt are required."),
+          notify_spy.calls[1].vals[2]
+        )
+
+        -- Valid edit saves and returns to the still-open menu.
+        edit_dialog.input_fields[1]:setText("Clarify")
+        edit_dialog.input_fields[2]:setText("Clarify this passage.")
+        find_button(edit_dialog, gettext("Save")).callback()
+        assert.are.equal(qmenu, top_titled_widget())
+        assert.are.equal(
+          "Clarify",
+          plugin:getSettings():getHighlightPrompts()[1].text
+        )
+        assert.are.equal("Clarify", qmenu.item_table[1].text)
+
+        -- Add quick prompt via Menu:onMenuSelect.
+        qmenu:onMenuSelect(qmenu.item_table[#qmenu.item_table - 1])
+        local add_dialog = top_titled_widget()
+        assert.are.equal(gettext("Add quick prompt"), add_dialog.title)
+        add_dialog.input_fields[1]:setText("Context")
+        add_dialog.input_fields[2]:setText("Historical context.")
+        find_button(add_dialog, gettext("Save")).callback()
+        assert.are.equal(qmenu, top_titled_widget())
+        assert.are.equal(
+          initial_count + 1,
+          #plugin:getSettings():getHighlightPrompts()
+        )
+
+        -- Delete added entry.
+        qmenu:onMenuSelect(qmenu.item_table[initial_count + 1])
+        local del_dialog = top_titled_widget()
+        find_button(del_dialog, gettext("Delete")).callback()
+        assert.are.equal(qmenu, top_titled_widget())
+        assert.are.equal(
+          initial_count,
+          #plugin:getSettings():getHighlightPrompts()
+        )
+
+        -- Reset to defaults keeps menu open and restores localized defaults.
+        qmenu:onMenuSelect(qmenu.item_table[#qmenu.item_table])
+        assert.are.equal(qmenu, top_titled_widget())
+        assert.are.equal(
+          gettext("Explain"),
+          plugin:getSettings():getHighlightPrompts()[1].text
+        )
+        UIManager:close(qmenu)
+
+        -- 4. Book quick prompts menu opens cleanly too.
+        sub[5].callback()
+        local bmenu = top_titled_widget()
+        assert.are.equal(gettext("Book quick prompts"), bmenu.title)
+        assert.are.equal(gettext("About"), bmenu.item_table[1].text)
+        UIManager:close(bmenu)
+      end)
+      notify_spy:revert()
+      assert.is_true(ok, err)
+    end
+  )
+
+  it(
+    "shows Ask <provider> about this book before Providers only in ReaderUI with an active provider and updates dynamically",
+    function()
+      local Assistant = require("plugins/assistant.koplugin/main")
+      local T = ffiUtil.template
+      local fm_plugin = Assistant:new({
+        ui = {
+          menu = { registerToMainMenu = function() end },
+        },
+      })
+      local reader_plugin = Assistant:new({
+        ui = {
+          document = {},
+          menu = { registerToMainMenu = function() end },
+        },
+      })
+
+      local fm_menu, reader_menu = {}, {}
+      fm_plugin:addToMainMenu(fm_menu)
+      reader_plugin:addToMainMenu(reader_menu)
+
+      -- Without an active provider, both FileManager and ReaderUI start at Providers.
+      assert.are.equal(
+        gettext("Providers"),
+        fm_menu.ai_assistant.sub_item_table_func()[1].text
+      )
+      assert.are.equal(
+        gettext("Providers"),
+        reader_menu.ai_assistant.sub_item_table_func()[1].text
+      )
+
+      -- Adding an active provider shows the entry in ReaderUI before Providers, still hidden in FileManager.
+      local p1 = assert(reader_plugin:getSettings():saveProvider({
+        name = "Claude",
+        protocol = "anthropic",
+        base_url = "https://api.anthropic.com/v1",
+        model = "claude-sonnet-4-5",
+      }))
+      reader_plugin:getSettings():flush()
+      fm_plugin._settings = nil
+
+      local fm_items = fm_menu.ai_assistant.sub_item_table_func()
+      assert.are.equal(gettext("Providers"), fm_items[1].text)
+
+      local reader_items = reader_menu.ai_assistant.sub_item_table_func()
+      assert.are.equal(
+        T(gettext("Ask %1 about this book"), "Claude"),
+        reader_items[1].text
+      )
+      assert.is_true(reader_items[1].separator)
+      assert.are.equal(gettext("Providers"), reader_items[2].text)
+
+      -- Switching active provider updates the label dynamically.
+      local p2 = assert(reader_plugin:getSettings():saveProvider({
+        name = "Gemini",
+        protocol = "gemini",
+        base_url = "https://generativelanguage.googleapis.com/v1beta/models",
+        model = "gemini-flash-lite-latest",
+      }))
+      reader_plugin:getSettings():setActiveProvider(p2.id)
+      reader_items = reader_menu.ai_assistant.sub_item_table_func()
+      assert.are.equal(
+        T(gettext("Ask %1 about this book"), "Gemini"),
+        reader_items[1].text
+      )
+      assert.are.equal(gettext("Providers"), reader_items[2].text)
+
+      -- Deleting all providers hides the entry again.
+      assert.is_true(reader_plugin:getSettings():deleteProvider(p2.id))
+      assert.is_true(reader_plugin:getSettings():deleteProvider(p1.id))
+      reader_items = reader_menu.ai_assistant.sub_item_table_func()
+      assert.are.equal(gettext("Providers"), reader_items[1].text)
+    end
+  )
+end)
