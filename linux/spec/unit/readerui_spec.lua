@@ -164,6 +164,36 @@ describe("Readerui module", function()
   end)
 
   it(
+    "skips registering wikipedia and networklistener when Device:hasNetwork() is false",
+    function()
+      local Device = require("device")
+      local orig_has_network = Device.hasNetwork
+      local no_net_ui
+      finally(function()
+        Device.hasNetwork = orig_has_network
+        if no_net_ui and ReaderUI.instance == no_net_ui then
+          if no_net_ui.document then
+            no_net_ui:onExit()
+          end
+          no_net_ui:onClose()
+        end
+        DocSettings:open(sample_epub):purge()
+      end)
+
+      Device.hasNetwork = function()
+        return false
+      end
+      no_net_ui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(sample_epub),
+      })
+      assert.is_nil(no_net_ui.wikipedia)
+      assert.is_nil(no_net_ui.networklistener)
+      assert.is_truthy(no_net_ui.dictionary)
+    end
+  )
+
+  it(
     "shows error and password dialogs via class-level ReaderUI helpers without asserting",
     function()
       local UIManager = require("ui/uimanager")
@@ -218,20 +248,23 @@ describe("Readerui module", function()
     end
   )
 
-  it("shows missing-file error via class-level ReaderUI:showReader without asserting", function()
-    local UIManager = require("ui/uimanager")
-    local shown = {}
-    local orig_show = UIManager.show
-    finally(function()
-      UIManager.show = orig_show
-    end)
+  it(
+    "shows missing-file error via class-level ReaderUI:showReader without asserting",
+    function()
+      local UIManager = require("ui/uimanager")
+      local shown = {}
+      local orig_show = UIManager.show
+      finally(function()
+        UIManager.show = orig_show
+      end)
 
-    UIManager.show = function(_, widget)
-      table.insert(shown, widget)
+      UIManager.show = function(_, widget)
+        table.insert(shown, widget)
+      end
+
+      ReaderUI:showReader("/nonexistent_item1_readerui_test.epub")
+      assert.are.equal(1, #shown)
+      assert.is_nil(rawget(ReaderUI, "_shown_widgets"))
     end
-
-    ReaderUI:showReader("/nonexistent_item1_readerui_test.epub")
-    assert.are.equal(1, #shown)
-    assert.is_nil(rawget(ReaderUI, "_shown_widgets"))
-  end)
+  )
 end)
