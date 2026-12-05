@@ -140,18 +140,31 @@ describe("assistant.koplugin main and registration", function()
     assert.is_false(in_enabled)
     assert.is_true(in_disabled)
 
-    local function has_entry(list, target)
-      for _, id in ipairs(list) do
+    local function index_of(list, target)
+      for idx, id in ipairs(list) do
         if id == target then
-          return true
+          return idx
         end
       end
-      return false
+      return nil
     end
-    assert.is_false(has_entry(reader_menu_order.tools, "ai_assistant"))
-    assert.is_false(has_entry(filemanager_menu_order.tools, "ai_assistant"))
-    assert.is_true(has_entry(reader_menu_order.search, "ai_assistant"))
-    assert.is_true(has_entry(filemanager_menu_order.search, "ai_assistant"))
+    assert.is_nil(index_of(reader_menu_order.tools, "ai_assistant"))
+    assert.is_nil(index_of(filemanager_menu_order.tools, "ai_assistant"))
+    for _, search_order in ipairs({
+      reader_menu_order.search,
+      filemanager_menu_order.search,
+    }) do
+      local vocab_idx = index_of(search_order, "vocabbuilder")
+      local ai_idx = index_of(search_order, "ai_assistant")
+      local wiki_idx = index_of(search_order, "wikipedia_lookup")
+      assert.is_number(vocab_idx)
+      assert.is_number(ai_idx)
+      assert.is_number(wiki_idx)
+      assert.is_true(vocab_idx < ai_idx)
+      assert.is_true(ai_idx < wiki_idx)
+      assert.are.equal("----------------------------", search_order[ai_idx - 1])
+      assert.are.equal("----------------------------", search_order[ai_idx + 1])
+    end
   end)
 
   it(
