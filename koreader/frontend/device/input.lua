@@ -7,6 +7,7 @@ local DataStorage = require("datastorage")
 local Event = require("ui/event")
 local GestureDetector = require("device/gesturedetector")
 local Key = require("device/key")
+local LuaSettings = require("luasettings")
 local UIManager
 local framebuffer = require("ffi/framebuffer")
 local gettext = require("gettext")
@@ -474,9 +475,9 @@ function Input:init()
   self.event_map[10041] = "UsbDevicePlugOut"
 
   -- user custom event map
-  local custom_event_map_location =
+  local custom_event_map, ok = LuaSettings:load(
     string.format("%s/%s", DataStorage:getSettingsDir(), "event_map.lua")
-  local ok, custom_event_map = pcall(dofile, custom_event_map_location)
+  )
   if ok then
     for key, value in pairs(custom_event_map) do
       self.event_map[key] = value
