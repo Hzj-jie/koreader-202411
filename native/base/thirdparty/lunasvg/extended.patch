@@ -1,0 +1,454 @@
+--- a/CMakeLists.txt	2025-09-13 18:51:31.000000000 -0700
++++ b/CMakeLists.txt	2026-10-29 20:01:02.620074692 -0700
+@@ -17,7 +17,12 @@
+ if(NOT plutovg_FOUND)
+     message(STATUS "Using plutovg submodule.")
+     set(PLUTOVG_BUILD_EXAMPLES OFF CACHE BOOL "Disable plutovg examples" FORCE)
+-    add_subdirectory(plutovg)
++    set(PLUTOVG_DISABLE_FONT_FACE_CACHE_LOAD ON CACHE BOOL "Disable plutovg font cache load" FORCE)
++    set(_saved_BSL ${BUILD_SHARED_LIBS})
++    set(BUILD_SHARED_LIBS OFF)
++    add_subdirectory(plutovg EXCLUDE_FROM_ALL)
++    set(BUILD_SHARED_LIBS ${_saved_BSL})
++    set_target_properties(plutovg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+ endif()
+ 
+ set(lunasvg_sources
+@@ -30,7 +35,9 @@
+     source/svgparser.cpp
+     source/svgproperty.cpp
+     source/svgrenderstate.cpp
+-    source/svgtextelement.cpp
++    ${XTENDED_DIR}/ximageelement.cpp
++    ${XTENDED_DIR}/xtextelement.cpp
++    ${XTENDED_DIR}/xtspanelement.cpp
+ )
+ 
+ set(lunasvg_headers
+@@ -43,7 +50,6 @@
+     source/svgparserutils.h
+     source/svgproperty.h
+     source/svgrenderstate.h
+-    source/svgtextelement.h
+ )
+ 
+ add_library(lunasvg ${lunasvg_sources} ${lunasvg_headers})
+@@ -51,7 +57,6 @@
+ 
+ target_link_libraries(lunasvg PRIVATE plutovg::plutovg)
+ set_target_properties(lunasvg PROPERTIES
+-    SOVERSION ${LUNASVG_VERSION_MAJOR}
+     CXX_VISIBILITY_PRESET hidden
+     CXX_STANDARD_REQUIRED ON
+     CXX_STANDARD 17
+@@ -60,6 +65,7 @@
+ target_include_directories(lunasvg PRIVATE
+     ${CMAKE_CURRENT_SOURCE_DIR}/include
+     ${CMAKE_CURRENT_SOURCE_DIR}/source
++    ${XTENDED_DIR}
+ )
+ 
+ target_include_directories(lunasvg PUBLIC
+@@ -93,21 +99,17 @@
+ 
+ install(FILES
+     ${CMAKE_CURRENT_SOURCE_DIR}/include/lunasvg.h
++    ${XTENDED_DIR}/xlunasvg.h
+     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/lunasvg
+ )
+ 
+ install(TARGETS lunasvg
+-    EXPORT lunasvgTargets
+     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+ )
+ 
+-install(EXPORT lunasvgTargets
+-    FILE lunasvgTargets.cmake
+-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/lunasvg
+-    NAMESPACE lunasvg::
+-)
++
+ 
+ install(FILES
+     ${CMAKE_CURRENT_BINARY_DIR}/lunasvgConfig.cmake
+@@ -115,10 +117,7 @@
+     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/lunasvg
+ )
+ 
+-export(EXPORT lunasvgTargets
+-    FILE ${CMAKE_CURRENT_BINARY_DIR}/lunasvgTargets.cmake
+-    NAMESPACE lunasvg::
+-)
++
+ 
+ file(RELATIVE_PATH lunasvg_pc_prefix_relative
+     "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/pkgconfig"
+--- a/include/lunasvg.h	2025-09-13 18:51:31.000000000 -0700
++++ b/include/lunasvg.h	2026-10-29 20:03:22.316519284 -0700
+@@ -26,6 +26,8 @@
+ #include <cstdint>
+ #include <memory>
+ #include <string>
++
++#include "xlunasvg.h"
+ #include <vector>
+ 
+ #if defined(LUNASVG_BUILD_STATIC)
+@@ -236,6 +238,36 @@
+      * @brief Converts the bitmap pixel data from ARGB32 Premultiplied to RGBA Plain format in place.
+      */
+     void convertToRGBA();
++    void convert(int r, int g, int b, int a, bool unpremultiply) {
++        if(r == 0 && g == 1 && b == 2 && a == 3 && unpremultiply) {
++            convertToRGBA();
++            return;
++        }
++        if(isNull())
++            return;
++        auto w = width();
++        auto h = height();
++        auto s = stride();
++        auto rowData = data();
++        for(int y = 0; y < h; y++) {
++            auto row = rowData + y * s;
++            for(int x = 0; x < w; x++) {
++                auto pb = row[x * 4 + 0];
++                auto pg = row[x * 4 + 1];
++                auto pr = row[x * 4 + 2];
++                auto pa = row[x * 4 + 3];
++                if(unpremultiply && pa != 0) {
++                    pr = (pr * 255) / pa;
++                    pg = (pg * 255) / pa;
++                    pb = (pb * 255) / pa;
++                }
++                row[x * 4 + r] = pr;
++                row[x * 4 + g] = pg;
++                row[x * 4 + b] = pb;
++                row[x * 4 + a] = pa;
++            }
++        }
++    }
+ 
+     /**
+      * @brief Checks if the bitmap is null.
+@@ -691,7 +723,7 @@
+      * @param length The length of the string in bytes.
+      * @return A pointer to the loaded `Document`, or `nullptr` on failure.
+      */
+-    static std::unique_ptr<Document> loadFromData(const char* data, size_t length);
++    static std::unique_ptr<Document> loadFromData(const char* data, size_t length, external_context_t* xcontext = nullptr);
+ 
+     /**
+      * @brief Applies a CSS stylesheet to the document.
+@@ -775,6 +807,10 @@
+     Document& operator=(Document&&);
+     ~Document();
+ 
++    external_context_t* m_external_context = nullptr;
++    bool hasExternalContext() const { return m_external_context != nullptr; }
++    external_context_t* getExternalContext() const { return m_external_context; }
++
+ private:
+     Document();
+     Document(const Document&) = delete;
+--- a/source/lunasvg.cpp	2025-09-13 18:51:31.000000000 -0700
++++ b/source/lunasvg.cpp	2026-10-29 19:57:52.266566767 -0700
+@@ -438,9 +438,10 @@
+     return loadFromData(data, std::strlen(data));
+ }
+ 
+-std::unique_ptr<Document> Document::loadFromData(const char* data, size_t length)
++std::unique_ptr<Document> Document::loadFromData(const char* data, size_t length, external_context_t* xcontext)
+ {
+     std::unique_ptr<Document> document(new Document);
++    document->m_external_context = xcontext;
+     if(!document->parse(data, length))
+         return nullptr;
+     return document;
+--- a/source/svgelement.h	2025-09-13 18:51:31.000000000 -0700
++++ b/source/svgelement.h	2026-10-29 19:57:52.266945021 -0700
+@@ -105,6 +105,7 @@
+     Symbol,
+     Text,
+     Tspan,
++    TextPath,
+     Use
+ };
+ 
+--- a/source/svgelement.cpp	2025-09-13 18:51:31.000000000 -0700
++++ b/source/svgelement.cpp	2026-10-29 19:57:52.267192518 -0700
+@@ -1,7 +1,8 @@
+ #include "svgelement.h"
+ #include "svgpaintelement.h"
+ #include "svggeometryelement.h"
+-#include "svgtextelement.h"
++#include "xtextelement.h"
++#include "xtspanelement.h"
+ #include "svgproperty.h"
+ #include "svglayoutstate.h"
+ #include "svgrenderstate.h"
+@@ -38,6 +39,7 @@
+         {"svg", ElementID::Svg},
+         {"symbol", ElementID::Symbol},
+         {"text", ElementID::Text},
++        {"textPath", ElementID::TextPath},
+         {"tspan", ElementID::Tspan},
+         {"use", ElementID::Use}
+     };
+@@ -115,7 +117,8 @@
+     case ElementID::Text:
+         return std::make_unique<SVGTextElement>(document);
+     case ElementID::Tspan:
+-        return std::make_unique<SVGTSpanElement>(document);
++    case ElementID::TextPath:
++        return std::make_unique<SVGTSpanElement>(document, id);
+     default:
+         assert(false);
+     }
+@@ -736,6 +739,26 @@
+             m_intrinsicHeight = boundingBox.bottom();
+         }
+     }
++
++    if(document()->hasExternalContext()) {
++        external_context_t* xcontext = document()->getExternalContext();
++        if(xcontext->target_width >= 0 && xcontext->target_height >= 0) {
++            if(viewBox().value().isEmpty()) {
++                int _x = int(lengthContext.valueForLength(x()));
++                int _y = int(lengthContext.valueForLength(y()));
++                std::string viewbox_str = std::to_string(_x) + " " + std::to_string(_y) + " "
++                    + std::to_string((int)m_intrinsicWidth) + " " + std::to_string((int)m_intrinsicHeight);
++                setAttribute(0x1000000, PropertyID::ViewBox, viewbox_str);
++            }
++            setAttribute(0x1000000, PropertyID::X, "0");
++            setAttribute(0x1000000, PropertyID::Y, "0");
++            setAttribute(0x1000000, PropertyID::Width, std::to_string(xcontext->target_width));
++            setAttribute(0x1000000, PropertyID::Height, std::to_string(xcontext->target_height));
++            SVGSVGElement::layout(state);
++            m_intrinsicWidth = xcontext->target_width;
++            m_intrinsicHeight = xcontext->target_height;
++        }
++    }
+ }
+ 
+ void SVGRootElement::forceLayout()
+@@ -807,6 +830,7 @@
+     case ElementID::Symbol:
+     case ElementID::Text:
+     case ElementID::Tspan:
++    case ElementID::TextPath:
+     case ElementID::Use:
+         return false;
+     default:
+@@ -847,79 +871,6 @@
+     return newElement;
+ }
+ 
+-SVGImageElement::SVGImageElement(Document* document)
+-    : SVGGraphicsElement(document, ElementID::Image)
+-    , m_x(PropertyID::X, LengthDirection::Horizontal, LengthNegativeMode::Allow, 0.f, LengthUnits::None)
+-    , m_y(PropertyID::Y, LengthDirection::Vertical, LengthNegativeMode::Allow, 0.f, LengthUnits::None)
+-    , m_width(PropertyID::Width, LengthDirection::Horizontal, LengthNegativeMode::Forbid, 100.f, LengthUnits::Percent)
+-    , m_height(PropertyID::Height, LengthDirection::Vertical, LengthNegativeMode::Forbid, 100.f, LengthUnits::Percent)
+-    , m_preserveAspectRatio(PropertyID::PreserveAspectRatio)
+-{
+-    addProperty(m_x);
+-    addProperty(m_y);
+-    addProperty(m_width);
+-    addProperty(m_height);
+-    addProperty(m_preserveAspectRatio);
+-}
+-
+-Rect SVGImageElement::fillBoundingBox() const
+-{
+-    LengthContext lengthContext(this);
+-    const Rect viewportRect = {
+-        lengthContext.valueForLength(m_x),
+-        lengthContext.valueForLength(m_y),
+-        lengthContext.valueForLength(m_width),
+-        lengthContext.valueForLength(m_height)
+-    };
+-
+-    return viewportRect;
+-}
+-
+-Rect SVGImageElement::strokeBoundingBox() const
+-{
+-    return fillBoundingBox();
+-}
+-
+-void SVGImageElement::render(SVGRenderState& state) const
+-{
+-    if(m_image.isNull() || isDisplayNone() || isVisibilityHidden())
+-        return;
+-    Rect dstRect(fillBoundingBox());
+-    Rect srcRect(0, 0, m_image.width(), m_image.height());
+-    if(dstRect.isEmpty() || srcRect.isEmpty())
+-        return;
+-    m_preserveAspectRatio.transformRect(dstRect, srcRect);
+-
+-    SVGBlendInfo blendInfo(this);
+-    SVGRenderState newState(this, state, localTransform());
+-    newState.beginGroup(blendInfo);
+-    newState->drawImage(m_image, dstRect, srcRect, newState.currentTransform());
+-    newState.endGroup(blendInfo);
+-}
+-
+-static Bitmap loadImageResource(const std::string& href)
+-{
+-    if(href.compare(0, 5, "data:") == 0) {
+-        std::string_view input(href);
+-        auto index = input.find(',', 5);
+-        if(index == std::string_view::npos)
+-            return Bitmap();
+-        input.remove_prefix(index + 1);
+-        return plutovg_surface_load_from_image_base64(input.data(), input.length());
+-    }
+-
+-    return plutovg_surface_load_from_image_file(href.data());
+-}
+-
+-void SVGImageElement::parseAttribute(PropertyID id, const std::string& value)
+-{
+-    if(id == PropertyID::Href) {
+-        m_image = loadImageResource(value);
+-    } else {
+-        SVGGraphicsElement::parseAttribute(id, value);
+-    }
+-}
+-
+ SVGSymbolElement::SVGSymbolElement(Document* document)
+     : SVGGraphicsElement(document, ElementID::Symbol)
+     , SVGFitToViewBox(this)
+--- a/source/svgparser.cpp	2025-09-13 18:51:31.000000000 -0700
++++ b/source/svgparser.cpp	2026-10-29 19:58:32.116376802 -0700
+@@ -717,7 +717,7 @@
+     auto handleText = [&](const std::string_view& text, bool in_cdata) {
+         if(text.empty() || currentElement == nullptr || ignoring > 0)
+             return;
+-        if(currentElement->id() != ElementID::Text && currentElement->id() != ElementID::Tspan && currentElement->id() != ElementID::Style) {
++        if(currentElement->id() != ElementID::Text && currentElement->id() != ElementID::Tspan && currentElement->id() != ElementID::TextPath && currentElement->id() != ElementID::Style) {
+             return;
+         }
+ 
+@@ -730,10 +730,10 @@
+         if(currentElement->id() == ElementID::Style) {
+             removeStyleComments(buffer);
+             styleSheet.append(buffer);
+-        } else {
+-            auto node = std::make_unique<SVGTextNode>(this);
+-            node->setData(buffer);
+-            currentElement->addChild(std::move(node));
++        } else if(hasExternalContext() && getExternalContext()->text_to_paths_helper) {
++            auto newElement = SVGElement::create(this, ElementID::Tspan);
++            newElement->setAttribute(0x100, PropertyID::_Text_Internal, buffer);
++            currentElement->addChild(std::move(newElement));
+         }
+     };
+ 
+@@ -766,7 +766,8 @@
+                 auto n = input.find("-->");
+                 if(n == std::string_view::npos)
+                     return false;
+-                handleText(input.substr(0, n), false);
++                if(currentElement && currentElement->id() == ElementID::Style)
++                    handleText(input.substr(0, n), false);
+                 input.remove_prefix(n + 3);
+                 continue;
+             }
+--- a/source/svgproperty.h	2025-09-13 18:51:31.000000000 -0700
++++ b/source/svgproperty.h	2026-10-29 20:00:13.419536050 -0700
+@@ -9,6 +9,7 @@
+ 
+ enum class PropertyID : uint8_t {
+     Unknown = 0,
++    _Text_Internal,
+     Alignment_Baseline,
+     Baseline_Shift,
+     Class,
+@@ -30,6 +31,7 @@
+     Font_Family,
+     Font_Size,
+     Font_Style,
++    Font_Variant,
+     Font_Weight,
+     Fx,
+     Fy,
+@@ -38,6 +40,7 @@
+     Height,
+     Href,
+     Id,
++    Lang,
+     LengthAdjust,
+     Letter_Spacing,
+     Marker_End,
+@@ -54,6 +57,7 @@
+     Opacity,
+     Orient,
+     Overflow,
++    Path,
+     PatternContentUnits,
+     PatternTransform,
+     PatternUnits,
+@@ -79,6 +83,7 @@
+     Stroke_Width,
+     Style,
+     Text_Anchor,
++    Text_Decoration,
+     Text_Orientation,
+     TextLength,
+     Transform,
+@@ -88,6 +93,7 @@
+     Width,
+     Word_Spacing,
+     Writing_Mode,
++    XMLSpace,
+     X,
+     X1,
+     X2,
+--- a/source/svgproperty.cpp	2025-09-13 18:51:31.000000000 -0700
++++ b/source/svgproperty.cpp	2026-10-29 19:58:32.117055342 -0700
+@@ -26,6 +26,7 @@
+         {"height", PropertyID::Height},
+         {"href", PropertyID::Href},
+         {"id", PropertyID::Id},
++        {"lang", PropertyID::Lang},
+         {"lengthAdjust", PropertyID::LengthAdjust},
+         {"markerHeight", PropertyID::MarkerHeight},
+         {"markerUnits", PropertyID::MarkerUnits},
+@@ -34,6 +35,7 @@
+         {"maskUnits", PropertyID::MaskUnits},
+         {"offset", PropertyID::Offset},
+         {"orient", PropertyID::Orient},
++        {"path", PropertyID::Path},
+         {"patternContentUnits", PropertyID::PatternContentUnits},
+         {"patternTransform", PropertyID::PatternTransform},
+         {"patternUnits", PropertyID::PatternUnits},
+@@ -55,7 +57,8 @@
+         {"x1", PropertyID::X1},
+         {"x2", PropertyID::X2},
+         {"xlink:href", PropertyID::Href},
+-        {"xml:space", PropertyID::White_Space},
++        {"xml:lang", PropertyID::Lang},
++        {"xml:space", PropertyID::XMLSpace},
+         {"y", PropertyID::Y},
+         {"y1", PropertyID::Y1},
+         {"y2", PropertyID::Y2}
+@@ -87,6 +90,7 @@
+         {"font-family", PropertyID::Font_Family},
+         {"font-size", PropertyID::Font_Size},
+         {"font-style", PropertyID::Font_Style},
++        {"font-variant", PropertyID::Font_Variant},
+         {"font-weight", PropertyID::Font_Weight},
+         {"letter-spacing", PropertyID::Letter_Spacing},
+         {"marker-end", PropertyID::Marker_End},
+@@ -108,6 +112,7 @@
+         {"stroke-opacity", PropertyID::Stroke_Opacity},
+         {"stroke-width", PropertyID::Stroke_Width},
+         {"text-anchor", PropertyID::Text_Anchor},
++        {"text-decoration", PropertyID::Text_Decoration},
+         {"text-orientation", PropertyID::Text_Orientation},
+         {"visibility", PropertyID::Visibility},
+         {"white-space", PropertyID::White_Space},
