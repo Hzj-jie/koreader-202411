@@ -53,15 +53,26 @@ function KOSync:init()
   self.last_page_turn_timestamp = 0
 
   self.settings = G_reader_settings:readTableRef("kosync", {
-    custom_server = nil,
-    username = nil,
-    userkey = nil,
     -- Do *not* default to auto-sync, as wifi may not be on at all times, and the nagging enabling this may cause requires careful consideration.
     auto_sync = false,
     sync_forward = SYNC_STRATEGY.PROMPT,
     sync_backward = SYNC_STRATEGY.DISABLE,
     checksum_method = CHECKSUM_METHOD.BINARY,
   })
+  for _, field in ipairs({ "custom_server", "username", "userkey" }) do
+    local value = self.settings[field]
+    if value ~= nil and type(value) ~= "string" then
+      logger.warn(
+        "KOSync: ignoring non-string setting",
+        field,
+        type(value)
+      )
+      self.settings[field] = nil
+    end
+  end
+  if self.settings.custom_server == "" then
+    self.settings.custom_server = nil
+  end
   self.device_id = G_reader_settings:read("device_id")
 
   -- Disable auto-sync if beforeWifiAction was reset to "prompt" behind our back...
