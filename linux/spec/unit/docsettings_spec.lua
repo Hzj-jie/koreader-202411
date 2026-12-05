@@ -204,6 +204,75 @@ describe("docsettings module", function()
     docsettings.updateLocation(file, nil) -- delete
     os.remove(tmp_cover)
   end)
+
+  it(
+    "handles missing, nil, valid, and corrupted files in openSettingsFile",
+    function()
+      local util = require("util")
+      local tmp_dir = ffiutil.realpath(".") .. "/tmp_open_settings_file_test"
+      util.makePath(tmp_dir)
+      local book_file = tmp_dir .. "/corrupted_meta_book.epub"
+      local book_fh = assert(io.open(book_file, "w"))
+      book_fh:write("dummy epub")
+      book_fh:close()
+      finally(function()
+        docsettings.updateLocation(book_file, nil)
+        ffiutil.purgeDir(tmp_dir)
+        G_reader_settings:delete("document_metadata_folder")
+      end)
+
+      local nil_loaded = docsettings.openSettingsFile(nil)
+      assert.is_nil(nil_loaded.file)
+      assert.are.same({}, nil_loaded.data)
+      assert.is_nil(nil_loaded:read("doc_props"))
+      assert.are.same({}, nil_loaded:readTableRef("custom_props"))
+
+      local missing_path = tmp_dir .. "/missing.lua"
+      local missing_loaded = docsettings.openSettingsFile(missing_path)
+      assert.are.equal(missing_path, missing_loaded.file)
+      assert.are.same({}, missing_loaded.data)
+
+      G_reader_settings:save("document_metadata_folder", "doc")
+      local ds = docsettings:open(book_file)
+      ds:flush()
+      ds:flushCustomMetadata(book_file)
+      ds:close()
+
+      local custom_meta_file = docsettings:findCustomMetadataFile(book_file)
+      assert.is_truthy(custom_meta_file)
+
+      for _, payload in ipairs({
+        "",
+        "return",
+        "return nil",
+        "return 1",
+        "return true",
+        'return "corrupted"',
+        "return { broken syntax",
+        "return {}",
+      }) do
+        local f = assert(io.open(custom_meta_file, "w"))
+        f:write(payload)
+        f:close()
+
+        local loaded = docsettings.openSettingsFile(custom_meta_file)
+        assert.are.equal(custom_meta_file, loaded.file)
+        assert.are.same({}, loaded.data)
+        assert.is_nil(loaded:read("doc_props"))
+        assert.are.same({}, loaded:readTableRef("custom_props"))
+      end
+
+      local valid_f = assert(io.open(custom_meta_file, "w"))
+      valid_f:write(
+        "return { doc_props = { title = 'Recovered' }, custom_props = { authors = 'Ada' } }"
+      )
+      valid_f:close()
+
+      local valid_loaded = docsettings.openSettingsFile(custom_meta_file)
+      assert.are.equal("Recovered", valid_loaded:read("doc_props").title)
+      assert.are.equal("Ada", valid_loaded:readTableRef("custom_props").authors)
+    end
+  )
 end)
 
 

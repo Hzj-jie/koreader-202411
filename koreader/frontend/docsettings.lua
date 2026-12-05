@@ -309,15 +309,7 @@ end
 -- Must be used to save changes to the custom metadata file (flushCustomMetadata()).
 function DocSettings.openSettingsFile(sidecar_file)
   local new = DocSettings:extend({})
-  local ok, stored
-  if sidecar_file then
-    ok, stored = pcall(dofile, sidecar_file)
-  end
-  if ok and next(stored) ~= nil then
-    new.data = stored
-  else
-    new.data = {}
-  end
+  new.data = sidecar_file and LuaSettings:load(sidecar_file) or {}
   new.file = sidecar_file
   return new
 end
