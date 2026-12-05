@@ -108,9 +108,12 @@ end
 
 local statvfs = ffi.new("struct statvfs")
 function util.df(path)
-  C.statvfs(path, statvfs)
-  return tonumber(statvfs.f_blocks * statvfs.f_bsize),
-    tonumber(statvfs.f_bfree * statvfs.f_bsize)
+  if C.statvfs(path, statvfs) ~= 0 then
+    return nil, nil
+  end
+  local frsize = tonumber(statvfs.f_frsize)
+  local unit = frsize ~= 0 and frsize or tonumber(statvfs.f_bsize)
+  return tonumber(statvfs.f_blocks) * unit, tonumber(statvfs.f_bavail) * unit
 end
 
 --- Wrapper for C.strcoll.

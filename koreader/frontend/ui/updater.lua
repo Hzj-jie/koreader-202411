@@ -44,7 +44,7 @@ function Updater:_performUpdate(pkg)
   cleanupUpdateArtifacts(install_dir, true)
 
   local _, free_bytes = FfiUtil.df(install_dir)
-  if free_bytes < 160 * 1024 * 1024 then
+  if not free_bytes or free_bytes < 160 * 1024 * 1024 then
     UIManager:show(InfoMessage:new({
       text = gettext("Not enough free space to download and unpack the update."),
     }))

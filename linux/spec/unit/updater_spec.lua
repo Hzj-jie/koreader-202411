@@ -133,6 +133,9 @@ describe("Updater module", function()
       table.insert(
         stubs,
         stub(FfiUtil, "df", function()
+          if not mock_free_bytes then
+            return nil, nil
+          end
           return 1024 * 1024 * 1024, mock_free_bytes
         end)
       )
@@ -234,6 +237,22 @@ describe("Updater module", function()
         )
         assert.is_false(exists(install_dir .. ".update.tar.gz.part"))
         assert.is_false(exists(install_dir .. ".update.tar.gz"))
+      end
+    )
+
+    it(
+      "aborts before download when free disk space check fails",
+      function()
+        mock_free_bytes = nil
+        Updater:update()
+        shown_widgets[1].ok_callback()
+
+        assert.stub(http.request).was_not_called()
+        assert.are.equal(2, #shown_widgets)
+        assert.are.equal(
+          gettext("Not enough free space to download and unpack the update."),
+          shown_widgets[2].text
+        )
       end
     )
 

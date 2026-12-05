@@ -284,6 +284,21 @@ describe("ffi/util module", function()
     end)
   end)
 
+  describe("df()", function()
+    it("returns total/free bytes for valid paths and nil on missing paths", function()
+      local total, free = ffiUtil.df("/tmp")
+      assert.is_number(total)
+      assert.is_number(free)
+      assert.is_true(total > 0)
+      assert.is_true(free >= 0 and free <= total)
+
+      local miss_total, miss_free =
+        ffiUtil.df("/nonexistent_statvfs_test_path_" .. ffiUtil.getpid())
+      assert.is_nil(miss_total)
+      assert.is_nil(miss_free)
+    end)
+  end)
+
   describe("purgeDir()", function()
     local lfs = require("libs/libkoreader-lfs")
 
