@@ -322,5 +322,60 @@ describe("Weather main plugin module", function()
 
       assert.are.equal(old_kv, closed_widget)
     end)
+
+    it(
+      "builds single-day forecast KeyValuePage with current section, daily forecast, and hourly button",
+      function()
+        local FFIUtil = require("ffi/util")
+        local gettext = require("gettext")
+        local inst = Weather:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+        inst:loadSettings()
+
+        local old_create_from_day = inst.composer.createForecastFromDay
+        local old_create_current = inst.composer.createCurrentForecast
+        local old_close = UIManager.close
+        local old_show = UIManager.show
+        finally(function()
+          inst.composer.createForecastFromDay = old_create_from_day
+          inst.composer.createCurrentForecast = old_create_current
+          UIManager.close = old_close
+          UIManager.show = old_show
+        end)
+
+        inst.composer.createCurrentForecast = function()
+          return { { "Currently", "20 °C" } }
+        end
+        inst.composer.createForecastFromDay = function()
+          return { { "High of", "25 °C" } }
+        end
+        local shown_widget
+        UIManager.close = function() end
+        UIManager.show = function(_, widget)
+          shown_widget = widget
+        end
+
+        local epoch = 1715774400
+        inst:forecastForDay({
+          location = { name = "City", localtime_epoch = epoch },
+          current = { temp_c = 20 },
+          hour = {},
+        })
+
+        assert.are.equal(inst.kv, shown_widget)
+        assert.are.equal(
+          FFIUtil.template(gettext("%1 forecast"), os.date("%a", epoch)),
+          shown_widget.title
+        )
+        assert.are.equal(3, #shown_widget.kv_pairs)
+        assert.are.equal("Currently", shown_widget.kv_pairs[1][1])
+        assert.are.equal("High of", shown_widget.kv_pairs[2][1])
+        assert.are.equal(
+          gettext("Hourly forecast"),
+          shown_widget.kv_pairs[3][1]
+        )
+      end
+    )
   end)
 end)
