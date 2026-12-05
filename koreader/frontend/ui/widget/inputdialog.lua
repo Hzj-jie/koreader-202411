@@ -619,6 +619,7 @@ function InputDialog:showKeyboard(ignore_first_hold_release)
     self.dimen = nil
     self._should_show_keyboard = true
     self:init()
+    UIManager:scheduleRepaintAll()
 
     local keyboard_button = self.button_table:getButtonById("keyboard")
     if keyboard_button then
@@ -646,6 +647,7 @@ function InputDialog:closeKeyboard()
     self._should_show_keyboard = false
     if not self._is_closing then
       self:init()
+      UIManager:scheduleRepaintAll()
     end
 
     local keyboard_button = self.button_table:getButtonById("keyboard")

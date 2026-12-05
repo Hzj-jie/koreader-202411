@@ -623,6 +623,70 @@ describe("InputDialog widget", function()
     assert.are.equal(open_h, reopened_size.h)
     assert.are.equal(dialog[1]:getSize().h, reopened_size.h)
   end)
+
+  it(
+    "repaints vacated dialog regions across showKeyboard and closeKeyboard",
+    function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local FrameContainer = require("ui/widget/container/framecontainer")
+      local Screen = require("device").screen
+      local UIManager = require("ui/uimanager")
+      local Widget = require("ui/widget/widget")
+
+      local screen_size = Screen:getSize()
+      local bg = FrameContainer:new({
+        dimen = screen_size:copy(),
+        width = screen_size.w,
+        height = screen_size.h,
+        bordersize = 0,
+        margin = 0,
+        padding = 0,
+        background = Blitbuffer.COLOR_GRAY_E,
+        Widget:new({ dimen = screen_size:copy() }),
+      })
+      local dialog
+      finally(function()
+        UIManager:closeIfShown(dialog)
+        UIManager:closeIfShown(bg)
+      end)
+
+      UIManager:show(bg)
+      dialog = InputDialog:new({
+        title = "Repaint Region",
+        input = "hello",
+      })
+      UIManager:show(dialog)
+      UIManager:forceRepaint()
+
+      local open_dimen = dialog.dialog_frame.dimen:copy()
+      local kb_top = screen_size.h - dialog._input_widget:getKeyboardDimen().h
+
+      dialog:closeKeyboard()
+      UIManager:forceRepaint()
+      local closed_dimen = dialog.dialog_frame.dimen:copy()
+      local closed_bottom_y = closed_dimen.y + closed_dimen.h - 1
+      assert.is_true(closed_dimen.y > open_dimen.y)
+      assert.is_true(closed_bottom_y < kb_top)
+
+      -- Re-showing the keyboard moves dialog back up; lower strip must repaint to bg.
+      dialog:showKeyboard()
+      UIManager:forceRepaint()
+      assert.are.equal(
+        Blitbuffer.COLOR_GRAY_E.a,
+        Screen.bb:getPixel(closed_dimen.x + 20, closed_bottom_y).a
+      )
+
+      -- Even when keyboard window was already closed, closeKeyboard() must clear the upper strip.
+      dialog._input_widget.keyboard:hideKeyboard()
+      UIManager:forceRepaint()
+      dialog:closeKeyboard()
+      UIManager:forceRepaint()
+      assert.are.equal(
+        Blitbuffer.COLOR_GRAY_E.a,
+        Screen.bb:getPixel(open_dimen.x + 20, open_dimen.y).a
+      )
+    end
+  )
 end)
 
 
