@@ -1727,15 +1727,16 @@ function util.wrapMethod(
   return wrapped
 end
 
---- Checks whether f is callable (a function or a table with a __call metamethod).
+--- Checks whether f is callable (a function or a table with a function __call metamethod).
+-- LuaJIT rejects chained non-function __call metamethods, so require a function __call.
 -- @param f value to inspect
--- @treturn bool true if f is a function or has a table metatable with __call
+-- @treturn bool true if f is a function or has a table metatable with a function __call
 function util.isCallable(f)
   if type(f) == "function" then
     return true
   end
   local mt = getmetatable(f)
-  return type(mt) == "table" and mt.__call ~= nil
+  return type(mt) == "table" and type(mt.__call) == "function"
 end
 
 -- Round a given "num" to the decimal points of "points"
