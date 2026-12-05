@@ -244,6 +244,15 @@ describe("ReadCollection module", function()
       ReadCollection:addItem("mock-mv-1.epub", "batch_coll1")
       local files = { ["mock-mv-1.epub"] = true }
       ReadCollection:updateItems(files, "/mock/new_path")
+      assert.is_false(
+        ReadCollection:isFileInCollection("mock-mv-1.epub", "batch_coll1")
+      )
+      assert.is_true(
+        ReadCollection:isFileInCollection(
+          "/mock/new_path/mock-mv-1.epub",
+          "batch_coll1"
+        )
+      )
 
       ReadCollection:addItem("mock-mv-2.epub", "batch_coll1")
       ReadCollection:addItem("mock-mv-3.epub", "batch_coll1")
@@ -453,6 +462,201 @@ describe("ReadCollection module", function()
       assert.are.equal(1, #ordered)
       assert.are.equal(valid_real, ordered[1].file)
       assert.are.equal(2, ordered[1].order)
+    end)
+  end)
+
+  describe("Disk Persistence Round Trip", function()
+    local DataStorage, util
+
+    local function touch_book(path)
+      util.makePath((util.splitFilePathName(path)))
+      local h = assert(io.open(path, "w"))
+      h:write("book")
+      h:close()
+      return assert(FFIUtil.realpath(path))
+    end
+
+    local function reload_rc()
+      package.loaded["readcollection"] = nil
+      ReadCollection = require("readcollection")
+      return ReadCollection
+    end
+
+    local function snapshot(rc)
+      local s = { order = {}, coll = {} }
+      for name, order in pairs(rc.coll_order) do
+        s.order[name] = order
+      end
+      for name, coll in pairs(rc.coll) do
+        local items = {}
+        for file, item in pairs(coll) do
+          table.insert(items, file .. "|" .. tostring(item.order))
+        end
+        table.sort(items)
+        s.coll[name] = items
+      end
+      return s
+    end
+
+    local function assert_roundtrip()
+      local before = snapshot(ReadCollection)
+      local reloaded = reload_rc()
+      assert.are.same(before, snapshot(reloaded))
+      return reloaded
+    end
+
+    setup(function()
+      DataStorage = require("datastorage")
+      util = require("util")
+    end)
+
+    it("persists collection management mutators across reload", function()
+      local base = DataStorage:getDataDir() .. "/coll_mgmt_rt"
+      FFIUtil.purgeDir(base)
+      finally(function()
+        os.remove(collection_file)
+        FFIUtil.purgeDir(base)
+        package.loaded["readcollection"] = nil
+      end)
+
+      local a = touch_book(base .. "/a.epub")
+      ReadCollection:addCollection("alpha")
+      ReadCollection:addCollection("beta")
+      assert_roundtrip()
+      assert.truthy(ReadCollection.coll.alpha and ReadCollection.coll.beta)
+
+      ReadCollection:addItem(a, "alpha")
+      ReadCollection:updateCollectionListOrder({
+        { name = "beta" },
+        { name = "alpha" },
+        { name = "favorites" },
+      })
+      assert_roundtrip()
+      assert.are.equal(1, ReadCollection.coll_order.beta)
+      assert.are.equal(2, ReadCollection.coll_order.alpha)
+
+      ReadCollection:renameCollection("alpha", "alpha2")
+      assert_roundtrip()
+      assert.is_nil(ReadCollection.coll.alpha)
+      assert.truthy(ReadCollection.coll.alpha2[a])
+
+      ReadCollection:removeCollection("beta")
+      assert_roundtrip()
+      assert.is_nil(ReadCollection.coll.beta)
+      assert.is_nil(ReadCollection.coll_order.beta)
+    end)
+
+    it("persists item add, replace, reorder, and remove mutators across reload", function()
+      local base = DataStorage:getDataDir() .. "/coll_items_rt"
+      FFIUtil.purgeDir(base)
+      finally(function()
+        os.remove(collection_file)
+        FFIUtil.purgeDir(base)
+        package.loaded["readcollection"] = nil
+      end)
+
+      local a = touch_book(base .. "/a.epub")
+      local b = touch_book(base .. "/b.epub")
+      local c = touch_book(base .. "/c.epub")
+      local d = touch_book(base .. "/d.epub")
+
+      ReadCollection:addCollection("c1")
+      ReadCollection:addCollection("c2")
+      ReadCollection:addItem(a, "favorites")
+      ReadCollection:addItem(b, "c1")
+      assert_roundtrip()
+      assert.truthy(ReadCollection.coll.favorites[a] and ReadCollection.coll.c1[b])
+
+      ReadCollection:addItemsMultiple({ [c] = true, [d] = true }, { c1 = true, c2 = true })
+      assert_roundtrip()
+      assert.truthy(ReadCollection.coll.c1[c] and ReadCollection.coll.c2[d])
+
+      ReadCollection:addRemoveItemMultiple(a, { c2 = true })
+      assert_roundtrip()
+      assert.truthy(ReadCollection.coll.c2[a])
+      assert.is_nil(ReadCollection.coll.favorites[a])
+
+      local ordered = ReadCollection:getOrderedCollection("c1")
+      local reversed = {}
+      for i = #ordered, 1, -1 do
+        table.insert(reversed, ordered[i])
+      end
+      ReadCollection:updateCollectionOrder("c1", reversed)
+      assert_roundtrip()
+      assert.are.equal(reversed[1].file, ReadCollection:getOrderedCollection("c1")[1].file)
+
+      ReadCollection:removeItem(d, "c2")
+      assert_roundtrip()
+      assert.is_nil(ReadCollection.coll.c2[d])
+      assert.truthy(ReadCollection.coll.c1[d])
+
+      ReadCollection:addItem(d, "favorites")
+      ReadCollection:removeItem(d)
+      assert_roundtrip()
+      assert.is_nil(ReadCollection.coll.favorites[d])
+      assert.is_nil(ReadCollection.coll.c1[d])
+      assert.is_true(ReadCollection:isFileInCollections(b))
+      assert.is_false(ReadCollection:isFileInCollections(d))
+
+      ReadCollection:removeItems({ [a] = true, [c] = true })
+      assert_roundtrip()
+      assert.is_nil(ReadCollection.coll.c2[a])
+      assert.is_nil(ReadCollection.coll.c1[c])
+      assert.is_nil(ReadCollection.coll.c2[c])
+    end)
+
+    it("persists path moves and drops deleted books on reload", function()
+      local base = DataStorage:getDataDir() .. "/coll_paths_rt"
+      FFIUtil.purgeDir(base)
+      finally(function()
+        os.remove(collection_file)
+        FFIUtil.purgeDir(base)
+        package.loaded["readcollection"] = nil
+      end)
+
+      local a = touch_book(base .. "/a.epub")
+      local b = touch_book(base .. "/b.epub")
+      local d = touch_book(base .. "/d.epub")
+      assert.is_true(util.makePath(base .. "/sub"))
+
+      ReadCollection:addCollection("c1")
+      ReadCollection:addItem(a, "c1")
+      ReadCollection:addItem(b, "c1")
+      ReadCollection:addItem(d, "favorites")
+      assert_roundtrip()
+
+      local a2 = base .. "/a2.epub"
+      assert.is_true(os.rename(a, a2))
+      ReadCollection:updateItem(a, a2)
+      a = assert(FFIUtil.realpath(a2))
+      assert_roundtrip()
+      assert.truthy(ReadCollection.coll.c1[a])
+
+      local sub = assert(FFIUtil.realpath(base .. "/sub"))
+      assert.is_true(os.rename(b, sub .. "/b.epub"))
+      ReadCollection:updateItems({ [b] = true }, sub)
+      b = sub .. "/b.epub"
+      assert_roundtrip()
+      assert.truthy(ReadCollection.coll.c1[b])
+
+      local sub2 = base .. "/sub2"
+      assert.is_true(os.rename(sub, sub2))
+      sub2 = assert(FFIUtil.realpath(sub2))
+      ReadCollection:updateItemsByPath(sub, sub2)
+      b = sub2 .. "/b.epub"
+      assert_roundtrip()
+      assert.truthy(ReadCollection.coll.c1[b])
+
+      FFIUtil.purgeDir(sub2)
+      ReadCollection:removeItemsByPath(sub2)
+      assert_roundtrip()
+      assert.is_nil(ReadCollection.coll.c1[b])
+
+      assert.is_true(os.remove(d))
+      assert.has_no.errors(function()
+        reload_rc()
+      end)
+      assert.is_nil(ReadCollection.coll.favorites[d])
     end)
   end)
 end)
