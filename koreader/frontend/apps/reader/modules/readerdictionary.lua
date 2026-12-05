@@ -407,6 +407,9 @@ function ReaderDictionary:addToMainMenu(menu_items)
       },
     },
   }
+  if not Device:hasNetwork() then
+    table.remove(menu_items.dictionary_settings.sub_item_table, 2)
+  end
   if Device:canExternalDictLookup() then
     local function genExternalDictItems()
       local items_table = {}
