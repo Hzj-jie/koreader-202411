@@ -68,9 +68,22 @@ function AutoWarmth:init()
   self.longitude = G_reader_settings:read("autowarmth_longitude") or -20.30
   self.altitude = G_reader_settings:read("autowarmth_altitude") or 200
   self.timezone = G_reader_settings:read("autowarmth_timezone") or 0
+  local default_scheduler_times = {
+    0.0,
+    5.5,
+    6.0,
+    6.5,
+    7.0,
+    13.0,
+    21.5,
+    22.0,
+    22.5,
+    23.0,
+    24.0,
+  }
   self.scheduler_times = G_reader_settings:readTableRef(
     "autowarmth_scheduler_times",
-    { 0.0, 5.5, 6.0, 6.5, 7.0, 13.0, 21.5, 22.0, 22.5, 23.0, 24.0 }
+    { unpack(default_scheduler_times) }
   )
   self.warmth = G_reader_settings:readTableRefAndCheck(
     "autowarmth_warmth",
@@ -97,6 +110,22 @@ function AutoWarmth:init()
     )
     self.control_warmth = true
     self.control_nightmode = true
+  end
+
+  for idx = 1, midnight_index do
+    local t = self.scheduler_times[idx]
+    if
+      t ~= nil
+      and t ~= false
+      and (type(t) ~= "number" or t ~= t or t == math.huge or t == -math.huge)
+    then
+      logger.warn(
+        "AutoWarmth: ignoring invalid scheduler time at index",
+        idx,
+        t
+      )
+      self.scheduler_times[idx] = default_scheduler_times[idx]
+    end
   end
 
   -- Fix entries not in ascending order (only happens by manual editing of settings.reader.lua)
