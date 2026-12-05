@@ -63,8 +63,10 @@ end
 function FileManager:setRotationMode()
   local locked = G_reader_settings:isTrue("lock_rotation")
   if not locked then
-    local mode = G_reader_settings:read("fm_rotation_mode")
-      or Screen.DEVICE_ROTATED_UPRIGHT
+    local mode = G_reader_settings:readInt(
+      "fm_rotation_mode",
+      Screen.DEVICE_ROTATED_UPRIGHT
+    )
     self:onSetRotationMode(mode)
   end
 end

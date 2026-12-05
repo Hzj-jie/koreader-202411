@@ -234,4 +234,28 @@ describe("TextViewer", function()
     assert.are.same("partial", scheduled[#scheduled].mode)
     assert.are.same(tv:dirtyRegion(), scheduled[#scheduled].region)
   end)
+
+  it("ignores corrupted non-table textviewer_text_types setting", function()
+    local logger = require("logger")
+    local warn_stub = stub(logger, "warn")
+    local tv
+    finally(function()
+      if tv then
+        UIManager:close(tv)
+      end
+      warn_stub:revert()
+      G_reader_settings:delete("textviewer_text_types")
+    end)
+
+    G_reader_settings:save("textviewer_text_types", 123)
+    assert.has_no.errors(function()
+      tv = TextViewer:new({
+        text = "Sample text",
+        title = "Corrupt text types",
+      })
+    end)
+    assert.is_false(tv.monospace_font)
+    assert.are.equal(20, tv.text_font_size)
+    assert.stub(warn_stub).was_called(1)
+  end)
 end)

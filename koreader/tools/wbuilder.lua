@@ -15,7 +15,7 @@ local gettext = require("gettext")
 G_reader_settings = require("luasettings"):open(
   DataStorage:getDataDir() .. "/settings.reader.lua"
 )
-local lang_locale = G_reader_settings:read("language")
+local lang_locale = G_reader_settings:readStr("language")
 if lang_locale then
   gettext.changeLang(lang_locale)
 end

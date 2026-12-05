@@ -56,15 +56,9 @@ describe("KoboPowerD", function()
     it(
       "should set fixed intensity when KOBO_LIGHT_ON_START is positive",
       function()
-        local orig_read = G_defaults.read
-        G_defaults.read = function(self_d, key)
-          if key == "KOBO_LIGHT_ON_START" then
-            return "45"
-          end
-          return orig_read(self_d, key)
-        end
+        G_defaults:save("KOBO_LIGHT_ON_START", 45)
         finally(function()
-          G_defaults.read = orig_read
+          G_defaults:delete("KOBO_LIGHT_ON_START")
         end)
 
         mock_powerd:_syncKoboLightOnStart()
@@ -74,15 +68,9 @@ describe("KoboPowerD", function()
     )
 
     it("should turn off light when KOBO_LIGHT_ON_START is zero", function()
-      local orig_read = G_defaults.read
-      G_defaults.read = function(self_d, key)
-        if key == "KOBO_LIGHT_ON_START" then
-          return "0"
-        end
-        return orig_read(self_d, key)
-      end
+      G_defaults:save("KOBO_LIGHT_ON_START", 0)
       finally(function()
-        G_defaults.read = orig_read
+        G_defaults:delete("KOBO_LIGHT_ON_START")
       end)
 
       mock_powerd:_syncKoboLightOnStart()
@@ -93,27 +81,18 @@ describe("KoboPowerD", function()
     it(
       "should restore settings from G_reader_settings when KOBO_LIGHT_ON_START is -1",
       function()
-        local orig_defaults = G_defaults.read
-        local orig_settings = G_reader_settings.read
-        G_defaults.read = function(self_d, key)
-          if key == "KOBO_LIGHT_ON_START" then
-            return "-1"
-          end
-          return orig_defaults(self_d, key)
-        end
-        G_reader_settings.read = function(self_s, key)
-          if key == "frontlight_intensity" then
-            return 33
-          elseif key == "is_frontlight_on" then
-            return true
-          elseif key == "frontlight_warmth" then
-            return 50
-          end
-          return orig_settings(self_s, key)
-        end
+        local orig_intensity = G_reader_settings.data.frontlight_intensity
+        local orig_fl_on = G_reader_settings.data.is_frontlight_on
+        local orig_warmth = G_reader_settings.data.frontlight_warmth
+        G_defaults:save("KOBO_LIGHT_ON_START", -1)
+        G_reader_settings:save("frontlight_intensity", 33)
+        G_reader_settings:save("is_frontlight_on", true)
+        G_reader_settings:save("frontlight_warmth", 50)
         finally(function()
-          G_defaults.read = orig_defaults
-          G_reader_settings.read = orig_settings
+          G_defaults:delete("KOBO_LIGHT_ON_START")
+          G_reader_settings:save("frontlight_intensity", orig_intensity)
+          G_reader_settings:save("is_frontlight_on", orig_fl_on)
+          G_reader_settings:save("frontlight_warmth", orig_warmth)
         end)
 
         mock_powerd.fl_warmth = 0
@@ -125,19 +104,46 @@ describe("KoboPowerD", function()
     )
 
     it(
+      "should safely ignore corrupted natural_light_config on init",
+      function()
+        local logger = require("logger")
+        local warn_stub = stub(logger, "warn")
+        local orig_has_fl = mock_powerd.device.hasFrontlight
+        local orig_has_nl = mock_powerd.device.hasNaturalLight
+        local orig_nl_cfg = G_reader_settings.data.natural_light_config
+        mock_powerd.device.hasFrontlight = function()
+          return true
+        end
+        mock_powerd.device.hasNaturalLight = function()
+          return true
+        end
+        G_reader_settings:save("natural_light_config", "not-a-table")
+        finally(function()
+          warn_stub:revert()
+          mock_powerd.device.hasFrontlight = orig_has_fl
+          mock_powerd.device.hasNaturalLight = orig_has_nl
+          G_reader_settings:save("natural_light_config", orig_nl_cfg)
+        end)
+
+        assert.has_no.errors(function()
+          KoboPowerD:new({
+            device = mock_powerd.device,
+            battery_sysfs = "/sys/class/power_supply/mc13892_bat",
+            aux_battery_sysfs = "/sys/class/power_supply/bd71827_bat",
+          })
+        end)
+        assert.stub(warn_stub).was_called(1)
+      end
+    )
+
+    it(
       "should read intensity and warmth from NickelConf when KOBO_LIGHT_ON_START is -2",
       function()
-        local orig_defaults = G_defaults.read
         local orig_get_level = NickelConf.frontLightLevel.get
         local orig_get_state = NickelConf.frontLightState.get
         local orig_get_color = NickelConf.colorSetting.get
 
-        G_defaults.read = function(self_d, key)
-          if key == "KOBO_LIGHT_ON_START" then
-            return "-2"
-          end
-          return orig_defaults(self_d, key)
-        end
+        G_defaults:save("KOBO_LIGHT_ON_START", -2)
         NickelConf.frontLightLevel.get = function()
           return 60
         end
@@ -149,7 +155,7 @@ describe("KoboPowerD", function()
         end
 
         finally(function()
-          G_defaults.read = orig_defaults
+          G_defaults:delete("KOBO_LIGHT_ON_START")
           NickelConf.frontLightLevel.get = orig_get_level
           NickelConf.frontLightState.get = orig_get_state
           NickelConf.colorSetting.get = orig_get_color
@@ -238,16 +244,10 @@ describe("KoboPowerD", function()
     it(
       "should persist intensity and sync with NickelConf when enabled",
       function()
-        local orig_read = G_defaults.read
         local saved_settings = {}
         local nickel_saved = {}
 
-        G_defaults.read = function(self_d, key)
-          if key == "KOBO_SYNC_BRIGHTNESS_WITH_NICKEL" then
-            return true
-          end
-          return orig_read(self_d, key)
-        end
+        G_defaults:save("KOBO_SYNC_BRIGHTNESS_WITH_NICKEL", true)
 
         local orig_save = G_reader_settings.save
         G_reader_settings.save = function(self_s, key, val)
@@ -273,7 +273,7 @@ describe("KoboPowerD", function()
         end
 
         finally(function()
-          G_defaults.read = orig_read
+          G_defaults:delete("KOBO_SYNC_BRIGHTNESS_WITH_NICKEL")
           G_reader_settings.save = orig_save
           NickelConf.frontLightState.get = orig_state_get
           NickelConf.frontLightState.set = orig_state_set

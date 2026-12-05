@@ -344,6 +344,79 @@ describe("named_settings", function()
         assert.is_false(named_settings.has.autodim_starttime_minutes())
         assert.are.same(5, named_settings.autodim_starttime_minutes())
       end
+
+      named_settings.set.autodim_starttime_minutes(3.5)
+      assert.is_true(named_settings.has.autodim_starttime_minutes())
+      assert.are.same(3.5, named_settings.autodim_starttime_minutes())
+
+      for _, non_finite in ipairs({ 0 / 0, math.huge, -math.huge }) do
+        G_reader_settings:save("autodim_starttime_minutes", non_finite)
+        assert.is_false(named_settings.has.autodim_starttime_minutes())
+        assert.are.same(5, named_settings.autodim_starttime_minutes())
+      end
+    end)
+  end)
+
+  describe("type enforcement on corrupted settings", function()
+    it("falls back to defaults when stored scalar types are corrupted", function()
+      local logger = require("logger")
+      local warn_stub = stub(logger, "warn")
+      finally(function()
+        warn_stub:revert()
+      end)
+
+      G_reader_settings:save("home_dir", 123)
+      assert.are.equal("/mock/backup/dir", named_settings.home_dir())
+
+      G_reader_settings:save("lastdir", {})
+      assert.are.equal("/mock/backup/dir", named_settings.lastdir())
+
+      G_reader_settings:save("activate_menu", 42)
+      assert.are.equal("swipe_tap", named_settings.activate_menu())
+
+      G_reader_settings:save("back_in_filemanager", false)
+      assert.are.equal("default", named_settings.back_in_filemanager())
+
+      G_reader_settings:save("back_in_reader", 1)
+      assert.are.equal("previous_location", named_settings.back_in_reader())
+
+      G_reader_settings:save("back_to_exit", {})
+      assert.are.equal("prompt", named_settings.back_to_exit())
+
+      G_reader_settings:save("dict_font_size", "24")
+      assert.are.equal(20, named_settings.dict_font_size())
+      G_reader_settings:save("dict_font_size", 20.5)
+      assert.are.equal(20, named_settings.dict_font_size())
+
+      G_reader_settings:save("dimension_units", 99)
+      assert.are.equal("mm", named_settings.dimension_units())
+
+      G_reader_settings:save("document_metadata_folder", true)
+      assert.are.equal("doc", named_settings.document_metadata_folder())
+
+      G_reader_settings:save("duration_format", 5)
+      assert.are.equal("classic", named_settings.duration_format())
+
+      G_reader_settings:save("show_file_in_bold", true)
+      assert.are.equal("new", named_settings.show_file_in_bold())
+
+      G_reader_settings:save("full_refresh_count", "12")
+      assert.are.equal(24, named_settings.full_refresh_count())
+      G_reader_settings:save("full_refresh_count", 12.5)
+      assert.are.equal(24, named_settings.full_refresh_count())
+
+      G_reader_settings:save("collate", 7)
+      assert.are.equal("strcoll", named_settings.collate())
+
+      G_reader_settings:save("BookShortcuts_directory_action", 10)
+      assert.are.equal("FM", named_settings.BookShortcuts_directory_action())
+
+      mock_has_eink = false
+      G_reader_settings:save("low_pan_rate", "yes")
+      assert.is_false(named_settings.low_pan_rate())
+
+      G_reader_settings:save("avoid_flashing_ui", "yes")
+      assert.is_false(named_settings.avoid_flashing_ui())
     end)
   end)
 end)

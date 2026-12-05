@@ -443,10 +443,16 @@ function ReaderStyleTweak:onReadSettings(config)
   -- are defined in css_tweaks.lua
   self.global_tweaks = G_reader_settings:readTable("style_tweaks")
     or util.tableDeepCopy(CssTweaks.DEFAULT_GLOBAL_STYLE_TWEAKS)
-  self.book_style_tweak = config:read("book_style_tweak") -- string or nil
-  self.book_style_tweak_enabled = config:read("book_style_tweak_enabled")
+  self.book_style_tweak = config:readStr("book_style_tweak") -- string or nil
+  if config:isTrue("book_style_tweak_enabled") then
+    self.book_style_tweak_enabled = true
+  elseif config:isFalse("book_style_tweak_enabled") then
+    self.book_style_tweak_enabled = false
+  else
+    self.book_style_tweak_enabled = nil
+  end
   self.book_style_tweak_last_edit_pos =
-    config:read("book_style_tweak_last_edit_pos")
+    config:readTable("book_style_tweak_last_edit_pos")
   self:updateCssText()
 end
 

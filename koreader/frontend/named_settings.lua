@@ -14,15 +14,15 @@ local named_settings = {
 function named_settings.home_dir()
   -- Use of readSetting("home_dir") should still be possible but very limited, e.g. protected by
   -- G_named_settings:has("home_dir") or with another way to provide the backup_dir().
-  return G_reader_settings:read("home_dir") or require("util").backup_dir()
+  return G_reader_settings:readStr("home_dir") or require("util").backup_dir()
 end
 
 function named_settings.lastdir()
-  return G_reader_settings:read("lastdir") or require("util").backup_dir()
+  return G_reader_settings:readStr("lastdir") or require("util").backup_dir()
 end
 
 function named_settings.activate_menu()
-  return G_reader_settings:read("activate_menu") or "swipe_tap"
+  return G_reader_settings:readStr("activate_menu", "swipe_tap")
 end
 
 function named_settings.set.activate_menu(value)
@@ -30,35 +30,35 @@ function named_settings.set.activate_menu(value)
 end
 
 function named_settings.back_in_filemanager()
-  return G_reader_settings:read("back_in_filemanager") or "default"
+  return G_reader_settings:readStr("back_in_filemanager", "default")
 end
 
 function named_settings.back_in_reader()
-  return G_reader_settings:read("back_in_reader") or "previous_location"
+  return G_reader_settings:readStr("back_in_reader", "previous_location")
 end
 
 function named_settings.back_to_exit()
-  return G_reader_settings:read("back_to_exit") or "prompt"
+  return G_reader_settings:readStr("back_to_exit", "prompt")
 end
 
 function named_settings.dict_font_size()
-  return G_reader_settings:read("dict_font_size") or 20
+  return G_reader_settings:readInt("dict_font_size", 20)
 end
 
 function named_settings.dimension_units()
-  return G_reader_settings:read("dimension_units") or "mm"
+  return G_reader_settings:readStr("dimension_units", "mm")
 end
 
 function named_settings.document_metadata_folder()
-  return G_reader_settings:read("document_metadata_folder") or "doc"
+  return G_reader_settings:readStr("document_metadata_folder", "doc")
 end
 
 function named_settings.duration_format()
-  return G_reader_settings:read("duration_format") or "classic"
+  return G_reader_settings:readStr("duration_format", "classic")
 end
 
 function named_settings.show_file_in_bold()
-  return G_reader_settings:read("show_file_in_bold") or "new"
+  return G_reader_settings:readStr("show_file_in_bold", "new")
 end
 
 function named_settings.set.show_file_in_bold(value)
@@ -66,10 +66,10 @@ function named_settings.set.show_file_in_bold(value)
 end
 
 function named_settings.low_pan_rate()
-  if G_reader_settings:has("low_pan_rate") then
-    return G_reader_settings:read("low_pan_rate")
-  end
-  return require("device"):hasEinkScreen()
+  return G_reader_settings:isTrueOr(
+    "low_pan_rate",
+    require("device"):hasEinkScreen()
+  )
 end
 
 function named_settings.low_pan_rate_or_full(value)
@@ -93,8 +93,10 @@ function named_settings.default.full_refresh_count()
 end
 
 function named_settings.full_refresh_count()
-  return G_reader_settings:read("full_refresh_count")
-    or named_settings.default.full_refresh_count()
+  return G_reader_settings:readInt(
+    "full_refresh_count",
+    named_settings.default.full_refresh_count()
+  )
 end
 
 function named_settings.set.full_refresh_count(rate)
@@ -110,10 +112,10 @@ function named_settings.default.avoid_flashing_ui()
 end
 
 function named_settings.avoid_flashing_ui()
-  if G_reader_settings:has("avoid_flashing_ui") then
-    return G_reader_settings:read("avoid_flashing_ui")
-  end
-  return named_settings.default.avoid_flashing_ui()
+  return G_reader_settings:isTrueOr(
+    "avoid_flashing_ui",
+    named_settings.default.avoid_flashing_ui()
+  )
 end
 
 function named_settings.flip.avoid_flashing_ui()
@@ -133,7 +135,7 @@ function named_settings.fast_screen_refresh()
 end
 
 function named_settings.collate()
-  return G_reader_settings:read("collate") or "strcoll"
+  return G_reader_settings:readStr("collate", "strcoll")
 end
 
 function named_settings.set.collate(value)
@@ -146,7 +148,7 @@ function named_settings.show_bottom_menu()
 end
 
 function named_settings.BookShortcuts_directory_action()
-  return G_reader_settings:read("BookShortcuts_directory_action") or "FM"
+  return G_reader_settings:readStr("BookShortcuts_directory_action", "FM")
 end
 
 function named_settings.set.BookShortcuts_directory_action(value)
@@ -154,8 +156,8 @@ function named_settings.set.BookShortcuts_directory_action(value)
 end
 
 local function readValidAutodimStarttime()
-  local v = G_reader_settings:read("autodim_starttime_minutes")
-  if type(v) == "number" and v > 0 then
+  local v = G_reader_settings:readFloat("autodim_starttime_minutes")
+  if v and v > 0 then
     return v
   end
 end

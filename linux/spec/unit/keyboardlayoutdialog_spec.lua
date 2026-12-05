@@ -19,6 +19,9 @@ describe("KeyboardLayoutDialog UI component", function()
       read = function(self, _key)
         return "en_US"
       end,
+      readStr = function(self, _key)
+        return "en_US"
+      end,
     }
   end)
 

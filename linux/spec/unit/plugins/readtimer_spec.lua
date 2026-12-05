@@ -251,5 +251,44 @@ describe("ReadTimer plugin main module", function()
       assert.are_not.equal(math.huge, rt:remaining())
       assert.is_true(rt:remaining() <= 300)
     end)
+
+    it("handles corrupted reader_timer_remain_time without crashing", function()
+      local UIManager = require("ui/uimanager")
+      local gettext = require("gettext")
+      local shown_widget
+      local orig_show = UIManager.show
+      UIManager.show = function(_, widget)
+        shown_widget = widget
+      end
+      finally(function()
+        UIManager.show = orig_show
+        G_reader_settings:delete("reader_timer_remain_time")
+      end)
+
+      G_reader_settings:save("reader_timer_remain_time", 123)
+      local rt = ReadTimer:new({
+        ui = {
+          menu = { registerToMainMenu = function() end },
+        },
+      })
+      local menu_items = {}
+      rt:addToMainMenu(menu_items)
+
+      local set_interval_item
+      for _, entry in ipairs(menu_items.read_timer.sub_item_table) do
+        if entry.text == gettext("Set interval") then
+          set_interval_item = entry
+          break
+        end
+      end
+      assert.is_table(set_interval_item)
+
+      assert.has_no.errors(function()
+        set_interval_item.callback()
+      end)
+      assert.is_table(shown_widget)
+      assert.are.equal(0, shown_widget.hour)
+      assert.are.equal(0, shown_widget.min)
+    end)
   end)
 end)

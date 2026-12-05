@@ -36,7 +36,8 @@ function SlidePuzzle:init()
     stats = {},
     language = "default",
   })
-  self.active_size = self.settings:read("active_size")
+  self.active_size = self.settings:readInt("active_size")
+    or Game.getMinSize()
   if
     self.active_size < Game.getMinSize()
     or self.active_size > Game.getMaxSize()
@@ -47,7 +48,7 @@ function SlidePuzzle:init()
   self.stats = self.settings:readTableRef("stats")
   -- Resolve and apply the chosen language as early as possible so any
   -- subsequent UI strings (menu text included) use it.
-  I18n.setActive(self.settings:read("language"))
+  I18n.setActive(self.settings:readStr("language") or "default")
   self.ui.menu:registerToMainMenu(self)
 end
 

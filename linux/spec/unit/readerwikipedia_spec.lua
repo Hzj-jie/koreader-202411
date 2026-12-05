@@ -78,6 +78,103 @@ describe("ReaderWikipedia module", function()
     end)
 
     it(
+      "should format EPUB image tri-state menu items safely across valid and corrupted settings",
+      function()
+        local LuaSettings = require("luasettings")
+        local T = require("ffi/util").template
+        local gettext = require("gettext")
+        local logger = require("logger")
+        local orig_settings = G_reader_settings
+        _G.G_reader_settings = LuaSettings:extend({ data = {} })
+        local mock_ui = {
+          menu = {
+            registerToMainMenu = function() end,
+          },
+        }
+        local wiki = ReaderWikipedia:new({
+          ui = mock_ui,
+        })
+        local menu_items = {}
+        wiki:addToMainMenu(menu_items)
+        local sub_items = menu_items.wikipedia_settings.sub_item_table
+        local include_item = sub_items[4]
+        local highres_item = sub_items[5]
+        local info_stub = stub(logger, "info")
+        finally(function()
+          info_stub:revert()
+          _G.G_reader_settings = orig_settings
+        end)
+
+        G_reader_settings:delete("wikipedia_epub_include_images")
+        G_reader_settings:delete("wikipedia_epub_highres_images")
+        assert.are.equal(
+          T(gettext("Include images in EPUB: %1"), gettext("ask")),
+          include_item.text_func()
+        )
+        assert.are.equal(
+          T(gettext("Images quality in EPUB: %1"), gettext("ask")),
+          highres_item.text_func()
+        )
+        assert.is_true(highres_item.enabled_func())
+
+        G_reader_settings:save("wikipedia_epub_include_images", true)
+        G_reader_settings:save("wikipedia_epub_highres_images", true)
+        assert.are.equal(
+          T(gettext("Include images in EPUB: %1"), gettext("always")),
+          include_item.text_func()
+        )
+        assert.are.equal(
+          T(gettext("Images quality in EPUB: %1"), gettext("higher")),
+          highres_item.text_func()
+        )
+        assert.is_true(highres_item.enabled_func())
+
+        G_reader_settings:save("wikipedia_epub_include_images", false)
+        G_reader_settings:save("wikipedia_epub_highres_images", false)
+        assert.are.equal(
+          T(gettext("Include images in EPUB: %1"), gettext("never")),
+          include_item.text_func()
+        )
+        assert.is_false(include_item.sub_item_table[1].checked_func())
+        assert.is_false(include_item.sub_item_table[2].checked_func())
+        assert.is_true(include_item.sub_item_table[3].checked_func())
+        assert.are.equal(
+          T(gettext("Images quality in EPUB: %1"), gettext("standard")),
+          highres_item.text_func()
+        )
+        assert.is_false(highres_item.enabled_func())
+
+        G_reader_settings:save("wikipedia_epub_include_images", "corrupted")
+        G_reader_settings:save("wikipedia_epub_highres_images", 123)
+        assert.are.equal(
+          T(gettext("Include images in EPUB: %1"), gettext("ask")),
+          include_item.text_func()
+        )
+        assert.is_true(include_item.sub_item_table[1].checked_func())
+        assert.is_false(include_item.sub_item_table[2].checked_func())
+        assert.is_false(include_item.sub_item_table[3].checked_func())
+        assert.are.equal(
+          T(gettext("Images quality in EPUB: %1"), gettext("ask")),
+          highres_item.text_func()
+        )
+        assert.is_true(highres_item.enabled_func())
+
+        G_reader_settings:save("wikipedia_epub_include_images", { "corrupt" })
+        G_reader_settings:save("wikipedia_epub_highres_images", { "corrupt" })
+        assert.are.equal(
+          T(gettext("Include images in EPUB: %1"), gettext("ask")),
+          include_item.text_func()
+        )
+        assert.are.equal(
+          T(gettext("Images quality in EPUB: %1"), gettext("ask")),
+          highres_item.text_func()
+        )
+        assert.is_true(highres_item.enabled_func())
+        assert.stub(info_stub).was_not_called()
+      end
+    )
+
+    it(
       "should open lookup input dialog and handle cancel and search buttons",
       function()
         local UIManager = require("ui/uimanager")

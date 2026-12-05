@@ -120,14 +120,21 @@ describe("ReaderStatus module", function()
 
         -- Quickstart file end of book
         local QuickStart = require("ui/quickstart")
-        local orig_read = G_reader_settings.read
-        G_reader_settings.read = function(self, k)
-          if k == "lastfile" then
-            return QuickStart.quickstart_filename
-          end
-          return orig_read(self, k)
-        end
+        local orig_lastfile = G_reader_settings.data.lastfile
+        local orig_action = G_reader_settings.data.end_document_action
+        local orig_collate = G_named_settings.collate
+        finally(function()
+          G_reader_settings.data.lastfile = orig_lastfile
+          G_reader_settings.data.end_document_action = orig_action
+          G_named_settings.collate = orig_collate
+          UIManager.show = orig_show
+          readerui:onExit()
+          readerui:onClose()
+        end)
+
+        G_reader_settings.data.lastfile = QuickStart.quickstart_filename
         status:onEndOfBook()
+        G_reader_settings.data.lastfile = orig_lastfile
 
         local actions = {
           "book_status",
@@ -140,32 +147,15 @@ describe("ReaderStatus module", function()
         }
 
         for _, act in ipairs(actions) do
-          G_reader_settings.read = function(self, k)
-            if k == "end_document_action" then
-              return act
-            end
-            return orig_read(self, k)
-          end
+          G_reader_settings.data.end_document_action = act
           status:onEndOfBook()
         end
 
-        local orig_collate = G_named_settings.collate
         G_named_settings.collate = function()
           return "date"
         end
-        G_reader_settings.read = function(self, k)
-          if k == "end_document_action" then
-            return "next_file"
-          end
-          return orig_read(self, k)
-        end
+        G_reader_settings.data.end_document_action = "next_file"
         status:onEndOfBook()
-        G_named_settings.collate = orig_collate
-
-        G_reader_settings.read = orig_read
-        UIManager.show = orig_show
-        readerui:onExit()
-        readerui:onClose()
       end
     )
 

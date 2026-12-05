@@ -190,23 +190,15 @@ describe("Readerpaging module", function()
     end)
 
     it("should handle save and read settings", function()
-      local MockConfig = {
+      local LuaSettings = require("luasettings")
+      local MockConfig = LuaSettings:extend({
         data = {
           page_positions = {},
           last_page = 3,
           flipping_zoom_mode = "fit",
           flipping_scroll_mode = true,
         },
-        readTableRef = function(self, key)
-          return self.data[key]
-        end,
-        read = function(self, key)
-          return self.data[key]
-        end,
-        isTrue = function(self, key)
-          return self.data[key] == true
-        end,
-      }
+      })
       paging:onReadSettings(MockConfig)
       assert.equals(3, paging.current_page)
       assert.equals("fit", paging.flipping_zoom_mode)

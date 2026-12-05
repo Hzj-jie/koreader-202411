@@ -597,48 +597,27 @@ describe("Wallabag plugin unit tests", function()
           DocSettings,
           "open",
           function(self, path)
+            local LuaSettings = require("luasettings")
             if path:find("Complete") then
-              return {
-                readTableRef = function(self, key)
-                  if key == "summary" then
-                    return { status = "complete", note = "tag1, tag2" }
-                  end
-                  return {}
-                end,
-                read = function(self, key)
-                  if key == "percent_finished" then
-                    return 0.5
-                  end
-                  return nil
-                end,
-              }
+              return LuaSettings:extend({
+                data = {
+                  summary = { status = "complete", note = "tag1, tag2" },
+                  percent_finished = 0.5,
+                },
+              })
             elseif path:find("Abandoned") then
-              return {
-                readTableRef = function(self, key)
-                  if key == "summary" then
-                    return { status = "abandoned" }
-                  end
-                  return {}
-                end,
-                read = function(self, key)
-                  return nil
-                end,
-              }
+              return LuaSettings:extend({
+                data = {
+                  summary = { status = "abandoned" },
+                },
+              })
             else
-              return {
-                readTableRef = function(self, key)
-                  if key == "summary" then
-                    return { status = "reading" }
-                  end
-                  return {}
-                end,
-                read = function(self, key)
-                  if key == "percent_finished" then
-                    return 1
-                  end
-                  return nil
-                end,
-              }
+              return LuaSettings:extend({
+                data = {
+                  summary = { status = "reading" },
+                  percent_finished = 1,
+                },
+              })
             end
           end
         )
@@ -933,11 +912,11 @@ describe("Wallabag plugin unit tests", function()
 
     it("should handle onCloseDocument safely", function()
       wallabag_instance.remove_finished_from_history = true
-      local mock_doc_settings = {
-        readTableRef = function()
-          return { status = "complete" }
-        end,
-      }
+      local mock_doc_settings = require("luasettings"):extend({
+        data = {
+          summary = { status = "complete" },
+        },
+      })
       wallabag_instance.ui.document =
         { file = "/downloads/wallabag/[w-id_42] Sample.epub" }
       wallabag_instance.ui.doc_settings = mock_doc_settings
@@ -1101,11 +1080,11 @@ describe("Wallabag plugin unit tests", function()
         wallabag_instance.ui.document = {
           file = "/downloads/wallabag/[w-id_42] Sample.epub",
         }
-        wallabag_instance.ui.doc_settings = {
-          readTableRef = function()
-            return { status = "abandoned" }
-          end,
-        }
+        wallabag_instance.ui.doc_settings = require("luasettings"):extend({
+          data = {
+            summary = { status = "abandoned" },
+          },
+        })
         wallabag_instance.ui.setLastDirForFileBrowser = function() end
         local remove_stub = stub(require("readhistory"), "removeItemByPath")
         wallabag_instance:onCloseDocument()

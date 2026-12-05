@@ -1530,7 +1530,7 @@ function UIManager:onRotation()
 end
 
 function UIManager:initLooper()
-  if G_defaults:read("DUSE_TURBO_LIB") and not self.looper then
+  if G_defaults:isTrue("DUSE_TURBO_LIB") and not self.looper then
     TURBO_SSL = true -- luacheck: ignore
     __TURBO_USE_LUASOCKET__ = true -- luacheck: ignore
     local turbo = require("turbo")

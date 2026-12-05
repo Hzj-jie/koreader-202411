@@ -17,17 +17,9 @@ describe("SlidePuzzle Screen module", function()
   local function create_mock_plugin(game)
     local cur_game = game
     return {
-      settings = {
-        read = function()
-          return nil
-        end,
-        readTable = function()
-          return {}
-        end,
-        readTableRef = function()
-          return {}
-        end,
-      },
+      settings = require("luasettings"):extend({
+        data = {},
+      }),
       getStats = function(self, size)
         return { best_moves = 10, best_time = 30, plays = 2 }
       end,
