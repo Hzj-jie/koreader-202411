@@ -829,8 +829,12 @@ describe("Menu widget", function()
 
         local Device = require("device")
         local Screen = Device.screen
+        local orig_hasKeyboard = Device.hasKeyboard
+        local orig_menu_pkg = package.loaded["ui/widget/menu"]
         local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
         finally(function()
+          Device.hasKeyboard = orig_hasKeyboard
+          package.loaded["ui/widget/menu"] = orig_menu_pkg
           bb:free()
         end)
         m:paintTo(bb, 10, 20)
@@ -839,16 +843,10 @@ describe("Menu widget", function()
         assert.is_false(item._underline_container:unpainted())
         assert.is_false(page_return_box:unpainted())
 
-        local orig_hasKeyboard = Device.hasKeyboard
-        local orig_menu_pkg = package.loaded["ui/widget/menu"]
         Device.hasKeyboard = function()
           return true
         end
         package.loaded["ui/widget/menu"] = nil
-        finally(function()
-          Device.hasKeyboard = orig_hasKeyboard
-          package.loaded["ui/widget/menu"] = orig_menu_pkg
-        end)
         local KbdMenu = require("ui/widget/menu")
         local km = KbdMenu:new({
           title = "Kbd Menu",

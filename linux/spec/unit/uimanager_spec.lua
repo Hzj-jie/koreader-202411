@@ -1431,7 +1431,14 @@ describe("UIManager spec", function()
                 dithered = dithered,
               })
             end
+            local unpainted_root, positioned_root
             finally(function()
+              if positioned_root then
+                UIManager:close(positioned_root)
+              end
+              if unpainted_root then
+                UIManager:close(unpainted_root)
+              end
               UIManager.scheduleRefresh = orig_schedule
               Screen.bb = orig_bb
               bb:free()
@@ -1440,7 +1447,7 @@ describe("UIManager spec", function()
 
             -- Unpainted root window paints at (window.x, window.y).
             local root_painted = {}
-            local unpainted_root = Widget:new({
+            unpainted_root = Widget:new({
               dimen = Geom:new({ w = 50, h = 20 }),
               paintTo = function(self, _, x, y)
                 table.insert(root_painted, { x = x, y = y })
@@ -1448,25 +1455,19 @@ describe("UIManager spec", function()
               end,
             })
             UIManager:show(unpainted_root)
-            finally(function()
-              UIManager:close(unpainted_root)
-            end)
             UIManager:_repaintDirtyWidgets()
             assert.are.same({ { x = 0, y = 0 } }, root_painted)
             assert.is_false(unpainted_root:unpainted())
 
             -- Pre-positioned root widget (e.g. VirtualKeyPopup) paints at its x, y.
             local positioned_painted = {}
-            local positioned_root = Widget:new({
+            positioned_root = Widget:new({
               dimen = Geom:new({ x = 35, y = 45, w = 80, h = 40 }),
               paintTo = function(self, _, x, y)
                 table.insert(positioned_painted, { x = x, y = y })
               end,
             })
             UIManager:show(positioned_root)
-            finally(function()
-              UIManager:close(positioned_root)
-            end)
             UIManager:_repaintDirtyWidgets()
             assert.are.same({ { x = 35, y = 45 } }, positioned_painted)
 

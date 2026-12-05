@@ -143,9 +143,13 @@ describe("RadioButtonTable", function()
         rbt,
       })
       rbt.scroll_container = scroller
+      local orig_setDirty
       local bb = Blitbuffer.new(320, 400)
       UIManager:show(scroller)
       finally(function()
+        if orig_setDirty then
+          UIManager.setDirty = orig_setDirty
+        end
         UIManager:close(scroller)
         bb:free()
         scroller:onClose()
@@ -156,13 +160,10 @@ describe("RadioButtonTable", function()
       scroller:paintTo(bb, 0, 100)
 
       local dirty_targets = {}
-      local orig_setDirty = UIManager.setDirty
+      orig_setDirty = UIManager.setDirty
       UIManager.setDirty = function(_, w)
         table.insert(dirty_targets, w)
       end
-      finally(function()
-        UIManager.setDirty = orig_setDirty
-      end)
 
       local last_btn = rbt.radio_buttons_layout[15][1]
       last_btn.callback()
