@@ -1,3 +1,8 @@
+local Device = require("device")
+if not Device:hasNetwork() then
+  return { disabled = true }
+end
+
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local gettext = require("gettext")
 
