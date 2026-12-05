@@ -595,7 +595,9 @@ describe("Readerview module", function()
 
       G_reader_settings:save("invert_ui_layout_mirroring", true)
       assert.is_true(view:shouldInvertBiDiLayoutMirroring())
+    end)
 
+    it("counts Latin runs and CJK characters in rolling page word counts", function()
       local orig_rolling = view.ui.rolling
       local orig_doc = view.document
       finally(function()

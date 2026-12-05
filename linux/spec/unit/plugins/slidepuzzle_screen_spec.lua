@@ -154,11 +154,15 @@ describe("SlidePuzzle Screen module", function()
       local orig_choice = I18n.getChoice()
       local shown = {}
       local orig_show = UIManager.show
+      local screen
       UIManager.show = function(self, widget, ...)
         table.insert(shown, widget)
         return orig_show(self, widget, ...)
       end
       finally(function()
+        if screen then
+          screen:stopTicker()
+        end
         I18n.setActive(orig_choice)
         UIManager.show = orig_show
         for _, w in ipairs(shown) do
@@ -168,13 +172,10 @@ describe("SlidePuzzle Screen module", function()
 
       I18n.setActive("zh_cn")
       local game = Game:new(3)
-      local screen = Screen:new({
+      screen = Screen:new({
         plugin = create_mock_plugin(game),
         game = game,
       })
-      finally(function()
-        screen:stopTicker()
-      end)
 
       screen:showStats()
       local msg = shown[#shown]

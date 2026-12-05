@@ -166,24 +166,26 @@ describe("RenderText", function()
         RenderText:getSubTextByWidth("\xC0\xAF\xED\xA0\x80", face, 500, false, false)
       )
 
-      local seen_size = {}
       local orig_getGlyph = RenderText.getGlyph
+      local bb
+      finally(function()
+        RenderText.getGlyph = orig_getGlyph
+        if bb then
+          bb:free()
+        end
+      end)
+
+      local seen_size = {}
       RenderText.getGlyph = function(self, f, charcode, bold)
         table.insert(seen_size, charcode)
         return orig_getGlyph(self, f, charcode, bold)
       end
-      finally(function()
-        RenderText.getGlyph = orig_getGlyph
-      end)
 
       RenderText:sizeUtf8Text(0, 500, face, "a\xC0\xAF\xED\xA0\x80\0b", false, false)
       assert.are.same({ 0x61, 0xFFFD, 0xFFFD, 0, 0x62 }, seen_size)
 
       RenderText.getGlyph = orig_getGlyph
-      local bb = Blitbuffer.new(300, 50)
-      finally(function()
-        bb:free()
-      end)
+      bb = Blitbuffer.new(300, 50)
       local w_no_pads = RenderText:renderUtf8Text(
         bb,
         0,
