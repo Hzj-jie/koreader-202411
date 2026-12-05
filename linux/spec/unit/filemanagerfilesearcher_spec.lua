@@ -335,6 +335,7 @@ describe("filemanagerfilesearcher", function()
     })
 
     mock_ui = {
+      broadcastEvent = function() end,
       file_chooser = setmetatable({
         path = "/books",
         refreshPath = spy.new(function() end),
