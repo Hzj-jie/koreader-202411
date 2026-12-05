@@ -1181,4 +1181,218 @@ describe("NewsDownloader main plugin module", function()
       }, notifications)
     end
   )
+
+  it(
+    "rejects non-table and malformed feed_config entries across all entry points without overwriting config",
+    function()
+      local BackgroundJobs = require("background_jobs")
+      local FFIUtil = require("ffi/util")
+      local FeedView = require("plugins/newsdownloader.koplugin/feed_view")
+      local NetworkMgr = require("ui/network/manager")
+      local Trapper = require("ui/trapper")
+      local gettext = require("gettext")
+      local lfs = require("libs/libkoreader-lfs")
+      local time = require("ui/time")
+      local util = require("util")
+
+      local tmp_dir = os.tmpname()
+      os.remove(tmp_dir)
+      lfs.mkdir(tmp_dir)
+
+      local inst = NewsDownloader:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+        path = "plugins/newsdownloader.koplugin",
+        download_dir = tmp_dir .. "/",
+        feed_config_path = tmp_dir .. "/feed_config.lua",
+      })
+      inst.initialized = true
+      inst.settings =
+        require("frontend/luasettings"):open(tmp_dir .. "/settings.lua")
+      inst.settings:save(NewsDownloader.config_key_custom_dl_dir, tmp_dir .. "/")
+      inst.settings:save("auto_sync", true)
+      stub(NewsDownloader, "getSettings").returns(inst.settings)
+
+      local shown_widgets = {}
+      local orig_show = UIManager.show
+      UIManager.show = function(_self, widget)
+        table.insert(shown_widgets, widget)
+      end
+
+      local orig_close = UIManager.close
+      UIManager.close = function() end
+
+      local trapper_infos = {}
+      local trapper_confirms = {}
+      local confirm_result = false
+      local orig_info = Trapper.info
+      local orig_confirm = Trapper.confirm
+      local orig_clear = Trapper.clear
+      local orig_wrap = Trapper.wrap
+      Trapper.info = function(_self, text)
+        table.insert(trapper_infos, text)
+      end
+      Trapper.confirm = function(_self, text, ok_text, cancel_text)
+        table.insert(trapper_confirms, {
+          text = text,
+          ok_text = ok_text,
+          cancel_text = cancel_text,
+        })
+        return confirm_result
+      end
+      Trapper.clear = function() end
+      Trapper.wrap = function(_self, fn)
+        fn()
+      end
+
+      local online_checks = 0
+      local orig_is_online = NetworkMgr.isOnline
+      NetworkMgr.isOnline = function()
+        online_checks = online_checks + 1
+        return true
+      end
+
+      local captured_job
+      local orig_insert = BackgroundJobs.insertKeyed
+      BackgroundJobs.insertKeyed = function(job)
+        captured_job = job
+        return true
+      end
+
+      local fake_now = time.s(10000)
+      local orig_monotonic = time.monotonic
+      local orig_since = time.since
+      time.monotonic = function()
+        return fake_now
+      end
+      time.since = function(t)
+        return fake_now - t
+      end
+
+      finally(function()
+        UIManager.show = orig_show
+        UIManager.close = orig_close
+        Trapper.info = orig_info
+        Trapper.confirm = orig_confirm
+        Trapper.clear = orig_clear
+        Trapper.wrap = orig_wrap
+        NetworkMgr.isOnline = orig_is_online
+        BackgroundJobs.insertKeyed = orig_insert
+        time.monotonic = orig_monotonic
+        time.since = orig_since
+        NewsDownloader.getSettings:revert()
+        FFIUtil.purgeDir(tmp_dir)
+      end)
+
+      local invalid_cases = {
+        { body = "", expected = "expected table, got nil" },
+        { body = "return", expected = "expected table, got nil" },
+        { body = "return nil", expected = "expected table, got nil" },
+        { body = "return 1", expected = "expected table, got number" },
+        { body = "return true", expected = "expected table, got boolean" },
+        { body = 'return "x"', expected = "expected table, got string" },
+        {
+          body = "return { 1 }",
+          expected = "expected table at index 1, got number",
+        },
+        {
+          body = 'return { { [1] = "https://example.com/ok.xml", limit = 1 }, 1 }',
+          expected = "expected table at index 2, got number",
+        },
+        { body = "return { broken syntax", expected = nil },
+      }
+
+      for _, case in ipairs(invalid_cases) do
+        util.writeToFile(case.body, inst.feed_config_path, false)
+
+        -- 1. syncNewsFeeds
+        shown_widgets = {}
+        captured_job = nil
+        inst:syncNewsFeeds()
+        assert.is_nil(captured_job)
+        assert.are.equal(1, #shown_widgets)
+        if case.expected then
+          assert.are.equal(
+            FFIUtil.template(
+              gettext("Invalid configuration file. Detailed error message:\n%1"),
+              case.expected
+            ),
+            shown_widgets[1].text
+          )
+        else
+          assert.is_truthy(shown_widgets[1].text:find(
+            gettext("Invalid configuration file. Detailed error message:\n%1"):gsub(
+              "%%1.*",
+              ""
+            ),
+            1,
+            true
+          ))
+        end
+
+        -- 2. syncWhenIdle (verify throttle gate did not short-circuit)
+        fake_now = fake_now + time.s(61)
+        local prev_online_checks = online_checks
+        captured_job = nil
+        NewsDownloader.syncWhenIdle()
+        assert.are.equal(prev_online_checks + 1, online_checks)
+        assert.is_nil(captured_job)
+
+        -- 3. viewFeedList
+        trapper_confirms = {}
+        shown_widgets = {}
+        confirm_result = false
+        inst:viewFeedList()
+        assert.are.equal(1, #trapper_confirms)
+        assert.are.equal(
+          gettext(
+            "Could not open feed list. Feeds configuration file is invalid."
+          ),
+          trapper_confirms[1].text
+        )
+        assert.are.equal(0, #shown_widgets)
+
+        -- 4. updateFeedConfig (must report detail and preserve file bytes)
+        trapper_infos = {}
+        inst:updateFeedConfig(1, FeedView.LIMIT, 5)
+        assert.are.equal(1, #trapper_infos)
+        assert.are.equal(case.body, util.readFromFile(inst.feed_config_path))
+        if case.expected then
+          assert.are.equal(
+            FFIUtil.template(
+              gettext("Invalid configuration file. Detailed error message:\n%1"),
+              case.expected
+            ),
+            trapper_infos[1]
+          )
+        end
+
+        -- 5. deleteFeed (must report detail and preserve file bytes)
+        trapper_infos = {}
+        trapper_confirms = {}
+        inst:deleteFeed(1)
+        assert.are.equal(1, #trapper_infos)
+        assert.are.equal(0, #trapper_confirms)
+        assert.are.equal(case.body, util.readFromFile(inst.feed_config_path))
+        if case.expected then
+          assert.are.equal(
+            FFIUtil.template(
+              gettext("Invalid configuration file. Detailed error message:\n%1"),
+              case.expected
+            ),
+            trapper_infos[1]
+          )
+        end
+      end
+
+      -- Confirm empty ({}) and empty-feed ({ {} }) tables remain valid for viewFeedList
+      for _, valid_body in ipairs({ "return {}", "return { {} }" }) do
+        util.writeToFile(valid_body, inst.feed_config_path, false)
+        trapper_confirms = {}
+        shown_widgets = {}
+        inst:viewFeedList()
+        assert.are.equal(0, #trapper_confirms)
+        assert.are.equal(1, #shown_widgets)
+      end
+    end
+  )
 end)
