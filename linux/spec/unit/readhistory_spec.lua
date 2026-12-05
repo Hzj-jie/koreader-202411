@@ -719,4 +719,303 @@ describe("ReadHistory module", function()
     assert.are.equal(1, #h_mixed.hist)
     assert.are.equal(valid_real, h_mixed.hist[1].file)
   end)
+
+  describe("disk persistence round trip", function()
+    local ffiutil
+
+    local function touch_book(path)
+      Util.makePath((Util.splitFilePathName(path)))
+      local f = assert(io.open(path, "w"))
+      f:write("book")
+      f:close()
+      return assert(realpath(path))
+    end
+
+    local function snapshot(rh)
+      local s = {}
+      for i, v in ipairs(rh.hist) do
+        s[i] = v.file .. "|" .. tostring(v.time)
+      end
+      return s
+    end
+
+    local function assert_roundtrip(rh)
+      local before = snapshot(rh)
+      local reloaded = reload()
+      assert.are.same(before, snapshot(reloaded))
+      return reloaded
+    end
+
+    local function first_selectable(rh)
+      for _, v in ipairs(rh.hist) do
+        if v.select_enabled then
+          return v.file
+        end
+      end
+    end
+
+    setup(function()
+      ffiutil = require("ffi/util")
+    end)
+
+    it("persists addItem order, deduplication on reopen, and updateLastBookTime across reload", function()
+      local history_path = file("history.lua")
+      local base = joinPath(test_data_dir(), "rh_rt_add")
+      local orig_time = os.time
+      local orig_autoremove = G_reader_settings:read("autoremove_deleted_items_from_history")
+      local orig_lastfile = G_reader_settings:read("lastfile")
+      ffiutil.purgeDir(base)
+      rm(history_path)
+      finally(function()
+        os.time = orig_time
+        if orig_autoremove ~= nil then
+          G_reader_settings:save("autoremove_deleted_items_from_history", orig_autoremove)
+        else
+          G_reader_settings:delete("autoremove_deleted_items_from_history")
+        end
+        if orig_lastfile ~= nil then
+          G_reader_settings:save("lastfile", orig_lastfile)
+        else
+          G_reader_settings:delete("lastfile")
+        end
+        rm(history_path)
+        ffiutil.purgeDir(base)
+        package.loaded["readhistory"] = nil
+      end)
+
+      local a = touch_book(joinPath(base, "a.epub"))
+      local b = touch_book(joinPath(base, "b.epub"))
+      local c = touch_book(joinPath(base, "c.epub"))
+      local rh = reload()
+
+      rh:addItem(a, 1000)
+      rh:addItem(b, 2000)
+      rh:addItem(c, 3000)
+      rh = assert_roundtrip(rh)
+      assert.are.same({ c .. "|3000", b .. "|2000", a .. "|1000" }, snapshot(rh))
+
+      local fake_now = 5555
+      os.time = function(t)
+        if t then
+          return orig_time(t)
+        end
+        return fake_now
+      end
+      rh:addItem(a)
+      assert.are.equal(3, #rh.hist)
+      assert.are.equal(a, rh.hist[1].file)
+      rh = assert_roundtrip(rh)
+      assert.are.equal(3, #rh.hist)
+      assert.are.equal(a, rh.hist[1].file)
+      assert.are.equal(a, G_reader_settings:read("lastfile"))
+
+      fake_now = 7777
+      rh:updateLastBookTime()
+      os.time = orig_time
+      assert.are.equal(7777, rh.hist[1].time)
+      rh = assert_roundtrip(rh)
+      assert.are.equal(7777, rh.hist[1].time)
+    end)
+
+    it("persists update, remove, folderDeleted, and clearMissing mutators across reload", function()
+      local history_path = file("history.lua")
+      local base = joinPath(test_data_dir(), "rh_rt_mut")
+      local orig_autoremove = G_reader_settings:read("autoremove_deleted_items_from_history")
+      local orig_lastfile = G_reader_settings:read("lastfile")
+      ffiutil.purgeDir(base)
+      rm(history_path)
+      finally(function()
+        if orig_autoremove ~= nil then
+          G_reader_settings:save("autoremove_deleted_items_from_history", orig_autoremove)
+        else
+          G_reader_settings:delete("autoremove_deleted_items_from_history")
+        end
+        if orig_lastfile ~= nil then
+          G_reader_settings:save("lastfile", orig_lastfile)
+        else
+          G_reader_settings:delete("lastfile")
+        end
+        rm(history_path)
+        ffiutil.purgeDir(base)
+        package.loaded["readhistory"] = nil
+      end)
+
+      G_reader_settings:makeTrue("autoremove_deleted_items_from_history")
+      local a = touch_book(joinPath(base, "a.epub"))
+      local b = touch_book(joinPath(base, "b.epub"))
+      local c = touch_book(joinPath(base, "c.epub"))
+      local d = touch_book(joinPath(base, "d.epub"))
+      assert.is_true(Util.makePath(joinPath(base, "sub")))
+
+      local rh = reload()
+      rh:addItem(a, 1000)
+      rh:addItem(b, 2000)
+      rh:addItem(c, 3000)
+      rh:addItem(d, 4000)
+
+      local b2 = joinPath(base, "b2.epub")
+      assert.is_true(os.rename(b, b2))
+      b2 = assert(realpath(b2))
+      rh:updateItem(b, b2)
+      rh = assert_roundtrip(rh)
+      assert.is_nil(rh:getIndexByFile(b))
+      assert.truthy(rh:getIndexByFile(b2))
+
+      local sub = assert(realpath(joinPath(base, "sub")))
+      assert.is_true(os.rename(c, joinPath(sub, "c.epub")))
+      rh:updateItems({ [c] = true }, sub)
+      c = joinPath(sub, "c.epub")
+      rh = assert_roundtrip(rh)
+      assert.truthy(rh:getIndexByFile(c))
+
+      local sub2_path = joinPath(base, "sub2")
+      assert.is_true(os.rename(sub, sub2_path))
+      local sub2 = assert(realpath(sub2_path))
+      rh:updateItemsByPath(sub, sub2)
+      c = joinPath(sub2, "c.epub")
+      rh = assert_roundtrip(rh)
+      assert.truthy(rh:getIndexByFile(c))
+
+      rh:removeItemByPath(b2)
+      rh = assert_roundtrip(rh)
+      assert.is_nil(rh:getIndexByFile(b2))
+
+      rh:removeItems({ [a] = true })
+      rh = assert_roundtrip(rh)
+      assert.is_nil(rh:getIndexByFile(a))
+      assert.are.equal(first_selectable(rh), G_reader_settings:read("lastfile"))
+
+      ffiutil.purgeDir(sub2)
+      rh:folderDeleted(sub2)
+      rh = assert_roundtrip(rh)
+      assert.is_nil(rh:getIndexByFile(c))
+
+      assert.is_true(os.remove(d))
+      rh:clearMissing()
+      rh = assert_roundtrip(rh)
+      assert.is_nil(rh:getIndexByFile(d))
+    end)
+
+    it("sorts unsorted history.lua on read and updates access time without clobbering mtime", function()
+      local history_path = file("history.lua")
+      local base = joinPath(test_data_dir(), "rh_rt_sort")
+      local orig_lastfile = G_reader_settings:read("lastfile")
+      ffiutil.purgeDir(base)
+      rm(history_path)
+      finally(function()
+        if orig_lastfile ~= nil then
+          G_reader_settings:save("lastfile", orig_lastfile)
+        else
+          G_reader_settings:delete("lastfile")
+        end
+        rm(history_path)
+        ffiutil.purgeDir(base)
+        package.loaded["readhistory"] = nil
+      end)
+
+      local x = touch_book(joinPath(base, "x.epub"))
+      local y = touch_book(joinPath(base, "y.epub"))
+      local z = touch_book(joinPath(base, "z.epub"))
+      local w = touch_book(joinPath(base, "w.epub"))
+      local fh = assert(io.open(history_path, "w"))
+      fh:write(
+        string.format(
+          "return { { time = 1, file = %q }, { time = 3, file = %q }, { time = 2, file = %q }, { time = 3, file = %q } }",
+          x,
+          y,
+          z,
+          w
+        )
+      )
+      fh:close()
+
+      local rh = reload()
+      assert.are.same({ w .. "|3", y .. "|3", z .. "|2", x .. "|1" }, snapshot(rh))
+
+      local e = touch_book(joinPath(base, "e.epub"))
+      lfs.touch(e, 1000, 1000)
+      local before = os.time()
+      rh:addItem(e)
+      assert.is_true(lfs.attributes(e, "access") >= before)
+      assert.are.equal(1000, lfs.attributes(e, "modification"))
+    end)
+
+    it("tracks dim and lastfile without autoremove and purges external dir sidecars on folderDeleted", function()
+      local history_path = file("history.lua")
+      local base = joinPath(test_data_dir(), "rh_rt_nonauto")
+      local orig_autoremove = G_reader_settings:read("autoremove_deleted_items_from_history")
+      local orig_lastfile = G_reader_settings:read("lastfile")
+      local orig_meta = G_reader_settings:read("document_metadata_folder")
+      local sdr_dir
+      ffiutil.purgeDir(base)
+      rm(history_path)
+      finally(function()
+        if orig_autoremove ~= nil then
+          G_reader_settings:save("autoremove_deleted_items_from_history", orig_autoremove)
+        else
+          G_reader_settings:delete("autoremove_deleted_items_from_history")
+        end
+        if orig_lastfile ~= nil then
+          G_reader_settings:save("lastfile", orig_lastfile)
+        else
+          G_reader_settings:delete("lastfile")
+        end
+        if orig_meta ~= nil then
+          G_reader_settings:save("document_metadata_folder", orig_meta)
+        else
+          G_reader_settings:delete("document_metadata_folder")
+        end
+        if sdr_dir and Util.directoryExists(sdr_dir) then
+          ffiutil.purgeDir(sdr_dir)
+        end
+        rm(history_path)
+        ffiutil.purgeDir(base)
+        package.loaded["readhistory"] = nil
+      end)
+
+      G_reader_settings:delete("autoremove_deleted_items_from_history")
+      local keep = touch_book(joinPath(base, "keep.epub"))
+      local single = touch_book(joinPath(base, "single.epub"))
+      local batch = touch_book(joinPath(base, "batch.epub"))
+      local in_dir = touch_book(joinPath(base, "withsdr/s.epub"))
+      local folder_dir = assert(realpath(joinPath(base, "withsdr")))
+
+      local rh = reload()
+      rh:addItem(keep, 1000)
+      rh:addItem(single, 2000)
+      assert.are.equal(single, G_reader_settings:read("lastfile"))
+      assert.is_true(os.remove(single))
+      rh:fileDeleted(single)
+      local single_entry = rh.hist[rh:getIndexByFile(single)]
+      assert.is_true(single_entry.dim)
+      assert.is_false(single_entry.select_enabled)
+      assert.are.equal(first_selectable(rh), G_reader_settings:read("lastfile"))
+      assert.are.equal(keep, G_reader_settings:read("lastfile"))
+
+      rh:addItem(batch, 3000)
+      assert.are.equal(batch, G_reader_settings:read("lastfile"))
+      assert.is_true(os.remove(batch))
+      rh:removeItems({ [batch] = true })
+      local batch_entry = rh.hist[rh:getIndexByFile(batch)]
+      assert.is_true(batch_entry.dim)
+      assert.is_false(batch_entry.select_enabled)
+      assert.are.equal(keep, G_reader_settings:read("lastfile"))
+
+      G_reader_settings:save("document_metadata_folder", "dir")
+      local ds = DocSettings:open(in_dir)
+      ds:save("page", 3)
+      sdr_dir = assert(ds:flush())
+      assert.is_false(Util.stringStartsWith(sdr_dir, folder_dir))
+      rh:addItem(in_dir, 4000)
+      assert.are.equal(in_dir, G_reader_settings:read("lastfile"))
+
+      ffiutil.purgeDir(folder_dir)
+      rh:folderDeleted(folder_dir)
+      local dir_entry = rh.hist[rh:getIndexByFile(in_dir)]
+      assert.is_true(dir_entry.dim)
+      assert.is_false(dir_entry.select_enabled)
+      assert.are.equal(keep, G_reader_settings:read("lastfile"))
+      assert.is_false(Util.directoryExists(sdr_dir))
+    end)
+  end)
 end)
