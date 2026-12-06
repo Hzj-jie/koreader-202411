@@ -518,19 +518,6 @@ function NetworkMgr:_stopAsyncWifiRestoreIfSupported()
   end
 end
 
---[[
--- This function costs between 40 to 1000ms on kindle with great wifi
--- connection, it's slow naturally. Device:ping4 uses the default timeout of
--- 2000ms.
-function NetworkMgr:_canPingMicrosoftCom()
-  local ip = require("socket").dns.toip("www.microsoft.com")
-  if ip == nil then
-    return false
-  end
-  return Device:ping4(ip)
-end
---]]
-
 function NetworkMgr:toggleWifiOn()
   if self:isConnected() then
     return
@@ -675,19 +662,7 @@ end
 -- It's not expected to override this function, it provides platform independent ways of checking
 -- internet access.
 function NetworkMgr:_isOnline()
-  --return self:_canPingMicrosoftCom()
-  local dr = self:_hasDefaultRoute()
-  local rh = self:_canResolveHostnames()
-  if dr ~= rh then
-    -- It's unexpected to have different results after the retry above.
-    logger.warn(
-      "_hasDefaultRoute ",
-      tostring(dr),
-      " returns different value compared with _canResolveHostnames ",
-      tostring(rh)
-    )
-  end
-  return dr or rh
+  return self:_hasDefaultRoute() and self:_canResolveHostnames()
 end
 
 -- Return a cached online state from the last _isOnline call.
