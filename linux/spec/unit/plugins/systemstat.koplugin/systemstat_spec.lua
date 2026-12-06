@@ -675,13 +675,18 @@ describe("systemstat", function()
 
   describe("network statistics", function()
     local function findKvPairsBySection(kv_pairs)
+      local gettext = require("gettext")
+      local net_section = "  " .. gettext("Network")
       local section = ""
       local rows = {}
       for _, pair in ipairs(kv_pairs) do
-        if pair[2] == "" then
+        if pair[2] == "" and pair[1] ~= net_section then
           section = pair[1]
         elseif pair[1] then
           rows[section .. "::" .. pair[1]] = pair
+          if pair[1] == net_section then
+            section = net_section
+          end
         end
       end
       return rows
@@ -809,52 +814,70 @@ describe("systemstat", function()
         assert.are.equal(2, counts.opened)
         assert.are.equal(2, counts.closed)
 
-        local page = spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
-        local rows = findKvPairsBySection(page.kv_pairs)
+        local kv_pairs =
+          spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2].kv_pairs
+        local rows = findKvPairsBySection(kv_pairs)
         local sys_info = gettext("System information")
-
-        local boot_row = rows[sys_info .. "::" .. "  " .. gettext(
-          "Network Rx / Tx since boot"
-        )]
-        assert.is_not_nil(boot_row)
-        local expected_boot = util.getFriendlySize(1234567890 + 500000)
-          .. " / "
-          .. util.getFriendlySize(2500000 + 100000)
+        local net_section = "  " .. gettext("Network")
+        local in_sys_info = false
+        local net_header_idx
+        for idx, pair in ipairs(kv_pairs) do
+          if pair[2] == "" and pair[1] ~= net_section then
+            in_sys_info = pair[1] == sys_info
+          elseif in_sys_info and pair[1] == net_section then
+            net_header_idx = idx
+            break
+          end
+        end
+        assert.is_not_nil(net_header_idx)
         assert.are.equal(
-          T(gettext("%1 (tap to view)"), expected_boot),
-          boot_row[2]
-        )
-        assert.is_function(boot_row.callback)
-
-        local start_row = rows[sys_info .. "::" .. "  " .. gettext(
-          "Network Rx / Tx since start"
-        )]
-        assert.is_not_nil(start_row)
-        assert.are.equal(
-          util.getFriendlySize(0) .. " / " .. util.getFriendlySize(0),
-          start_row[2]
+          "    " .. gettext("Rx since boot"),
+          kv_pairs[net_header_idx + 1][1]
         )
 
+        local net_row = rows[sys_info .. "::" .. net_section]
+        assert.is_not_nil(net_row)
+        assert.are.equal(T(gettext("%1 (tap to view)"), 2), net_row[2])
+        assert.is_function(net_row.callback)
+
+        assert.are.same({
+          "    " .. gettext("Rx since boot"),
+          util.getFriendlySize(1234567890 + 500000),
+        }, rows[net_section .. "::" .. "    " .. gettext(
+          "Rx since boot"
+        )])
+        assert.are.same({
+          "    " .. gettext("Tx since boot"),
+          util.getFriendlySize(2500000 + 100000),
+        }, rows[net_section .. "::" .. "    " .. gettext(
+          "Tx since boot"
+        )])
+        assert.are.same({
+          "    " .. gettext("Rx since start"),
+          util.getFriendlySize(0),
+        }, rows[net_section .. "::" .. "    " .. gettext(
+          "Rx since start"
+        )])
+        assert.are.same({
+          "    " .. gettext("Tx since start"),
+          util.getFriendlySize(0),
+        }, rows[net_section .. "::" .. "    " .. gettext(
+          "Tx since start"
+        )])
+
+        local expected_ifaces = {
+          { T(gettext("%1 Rx"), "eth0"), util.getFriendlySize(500000) },
+          { T(gettext("%1 Tx"), "eth0"), util.getFriendlySize(100000) },
+          { T(gettext("%1 Rx"), "wlan0"), util.getFriendlySize(1234567890) },
+          { T(gettext("%1 Tx"), "wlan0"), util.getFriendlySize(2500000) },
+        }
         local call_count = #spy_uimanager_show.calls
-        boot_row.callback()
+        net_row.callback()
         assert.are.equal(call_count + 1, #spy_uimanager_show.calls)
         local iface_page =
           spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
         assert.are.equal(gettext("Network interfaces"), iface_page.title)
-        assert.are.same({
-          {
-            "eth0",
-            util.getFriendlySize(500000) .. " / " .. util.getFriendlySize(
-              100000
-            ),
-          },
-          {
-            "wlan0",
-            util.getFriendlySize(1234567890) .. " / " .. util.getFriendlySize(
-              2500000
-            ),
-          },
-        }, iface_page.kv_pairs)
+        assert.are.same(expected_ifaces, iface_page.kv_pairs)
       end
     )
 
@@ -882,18 +905,98 @@ describe("systemstat", function()
           })
           :onShowSysStatistics()
 
-        local page = spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
-        local rows = findKvPairsBySection(page.kv_pairs)
-        local boot_row =
-          rows[gettext("System information") .. "::" .. "  " .. gettext(
-            "Network Rx / Tx since boot"
-          )]
-        assert.is_not_nil(boot_row)
-        assert.are.equal(
-          util.getFriendlySize(0) .. " / " .. util.getFriendlySize(0),
-          boot_row[2]
+        local rows = findKvPairsBySection(
+          spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2].kv_pairs
         )
-        assert.is_nil(boot_row.callback)
+        local net_section = "  " .. gettext("Network")
+        assert.are.same({
+          net_section,
+          "",
+        }, rows[gettext("System information") .. "::" .. net_section])
+        assert.are.same({
+          "    " .. gettext("Rx since boot"),
+          util.getFriendlySize(0),
+        }, rows[net_section .. "::" .. "    " .. gettext(
+          "Rx since boot"
+        )])
+        assert.are.same({
+          "    " .. gettext("Tx since boot"),
+          util.getFriendlySize(0),
+        }, rows[net_section .. "::" .. "    " .. gettext(
+          "Tx since boot"
+        )])
+        assert.are.same({
+          "    " .. gettext("Rx since start"),
+          util.getFriendlySize(0),
+        }, rows[net_section .. "::" .. "    " .. gettext(
+          "Rx since start"
+        )])
+        assert.are.same({
+          "    " .. gettext("Tx since start"),
+          util.getFriendlySize(0),
+        }, rows[net_section .. "::" .. "    " .. gettext(
+          "Tx since start"
+        )])
+      end
+    )
+
+    it(
+      "shows single active interface name on Network row without tap-to-view breakdown",
+      function()
+        local gettext = require("gettext")
+        local util = require("util")
+
+        local netdev_content = NETDEV_HEADER
+          .. "\n"
+          .. table.concat({
+            "    lo: 9999999 50 0 0 0 0 0 0 9999999 50 0 0 0 0 0 0",
+            " wlan0: 500000 10 0 0 0 0 0 0 100000 5 0 0 0 0 0 0",
+            "docker0: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+          }, "\n")
+        local _, restore = installProcMocks(function()
+          return netdev_content
+        end)
+        finally(restore)
+
+        local fresh_widget_cls = dofile("plugins/systemstat.koplugin/main.lua")
+        fresh_widget_cls
+          :new({
+            ui = { menu = { registerToMainMenu = function() end } },
+          })
+          :onShowSysStatistics()
+
+        local rows = findKvPairsBySection(
+          spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2].kv_pairs
+        )
+        local net_section = "  " .. gettext("Network")
+        assert.are.same({
+          net_section,
+          "wlan0",
+        }, rows[gettext("System information") .. "::" .. net_section])
+        assert.are.same({
+          "    " .. gettext("Rx since boot"),
+          util.getFriendlySize(500000),
+        }, rows[net_section .. "::" .. "    " .. gettext(
+          "Rx since boot"
+        )])
+        assert.are.same({
+          "    " .. gettext("Tx since boot"),
+          util.getFriendlySize(100000),
+        }, rows[net_section .. "::" .. "    " .. gettext(
+          "Tx since boot"
+        )])
+        assert.are.same({
+          "    " .. gettext("Rx since start"),
+          util.getFriendlySize(0),
+        }, rows[net_section .. "::" .. "    " .. gettext(
+          "Rx since start"
+        )])
+        assert.are.same({
+          "    " .. gettext("Tx since start"),
+          util.getFriendlySize(0),
+        }, rows[net_section .. "::" .. "    " .. gettext(
+          "Tx since start"
+        )])
       end
     )
 
@@ -943,25 +1046,38 @@ describe("systemstat", function()
           .. " wlan0: 6000 40 0 0 0 0 0 0 900 20 0 0 0 0 0 0"
         widget:onShowSysStatistics()
 
-        local sys_info = gettext("System information")
-        local page1 =
-          spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
-        local rows1 = findKvPairsBySection(page1.kv_pairs)
-        assert.are.equal(
-          T(
-            gettext("%1 (tap to view)"),
-            util.getFriendlySize(6000) .. " / " .. util.getFriendlySize(900)
-          ),
-          rows1[sys_info .. "::" .. "  " .. gettext(
-            "Network Rx / Tx since boot"
-          )][2]
+        local net_section = "  " .. gettext("Network")
+        local rows1 = findKvPairsBySection(
+          spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2].kv_pairs
         )
-        assert.are.equal(
-          util.getFriendlySize(9000) .. " / " .. util.getFriendlySize(1400),
-          rows1[sys_info .. "::" .. "  " .. gettext(
-            "Network Rx / Tx since start"
-          )][2]
-        )
+        assert.are.same({
+          net_section,
+          "wlan0",
+        }, rows1[gettext("System information") .. "::" .. net_section])
+        assert.are.same({
+          "    " .. gettext("Rx since boot"),
+          util.getFriendlySize(6000),
+        }, rows1[net_section .. "::" .. "    " .. gettext(
+          "Rx since boot"
+        )])
+        assert.are.same({
+          "    " .. gettext("Tx since boot"),
+          util.getFriendlySize(900),
+        }, rows1[net_section .. "::" .. "    " .. gettext(
+          "Tx since boot"
+        )])
+        assert.are.same({
+          "    " .. gettext("Rx since start"),
+          util.getFriendlySize(9000),
+        }, rows1[net_section .. "::" .. "    " .. gettext(
+          "Rx since start"
+        )])
+        assert.are.same({
+          "    " .. gettext("Tx since start"),
+          util.getFriendlySize(1400),
+        }, rows1[net_section .. "::" .. "    " .. gettext(
+          "Tx since start"
+        )])
 
         -- Pre-suspend traffic (+2000 / +600 -> 11000 / 2000), then RX resets/wraps to 500 while TX climbs to 1700.
         netdev_content = NETDEV_HEADER
@@ -980,15 +1096,37 @@ describe("systemstat", function()
           .. " wlan0: 9500 12 0 0 0 0 0 0 400 40 0 0 0 0 0 0"
         widget:onShowSysStatistics()
 
-        local page2 =
-          spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
-        local rows2 = findKvPairsBySection(page2.kv_pairs)
-        assert.are.equal(
-          util.getFriendlySize(20500) .. " / " .. util.getFriendlySize(2600),
-          rows2[sys_info .. "::" .. "  " .. gettext(
-            "Network Rx / Tx since start"
-          )][2]
+        local rows2 = findKvPairsBySection(
+          spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2].kv_pairs
         )
+        assert.are.same({
+          net_section,
+          "wlan0",
+        }, rows2[gettext("System information") .. "::" .. net_section])
+        assert.are.same({
+          "    " .. gettext("Rx since boot"),
+          util.getFriendlySize(9500),
+        }, rows2[net_section .. "::" .. "    " .. gettext(
+          "Rx since boot"
+        )])
+        assert.are.same({
+          "    " .. gettext("Tx since boot"),
+          util.getFriendlySize(400),
+        }, rows2[net_section .. "::" .. "    " .. gettext(
+          "Tx since boot"
+        )])
+        assert.are.same({
+          "    " .. gettext("Rx since start"),
+          util.getFriendlySize(20500),
+        }, rows2[net_section .. "::" .. "    " .. gettext(
+          "Rx since start"
+        )])
+        assert.are.same({
+          "    " .. gettext("Tx since start"),
+          util.getFriendlySize(2600),
+        }, rows2[net_section .. "::" .. "    " .. gettext(
+          "Tx since start"
+        )])
         assert.is_nil(widget:onNetworkDisconnecting())
         assert.is_nil(widget:onNetworkDisconnected())
         assert.is_nil(widget:onSuspend())
