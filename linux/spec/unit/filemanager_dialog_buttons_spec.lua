@@ -248,4 +248,29 @@ describe("FileDialogButtonsReady event across FileManager dialogs", function()
       UIManager:close(fm)
     end
   )
+
+  it(
+    "does not show Convert button in FileManager hold dialog for Markdown files",
+    function()
+      local md_path = tmp_dir .. "/sample.md"
+      local f = assert(io.open(md_path, "wb"))
+      f:write("# Sample\n")
+      f:close()
+
+      local fm = FileManager:new({
+        dimen = require("device").screen:getSize(),
+        root_path = tmp_dir,
+      })
+      finally(function()
+        os.remove(md_path)
+        UIManager:close(fm)
+      end)
+
+      fm.file_chooser:showFileDialog({ path = md_path, is_file = true })
+      local dialog = fm.file_chooser.file_dialog
+      assert.is_table(dialog)
+      assert.is_nil(find_button(dialog, require("gettext")("Convert")))
+      UIManager:close(dialog)
+    end
+  )
 end)
