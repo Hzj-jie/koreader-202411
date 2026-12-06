@@ -1332,7 +1332,7 @@ function ReaderStatistics:onToggleStatistics(no_notification)
       self.curr_page = self.ui:getCurrentPage()
       self:resetVolatileStats(self.start_current_period)
     end
-    UIManager:broadcastEvent("UpdateFooter")
+    UIManager:broadcastEvent("StatisticsStateChanged")
   end
   if not no_notification then
     Notification:notify(
