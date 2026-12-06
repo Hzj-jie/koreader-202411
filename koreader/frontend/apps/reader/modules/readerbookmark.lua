@@ -355,9 +355,6 @@ function ReaderBookmark:onToggleBookmark()
   UIManager:setDirty(self.ui.dialog, function()
     return "ui", self.ui.view.dogear:getRefreshRegion()
   end)
-  -- And ask for a footer refresh, in case we have bookmark_count enabled.
-  -- Assuming the footer is visible, it'll request a refresh regardless, but the EPDC should optimize it out if no content actually changed.
-  UIManager:broadcastEvent("UpdateFooter")
   return true
 end
 
@@ -454,19 +451,15 @@ end
 
 function ReaderBookmark:removeItemByIndex(index)
   assert(index)
-  local item = self.ui.annotation.annotations[index]
+  local item = table.remove(self.ui.annotation.annotations, index)
   local item_type = self.getBookmarkType(item)
+  local payload = { item }
   if item_type == "highlight" then
-    UIManager:broadcastEvent(
-      Event:new("AnnotationsModified", { item, nb_highlights_added = -1 })
-    )
+    payload.nb_highlights_added = -1
   elseif item_type == "note" then
-    UIManager:broadcastEvent(
-      Event:new("AnnotationsModified", { item, nb_notes_added = -1 })
-    )
+    payload.nb_notes_added = -1
   end
-  table.remove(self.ui.annotation.annotations, index)
-  UIManager:broadcastEvent("UpdateFooter")
+  UIManager:broadcastEvent(Event:new("AnnotationsModified", payload))
 end
 
 function ReaderBookmark:deleteItemNote(item)

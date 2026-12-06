@@ -440,7 +440,7 @@ describe("ReaderStatistics plugin main spec", function()
     assert.is_true(stats.settings.is_enabled)
     assert
       .stub(UIManager.broadcastEvent)
-      .was_called_with(match.ref(UIManager), "UpdateFooter")
+      .was_called_with(match.ref(UIManager), "StatisticsStateChanged")
   end)
 
   it("should open statistics sub-views and menus", function()

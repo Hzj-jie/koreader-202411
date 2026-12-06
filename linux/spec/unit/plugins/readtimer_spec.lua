@@ -153,45 +153,32 @@ describe("ReadTimer plugin main module", function()
       end
     )
 
-    it(
-      "should broadcast UpdateHeader and UpdateFooter on onTimesChange_1M",
-      function()
-        local broadcasted = {}
-        local UIManager = require("ui/uimanager")
-        local orig_broadcast = UIManager.broadcastEvent
-        UIManager.broadcastEvent = function(self, event)
-          table.insert(broadcasted, event)
-        end
-        finally(function()
-          UIManager.broadcastEvent = orig_broadcast
-        end)
-
-        local mock_ui = {
-          menu = {
-            registerToMainMenu = function() end,
-          },
-        }
-        local rt = ReadTimer:new({
-          ui = mock_ui,
-        })
-        rt.show_value_in_header = true
-        rt.show_value_in_footer = true
-        rt.time = time.monotonic() + 120
-
-        rt:onTimesChange_1M()
-        local has_header = false
-        local has_footer = false
-        for _, ev in ipairs(broadcasted) do
-          if ev == "UpdateHeader" then
-            has_header = true
-          elseif ev == "UpdateFooter" then
-            has_footer = true
-          end
-        end
-        assert.is_true(has_header)
-        assert.is_true(has_footer)
+    it("should broadcast only UpdateHeader on onTimesChange_1M", function()
+      local broadcasted = {}
+      local UIManager = require("ui/uimanager")
+      local orig_broadcast = UIManager.broadcastEvent
+      UIManager.broadcastEvent = function(self, event)
+        table.insert(broadcasted, event)
       end
-    )
+      finally(function()
+        UIManager.broadcastEvent = orig_broadcast
+      end)
+
+      local mock_ui = {
+        menu = {
+          registerToMainMenu = function() end,
+        },
+      }
+      local rt = ReadTimer:new({
+        ui = mock_ui,
+      })
+      rt.show_value_in_header = true
+      rt.show_value_in_footer = true
+      rt.time = time.monotonic() + 120
+
+      rt:onTimesChange_1M()
+      assert.are.same({ "UpdateHeader" }, broadcasted)
+    end)
 
     it(
       "should format header and footer text when timer is scheduled",

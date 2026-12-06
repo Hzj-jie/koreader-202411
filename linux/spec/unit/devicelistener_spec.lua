@@ -827,13 +827,11 @@ describe("devicelistener", function()
       end)
 
       it(
-        "onFullRefresh should broadcast UpdateFooter and schedule refresh",
+        "onFullRefresh should schedule refresh without UpdateFooter",
         function()
           listener:onFullRefresh()
 
-          assert
-            .spy(mock_uimanager.broadcastEvent).was
-            .called_with(mock_uimanager, "UpdateFooter")
+          assert.spy(mock_uimanager.broadcastEvent).was.not_called()
           assert
             .spy(mock_uimanager.scheduleRefresh).was
             .called_with(mock_uimanager, "full")

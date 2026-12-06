@@ -1124,9 +1124,6 @@ function ReaderDictionary:showDict(word, results, boxes, link)
     preferred_dictionaries = self.preferred_dictionaries,
     -- differentiate between dict and wiki
     is_wiki = self.is_wiki,
-    refresh_callback = function()
-      UIManager:broadcastEvent("UpdateFooter")
-    end,
     html_dictionary_link_tapped_callback = function(dictionary, html_link)
       self:onHtmlDictionaryLinkTapped(dictionary, html_link)
     end,

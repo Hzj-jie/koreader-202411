@@ -1618,10 +1618,8 @@ function BookMapWidget:onExit(close_all_parents)
       collectgarbage()
       collectgarbage()
     end)
-    -- As we're getting back to Reader, update the footer and the dogear state
-    -- (we may have toggled bookmark for current page) and do a full flashing
-    -- refresh to remove any ghost trace of thumbnails or black page slots
-    UIManager:broadcastEvent("UpdateFooter")
+    -- As we're getting back to Reader, update the dogear state
+    -- (we may have toggled bookmark for current page).
     self.ui.bookmark:onPageUpdate(self.ui:getCurrentPage())
     if self.on_root_exit then
       self.on_root_exit()
