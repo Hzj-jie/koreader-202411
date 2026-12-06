@@ -193,11 +193,10 @@ describe("docsettings module", function()
   end)
 
   it("should build correct legacy history path", function()
-    local file = "/a/b/c--d/c.txt"
-    local history_path = ffiutil.basename(docsettings:getHistoryPath(file))
-    local path_from_history = docsettings:getPathFromHistory(history_path)
-    local name_from_history = docsettings:getNameFromHistory(history_path)
-    assert.is.same(file, path_from_history .. "/" .. name_from_history)
+    assert.is.same(
+      DataStorage:getHistoryDir() .. "/[#a#b#c--d#] c.txt.lua",
+      docsettings:getHistoryPath("/a/b/c--d/c.txt")
+    )
   end)
 
   it("handles hash sidecar location and hash directory", function()
@@ -1762,41 +1761,20 @@ describe("docsettings module", function()
   )
 
   describe("history path conversion", function()
-    it("handles getHistoryPath with nil and empty string", function()
+    it("handles getHistoryPath with nil, empty string, and brackets", function()
       assert.are.equal("", docsettings:getHistoryPath(nil))
       assert.are.equal("", docsettings:getHistoryPath(""))
+      assert.are.equal(
+        DataStorage:getHistoryDir() .. "/[#books#[Sci-Fi]#] Dune.epub.lua",
+        docsettings:getHistoryPath("/books/[Sci-Fi]/Dune.epub")
+      )
     end)
 
-    it("handles getPathFromHistory edge cases", function()
-      assert.are.equal("", docsettings:getPathFromHistory(nil))
-      assert.are.equal("", docsettings:getPathFromHistory(""))
-      assert.are.equal("", docsettings:getPathFromHistory("invalid.lua.old"))
-      assert.are.equal("", docsettings:getPathFromHistory("no_brackets.lua"))
+    it("removes legacy history reverse-lookup helpers", function()
+      assert.is_nil(docsettings.getPathFromHistory)
+      assert.is_nil(docsettings.getNameFromHistory)
+      assert.is_nil(docsettings.getFileFromHistory)
     end)
-
-    it("handles getNameFromHistory edge cases", function()
-      assert.are.equal("", docsettings:getNameFromHistory(nil))
-      assert.are.equal("", docsettings:getNameFromHistory(""))
-      assert.are.equal("", docsettings:getNameFromHistory("invalid.lua.old"))
-      assert.are.equal("", docsettings:getNameFromHistory("no_brackets.lua"))
-    end)
-
-    it("handles history filenames with multiple hashes or symbols", function()
-      local hist = "[#sdcard#Books#] My #1 Book.lua"
-      assert.are.equal("/sdcard/Books", docsettings:getPathFromHistory(hist))
-      assert.are.equal("My #1 Book", docsettings:getNameFromHistory(hist))
-    end)
-
-    it(
-      "converts valid history path back and forth with getFileFromHistory",
-      function()
-        local doc_path = "/sdcard/Books/My Book.epub"
-        local hist_path = docsettings:getHistoryPath(doc_path)
-        local hist_name = ffiutil.basename(hist_path)
-        assert.are.equal(doc_path, docsettings:getFileFromHistory(hist_name))
-        assert.is_nil(docsettings:getFileFromHistory("invalid.lua"))
-      end
-    )
   end)
 
   describe("getCustomLocationCandidate", function()
@@ -2178,16 +2156,6 @@ describe("docsettings module", function()
           "/home/user/.books/README.sdr",
           getSidecarDir(doc_path)
         )
-      end
-    )
-
-    it(
-      "recovers file path with getFileFromHistory for folder names with square brackets",
-      function()
-        local doc_path = "/books/[Sci-Fi]/Dune.epub"
-        local hist_path = docsettings:getHistoryPath(doc_path)
-        local _, hist_name = util.splitFilePathName(hist_path)
-        assert.are.equal(doc_path, docsettings:getFileFromHistory(hist_name))
       end
     )
 

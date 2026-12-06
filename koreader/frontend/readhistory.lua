@@ -3,13 +3,12 @@ local DocSettings = require("docsettings")
 local datetime = require("datetime")
 local dump = require("dump")
 local ffiutil = require("ffi/util")
-local util = require("util")
-local joinPath = ffiutil.joinPath
 local lfs = require("libs/libkoreader-lfs")
+local util = require("util")
 local realpath = ffiutil.realpath
 local C_ = require("gettext").pgettext
 
-local history_file = joinPath(DataStorage:getDataDir(), "history.lua")
+local history_file = ffiutil.joinPath(DataStorage:getDataDir(), "history.lua")
 
 -- This is a singleton
 local ReadHistory = {
@@ -42,42 +41,6 @@ function ReadHistory:getIndexByFile(item_file)
       return i
     end
   end
-end
-
---- Returns leftmost index of the entry with item_time using binary search
--- (items in history are sorted by time in reverse order).
--- If several entries have equal time, search within them by item_file in alphabetical order.
--- If there are no entries with item_time, returns insertion index.
-function ReadHistory:getIndexByTime(item_time, item_file)
-  local hist_nb = #self.hist
-  if hist_nb == 0 then
-    return 1
-  end
-  if item_time > self.hist[1].time then
-    return 1
-  elseif item_time < self.hist[hist_nb].time then
-    return hist_nb + 1
-  end
-  local s, e, m, d = 1, hist_nb
-  while s <= e do
-    m = bit.rshift(s + e, 1)
-    if item_time < self.hist[m].time then
-      s, d = m + 1, 1
-    else
-      e, d = m - 1, 0
-    end
-  end
-  local index = m + d
-  if item_file then
-    while
-      index <= #self.hist
-      and self.hist[index].time == item_time
-      and self.hist[index].file:gsub(".*/", "") < item_file
-    do
-      index = index + 1
-    end
-  end
-  return index
 end
 
 --- Reduces number of history items to the required limit by removing old items.
@@ -113,8 +76,8 @@ end
 function ReadHistory:_read(force_read)
   local history_file_modification_time =
     lfs.attributes(history_file, "modification")
-  if history_file_modification_time == nil then -- no history_file, proceed legacy only
-    return true
+  if history_file_modification_time == nil then
+    return false
   end
   if
     not force_read and (history_file_modification_time <= self.last_read_time)
@@ -145,34 +108,6 @@ function ReadHistory:_read(force_read)
     table.sort(self.hist, sort)
   end
   return true
-end
-
---- Reads history from legacy history folder and remove it iff empty.
--- Legacy history file is deleted when respective book is opened or deleted.
-function ReadHistory:_readLegacyHistory()
-  local history_dir = DataStorage:getHistoryDir()
-  local iter, dir_obj = lfs.dir(history_dir)
-  if not iter then
-    return
-  end
-  local history_updated
-  for f in iter, dir_obj do
-    local legacy_history_file = joinPath(history_dir, f)
-    if lfs.attributes(legacy_history_file, "mode") == "file" then
-      local item_path = DocSettings:getFileFromHistory(f)
-      if item_path then
-        local item_time = lfs.attributes(legacy_history_file, "modification")
-        if self:addItem(item_path, item_time, true) then
-          history_updated = true
-        end
-      end
-    end
-  end
-  if history_updated then
-    self:_reduce()
-    self:flush()
-  end
-  os.remove(history_dir)
 end
 
 function ReadHistory:ensureLastFile()
@@ -356,18 +291,18 @@ function ReadHistory:removeItemByPath(path)
 end
 
 function ReadHistory:removeItem(item, idx, no_flush)
-  local index = idx or self:getIndexByTime(item.time, item.file:gsub(".*/", ""))
+  local index = idx or self:getIndexByFile(item.file)
+  assert(index, "ReadHistory:removeItem: item not found")
   table.remove(self.hist, index)
-  os.remove(DocSettings:getHistoryPath(item.file))
   if not no_flush then
     self:flush()
   end
 end
 
-function ReadHistory:ignoreItem(file, ts)
+function ReadHistory:ignoreItem(file)
   -- Expect file to be a realpath(file)
-  if not file or (ts and lfs.attributes(file, "mode") ~= "file") then
-    return true -- bad legacy item
+  if not file then
+    return true
   end
   -- Note, the logic won't impact the existing items, but only the ones newly
   -- added.
@@ -395,34 +330,26 @@ function ReadHistory:ignoreItem(file, ts)
 end
 
 --- Adds new item (last opened document) to the top of the history list.
--- If item time (ts) is passed, add item to the history list at this time position.
-function ReadHistory:addItem(file, ts, no_flush)
+function ReadHistory:addItem(file)
   file = realpath(file)
-  if self:ignoreItem(file, ts) then
+  if self:ignoreItem(file) then
     return
   end
   local index = self:getIndexByFile(file)
-  if ts and index and self.hist[index].time == ts then
-    return -- legacy item already added
-  end
-  local now = ts or os.time()
+  local now = os.time()
   local mtime = lfs.attributes(file, "modification")
   lfs.touch(file, now, mtime) -- update book access time for sorting by last read date
-  if index == 1 and not ts then -- last book, update access time only
+  if index == 1 then -- last book, update access time only
     self.hist[1].time = now
     self.hist[1].mandatory = getMandatory(now)
   else -- old or new book
     if index then -- old book
       table.remove(self.hist, index)
     end
-    index = ts and self:getIndexByTime(ts, file:gsub(".*/", "")) or 1
-    table.insert(self.hist, index, buildEntry(now, file))
+    table.insert(self.hist, 1, buildEntry(now, file))
   end
-  if not no_flush then
-    self:_reduce()
-    self:flush()
-  end
-  return true -- used while adding legacy items
+  self:_reduce()
+  self:flush()
 end
 
 --- Updates last book access time on closing the document.
@@ -444,10 +371,9 @@ function ReadHistory:updateDateTimeString()
   end
 end
 
---- Reloads history from history_file and legacy history folder.
+--- Reloads history from history_file.
 function ReadHistory:reload(force_read)
   if self:_read(force_read) then
-    self:_readLegacyHistory()
     if G_reader_settings:isTrue("autoremove_deleted_items_from_history") then
       self:clearMissing()
     end

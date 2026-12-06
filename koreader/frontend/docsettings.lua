@@ -99,49 +99,6 @@ function DocSettings:getHistoryPath(doc_path)
     .. ".lua"
 end
 
-function DocSettings:getPathFromHistory(hist_name)
-  if hist_name == nil or hist_name == "" then
-    return ""
-  end
-  if hist_name:sub(-4) ~= ".lua" then
-    return ""
-  end -- ignore .lua.old backups
-  -- 1. select everything included in brackets
-  local s = string.match(hist_name, "%b[]")
-  if s == nil or s == "" then
-    return ""
-  end
-  -- 2. crop the bracket-sign from both sides
-  -- 3. and finally replace decorative signs '#' to dir-char '/'
-  return string.gsub(string.sub(s, 2, -3), "#", "/")
-end
-
-function DocSettings:getNameFromHistory(hist_name)
-  if hist_name == nil or hist_name == "" then
-    return ""
-  end
-  if hist_name:sub(-4) ~= ".lua" then
-    return ""
-  end -- ignore .lua.old backups
-  local s = string.match(hist_name, "%b[]")
-  if s == nil or s == "" then
-    return ""
-  end
-  -- at first, search for path length
-  -- and return the rest of string without 4 last characters (".lua")
-  return string.sub(hist_name, string.len(s) + 2, -5)
-end
-
-function DocSettings:getFileFromHistory(hist_name)
-  local path = self:getPathFromHistory(hist_name)
-  if path ~= "" then
-    local name = self:getNameFromHistory(hist_name)
-    if name ~= "" then
-      return ffiutil.joinPath(path, name)
-    end
-  end
-end
-
 local function getCandidates(doc_path, preferred_location)
   assert(
     type(doc_path) == "string" and doc_path ~= "",

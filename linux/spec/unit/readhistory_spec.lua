@@ -21,8 +21,22 @@ describe("ReadHistory module", function()
     return joinPath(test_data_dir(), name)
   end
 
-  local function legacy_history_file(name)
-    return DocSettings:getHistoryPath(realpath(test_file(name)))
+  local function mock_time(start_time, step)
+    local orig_time = os.time
+    local t = start_time or now
+    os.time = function(tbl)
+      if tbl then
+        return orig_time(tbl)
+      end
+      t = t + (step or 1)
+      return t
+    end
+    finally(function()
+      os.time = orig_time
+    end)
+    return function(v)
+      t = v
+    end
   end
 
   local function rm(filename)
@@ -81,92 +95,59 @@ describe("ReadHistory module", function()
     rm(file("history.lua"))
     local h = reload()
     touch(test_file("a"))
-    now = now + 61
-    h:addItem(test_file("a"), now)
+    assert.is_nil(h:addItem(test_file("a")))
     h = reload()
     assert.is.same(1, #h.hist)
     assert_item_is(h, 1, "a")
     rm(test_file("a"))
   end)
 
-  it("should order legacy and history.lua", function()
-    rm(file("history.lua"))
-    touch(test_file("a"))
-    touch(test_file("b"))
-    local h = reload()
-    now = now + 61
-    h:addItem(test_file("a"), now)
-    mkdir(DataStorage:getHistoryDir())
-    touch(legacy_history_file("b"))
-    h = reload()
-    assert.is.same(2, #h.hist)
-    assert_item_is(h, 1, "b")
-    assert_item_is(h, 2, "a")
-    rm(legacy_history_file("b"))
-    rm(test_file("a"))
-    rm(test_file("b"))
-  end)
+  it(
+    "ignores legacy history folder, omits deleted helpers, and preserves hist when history.lua is absent",
+    function()
+      rm(file("history.lua"))
+      touch(test_file("legacy_only.epub"))
+      mkdir(DataStorage:getHistoryDir())
+      local legacy_hist =
+        DocSettings:getHistoryPath(realpath(test_file("legacy_only.epub")))
+      touch(legacy_hist)
+      finally(function()
+        rm(legacy_hist)
+        rm(test_file("legacy_only.epub"))
+        rm(file("history.lua"))
+      end)
 
-  it("should read legacy history folder", function()
-    rm(file("history.lua"))
-    touch(test_file("a"))
-    touch(test_file("b"))
-    touch(test_file("c"))
-    touch(test_file("d"))
-    touch(test_file("e"))
-    touch(test_file("f"))
-    local h = reload()
-    now = now + 61
-    h:addItem(test_file("f"), now)
-    mkdir(DataStorage:getHistoryDir())
-    touch(legacy_history_file("c"))
-    touch(legacy_history_file("b"))
-    now = now + 61
-    h:addItem(test_file("d"), now)
-    touch(legacy_history_file("a"))
-    now = now + 61
-    h:addItem(test_file("e"), now)
-    h = reload()
-    assert.is.same(6, #h.hist)
-    assert_item_is(h, 1, "e")
-    assert_item_is(h, 2, "a")
-    assert_item_is(h, 3, "d")
-    assert_item_is(h, 4, "b")
-    assert_item_is(h, 5, "c")
-    assert_item_is(h, 6, "f")
+      local h = reload()
+      assert.is_nil(h._readLegacyHistory)
+      assert.is_nil(h.getIndexByTime)
+      assert.are.same({}, h.hist)
+      assert.are.equal("file", lfs.attributes(legacy_hist, "mode"))
+      assert.is_false(h:_read(true))
 
-    rm(legacy_history_file("c"))
-    rm(legacy_history_file("b"))
-    rm(legacy_history_file("a"))
-    rm(test_file("a"))
-    rm(test_file("b"))
-    rm(test_file("c"))
-    rm(test_file("d"))
-    rm(test_file("e"))
-    rm(test_file("f"))
-  end)
+      -- Preserve in-memory hist and last_read_time (used by FileManagerHistory rebuild fallback).
+      local preserved = {
+        time = 123,
+        file = realpath(test_file("legacy_only.epub")),
+        text = "legacy_only.epub",
+      }
+      h.hist = { preserved }
+      h.last_read_time = 123
+      assert.is_false(h:_read(true))
+      assert.are.equal(1, #h.hist)
+      assert.are.equal(preserved, h.hist[1])
+      assert.are.equal(123, h.last_read_time)
 
-  it("should skip unreadable legacy history directory", function()
-    local orig_lfs_dir = lfs.dir
-    lfs.dir = function(path)
-      if path == DataStorage:getHistoryDir() then
-        return nil, nil, "permission denied"
-      end
-      return orig_lfs_dir(path)
+      h:reload(true)
+      assert.are.equal(1, #h.hist)
+      assert.are.equal(preserved, h.hist[1])
     end
-    finally(function()
-      lfs.dir = orig_lfs_dir
-    end)
-    local h = reload()
-    assert.is_not_nil(h)
-  end)
+  )
 
   it("should add item", function()
     rm(file("history.lua"))
     touch(test_file("a"))
     local h = reload()
-    now = now + 61
-    h:addItem(test_file("a"), now)
+    h:addItem(test_file("a"))
     assert.is.same(1, #h.hist)
     assert_item_is(h, 1, "a")
     rm(test_file("a"))
@@ -178,12 +159,10 @@ describe("ReadHistory module", function()
     touch(test_file("b"))
     touch(test_file("c"))
     local h = reload()
-    -- NOTE: Identical timestamps to neuter sorting by mtime, instead alphabetical order kicks in (c.f., ReadHistory:_sort)
-    --       This goes for basically the rest of the tests.
-    now = now + 61
-    h:addItem(test_file("a"), now)
-    h:addItem(test_file("b"), now)
-    h:addItem(test_file("c"), now)
+    mock_time(now, 1)
+    h:addItem(test_file("c"))
+    h:addItem(test_file("b"))
+    h:addItem(test_file("a"))
     h:removeItem(h.hist[1])
     assert_item_is(h, 1, "b")
     assert_item_is(h, 2, "c")
@@ -200,10 +179,10 @@ describe("ReadHistory module", function()
     touch(test_file("b"))
     touch(test_file("c"))
     local h = reload()
-    now = now + 61
-    h:addItem(test_file("a"), now)
-    h:addItem(test_file("b"), now)
-    h:addItem(test_file("c"), now)
+    mock_time(now, 1)
+    h:addItem(test_file("c"))
+    h:addItem(test_file("b"))
+    h:addItem(test_file("a"))
     h:removeItem(h.hist[2])
     assert_item_is(h, 1, "a")
     assert_item_is(h, 2, "c")
@@ -218,10 +197,10 @@ describe("ReadHistory module", function()
     touch(test_file("b"))
     touch(test_file("c"))
     local h = reload()
-    now = now + 61
-    h:addItem(test_file("a"), now)
-    h:addItem(test_file("b"), now)
-    h:addItem(test_file("c"), now)
+    mock_time(now, 1)
+    h:addItem(test_file("c"))
+    h:addItem(test_file("b"))
+    h:addItem(test_file("a"))
     h:removeItem(h.hist[3])
     assert_item_is(h, 1, "a")
     assert_item_is(h, 2, "b")
@@ -239,11 +218,11 @@ describe("ReadHistory module", function()
     touch(test_file("c"))
     touch(test_file("d"))
     local h = reload()
-    now = now + 61
-    h:addItem(test_file("a"), now)
-    h:addItem(test_file("b"), now)
-    h:addItem(test_file("c"), now)
-    h:addItem(test_file("d"), now)
+    mock_time(now, 1)
+    h:addItem(test_file("d"))
+    h:addItem(test_file("c"))
+    h:addItem(test_file("b"))
+    h:addItem(test_file("a"))
     h:removeItem(h.hist[3]) -- remove c
     h:removeItem(h.hist[2]) -- remove b
     assert_item_is(h, 1, "a")
@@ -262,12 +241,12 @@ describe("ReadHistory module", function()
     touch(test_file("d"))
     touch(test_file("e"))
     local h = reload()
-    now = now + 61
-    h:addItem(test_file("a"), now)
-    h:addItem(test_file("b"), now)
-    h:addItem(test_file("c"), now)
-    h:addItem(test_file("d"), now)
-    h:addItem(test_file("e"), now)
+    mock_time(now, 1)
+    h:addItem(test_file("e"))
+    h:addItem(test_file("d"))
+    h:addItem(test_file("c"))
+    h:addItem(test_file("b"))
+    h:addItem(test_file("a"))
     h:removeItem(h.hist[2]) -- remove b
     h:removeItem(h.hist[2]) -- remove c
     h:removeItem(h.hist[3]) -- remove e
@@ -280,19 +259,98 @@ describe("ReadHistory module", function()
     rm(test_file("e"))
   end)
 
-  local function testReduceTotalCount(no_flush)
+  it(
+    "removes exact item without idx across same-second opens, same-basename folders, missing entries, and preserves hist sidecar",
+    function()
+      local ffiutil = require("ffi/util")
+      local base = joinPath(test_data_dir(), "remove_exact")
+      local dir1 = joinPath(base, "dir1")
+      local dir2 = joinPath(base, "dir2")
+      local book1 = joinPath(dir1, "same.epub")
+      local book2 = joinPath(dir2, "same.epub")
+      ffiutil.purgeDir(base)
+      mkdir(base)
+      mkdir(dir1)
+      mkdir(dir2)
+      touch(test_file("a"))
+      touch(test_file("b"))
+      touch(test_file("c"))
+      touch(book1)
+      touch(book2)
+      mkdir(DataStorage:getHistoryDir())
+      local b_real = realpath(test_file("b"))
+      local hist_sidecar = DocSettings:getHistoryPath(b_real)
+      touch(hist_sidecar)
+      finally(function()
+        rm(hist_sidecar)
+        rm(test_file("a"))
+        rm(test_file("b"))
+        rm(test_file("c"))
+        ffiutil.purgeDir(base)
+        rm(file("history.lua"))
+      end)
+
+      rm(file("history.lua"))
+      local h = reload()
+      mock_time(now, 0) -- Identical timestamps for all addItem calls
+      h:addItem(test_file("a"))
+      h:addItem(test_file("b"))
+      h:addItem(test_file("c"))
+      assert_item_is(h, 1, "c")
+      assert_item_is(h, 2, "b")
+      assert_item_is(h, 3, "a")
+
+      -- Removing non-alphabetical first entry without idx removes c (not tail a).
+      h:removeItem(h.hist[1])
+      assert_item_is(h, 1, "b")
+      assert_item_is(h, 2, "a")
+
+      -- Removing an entry must not delete DocSettings' read-only hist sidecar.
+      h:removeItem(h.hist[1])
+      assert_item_is(h, 1, "a")
+      assert.are.equal("file", lfs.attributes(hist_sidecar, "mode"))
+
+      -- Same-basename files in different folders added in the same second stay distinct.
+      h:addItem(book1)
+      h:addItem(book2)
+      h:removeItem(h.hist[1])
+      assert.is_truthy(h:getIndexByFile(realpath(book1)))
+      assert.is_nil(h:getIndexByFile(realpath(book2)))
+
+      assert.has_error(function()
+        h:removeItem({ time = now, file = "/nonexistent/missing.epub" })
+      end, "ReadHistory:removeItem: item not found")
+    end
+  )
+
+  local function testReduceTotalCount(stub_flush)
     G_reader_settings:save("history_size", 500)
     local function to_file(i)
       return test_file(string.format("%04d", i))
     end
     rm(file("history.lua"))
     local h = reload()
+    local flush_stub
+    if stub_flush then
+      flush_stub = stub(h, "flush")
+    end
+    finally(function()
+      if flush_stub then
+        flush_stub:revert()
+      end
+      for i = 1, 1000 do
+        rm(to_file(i))
+      end
+      rm(file("history.lua"))
+      G_reader_settings:delete("history_size")
+    end)
     for i = 1000, 1, -1 do
       touch(to_file(i))
-      h:addItem(to_file(i), nil, no_flush)
+      h:addItem(to_file(i))
     end
-    if no_flush then
-      h:_reduce()
+    if flush_stub then
+      flush_stub:revert()
+      flush_stub = nil
       h:flush()
     end
 
@@ -300,12 +358,6 @@ describe("ReadHistory module", function()
     for i = 1, 500 do -- at most 500 items are stored
       assert_item_is(h, i, string.format("%04d", i))
     end
-
-    for i = 1, 1000 do
-      rm(to_file(i))
-    end
-    rm(file("history.lua"))
-    G_reader_settings:delete("history_size")
   end
 
   it("should reduce the total count", function()
@@ -325,9 +377,9 @@ describe("ReadHistory module", function()
     touch(test_file("a"))
     touch(test_file("b"))
     local h = reload()
-    now = now + 61
-    h:addItem(test_file("a"), now)
-    h:addItem(test_file("b"), now)
+    mock_time(now, 1)
+    h:addItem(test_file("b"))
+    h:addItem(test_file("a"))
     mv(file("history.lua"), file("history.backup"))
 
     h = reload()
@@ -349,9 +401,9 @@ describe("ReadHistory module", function()
     touch(test_file("a"))
     touch(test_file("b"))
     local h = reload()
-    now = now + 61
-    h:addItem(test_file("a"), now)
-    h:addItem(test_file("b"), now)
+    mock_time(now, 1)
+    h:addItem(test_file("b"))
+    h:addItem(test_file("a"))
 
     rm(test_file("a"))
 
@@ -368,9 +420,9 @@ describe("ReadHistory module", function()
     touch(test_file("a"))
     touch(test_file("b"))
     local h = reload()
-    now = now + 61
-    h:addItem(test_file("a"), now)
-    h:addItem(test_file("b"), now)
+    mock_time(now, 1)
+    h:addItem(test_file("b"))
+    h:addItem(test_file("a"))
 
     rm(test_file("a"))
 
@@ -413,9 +465,8 @@ describe("ReadHistory module", function()
     local h = reload()
     touch(test_file("book1.epub"))
     touch(test_file("book2.epub"))
-    h:addItem(test_file("book1.epub"), now)
-    now = now + 61
-    h:addItem(test_file("book2.epub"), now)
+    h:addItem(test_file("book1.epub"))
+    h:addItem(test_file("book2.epub"))
 
     -- getPreviousFile
     local prev = h:getPreviousFile(realpath(test_file("book2.epub")))
@@ -435,13 +486,13 @@ describe("ReadHistory module", function()
     local h = reload()
     touch(test_file("orig1.epub"))
     touch(test_file("orig2.epub"))
-    h:addItem(test_file("orig1.epub"), now)
-    h:addItem(test_file("orig2.epub"), now)
+    h:addItem(test_file("orig2.epub"))
+    h:addItem(test_file("orig1.epub"))
 
     -- updateItem
     local renamed1_path = joinPath(realpath(test_data_dir()), "renamed1.epub")
     h:updateItem(realpath(test_file("orig1.epub")), renamed1_path)
-    assert.are.equal(1, h:getIndexByFile(renamed1_path) or 2)
+    assert.are.equal(1, h:getIndexByFile(renamed1_path))
 
     -- updateItems
     local file_map = {}
@@ -462,8 +513,8 @@ describe("ReadHistory module", function()
       local h = reload()
       touch(test_file("del1.epub"))
       touch(test_file("del2.epub"))
-      h:addItem(test_file("del1.epub"), now)
-      h:addItem(test_file("del2.epub"), now)
+      h:addItem(test_file("del1.epub"))
+      h:addItem(test_file("del2.epub"))
 
       -- fileSettingsPurged
       h:fileSettingsPurged(realpath(test_file("del1.epub")))
@@ -475,7 +526,7 @@ describe("ReadHistory module", function()
 
       -- folderDeleted
       touch(test_file("folder_doc.epub"))
-      h:addItem(test_file("folder_doc.epub"), now)
+      h:addItem(test_file("folder_doc.epub"))
       h:folderDeleted(realpath(test_data_dir()))
 
       -- clearMissing
@@ -493,7 +544,7 @@ describe("ReadHistory module", function()
       rm(file("history.lua"))
       local h = reload()
       touch(test_file("ignore_me.epub"))
-      h:addItem(test_file("ignore_me.epub"), now)
+      h:addItem(test_file("ignore_me.epub"))
       assert.are.equal(1, #h.hist)
 
       assert.is_true(h:ignoreItem(nil))
@@ -503,8 +554,7 @@ describe("ReadHistory module", function()
       assert.is_true(h:ignoreItem("/books/.Trash/regular_book.epub"))
       assert.is_true(h:ignoreItem("/books/foo.sdr/regular_book.epub"))
       assert.is_false(h:ignoreItem("regular_book.epub"))
-      assert.is_true(h:ignoreItem(test_file("missing_legacy.epub"), now))
-      assert.is_false(h:ignoreItem(test_file("ignore_me.epub"), now))
+      assert.is_false(h:ignoreItem(test_file("ignore_me.epub")))
 
       h:updateLastBookTime(true)
       h:updateDateTimeString()
@@ -524,10 +574,13 @@ describe("ReadHistory module", function()
     end)
 
     local h = reload()
-    now = now + 61
-    h:addItem(test_file("flush_a"), now, true)
-    now = now + 61
-    h:addItem(test_file("flush_b"), now, true)
+    local set_time = mock_time(now, 0)
+    local flush_stub = stub(h, "flush")
+    set_time(now + 61)
+    h:addItem(test_file("flush_a"))
+    set_time(now + 122)
+    h:addItem(test_file("flush_b"))
+    flush_stub:revert()
     assert.is_nil(lfs.attributes(file("history.lua"), "mode"))
 
     assert.is_true(h:flush())
@@ -542,8 +595,7 @@ describe("ReadHistory module", function()
     rm(file("history.lua"))
     touch(test_file("flush_fail"))
     local h = reload()
-    now = now + 61
-    h:addItem(test_file("flush_fail"), now, true)
+    h:addItem(test_file("flush_fail"))
 
     local Notification = require("ui/widget/notification")
     local gettext = require("gettext")
@@ -611,10 +663,8 @@ describe("ReadHistory module", function()
 
     rm(file("history.lua"))
     local h = reload()
-    h:addItem(scifi_book_real, now)
-    now = now + 61
-    h:addItem(shortly_book_real, now)
-    now = now + 61
+    h:addItem(scifi_book_real)
+    h:addItem(shortly_book_real)
 
     -- Recursive getFileByDirectory on sci must not match scifi/c.epub,
     -- and nonexistent directory / deleted history entry must return nil safely.
@@ -634,10 +684,8 @@ describe("ReadHistory module", function()
     assert.is_nil(h:getFileByDirectory(joinPath(base, "missing_dir"), false))
     assert.is_nil(h:getFileByDirectory(sci_real, true))
 
-    h:addItem(sci_book_real, now)
-    now = now + 61
-    h:addItem(sci_sub_book_real, now)
-    now = now + 61
+    h:addItem(sci_book_real)
+    h:addItem(sci_sub_book_real)
     assert.are.equal(sci_sub_book_real, h:getFileByDirectory(sci_real, true))
 
     -- Rename sci -> short (no trailing slash) must leave scifi intact.
@@ -668,8 +716,7 @@ describe("ReadHistory module", function()
     local sci_again = joinPath(sci_dir, "again.epub")
     touch(sci_again)
     local sci_again_real = realpath(sci_again)
-    h:addItem(sci_again_real, now)
-    now = now + 61
+    h:addItem(sci_again_real)
     ffiutil.purgeDir(sci_real)
     h:folderDeleted(sci_real .. "/")
     assert.is_nil(h:getIndexByFile(sci_again_real))
@@ -788,19 +835,22 @@ describe("ReadHistory module", function()
       local c = touch_book(joinPath(base, "c.epub"))
       local rh = reload()
 
-      rh:addItem(a, 1000)
-      rh:addItem(b, 2000)
-      rh:addItem(c, 3000)
-      rh = assert_roundtrip(rh)
-      assert.are.same({ c .. "|3000", b .. "|2000", a .. "|1000" }, snapshot(rh))
-
-      local fake_now = 5555
+      local fake_now = 1000
       os.time = function(t)
         if t then
           return orig_time(t)
         end
         return fake_now
       end
+      rh:addItem(a)
+      fake_now = 2000
+      rh:addItem(b)
+      fake_now = 3000
+      rh:addItem(c)
+      rh = assert_roundtrip(rh)
+      assert.are.same({ c .. "|3000", b .. "|2000", a .. "|1000" }, snapshot(rh))
+
+      fake_now = 5555
       rh:addItem(a)
       assert.are.equal(3, #rh.hist)
       assert.are.equal(a, rh.hist[1].file)
@@ -847,11 +897,16 @@ describe("ReadHistory module", function()
       local d = touch_book(joinPath(base, "d.epub"))
       assert.is_true(Util.makePath(joinPath(base, "sub")))
 
+      local set_time = mock_time(1000, 0)
       local rh = reload()
-      rh:addItem(a, 1000)
-      rh:addItem(b, 2000)
-      rh:addItem(c, 3000)
-      rh:addItem(d, 4000)
+      set_time(1000)
+      rh:addItem(a)
+      set_time(2000)
+      rh:addItem(b)
+      set_time(3000)
+      rh:addItem(c)
+      set_time(4000)
+      rh:addItem(d)
 
       local b2 = joinPath(base, "b2.epub")
       assert.is_true(os.rename(b, b2))
@@ -980,9 +1035,12 @@ describe("ReadHistory module", function()
       local in_dir = touch_book(joinPath(base, "withsdr/s.epub"))
       local folder_dir = assert(realpath(joinPath(base, "withsdr")))
 
+      local set_time = mock_time(1000, 0)
       local rh = reload()
-      rh:addItem(keep, 1000)
-      rh:addItem(single, 2000)
+      set_time(1000)
+      rh:addItem(keep)
+      set_time(2000)
+      rh:addItem(single)
       assert.are.equal(single, G_reader_settings:read("lastfile"))
       assert.is_true(os.remove(single))
       rh:fileDeleted(single)
@@ -992,7 +1050,8 @@ describe("ReadHistory module", function()
       assert.are.equal(first_selectable(rh), G_reader_settings:read("lastfile"))
       assert.are.equal(keep, G_reader_settings:read("lastfile"))
 
-      rh:addItem(batch, 3000)
+      set_time(3000)
+      rh:addItem(batch)
       assert.are.equal(batch, G_reader_settings:read("lastfile"))
       assert.is_true(os.remove(batch))
       rh:removeItems({ [batch] = true })
@@ -1006,7 +1065,8 @@ describe("ReadHistory module", function()
       ds:save("page", 3)
       sdr_dir = assert(ds:flush())
       assert.is_false(Util.stringStartsWith(sdr_dir, folder_dir))
-      rh:addItem(in_dir, 4000)
+      set_time(4000)
+      rh:addItem(in_dir)
       assert.are.equal(in_dir, G_reader_settings:read("lastfile"))
 
       ffiutil.purgeDir(folder_dir)
