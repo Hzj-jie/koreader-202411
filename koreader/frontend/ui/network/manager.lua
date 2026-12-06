@@ -231,6 +231,10 @@ local function hasUnmanagedNetwork()
   return Device:hasNetwork() and not Device:hasWifiToggle()
 end
 
+local function checkOnlineForkAction()
+  return NetworkMgr:_returnOnlineState()
+end
+
 function NetworkMgr:init()
   if not Device:hasNetwork() then
     return self
@@ -257,17 +261,30 @@ function NetworkMgr:init()
       "NetworkMgr: init will restore Wi-Fi in the background"
     )
 
-    require("background_jobs").insert({
-      when = "best-effort",
-      repeated = true,
-      executable = "fork",
-      action = function()
-        return self:_returnOnlineState()
-      end,
-      callback = function(job)
-        self:_setOnlineState(job.result == true, job.start_time)
-      end,
-    })
+    if not hasUnmanagedNetwork() then
+      local BackgroundJobs = require("background_jobs")
+      BackgroundJobs.insert({
+        when = "best-effort",
+        repeated = true,
+        executable = function()
+          if not self:isConnected() then
+            self:_setOnlineState(false)
+            return
+          end
+          if self:_hasDefaultRoute() then
+            self:_setOnlineState(true)
+            return
+          end
+          BackgroundJobs.insertKeyed({
+            executable = "fork",
+            action = checkOnlineForkAction,
+            callback = function(job)
+              self:_setOnlineState(job.result == true, job.start_time)
+            end,
+          })
+        end,
+      })
+    end
   end)
 
   return self
@@ -651,19 +668,7 @@ end
 -- It's not expected to override this function, it provides platform independent ways of checking
 -- internet access.
 function NetworkMgr:_isOnline()
-  --return self:_canPingMicrosoftCom()
-  local dr = self:_hasDefaultRoute()
-  local rh = self:_canResolveHostnames()
-  if dr ~= rh then
-    -- It's unexpected to have different results after the retry above.
-    logger.warn(
-      "_hasDefaultRoute ",
-      tostring(dr),
-      " returns different value compared with _canResolveHostnames ",
-      tostring(rh)
-    )
-  end
-  return dr or rh
+  return self:_hasDefaultRoute() or self:_canResolveHostnames()
 end
 
 -- Return a cached online state from the last _isOnline call.

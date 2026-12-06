@@ -846,32 +846,189 @@ describe("network_manager module", function()
         }, events)
       end
     )
+    it(
+      "skips DNS hostname resolution when _hasDefaultRoute returns true",
+      function()
+        local orig_hasDefaultRoute = NetworkMgr._hasDefaultRoute
+        local orig_canResolve = NetworkMgr._canResolveHostnames
+        finally(function()
+          NetworkMgr._hasDefaultRoute = orig_hasDefaultRoute
+          NetworkMgr._canResolveHostnames = orig_canResolve
+        end)
+
+        local dns_calls = 0
+        NetworkMgr._hasDefaultRoute = function()
+          return true
+        end
+        NetworkMgr._canResolveHostnames = function()
+          dns_calls = dns_calls + 1
+          return false
+        end
+
+        assert.is_true(NetworkMgr:_isOnline())
+        assert.are.equal(0, dns_calls)
+      end
+    )
+
+    it(
+      "falls back to DNS hostname resolution when _hasDefaultRoute returns false",
+      function()
+        local orig_hasDefaultRoute = NetworkMgr._hasDefaultRoute
+        local orig_canResolve = NetworkMgr._canResolveHostnames
+        finally(function()
+          NetworkMgr._hasDefaultRoute = orig_hasDefaultRoute
+          NetworkMgr._canResolveHostnames = orig_canResolve
+        end)
+
+        local dns_calls = 0
+        NetworkMgr._hasDefaultRoute = function()
+          return false
+        end
+        NetworkMgr._canResolveHostnames = function()
+          dns_calls = dns_calls + 1
+          return true
+        end
+
+        assert.is_true(NetworkMgr:_isOnline())
+        assert.are.equal(1, dns_calls)
+      end
+    )
   end)
 
   describe("background online check job scheduling in init", function()
-    it("should insert background fork job for online state checking", function()
-      local background_jobs = require("background_jobs")
-      local orig_insert = background_jobs.insert
-      local inserted_jobs = {}
-      background_jobs.insert = function(job)
-        table.insert(inserted_jobs, job)
-      end
+    it(
+      "skips background online check job on unmanaged network platforms",
+      function()
+        local background_jobs = require("background_jobs")
+        local util = require("util")
+        local orig_insert = background_jobs.insert
+        local orig_hasNetwork = Device.hasNetwork
+        local orig_hasWifiToggle = Device.hasWifiToggle
+        finally(function()
+          background_jobs.insert = orig_insert
+          Device.hasNetwork = orig_hasNetwork
+          Device.hasWifiToggle = orig_hasWifiToggle
+          package.loaded["ui/network/manager"] = nil
+        end)
 
-      package.loaded["ui/network/manager"] = nil
-      local NetworkMgr = require("ui/network/manager") --luacheck: ignore
-      UIManager:_checkTasks()
-
-      assert.is_true(#inserted_jobs >= 1)
-      local found_fork_job = false
-      for _, job in ipairs(inserted_jobs) do
-        if job.executable == "fork" and type(job.action) == "function" then
-          found_fork_job = true
+        local inserted_jobs = {}
+        background_jobs.insert = function(job)
+          table.insert(inserted_jobs, job)
         end
-      end
-      assert.is_true(found_fork_job)
+        Device.hasNetwork = util.yes
+        Device.hasWifiToggle = util.no
 
-      background_jobs.insert = orig_insert
-    end)
+        package.loaded["ui/network/manager"] = nil
+        require("ui/network/manager")
+        UIManager:_checkTasks()
+
+        assert.are.equal(0, #inserted_jobs)
+      end
+    )
+
+    it(
+      "inserts lightweight best-effort check on managed Wi-Fi and forks only without default route",
+      function()
+        local background_jobs = require("background_jobs")
+        local util = require("util")
+        local orig_insert = background_jobs.insert
+        local orig_insertKeyed = background_jobs.insertKeyed
+        local orig_hasNetwork = Device.hasNetwork
+        local orig_hasWifiToggle = Device.hasWifiToggle
+        local orig_nextTick = UIManager.nextTick
+        finally(function()
+          background_jobs.insert = orig_insert
+          background_jobs.insertKeyed = orig_insertKeyed
+          Device.hasNetwork = orig_hasNetwork
+          Device.hasWifiToggle = orig_hasWifiToggle
+          UIManager.nextTick = orig_nextTick
+          package.loaded["ui/network/manager"] = nil
+        end)
+
+        local inserted_jobs = {}
+        local keyed_jobs = {}
+        background_jobs.insert = function(job)
+          table.insert(inserted_jobs, job)
+        end
+        background_jobs.insertKeyed = function(job)
+          table.insert(keyed_jobs, job)
+          return true
+        end
+        Device.hasNetwork = util.yes
+        Device.hasWifiToggle = util.yes
+        UIManager.nextTick = function(_, action)
+          action()
+        end
+
+        package.loaded["ui/network/manager"] = nil
+        local NetworkMgr = require("ui/network/manager")
+        local orig_isConnected = NetworkMgr.isConnected
+        local orig_hasDefaultRoute = NetworkMgr._hasDefaultRoute
+        local orig_canResolve = NetworkMgr._canResolveHostnames
+
+        UIManager:_checkTasks()
+
+        local online_job
+        for _, job in ipairs(inserted_jobs) do
+          if job.when == "best-effort" and job.repeated == true then
+            online_job = job
+          end
+        end
+        assert.is_not_nil(online_job)
+        assert.is_function(online_job.executable)
+        assert.are.equal(0, #keyed_jobs)
+
+        -- Disconnected: updates was_online = false directly without forking.
+        local connected = false
+        local has_route = false
+        local dns_calls = 0
+        NetworkMgr.isConnected = function()
+          return connected
+        end
+        NetworkMgr._hasDefaultRoute = function()
+          return has_route
+        end
+        NetworkMgr._canResolveHostnames = function()
+          dns_calls = dns_calls + 1
+          return true
+        end
+        NetworkMgr.was_online = true
+        NetworkMgr.last_online_check_time = 0
+
+        online_job.executable()
+        assert.is_false(NetworkMgr.was_online)
+        assert.are.equal(0, #keyed_jobs)
+        assert.are.equal(0, dns_calls)
+
+        -- Connected with default route: marks online without forking or DNS lookup.
+        connected = true
+        has_route = true
+        online_job.executable()
+        assert.is_true(NetworkMgr.was_online)
+        assert.are.equal(0, #keyed_jobs)
+        assert.are.equal(0, dns_calls)
+
+        -- Connected without default route: delegates DNS check to keyed fork.
+        has_route = false
+        NetworkMgr.was_online = false
+        online_job.executable()
+        assert.are.equal(1, #keyed_jobs)
+        assert.are.equal("fork", keyed_jobs[1].executable)
+        assert.is_function(keyed_jobs[1].action)
+        assert.is_function(keyed_jobs[1].callback)
+
+        local result = keyed_jobs[1].action()
+        assert.is_true(result)
+        assert.are.equal(1, dns_calls)
+        keyed_jobs[1].result = result
+        keyed_jobs[1].callback(keyed_jobs[1])
+        assert.is_true(NetworkMgr.was_online)
+
+        NetworkMgr.isConnected = orig_isConnected
+        NetworkMgr._hasDefaultRoute = orig_hasDefaultRoute
+        NetworkMgr._canResolveHostnames = orig_canResolve
+      end
+    )
   end)
 
   describe("Menu tables, Proxy and Power settings", function()
@@ -1773,7 +1930,8 @@ describe("network_manager module", function()
           local orig_notify = Notification.notify
           local orig_show = UIManager.show
           local orig_proxy = http.PROXY
-          local orig_proxy_enabled = G_reader_settings:read("http_proxy_enabled")
+          local orig_proxy_enabled =
+            G_reader_settings:read("http_proxy_enabled")
           local orig_proxy_val = G_reader_settings:read("http_proxy")
           local orig_wifi_action = G_reader_settings:read("wifi_enable_action")
 
