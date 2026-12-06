@@ -8,6 +8,7 @@ describe("ReadHistory module", function()
   local lfs
   local Util
   local now = 61
+  local orig_os_time = os.time
 
   local function file(name)
     return joinPath(DataStorage:getDataDir(), name)
@@ -22,18 +23,14 @@ describe("ReadHistory module", function()
   end
 
   local function mock_time(start_time, step)
-    local orig_time = os.time
     local t = start_time or now
     os.time = function(tbl)
       if tbl then
-        return orig_time(tbl)
+        return orig_os_time(tbl)
       end
       t = t + (step or 1)
       return t
     end
-    finally(function()
-      os.time = orig_time
-    end)
     return function(v)
       t = v
     end
@@ -80,6 +77,10 @@ describe("ReadHistory module", function()
     Util = require("util")
 
     mkdir(joinPath(DataStorage:getDataDir(), "testdata"))
+  end)
+
+  after_each(function()
+    os.time = orig_os_time
   end)
 
   it("should read empty history.lua", function()
@@ -300,22 +301,23 @@ describe("ReadHistory module", function()
       assert_item_is(h, 2, "b")
       assert_item_is(h, 3, "a")
 
-      -- Removing non-alphabetical first entry without idx removes c (not tail a).
-      h:removeItem(h.hist[1])
-      assert_item_is(h, 1, "b")
+      -- Removing non-alphabetical middle entry without idx removes b (not c or tail a)
+      -- and must not delete DocSettings' read-only hist sidecar.
+      h:removeItem(h.hist[2])
+      assert_item_is(h, 1, "c")
       assert_item_is(h, 2, "a")
-
-      -- Removing an entry must not delete DocSettings' read-only hist sidecar.
-      h:removeItem(h.hist[1])
-      assert_item_is(h, 1, "a")
       assert.are.equal("file", lfs.attributes(hist_sidecar, "mode"))
 
-      -- Same-basename files in different folders added in the same second stay distinct.
+      h:removeItem(h.hist[1])
+      assert_item_is(h, 1, "a")
+
+      -- Same-basename files in different folders added in the same second stay distinct;
+      -- removing the older second entry without idx must leave the first entry intact.
       h:addItem(book1)
       h:addItem(book2)
-      h:removeItem(h.hist[1])
-      assert.is_truthy(h:getIndexByFile(realpath(book1)))
-      assert.is_nil(h:getIndexByFile(realpath(book2)))
+      h:removeItem(h.hist[2])
+      assert.is_truthy(h:getIndexByFile(realpath(book2)))
+      assert.is_nil(h:getIndexByFile(realpath(book1)))
 
       assert.has_error(function()
         h:removeItem({ time = now, file = "/nonexistent/missing.epub" })
@@ -567,7 +569,11 @@ describe("ReadHistory module", function()
     rm(file("history.lua"))
     touch(test_file("flush_a"))
     touch(test_file("flush_b"))
+    local flush_stub
     finally(function()
+      if flush_stub then
+        flush_stub:revert()
+      end
       rm(file("history.lua"))
       rm(test_file("flush_a"))
       rm(test_file("flush_b"))
@@ -575,12 +581,13 @@ describe("ReadHistory module", function()
 
     local h = reload()
     local set_time = mock_time(now, 0)
-    local flush_stub = stub(h, "flush")
+    flush_stub = stub(h, "flush")
     set_time(now + 61)
     h:addItem(test_file("flush_a"))
     set_time(now + 122)
     h:addItem(test_file("flush_b"))
     flush_stub:revert()
+    flush_stub = nil
     assert.is_nil(lfs.attributes(file("history.lua"), "mode"))
 
     assert.is_true(h:flush())
