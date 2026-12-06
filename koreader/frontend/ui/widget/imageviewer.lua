@@ -104,7 +104,6 @@ function ImageViewer:init()
       w = Screen:getWidth(),
       h = Screen:getHeight(),
     })
-    local diagonal = math.sqrt(Screen:getWidth() ^ 2 + Screen:getHeight() ^ 2)
     self.ges_events = {
       Tap = { GestureRange:new({ ges = "tap", range = range }) },
       -- Zoom in/out (Pinch & Spread are not triggered if user is too
@@ -122,16 +121,8 @@ function ImageViewer:init()
       Pan = { GestureRange:new({ ges = "pan", range = range }) },
       PanRelease = { GestureRange:new({ ges = "pan_release", range = range }) },
       Swipe = { GestureRange:new({ ges = "swipe", range = range }) },
-      -- Allow saving the image as Screenshoter does (with two fingers tap,
-      -- swipe being reserved for panning - on non multitouch Devices, this
-      -- is also available with a tap in the bottom left corner)
-      TapDiagonal = {
-        GestureRange:new({
-          ges = "two_finger_tap",
-          scale = { diagonal - Screen:scaleBySize(200), diagonal },
-          rate = 1.0,
-        }),
-      },
+      -- Allow saving clean image on two-finger tap via Screenshoter delegation
+      -- (swipe is reserved for panning; non-multitouch devices use bottom-left tap).
       -- Allow closing with any multiswipe
       MultiSwipe = { GestureRange:new({ ges = "multiswipe", range = range }) },
     }

@@ -103,6 +103,7 @@ local UIManager = {
   _last_user_action_time = 0,
   _force_fast_refresh = false,
   _refresh_count = 0,
+  _screenshoter = nil,
 }
 
 function UIManager:_windowStackDebugList()
@@ -211,6 +212,7 @@ function UIManager:cropping_region(widget)
 end
 
 function UIManager:init()
+  self._screenshoter = nil
   self.event_handlers = {
     Power = function(input_event)
       Device:handlePowerEvent(input_event)
@@ -859,11 +861,26 @@ which itself will take care of propagating an event to its members.
 @param event an @{ui.event.Event|Event} object or string, string will be
              converted to Event:new().
 ]]
+function UIManager:_getScreenshoter()
+  if not self._screenshoter then
+    self._screenshoter = require("ui/widget/screenshoter"):new()
+  end
+  return self._screenshoter
+end
+
 function UIManager:userInput(event)
   if type(event) == "string" then
     event = Event:new(event)
   end
   event:asUserInput()
+
+  if
+    self._window_stack[1]
+    and not Device.screen_saver_mode
+    and self:_getScreenshoter():handleEvent(event)
+  then
+    return
+  end
 
   local checked_widgets = {}
 
@@ -908,6 +925,9 @@ function UIManager:broadcastEvent(event)
     else
       i = i - 1
     end
+  end
+  if self._screenshoter or event.handler == "onScreenshot" then
+    self:_getScreenshoter():broadcastEvent(event)
   end
 end
 
@@ -1821,6 +1841,7 @@ function UIManager:keyEvents()
   for i = 1, #self._window_stack do
     check_widget(self._window_stack[i].widget)
   end
+  check_widget(self:_getScreenshoter())
   return require("ffi/SortedIteration")(key_events)
 end
 

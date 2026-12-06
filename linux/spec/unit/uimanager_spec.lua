@@ -1139,7 +1139,10 @@ describe("UIManager spec", function()
             collected[k] = v
           end
 
-          assert.are.same({ "BottomOnly", "Shared", "TopOnly" }, collected_keys)
+          assert.are.same(
+            { "BottomOnly", "KeyPressShoot", "Shared", "TopOnly" },
+            collected_keys
+          )
           assert.is_nil(collected.Inactive)
           assert.is_nil(collected.AnyKeyPressed)
           assert.is_nil(collected.SelectByShortCut)

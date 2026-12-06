@@ -14,13 +14,25 @@ local Screenshoter = InputContainer:extend({
   default_dir = DataStorage:getFullDataDir() .. "/screenshots",
 })
 
+function Screenshoter:_updateSwipeDiagonal()
+  if self.ges_events and self.ges_events.SwipeDiagonal then
+    local diagonal = math.sqrt(Screen:getWidth() ^ 2 + Screen:getHeight() ^ 2)
+    self.ges_events.SwipeDiagonal[1].scale = {
+      diagonal - Screen:scaleBySize(200),
+      diagonal,
+    }
+  end
+end
+
+Screenshoter.onScreenResize = Screenshoter._updateSwipeDiagonal
+Screenshoter.onSetDimensions = Screenshoter._updateSwipeDiagonal
+
 function Screenshoter:init()
   self:registerKeyEvents()
   if not Device:isTouchDevice() then
     return
   end
 
-  local diagonal = math.sqrt(Screen:getWidth() ^ 2 + Screen:getHeight() ^ 2)
   self.ges_events = {
     TapDiagonal = {
       GestureRange:new({
@@ -31,11 +43,11 @@ function Screenshoter:init()
     SwipeDiagonal = {
       GestureRange:new({
         ges = "swipe",
-        scale = { diagonal - Screen:scaleBySize(200), diagonal },
         rate = 1.0,
       }),
     },
   }
+  self:_updateSwipeDiagonal()
 end
 
 function Screenshoter:getScreenshotDir()
@@ -44,13 +56,19 @@ function Screenshoter:getScreenshotDir()
 end
 
 function Screenshoter:onScreenshot(screenshot_name, caller_callback)
+  local ReaderUI = require("apps/reader/readerui")
+  local FileManager = require("apps/filemanager/filemanager")
+  local reader_ui = ReaderUI.instance
   if not screenshot_name then
+    local file_manager = FileManager.instance
+    local prefix = reader_ui and "Reader"
+      or (file_manager and "FileManager" or self.prefix)
     screenshot_name = os.date(
-      self:getScreenshotDir() .. "/" .. self.prefix .. "_%Y-%m-%d_%H%M%S.png"
+      self:getScreenshotDir() .. "/" .. prefix .. "_%Y-%m-%d_%H%M%S.png"
     )
   end
   Screen:shot(screenshot_name)
-  local file = self.ui and self.ui.document and self.ui.document.file -- currently opened book
+  local file = reader_ui and reader_ui.document and reader_ui.document.file -- currently opened book
   local dialog
   local buttons = {
     {
@@ -65,7 +83,7 @@ function Screenshoter:onScreenshot(screenshot_name, caller_callback)
         text = gettext("Set as book cover"),
         enabled = file and true or false,
         callback = function()
-          self.ui.bookinfo:setCustomCoverFromImage(file, screenshot_name)
+          reader_ui.bookinfo:setCustomCoverFromImage(file, screenshot_name)
           os.remove(screenshot_name)
           dialog:onExit()
         end,
@@ -82,7 +100,7 @@ function Screenshoter:onScreenshot(screenshot_name, caller_callback)
             with_title_bar = false,
             buttons_visible = true,
           })
-          self:showWidget(image_viewer)
+          dialog:showWidget(image_viewer)
         end,
       },
       {
@@ -105,17 +123,16 @@ function Screenshoter:onScreenshot(screenshot_name, caller_callback)
       if caller_callback then
         caller_callback()
       end
-      local current_path = self.ui
-        and self.ui.file_chooser
-        and self.ui.file_chooser.path
+      local fm = FileManager.instance
+      local current_path = fm and fm.file_chooser and fm.file_chooser.path
       if
         current_path and current_path .. "/" == screenshot_name:match(".*/")
       then
-        self.ui.file_chooser:refreshPath()
+        fm.file_chooser:refreshPath()
       end
     end,
   })
-  self:showWidget(dialog)
+  UIManager:show(dialog)
   -- trigger full refresh
   UIManager:scheduleRefresh("full")
   return true
@@ -141,6 +158,10 @@ function Screenshoter:onKeyPressShoot()
 end
 
 function Screenshoter:onTapDiagonal()
+  local top = UIManager:getTopmostVisibleWidget()
+  if top and top.onTapDiagonal then
+    return top:onTapDiagonal()
+  end
   return self:onScreenshot()
 end
 

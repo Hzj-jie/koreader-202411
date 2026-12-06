@@ -122,7 +122,31 @@ describe("ImageViewer", function()
     assert.is_near(1.1, viewer.scale_factor, 1e-6)
     viewer:onZoomOut(0.1)
     assert.is_near(0.99, viewer.scale_factor, 1e-6)
+    local Screen = require("device").screen
+    local orig_shot = Screen.shot
+    local captured_shot
+    Screen.shot = function(_, filename)
+      captured_shot = filename
+    end
+    local saved_dialog
+    local restored = false
+    finally(function()
+      Screen.shot = orig_shot
+      if saved_dialog then
+        UIManager:closeIfShown(saved_dialog)
+      end
+      if not restored then
+        viewer.buttons_visible = true
+      end
+    end)
     viewer:onTapDiagonal()
+    assert.truthy(captured_shot)
+    assert.truthy(captured_shot:match("ImageViewer_.*%.png$"))
+    saved_dialog = UIManager:getTopmostVisibleWidget()
+    assert.truthy(saved_dialog)
+    saved_dialog:onExit()
+    restored = true
+    assert.is_true(viewer.buttons_visible)
 
     -- Pan / Gestures
     viewer:panBy(10, -10)
