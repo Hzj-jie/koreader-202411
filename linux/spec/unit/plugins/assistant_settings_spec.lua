@@ -295,7 +295,7 @@ describe("assistant.koplugin settings", function()
       assert.are.equal(
         T(
           gettext(
-            "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
+            "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant settings -> Providers, otherwise Ask will not work."
           ),
           openai_path
         ),
