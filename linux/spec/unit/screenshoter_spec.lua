@@ -313,6 +313,7 @@ describe("ReaderScreenshot module", function()
       local orig_ss_mode = Device.screen_saver_mode
       local orig_has_kb = Device.hasKeyboard
       local orig_has_screenkb = Device.hasScreenKB
+      local orig_has_keys = Device.hasKeys
       local cur_w, cur_h = Screen:getWidth(), Screen:getHeight()
 
       local shots = {}
@@ -365,6 +366,7 @@ describe("ReaderScreenshot module", function()
         Device.screen_saver_mode = orig_ss_mode
         Device.hasKeyboard = orig_has_kb
         Device.hasScreenKB = orig_has_screenkb
+        Device.hasKeys = orig_has_keys
         UIManager:init()
       end)
 
@@ -535,15 +537,18 @@ describe("ReaderScreenshot module", function()
       assert.is_nil(shots[8]:match("ImageViewer_.*%.png$"))
       closeTracked()
 
-      -- 9. Keyboard hotplug updates UIManager:keyEvents()
+      -- 9. Keyboard hotplug updates UIManager:keyEvents() even when Device:hasKeys() stays true
+      Device.hasKeyboard = function()
+        return true
+      end
+      Device.hasKeys = function()
+        return true
+      end
+      UIManager:broadcastEvent(Event:new("PhysicalKeyboardConnected"))
       Device.hasKeyboard = function()
         return false
       end
       Device.hasScreenKB = function()
-        return false
-      end
-      local orig_has_keys = Device.hasKeys
-      Device.hasKeys = function()
         return false
       end
       UIManager:broadcastEvent(Event:new("PhysicalKeyboardDisconnected"))
@@ -553,7 +558,6 @@ describe("ReaderScreenshot module", function()
       end
       assert.is_nil(keys_after_disconnect.KeyPressShoot)
 
-      Device.hasKeys = orig_has_keys
       Device.hasKeyboard = function()
         return true
       end

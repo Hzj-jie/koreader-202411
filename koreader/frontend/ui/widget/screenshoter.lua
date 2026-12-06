@@ -56,15 +56,14 @@ function Screenshoter:getScreenshotDir()
 end
 
 function Screenshoter:onScreenshot(screenshot_name, caller_callback)
-  local ReaderUI = require("apps/reader/readerui")
+  local reader_ui = require("apps/reader/readerui").instance
   local FileManager = require("apps/filemanager/filemanager")
-  local reader_ui = ReaderUI.instance
   if not screenshot_name then
-    local file_manager = FileManager.instance
-    local prefix = reader_ui and "Reader"
-      or (file_manager and "FileManager" or self.prefix)
     screenshot_name = os.date(
-      self:getScreenshotDir() .. "/" .. prefix .. "_%Y-%m-%d_%H%M%S.png"
+      self:getScreenshotDir()
+        .. "/"
+        .. (reader_ui and "Reader" or (FileManager.instance and "FileManager" or self.prefix))
+        .. "_%Y-%m-%d_%H%M%S.png"
     )
   end
   Screen:shot(screenshot_name)
@@ -180,9 +179,12 @@ function Screenshoter:registerKeyEvents()
       { "ScreenKB", "Menu" },
     }
     -- unable to add other non-touch devices as simultaneous key presses won't work without modifiers
+  else
+    self.key_events.KeyPressShoot = nil
   end
 end
 
 Screenshoter.onPhysicalKeyboardConnected = Screenshoter.registerKeyEvents
+Screenshoter.onPhysicalKeyboardDisconnected = Screenshoter.registerKeyEvents
 
 return Screenshoter
