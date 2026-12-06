@@ -105,6 +105,7 @@ describe("gesturerange module", function()
     assert.is_false(g:match({ ges = "pinch", distance = 30 }))
     assert.is_false(g:match({ ges = "pinch", distance = 250 }))
     assert.is_true(g:match({ ges = "pinch", span = 150 }))
+    assert.is_false(g:match({ ges = "pinch" }))
   end)
 
   it("should handle direction matching", function()
@@ -116,4 +117,43 @@ describe("gesturerange module", function()
     assert.is_true(g:match({ ges = "swipe", direction = "east" }))
     assert.is_false(g:match({ ges = "swipe", direction = "west" }))
   end)
+
+  it(
+    "should not consume rate cooldown when scale or direction does not match",
+    function()
+      local g = GestureRange:new({
+        ges = "swipe",
+        scale = { 500, 1000 },
+        direction = "northeast",
+        rate = 1,
+      })
+
+      -- Non-matching direction and short distance at t = 2s must not update last_time
+      assert.is_false(g:match({
+        ges = "swipe",
+        direction = "west",
+        distance = 100,
+        time = time.s(2),
+      }))
+      assert.is_false(g:match({
+        ges = "swipe",
+        direction = "northeast",
+        distance = 100,
+        time = time.s(2.1),
+      }))
+      assert.is_true(g:match({
+        ges = "swipe",
+        direction = "northeast",
+        distance = 800,
+        time = time.s(2.2),
+      }))
+      -- Rate limit applies only after an actual match at t = 2.2s
+      assert.is_false(g:match({
+        ges = "swipe",
+        direction = "northeast",
+        distance = 800,
+        time = time.s(2.5),
+      }))
+    end
+  )
 end)
