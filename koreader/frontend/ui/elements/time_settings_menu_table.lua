@@ -204,7 +204,6 @@ local function add_sync_time()
 
   local BackgroundJobs = require("background_jobs")
   local NetworkMgr = require("ui/network/manager")
-  local time = require("ui/time")
 
   local function currentTime()
     local std_out = io.popen("date")
@@ -239,15 +238,11 @@ local function add_sync_time()
     return txt
   end
 
-  local last_sync_time = nil
-
   local function syncNTP()
     local txt
     UIManager:runWith(function()
       txt = syncNTPOnly()
     end, gettext("Synchronizing time. This may take several seconds."))
-
-    last_sync_time = time.monotonic()
 
     UIManager:show(InfoMessage:new({
       text = txt,
@@ -272,14 +267,10 @@ local function add_sync_time()
   })
 
   BackgroundJobs.insert({
-    when = "idle",
+    when = 86400,
     repeated = true,
     executable = function()
       if not G_reader_settings:isTrue("auto_sync_time") then
-        return
-      end
-
-      if last_sync_time and time.since(last_sync_time) < time.s(86400) then
         return
       end
 
@@ -290,9 +281,6 @@ local function add_sync_time()
       BackgroundJobs.insertKeyed({
         executable = "fork",
         action = syncNTPOnly,
-        callback = function()
-          last_sync_time = time.monotonic()
-        end,
       })
     end,
   })

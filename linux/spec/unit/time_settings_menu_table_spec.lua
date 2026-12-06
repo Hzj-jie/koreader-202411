@@ -193,14 +193,14 @@ describe("time_settings_menu_table module", function()
         package.loaded["ui/elements/time_settings_menu_table"] = nil
       end)
 
-      -- Case 1: non-root user (uid ~= 0) -> no sync items, no idle job
+      -- Case 1: non-root user (uid ~= 0) -> no sync items, no periodic job
       mock_uid = 1000
       inserted_jobs = {}
       package.loaded["ui/elements/time_settings_menu_table"] = nil
       local custom_menu = require("ui/elements/time_settings_menu_table")
       assert.are.equal(0, #inserted_jobs)
 
-      -- Case 2: root user with busybox ntpd -> registers idle job and exposes syncNTPOnly
+      -- Case 2: root user with busybox ntpd -> registers 24h job and exposes syncNTPOnly
       mock_uid = 0
       lfs.symlinkattributes = function(path)
         if path:match("ntpd$") then
@@ -213,10 +213,10 @@ describe("time_settings_menu_table module", function()
       package.loaded["ui/elements/time_settings_menu_table"] = nil
       custom_menu = require("ui/elements/time_settings_menu_table")
       assert.are.equal(1, #inserted_jobs)
-      assert.are.equal("idle", inserted_jobs[1].when)
+      assert.are.equal(86400, inserted_jobs[1].when)
       assert.is_true(inserted_jobs[1].repeated)
 
-      -- Case 3: root user with ntpdate (no busybox ntpd) -> registers idle job
+      -- Case 3: root user with ntpdate (no busybox ntpd) -> registers 24h job
       lfs.symlinkattributes = function()
         return nil
       end
@@ -275,11 +275,11 @@ describe("time_settings_menu_table module", function()
       return nil
     end
 
-    local registered_idle_job = nil
+    local registered_job = nil
     local syncNTPOnly = nil
     BackgroundJobs.insert = function(job)
-      if job.when == "idle" then
-        registered_idle_job = job
+      if job.when == 86400 then
+        registered_job = job
       end
     end
     BackgroundJobs.insertKeyed = function(job)
@@ -317,8 +317,8 @@ describe("time_settings_menu_table module", function()
     package.loaded["ui/elements/time_settings_menu_table"] = nil
     require("ui/elements/time_settings_menu_table")
 
-    assert.is_not_nil(registered_idle_job)
-    registered_idle_job.executable()
+    assert.is_not_nil(registered_job)
+    registered_job.executable()
     assert.is_function(syncNTPOnly)
 
     -- Failure when NTP command exits with non-zero
@@ -444,12 +444,12 @@ describe("time_settings_menu_table module", function()
       shown_widget = widget
     end
 
-    local registered_idle_job = nil
+    local registered_job = nil
     local orig_insert = BackgroundJobs.insert
     local insert_keyed_stub = stub(BackgroundJobs, "insertKeyed")
     BackgroundJobs.insert = function(job)
-      if job.when == "idle" then
-        registered_idle_job = job
+      if job.when == 86400 then
+        registered_job = job
       end
     end
 
@@ -490,12 +490,11 @@ describe("time_settings_menu_table module", function()
     assert.is_not_nil(shown_widget)
     assert.are.equal(3, shown_widget.timeout)
 
-    -- In-memory last_sync_time updated; subsequent idle check does not re-sync
-    assert.is_not_nil(registered_idle_job)
-    registered_idle_job.executable()
-    assert.stub(insert_keyed_stub).was_not_called()
+    assert.is_not_nil(registered_job)
+    assert.are.equal(86400, registered_job.when)
+    assert.is_true(registered_job.repeated)
 
-    -- Toggle auto_sync_time to false -> does not trigger sync
+    -- Toggle auto_sync_time to false -> does not trigger sync or enqueue background job
     run_with_called = false
     run_when_online_stub:clear()
     auto_item.callback()
@@ -503,292 +502,225 @@ describe("time_settings_menu_table module", function()
     assert.is_false(auto_item.checked_func())
     assert.stub(run_when_online_stub).was_not_called()
     assert.is_false(run_with_called)
+    registered_job.executable()
+    assert.stub(insert_keyed_stub).was_not_called()
   end)
 
-  it("handles idle job 24h cooldown and background fork execution", function()
-    local MockTime = require("mock_time")
-    MockTime:install()
+  it(
+    "handles 24h periodic job gating and background fork dispatch without manual cooldown",
+    function()
+      local ffi = require("ffi")
+      local BackgroundJobs = require("background_jobs")
+      local NetworkMgr = require("ui/network/manager")
+      local original_ffi_C = ffi.C
 
-    local ffi = require("ffi")
-    local BackgroundJobs = require("background_jobs")
-    local NetworkMgr = require("ui/network/manager")
-    local original_ffi_C = ffi.C
-
-    local mock_C = setmetatable({
-      getuid = function()
-        return 0
-      end,
-    }, {
-      __index = original_ffi_C,
-    })
-
-    local mock_ffi = setmetatable({
-      C = mock_C,
-    }, {
-      __index = ffi,
-    })
-
-    package.loaded["ffi"] = mock_ffi
-
-    local exec_stub = stub(os, "execute", function(cmd)
-      if cmd == "command -v ntpdate >/dev/null" then
-        return 0
-      end
-      return 0
-    end)
-
-    local registered_idle_job = nil
-    local orig_insert = BackgroundJobs.insert
-    BackgroundJobs.insert = function(job)
-      if job.when == "idle" then
-        registered_idle_job = job
-      end
-    end
-
-    local insert_stub = stub(BackgroundJobs, "insertKeyed")
-    stub(NetworkMgr, "isOnline").returns(true)
-
-    G_reader_settings:delete("auto_sync_time")
-
-    finally(function()
-      MockTime:uninstall()
-      package.loaded["ffi"] = ffi
-      exec_stub:revert()
-      insert_stub:revert()
-      NetworkMgr.isOnline:revert()
-      BackgroundJobs.insert = orig_insert
-      G_reader_settings:delete("auto_sync_time")
-      package.loaded["ui/elements/time_settings_menu_table"] = nil
-    end)
-
-    package.loaded["ui/elements/time_settings_menu_table"] = nil
-    require("ui/elements/time_settings_menu_table")
-
-    assert.is_not_nil(registered_idle_job)
-    assert.is_function(registered_idle_job.executable)
-    local idle_fn = registered_idle_job.executable
-
-    -- 1. Does nothing if auto_sync_time is false/nil
-    idle_fn()
-    assert.stub(insert_stub).was_not_called()
-
-    -- 2. Does nothing if network is offline
-    G_reader_settings:save("auto_sync_time", true)
-    NetworkMgr.isOnline.returns(false)
-    idle_fn()
-    assert.stub(insert_stub).was_not_called()
-
-    -- 3. Enqueues fork job when conditions met (online and no previous sync)
-    NetworkMgr.isOnline.returns(true)
-    local captured_job = nil
-    insert_stub.invokes(function(job)
-      captured_job = job
-      return true
-    end)
-
-    idle_fn()
-    assert.is_not_nil(captured_job)
-    assert.are.equal("fork", captured_job.executable)
-    assert.is_function(captured_job.action)
-    assert.is_function(captured_job.callback)
-
-    -- 4. Callback records last_sync_time in memory; subsequent idle check within 24h does not re-sync
-    captured_job.callback({ result = true })
-    insert_stub:clear()
-
-    idle_fn()
-    assert.stub(insert_stub).was_not_called()
-
-    -- 5. Does nothing after 1 hour (< 86400s)
-    MockTime:increase(3600)
-    idle_fn()
-    assert.stub(insert_stub).was_not_called()
-
-    -- 6. Re-enqueues fork job after 24 hours have elapsed
-    MockTime:increase(86400 - 3600 + 1)
-    idle_fn()
-    assert.stub(insert_stub).was_called(1)
-  end)
-
-  it("enforces 24h cooldown when manual or idle NTP sync fails", function()
-    local MockTime = require("mock_time")
-    MockTime:install()
-
-    local ffi = require("ffi")
-    local BackgroundJobs = require("background_jobs")
-    local NetworkMgr = require("ui/network/manager")
-    local gettext = require("gettext")
-    local original_ffi_C = ffi.C
-
-    local mock_ffi = setmetatable({
-      C = setmetatable({
+      local mock_C = setmetatable({
         getuid = function()
           return 0
         end,
       }, {
         __index = original_ffi_C,
-      }),
-    }, {
-      __index = ffi,
-    })
+      })
 
-    package.loaded["ffi"] = mock_ffi
+      local mock_ffi = setmetatable({
+        C = mock_C,
+      }, {
+        __index = ffi,
+      })
 
-    local ntp_exit_code = 1
-    local exec_stub = stub(os, "execute", function(cmd)
-      if cmd == "command -v ntpdate >/dev/null" then
+      package.loaded["ffi"] = mock_ffi
+
+      local exec_stub = stub(os, "execute", function(cmd)
+        if cmd == "command -v ntpdate >/dev/null" then
+          return 0
+        end
         return 0
+      end)
+
+      local registered_job = nil
+      local orig_insert = BackgroundJobs.insert
+      BackgroundJobs.insert = function(job)
+        if job.when == 86400 then
+          registered_job = job
+        end
       end
-      if cmd == "ntpdate pool.ntp.org" then
-        return ntp_exit_code
-      end
-      return 0
-    end)
 
-    local run_when_online_stub = stub(
-      NetworkMgr,
-      "runWhenOnline",
-      function(self, cb)
-        cb()
-      end
-    )
-    stub(NetworkMgr, "isOnline").returns(true)
+      local insert_stub = stub(BackgroundJobs, "insertKeyed")
+      stub(NetworkMgr, "isOnline").returns(true)
 
-    local orig_runWith = UIManager.runWith
-    UIManager.runWith = function(self, func)
-      func()
-    end
-
-    local shown_widget = nil
-    local orig_show = UIManager.show
-    UIManager.show = function(self, widget)
-      shown_widget = widget
-    end
-
-    local registered_idle_job = nil
-    local orig_insert = BackgroundJobs.insert
-    BackgroundJobs.insert = function(job)
-      if job.when == "idle" then
-        registered_idle_job = job
-      end
-    end
-
-    local captured_job = nil
-    local insert_stub = stub(BackgroundJobs, "insertKeyed", function(job)
-      captured_job = job
-      return true
-    end)
-
-    G_reader_settings:delete("auto_sync_time")
-
-    finally(function()
-      MockTime:uninstall()
-      package.loaded["ffi"] = ffi
-      exec_stub:revert()
-      run_when_online_stub:revert()
-      NetworkMgr.isOnline:revert()
-      insert_stub:revert()
-      BackgroundJobs.insert = orig_insert
-      UIManager.runWith = orig_runWith
-      UIManager.show = orig_show
       G_reader_settings:delete("auto_sync_time")
+
+      finally(function()
+        package.loaded["ffi"] = ffi
+        exec_stub:revert()
+        insert_stub:revert()
+        NetworkMgr.isOnline:revert()
+        BackgroundJobs.insert = orig_insert
+        G_reader_settings:delete("auto_sync_time")
+        package.loaded["ui/elements/time_settings_menu_table"] = nil
+      end)
+
       package.loaded["ui/elements/time_settings_menu_table"] = nil
-    end)
+      require("ui/elements/time_settings_menu_table")
 
-    package.loaded["ui/elements/time_settings_menu_table"] = nil
-    local custom_menu = require("ui/elements/time_settings_menu_table")
+      assert.is_not_nil(registered_job)
+      assert.are.equal(86400, registered_job.when)
+      assert.is_true(registered_job.repeated)
+      assert.is_function(registered_job.executable)
+      local job_fn = registered_job.executable
 
-    local auto_item
-    for _, item in ipairs(custom_menu.sub_item_table) do
-      if item.text == gettext("Automatically synchronize time") then
-        auto_item = item
-        break
-      end
+      -- 1. Does nothing if auto_sync_time is false/nil
+      job_fn()
+      assert.stub(insert_stub).was_not_called()
+
+      -- 2. Does nothing if network is offline
+      G_reader_settings:save("auto_sync_time", true)
+      NetworkMgr.isOnline.returns(false)
+      job_fn()
+      assert.stub(insert_stub).was_not_called()
+
+      -- 3. Enqueues fork job without manual cooldown callback when online
+      NetworkMgr.isOnline.returns(true)
+      local captured_job = nil
+      insert_stub.invokes(function(job)
+        captured_job = job
+        return true
+      end)
+
+      job_fn()
+      assert.is_not_nil(captured_job)
+      assert.are.equal("fork", captured_job.executable)
+      assert.is_function(captured_job.action)
+      assert.is_nil(captured_job.callback)
+
+      -- 4. Scheduling interval is delegated to BackgroundRunner (when = 86400), not suppressed in executable
+      insert_stub:clear()
+      job_fn()
+      assert.stub(insert_stub).was_called(1)
     end
-    assert.is_not_nil(auto_item)
-    assert.is_not_nil(registered_idle_job)
-    local idle_fn = registered_idle_job.executable
+  )
 
-    -- Failed manual sync starts the 24h cooldown and suppresses immediate idle retry
-    ntp_exit_code = 1
-    auto_item.callback()
-    assert.are.equal(
-      gettext(
-        "Failed to retrieve time from server. Please check your network configuration."
-      ),
-      shown_widget.text
-    )
-    insert_stub:clear()
-    idle_fn()
-    assert.stub(insert_stub).was_not_called()
+  it(
+    "shows failure message when manual syncNTP fails without suppressing subsequent periodic dispatch",
+    function()
+      local ffi = require("ffi")
+      local BackgroundJobs = require("background_jobs")
+      local NetworkMgr = require("ui/network/manager")
+      local gettext = require("gettext")
+      local original_ffi_C = ffi.C
 
-    -- Retries once the 24h cooldown expires
-    MockTime:increase(86400 + 1)
-    insert_stub:clear()
-    idle_fn()
-    assert.stub(insert_stub).was_called(1)
-    assert.is_not_nil(captured_job)
+      local mock_ffi = setmetatable({
+        C = setmetatable({
+          getuid = function()
+            return 0
+          end,
+        }, {
+          __index = original_ffi_C,
+        }),
+      }, {
+        __index = ffi,
+      })
 
-    -- Failed background action result restarts the 24h cooldown
-    local action_txt = captured_job.action()
-    assert.are.equal(
-      gettext(
-        "Failed to retrieve time from server. Please check your network configuration."
-      ),
-      action_txt
-    )
-    captured_job.callback({ result = action_txt, timeout = false })
-    insert_stub:clear()
-    idle_fn()
-    assert.stub(insert_stub).was_not_called()
+      package.loaded["ffi"] = mock_ffi
 
-    -- Timed out fork result restarts the 24h cooldown
-    MockTime:increase(86400 + 1)
-    insert_stub:clear()
-    idle_fn()
-    assert.stub(insert_stub).was_called(1)
-    captured_job.callback({ result = 255, timeout = true })
-    insert_stub:clear()
-    idle_fn()
-    assert.stub(insert_stub).was_not_called()
+      local ntp_exit_code = 1
+      local exec_stub = stub(os, "execute", function(cmd)
+        if cmd == "command -v ntpdate >/dev/null" then
+          return 0
+        end
+        if cmd == "ntpdate pool.ntp.org" then
+          return ntp_exit_code
+        end
+        return 0
+      end)
 
-    -- Boolean false fork result restarts the 24h cooldown
-    MockTime:increase(86400 + 1)
-    insert_stub:clear()
-    idle_fn()
-    assert.stub(insert_stub).was_called(1)
-    captured_job.callback({ result = false, timeout = false })
-    insert_stub:clear()
-    idle_fn()
-    assert.stub(insert_stub).was_not_called()
+      local run_when_online_stub = stub(
+        NetworkMgr,
+        "runWhenOnline",
+        function(self, cb)
+          cb()
+        end
+      )
+      stub(NetworkMgr, "isOnline").returns(true)
 
-    -- Successful background sync records last_sync_time and suppresses immediate retry
-    MockTime:increase(86400 + 1)
-    insert_stub:clear()
-    idle_fn()
-    assert.stub(insert_stub).was_called(1)
-    ntp_exit_code = 0
-    action_txt = captured_job.action()
-    assert.are_not.equal(
-      gettext(
-        "Failed to retrieve time from server. Please check your network configuration."
-      ),
-      action_txt
-    )
-    assert.is_true(
-      action_txt == gettext("Time synchronized.")
-        or action_txt:find(
-            gettext("New time is %1."):gsub("%%1.*$", ""),
-            1,
-            true
-          )
-          ~= nil
-    )
-    captured_job.callback({ result = action_txt, timeout = false })
-    insert_stub:clear()
-    idle_fn()
-    assert.stub(insert_stub).was_not_called()
-  end)
+      local orig_runWith = UIManager.runWith
+      UIManager.runWith = function(self, func)
+        func()
+      end
+
+      local shown_widget = nil
+      local orig_show = UIManager.show
+      UIManager.show = function(self, widget)
+        shown_widget = widget
+      end
+
+      local registered_job = nil
+      local orig_insert = BackgroundJobs.insert
+      BackgroundJobs.insert = function(job)
+        if job.when == 86400 then
+          registered_job = job
+        end
+      end
+
+      local captured_job = nil
+      local insert_stub = stub(BackgroundJobs, "insertKeyed", function(job)
+        captured_job = job
+        return true
+      end)
+
+      G_reader_settings:delete("auto_sync_time")
+
+      finally(function()
+        package.loaded["ffi"] = ffi
+        exec_stub:revert()
+        run_when_online_stub:revert()
+        NetworkMgr.isOnline:revert()
+        insert_stub:revert()
+        BackgroundJobs.insert = orig_insert
+        UIManager.runWith = orig_runWith
+        UIManager.show = orig_show
+        G_reader_settings:delete("auto_sync_time")
+        package.loaded["ui/elements/time_settings_menu_table"] = nil
+      end)
+
+      package.loaded["ui/elements/time_settings_menu_table"] = nil
+      local custom_menu = require("ui/elements/time_settings_menu_table")
+
+      local auto_item
+      for _, item in ipairs(custom_menu.sub_item_table) do
+        if item.text == gettext("Automatically synchronize time") then
+          auto_item = item
+          break
+        end
+      end
+      assert.is_not_nil(auto_item)
+      assert.is_not_nil(registered_job)
+
+      auto_item.callback()
+      assert.are.equal(
+        gettext(
+          "Failed to retrieve time from server. Please check your network configuration."
+        ),
+        shown_widget.text
+      )
+
+      insert_stub:clear()
+      registered_job.executable()
+      assert.stub(insert_stub).was_called(1)
+      assert.is_nil(captured_job.callback)
+      ntp_exit_code = 0
+      local action_txt = captured_job.action()
+      assert.is_true(
+        action_txt == gettext("Time synchronized.")
+          or action_txt:find(
+              gettext("New time is %1."):gsub("%%1.*$", ""),
+              1,
+              true
+            )
+            ~= nil
+      )
+    end
+  )
 
   it("skips NTP time sync setup when Device:hasNetwork() is false", function()
     local ffi = require("ffi")
