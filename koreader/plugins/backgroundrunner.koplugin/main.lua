@@ -102,12 +102,17 @@ local function _clone(job)
   result.callback = job.callback
   result.catch_exception = job.catch_exception
   result.insert_time = time.monotonic()
+  result.idle_repeat = true
   return result
 end
 
 local BackgroundRunner = {
   scheduled = false,
+  _scheduled_deadline = nil,
 }
+BackgroundRunner._scheduled_task = function()
+  BackgroundRunner:_execute()
+end
 
 function BackgroundRunner:_shouldRepeat(job)
   if type(job.repeated) == "nil" then
@@ -213,7 +218,7 @@ function BackgroundRunner:_execute()
   logger.dbg("BackgroundRunner: _execute()")
   -- The BackgroundRunner always needs to be rescheduled after running an
   -- _execute.
-  self.scheduled = false
+  self:_unschedule()
   if PluginShare.stopBackgroundRunner == true then
     logger.dbg("BackgroundRunnerWidget: skip running")
     return
@@ -268,6 +273,7 @@ function BackgroundRunner:_execute()
         should_execute = (time.monotonic() - job.insert_time >= time.s(60))
       else
         should_execute = UIManager.DeviceIdling
+          and (not job.idle_repeat or time.since(job.insert_time) >= time.s(60))
       end
     end
 
@@ -289,16 +295,76 @@ function BackgroundRunner:_execute()
   self:schedule()
 end
 
-function BackgroundRunner:schedule()
+function BackgroundRunner:_unschedule()
   if self.scheduled then
+    UIManager:unschedule(self._scheduled_task)
+    self.scheduled = false
+    self._scheduled_deadline = nil
+  end
+end
+
+function BackgroundRunner:schedule()
+  if PluginShare.stopBackgroundRunner == true then
+    logger.dbg("BackgroundRunnerWidget: skip scheduling while stopped")
+    return
+  end
+
+  local now = time.monotonic()
+  local min_delay = time.huge
+
+  if CommandRunner:pending() then
+    min_delay = time.s(1)
+  else
+    if not UIManager.DeviceIdling then
+      local idle_delay = time.s(
+        G_named_settings.autodim_starttime_minutes() * 60
+      ) - UIManager:timeSinceLastUserAction()
+      min_delay = math.min(min_delay, idle_delay)
+    end
+
+    for _, job in ipairs(PluginShare.backgroundJobs) do
+      if
+        job.insert_time == nil
+        or job.when == "asap"
+        or type(job.when) == "function"
+      then
+        min_delay = time.s(1)
+        break
+      elseif type(job.when) == "number" then
+        min_delay = math.min(
+          min_delay,
+          time.s(math.max(1, job.when)) - (now - job.insert_time)
+        )
+      elseif job.when == "best-effort" then
+        min_delay = math.min(min_delay, time.s(60) - (now - job.insert_time))
+      elseif job.when == "idle" and UIManager.DeviceIdling then
+        if not job.idle_repeat then
+          min_delay = time.s(1)
+          break
+        end
+        min_delay = math.min(min_delay, time.s(60) - (now - job.insert_time))
+      end
+    end
+  end
+
+  if min_delay == time.huge then
+    self:_unschedule()
+    logger.dbg("BackgroundRunnerWidget: no pending work while idling")
+    return
+  end
+
+  local delay_s = math.max(1, math.ceil(time.to_s(min_delay)))
+  local target_deadline = now + time.s(delay_s)
+  if self.scheduled and self._scheduled_deadline <= target_deadline then
     logger.dbg("BackgroundRunnerWidget: a schedule is pending")
     return
   end
-  logger.dbg("BackgroundRunnerWidget: start running")
+
+  self:_unschedule()
+  logger.dbg("BackgroundRunnerWidget: start running in", delay_s, "s")
   self.scheduled = true
-  UIManager:scheduleIn(1, function()
-    self:_execute()
-  end)
+  self._scheduled_deadline = target_deadline
+  UIManager:scheduleIn(delay_s, self._scheduled_task)
 end
 
 function BackgroundRunner:resetInsertTime()
@@ -314,6 +380,7 @@ local BackgroundRunnerWidget = WidgetContainer:extend({
 function BackgroundRunnerWidget:onSuspend()
   logger.dbg("BackgroundRunnerWidget:onSuspend()")
   PluginShare.stopBackgroundRunner = true
+  BackgroundRunner:_unschedule()
 end
 
 function BackgroundRunnerWidget:onResume()
@@ -330,9 +397,15 @@ function BackgroundRunnerWidget:onBackgroundJobsUpdated()
   BackgroundRunner:schedule()
 end
 
+function BackgroundRunnerWidget:onDeviceBusy()
+  logger.dbg("BackgroundRunnerWidget:onDeviceBusy()")
+  BackgroundRunner:schedule()
+end
+
 function BackgroundRunnerWidget:onExitKOReader()
   logger.dbg("BackgroundRunnerWidget:onExitKOReader()")
   PluginShare.stopBackgroundRunner = true
+  BackgroundRunner:_unschedule()
   CommandRunner:cleanup()
 end
 

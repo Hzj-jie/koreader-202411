@@ -1373,7 +1373,11 @@ describe("BackgroundRunner widget tests", function()
       assert.are.equal(1, #broadcasted_events)
       assert.are.equal("DeviceIdling", broadcasted_events[1])
 
-      -- 3. While idle continues, idle job executes
+      -- 3. Repeated idle job throttles for 60s while idling before running again
+      MockTime:increase(59)
+      BackgroundRunner:_execute()
+      assert.are.equal(1, executed_count)
+      MockTime:increase(1)
       BackgroundRunner:_execute()
       assert.are.equal(2, executed_count)
       assert.is_true(UIManager.DeviceIdling)
@@ -1439,47 +1443,133 @@ describe("BackgroundRunner widget tests", function()
     end
   )
 
-  it("continues schedule when queue is empty and idling", function()
-    local BackgroundRunner = getBackgroundRunner()
-    local UIManager = require("ui/uimanager")
-    local time = require("ui/time")
+  it(
+    "pauses when queue is empty and idling and resumes on DeviceBusy",
+    function()
+      local BackgroundRunner = getBackgroundRunner()
+      local UIManager = require("ui/uimanager")
+      local time = require("ui/time")
 
-    local orig_idle = UIManager.timeSinceLastUserAction
-    local orig_device_idling = UIManager.DeviceIdling
-    local orig_val = G_reader_settings:read("autodim_starttime_minutes")
+      local runner = requireBackgroundRunner():new({
+        dimen = Device.screen:getSize(),
+      })
+      UIManager:show(runner)
 
-    local idle_seconds = 0
-    UIManager.timeSinceLastUserAction = function()
-      return time.s(idle_seconds)
-    end
+      local orig_idle = UIManager.timeSinceLastUserAction
+      local orig_device_idling = UIManager.DeviceIdling
+      local orig_val = G_reader_settings:read("autodim_starttime_minutes")
 
-    G_reader_settings:save("autodim_starttime_minutes", 5)
-
-    finally(function()
-      UIManager.timeSinceLastUserAction = orig_idle
-      UIManager.DeviceIdling = orig_device_idling
-      if orig_val ~= nil then
-        G_reader_settings:save("autodim_starttime_minutes", orig_val)
-      else
-        G_reader_settings:delete("autodim_starttime_minutes")
+      local idle_seconds = 0
+      UIManager.timeSinceLastUserAction = function()
+        return time.s(idle_seconds)
       end
+
+      G_reader_settings:save("autodim_starttime_minutes", 5)
+
+      finally(function()
+        UIManager:close(runner)
+        UIManager.timeSinceLastUserAction = orig_idle
+        UIManager.DeviceIdling = orig_device_idling
+        if orig_val ~= nil then
+          G_reader_settings:save("autodim_starttime_minutes", orig_val)
+        else
+          G_reader_settings:delete("autodim_starttime_minutes")
+        end
+        PluginShare.backgroundJobs = {}
+      end)
+
       PluginShare.backgroundJobs = {}
-    end)
+      UIManager.DeviceIdling = false
 
-    PluginShare.backgroundJobs = {}
-    UIManager.DeviceIdling = false
+      -- When not idle and empty queue, schedule() schedules for the idle threshold
+      BackgroundRunner:schedule()
+      assert.is_true(BackgroundRunner.scheduled)
 
-    -- When not idle and empty queue, schedule() schedules
-    BackgroundRunner:schedule()
-    assert.is_true(BackgroundRunner.scheduled)
+      -- Execute tick: becomes idle with empty queue -> pauses until new work or DeviceBusy
+      idle_seconds = 301
+      BackgroundRunner:_execute()
+      assert.is_true(UIManager.DeviceIdling)
+      assert.is_false(BackgroundRunner.scheduled)
 
-    -- Execute tick: becomes idle
-    idle_seconds = 301
-    BackgroundRunner:_execute()
-    assert.is_true(UIManager.DeviceIdling)
-    -- Schedule remains true even when empty queue and idling
-    assert.is_true(BackgroundRunner.scheduled)
-  end)
+      -- Waking back up via DeviceBusy restarts scheduling for the next idle window
+      idle_seconds = 0
+      UIManager:updateLastUserActionTime()
+      assert.is_false(UIManager.DeviceIdling)
+      assert.is_true(BackgroundRunner.scheduled)
+      assert.is_nil(runner:onDeviceBusy())
+    end
+  )
+
+  it(
+    "sleeps until next job deadline instead of waking every second and shortens sleep for asap jobs",
+    function()
+      local BackgroundRunner = getBackgroundRunner()
+      local orig_idle = UIManager.timeSinceLastUserAction
+      local orig_device_idling = UIManager.DeviceIdling
+      local orig_val = G_reader_settings:read("autodim_starttime_minutes")
+      local schedule_spy = spy.on(UIManager, "scheduleIn")
+
+      UIManager.timeSinceLastUserAction = function()
+        return require("ui/time").s(0)
+      end
+      G_reader_settings:save("autodim_starttime_minutes", 5)
+      UIManager.DeviceIdling = false
+
+      finally(function()
+        schedule_spy:revert()
+        UIManager.timeSinceLastUserAction = orig_idle
+        UIManager.DeviceIdling = orig_device_idling
+        if orig_val ~= nil then
+          G_reader_settings:save("autodim_starttime_minutes", orig_val)
+        else
+          G_reader_settings:delete("autodim_starttime_minutes")
+        end
+        PluginShare.backgroundJobs = {}
+      end)
+
+      local periodic_runs = 0
+      table.insert(PluginShare.backgroundJobs, {
+        when = 60,
+        repeated = true,
+        executable = function()
+          periodic_runs = periodic_runs + 1
+        end,
+      })
+
+      -- First tick stamps insert_time and schedules the full ~60s sleep.
+      BackgroundRunner:_execute()
+      local last_call = schedule_spy.calls[#schedule_spy.calls]
+      assert.is_true(last_call.vals[2] >= 59)
+
+      -- At +30s: zero wakeups / runs so far.
+      local calls_before = #schedule_spy.calls
+      MockTime:increase(30)
+      UIManager:handleInput()
+      assert.are.equal(0, periodic_runs)
+      assert.are.equal(calls_before, #schedule_spy.calls)
+
+      -- New asap job arrives while 30s remain: must shorten timer to 1s.
+      local asap_ran = false
+      table.insert(PluginShare.backgroundJobs, {
+        when = "asap",
+        executable = function()
+          asap_ran = true
+        end,
+      })
+      notifyBackgroundJobsUpdated()
+      assert.are.equal(1, schedule_spy.calls[#schedule_spy.calls].vals[2])
+
+      MockTime:increase(1)
+      UIManager:handleInput()
+      assert.is_true(asap_ran)
+      assert.are.equal(0, periodic_runs)
+
+      -- Advancing the remaining 29s triggers the 60s periodic job once.
+      MockTime:increase(29)
+      UIManager:handleInput()
+      assert.are.equal(1, periodic_runs)
+    end
+  )
 
   it("schedules queued jobs on module load without init() or notify", function()
     stopBackgroundRunner()
