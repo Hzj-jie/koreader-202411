@@ -183,12 +183,6 @@ local function readNetworkStats()
   }
 end
 
-local function formatRxTx(rx_bytes, tx_bytes)
-  return util.getFriendlySize(rx_bytes)
-    .. " / "
-    .. util.getFriendlySize(tx_bytes)
-end
-
 local SystemStat = {
   start_time = time.realtime(),
   start_monotonic_time = time.boottime_or_realtime_coarse(),
@@ -527,23 +521,21 @@ function SystemStat:appendSystemInfo()
       table.insert(active_ifaces, iface)
     end
   end
-  local boot_summary =
-    formatRxTx(self.sys_stat.network.rx_bytes, self.sys_stat.network.tx_bytes)
-  local boot_row = {
-    "  " .. gettext("Network Rx / Tx since boot"),
-    #active_ifaces > 0 and T(gettext("%1 (tap to view)"), boot_summary)
-      or boot_summary,
-  }
-  if #active_ifaces > 0 then
+  local show_interfaces
+  if #active_ifaces > 1 then
     table.sort(active_ifaces, function(a, b)
       return a.name < b.name
     end)
-    boot_row.callback = function()
+    show_interfaces = function()
       local kv_pairs = {}
       for _, iface in ipairs(active_ifaces) do
         table.insert(kv_pairs, {
-          iface.name,
-          formatRxTx(iface.rx_bytes, iface.tx_bytes),
+          T(gettext("%1 Rx"), iface.name),
+          util.getFriendlySize(iface.rx_bytes),
+        })
+        table.insert(kv_pairs, {
+          T(gettext("%1 Tx"), iface.name),
+          util.getFriendlySize(iface.tx_bytes),
         })
       end
       UIManager:show(KeyValuePage:new({
@@ -552,10 +544,27 @@ function SystemStat:appendSystemInfo()
       }))
     end
   end
-  self:put(boot_row)
   self:put({
-    "  " .. gettext("Network Rx / Tx since start"),
-    formatRxTx(self.net_session.rx_bytes, self.net_session.tx_bytes),
+    "  " .. gettext("Network"),
+    show_interfaces and T(gettext("%1 (tap to view)"), #active_ifaces)
+      or (#active_ifaces == 1 and active_ifaces[1].name or ""),
+    callback = show_interfaces,
+  })
+  self:put({
+    "    " .. gettext("Rx since boot"),
+    util.getFriendlySize(self.sys_stat.network.rx_bytes),
+  })
+  self:put({
+    "    " .. gettext("Tx since boot"),
+    util.getFriendlySize(self.sys_stat.network.tx_bytes),
+  })
+  self:put({
+    "    " .. gettext("Rx since start"),
+    util.getFriendlySize(self.net_session.rx_bytes),
+  })
+  self:put({
+    "    " .. gettext("Tx since start"),
+    util.getFriendlySize(self.net_session.tx_bytes),
   })
 end
 
