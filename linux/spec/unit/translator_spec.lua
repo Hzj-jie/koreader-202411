@@ -252,4 +252,86 @@ describe("Translator module", function()
       UIManager.show = orig_show
     end
   )
+
+  it(
+    "closes highlight_dialog via closeHighlightDialog when saving note without FixMe warnings",
+    function()
+      local Geom = require("ui/geometry")
+      local ReaderUI = require("apps/reader/readerui")
+      local ReaderHighlight = require("apps/reader/modules/readerhighlight")
+      local UIManager = require("ui/uimanager")
+      local WidgetContainer = require("ui/widget/container/widgetcontainer")
+      local gettext = require("gettext")
+      local logger = require("logger")
+
+      local orig_loadPage = Translator.loadPage
+      local orig_readerui = ReaderUI.instance
+      local warn_spy = spy.on(logger, "warn")
+      local shown_viewers = {}
+      local dialog
+
+      finally(function()
+        warn_spy:revert()
+        Translator.loadPage = orig_loadPage
+        ReaderUI.instance = orig_readerui
+        if dialog then
+          UIManager:closeIfShown(dialog)
+        end
+        for _, viewer in ipairs(shown_viewers) do
+          UIManager:closeIfShown(viewer)
+        end
+      end)
+
+      Translator.loadPage = function()
+        return { { { "Hello", "Bonjour" } }, nil, "fr" }
+      end
+
+      local function find_button(viewer, label)
+        for _, row in ipairs(viewer.buttons_table) do
+          for _, btn in ipairs(row) do
+            if btn.text == label then
+              return btn
+            end
+          end
+        end
+      end
+
+      -- Case 1: highlight_dialog is already nil when tapping "Save main translation to note".
+      local add_note = spy.new(function() end)
+      local edit_highlight = spy.new(function() end)
+      ReaderUI.instance = {
+        highlight = {
+          highlight_dialog = nil,
+          closeHighlightDialog = ReaderHighlight.closeHighlightDialog,
+          addNote = add_note,
+          editHighlight = edit_highlight,
+          clear = function() end,
+        },
+      }
+      assert.is_function(ReaderUI.instance.highlight.closeHighlightDialog)
+
+      Translator:_showTranslation("Bonjour", true, "fr", "en", true, nil)
+      local viewer1 = UIManager._window_stack[#UIManager._window_stack].widget
+      table.insert(shown_viewers, viewer1)
+      find_button(viewer1, gettext("Save main translation to note")).callback()
+      assert.spy(add_note).was_called(1)
+
+      -- Case 2: highlight_dialog is currently shown when tapping "Save all to note".
+      dialog = WidgetContainer:new({ dimen = Geom:new({ w = 20, h = 20 }) })
+      UIManager:show(dialog)
+      ReaderUI.instance.highlight.highlight_dialog = dialog
+
+      Translator:_showTranslation("Bonjour", true, "fr", "en", true, 3)
+      local viewer2 = UIManager._window_stack[#UIManager._window_stack].widget
+      table.insert(shown_viewers, viewer2)
+      find_button(viewer2, gettext("Save all to note")).callback()
+      assert.is_nil(ReaderUI.instance.highlight.highlight_dialog)
+      assert.is_false(UIManager:isWindowWidget(dialog))
+      assert.spy(edit_highlight).was_called(1)
+
+      for _, call in ipairs(warn_spy.calls) do
+        assert.is_nil(tostring(call.vals[1]):match("FixMe"))
+      end
+    end
+  )
 end)

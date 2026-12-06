@@ -2356,6 +2356,33 @@ describe("Readerhighlight module", function()
           assert.stub(show_stub).was_called()
         end
       )
+
+      it("closes highlight_dialog idempotently via closeHighlightDialog", function()
+        local highlight = readerui.highlight
+        local WidgetContainer = require("ui/widget/container/widgetcontainer")
+        local logger = require("logger")
+        local warn_spy = spy.on(logger, "warn")
+        local dlg = WidgetContainer:new({ dimen = Geom:new({ w = 20, h = 20 }) })
+        finally(function()
+          warn_spy:revert()
+          UIManager:closeIfShown(dlg)
+          highlight.highlight_dialog = nil
+        end)
+
+        assert.is_function(highlight.closeHighlightDialog)
+        UIManager:show(dlg)
+        highlight.highlight_dialog = dlg
+
+        highlight:closeHighlightDialog()
+        assert.is_nil(highlight.highlight_dialog)
+        assert.is_false(UIManager:isWindowWidget(dlg))
+
+        -- Calling again when highlight_dialog is already nil must not warn.
+        highlight:closeHighlightDialog()
+        for _, call in ipairs(warn_spy.calls) do
+          assert.is_nil(tostring(call.vals[1]):match("FixMe"))
+        end
+      end)
     end)
   end)
 end)

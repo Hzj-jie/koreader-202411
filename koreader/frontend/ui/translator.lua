@@ -665,8 +665,7 @@ function Translator:_showTranslation(
           text = gettext("Save main translation to note"),
           callback = function()
             UIManager:close(textviewer)
-            UIManager:close(ui.highlight.highlight_dialog)
-            ui.highlight.highlight_dialog = nil
+            ui.highlight:closeHighlightDialog()
             if index then
               ui.highlight:editHighlight(index, false, text_main)
             else
@@ -678,8 +677,7 @@ function Translator:_showTranslation(
           text = gettext("Save all to note"),
           callback = function()
             UIManager:close(textviewer)
-            UIManager:close(ui.highlight.highlight_dialog)
-            ui.highlight.highlight_dialog = nil
+            ui.highlight:closeHighlightDialog()
             if index then
               ui.highlight:editHighlight(index, false, text_all)
             else

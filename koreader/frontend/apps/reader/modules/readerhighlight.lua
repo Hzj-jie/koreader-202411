@@ -2474,7 +2474,7 @@ function ReaderHighlight:lookupWikipedia()
   end
 end
 
-function ReaderHighlight:_closeHighlightDialog()
+function ReaderHighlight:closeHighlightDialog()
   if self.highlight_dialog == nil then
     return
   end
@@ -2487,7 +2487,7 @@ end
 function ReaderHighlight:onHighlightSearch()
   logger.dbg("search highlight")
   -- First, if our dialog is still shown, close it.
-  self:_closeHighlightDialog()
+  self:closeHighlightDialog()
   self:highlightFromHoldPos()
   if self.selected_text then
     local text =
@@ -2902,7 +2902,7 @@ function ReaderHighlight:onSaveSettings()
 end
 
 function ReaderHighlight:onExit()
-  self:_closeHighlightDialog()
+  self:closeHighlightDialog()
   -- clear highlighted text
   self:clear()
 end
