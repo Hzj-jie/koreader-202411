@@ -76,12 +76,36 @@ describe("InfoMessage", function()
     end)
 
     it("should support hiding icon", function()
+      local logger = require("logger")
+      local orig_warn = logger.warn
+      local fixme_warnings = {}
+      finally(function()
+        logger.warn = orig_warn
+      end)
+      logger.warn = function(...)
+        local msg_str = table.concat({ ... })
+        if msg_str:find("FixMe", 1, true) then
+          table.insert(fixme_warnings, msg_str)
+        end
+        return orig_warn(...)
+      end
+
       local msg = InfoMessage:new({
         text = "No icon message",
         show_icon = false,
       })
-
       assert.is_false(msg.show_icon)
+      assert.are.equal(1, #msg.movable[1][1])
+      assert.are.same({}, fixme_warnings)
+
+      local sized = InfoMessage:new({
+        text = "No icon fixed width",
+        show_icon = false,
+        width = 300,
+      })
+      assert.are.equal(300, sized.movable[1][1][1].width)
+      assert.is_true(sized.movable[1]:getSize().h > 0)
+      assert.are.same({}, fixme_warnings)
     end)
 
     it("should support custom image widget", function()

@@ -39,7 +39,6 @@ local ScrollTextWidget = require("ui/widget/scrolltextwidget")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local UIManager = require("ui/uimanager")
-local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local Input = Device.input
 local Screen = Device.screen
 
@@ -113,18 +112,14 @@ function InfoMessage:init()
         alpha = self.alpha == nil and true or self.alpha, -- default to true
       })
     end
-  else
-    image_widget = WidgetContainer:new()
   end
 
   local text_width
   if self.width == nil then
     text_width = math.floor(Screen:getWidth() * MAX_SCREEN_RATIO)
   else
-    text_width = self.width - image_widget:getSize().w
-    if text_width < 0 then
-      text_width = 0
-    end
+    text_width =
+      math.max(0, self.width - (image_widget and image_widget:getSize().w or 0))
   end
 
   local text_widget
@@ -154,12 +149,13 @@ function InfoMessage:init()
   local frame = FrameContainer:new({
     background = Blitbuffer.COLOR_WHITE,
     radius = Size.radius.window,
-    HorizontalGroup:new({
+    image_widget and HorizontalGroup:new({
       align = "center",
       image_widget,
-      HorizontalSpan:new({
-        width = (self.show_icon and Size.span.horizontal_default or 0),
-      }),
+      HorizontalSpan:new({ width = Size.span.horizontal_default }),
+      text_widget,
+    }) or HorizontalGroup:new({
+      align = "center",
       text_widget,
     }),
   })
