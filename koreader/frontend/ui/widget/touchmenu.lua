@@ -1334,13 +1334,11 @@ function TouchMenu:onShowMenuSearch()
         self:openMenu(found_menu_items[i][3], animate)
       end
       local function item_callback(i)
-        local confirm_box
-        confirm_box = ConfirmBox:new({
+        self:showWidget(ConfirmBox:new({
           text = found_menu_items[i][4],
           icon = found_menu_items[i][2],
           ok_text = gettext("Open"),
           ok_callback = function()
-            UIManager:close(confirm_box)
             open_menu(i)
           end,
           other_buttons = {
@@ -1348,14 +1346,12 @@ function TouchMenu:onShowMenuSearch()
               {
                 text = gettext("Walk me there"),
                 callback = function()
-                  UIManager:close(confirm_box)
                   open_menu(i, true)
                 end,
               },
             },
           },
-        })
-        self:showWidget(confirm_box)
+        }))
       end
 
       local result_items = {}

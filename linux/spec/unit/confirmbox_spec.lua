@@ -331,4 +331,105 @@ describe("ConfirmBox multiple instances", function()
       assert.is_false(UIManager:isWindowWidget(inner))
     end
   )
+
+  it(
+    "closes ConfirmBox before running ok, cancel, other_buttons, and onExit callbacks",
+    function()
+      local logger = require("logger")
+      local warn_spy = spy.on(logger, "warn")
+      finally(function()
+        warn_spy:revert()
+      end)
+
+      local function assert_closed_before(trigger_name, opts, trigger_fn, expect_open)
+        local shown_inside
+        local orig_cb = opts[trigger_name]
+        opts[trigger_name] = function(...)
+          shown_inside = UIManager:isWindowWidget(opts._box)
+          if orig_cb then
+            orig_cb(...)
+          end
+        end
+        local box = ConfirmBox:new(opts)
+        opts._box = box
+        table.insert(open_boxes, box)
+        UIManager:show(box)
+        trigger_fn(box)
+        assert.is_equal(expect_open, shown_inside)
+        assert.is_equal(expect_open, UIManager:isWindowWidget(box))
+        if expect_open then
+          UIManager:close(box)
+        end
+      end
+
+      assert_closed_before("ok_callback", { text = "ok" }, function(box)
+        box[1][1][1][1][3].buttons[1][2].callback()
+      end, false)
+
+      assert_closed_before("cancel_callback", { text = "cancel" }, function(box)
+        box[1][1][1][1][3].buttons[1][1].callback()
+      end, false)
+
+      local extra_cb = spy.new(function() end)
+      local box_extra = ConfirmBox:new({
+        text = "extra",
+        other_buttons = {
+          {
+            {
+              text = "Extra",
+              callback = function()
+                assert.is_false(
+                  UIManager:isWindowWidget(open_boxes[#open_boxes])
+                )
+                extra_cb()
+              end,
+            },
+          },
+        },
+      })
+      table.insert(open_boxes, box_extra)
+      UIManager:show(box_extra)
+      box_extra[1][1][1][1][3].buttons[2][1].callback()
+      assert.spy(extra_cb).was_called(1)
+      assert.is_false(UIManager:isWindowWidget(box_extra))
+
+      assert_closed_before("cancel_callback", { text = "exit" }, function(box)
+        box:onExit()
+      end, false)
+
+      -- keep_dialog_open preserves window across ok and other_buttons callbacks
+      assert_closed_before("ok_callback", {
+        text = "keep ok",
+        keep_dialog_open = true,
+      }, function(box)
+        box[1][1][1][1][3].buttons[1][2].callback()
+      end, true)
+
+      local keep_extra = ConfirmBox:new({
+        text = "keep extra",
+        keep_dialog_open = true,
+        other_buttons = {
+          {
+            {
+              text = "Keep Extra",
+              callback = function()
+                assert.is_true(
+                  UIManager:isWindowWidget(open_boxes[#open_boxes])
+                )
+              end,
+            },
+          },
+        },
+      })
+      table.insert(open_boxes, keep_extra)
+      UIManager:show(keep_extra)
+      keep_extra[1][1][1][1][3].buttons[2][1].callback()
+      assert.is_true(UIManager:isWindowWidget(keep_extra))
+      UIManager:close(keep_extra)
+
+      for _, call in ipairs(warn_spy.calls) do
+        assert.is_nil(tostring(call.vals[1]):match("FixMe"))
+      end
+    end
+  )
 end)

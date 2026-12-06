@@ -725,4 +725,88 @@ describe("TouchMenu", function()
       assert.is_true(rawget(menu, "_shown_widgets")[shown[2]])
     end
   )
+
+  it(
+    "selects search results via ConfirmBox in onShowMenuSearch without FixMe double-close",
+    function()
+      local Geom = require("ui/geometry")
+      local gettext = require("gettext")
+      local logger = require("logger")
+      local UIManager = require("ui/uimanager")
+      local Screen = require("device").screen
+      local warn_spy = spy.on(logger, "warn")
+      local shown_widgets = {}
+      local menu
+
+      finally(function()
+        warn_spy:revert()
+        for i = #shown_widgets, 1, -1 do
+          UIManager:closeIfShown(shown_widgets[i])
+        end
+        if menu then
+          UIManager:closeIfShown(menu)
+        end
+        G_reader_settings:delete("menu_search_string")
+      end)
+
+      menu = TouchMenu:new({
+        width = Screen:getWidth(),
+        tab_item_table = {
+          {
+            text = "Tab 1",
+            icon = "dummy",
+            {
+              text = "Sample Search Target",
+              info = "Found in Tab 1",
+              callback = function() end,
+            },
+          },
+        },
+      })
+      menu.dimen = Geom:new({ w = Screen:getWidth(), h = Screen:getHeight() })
+      menu.openMenu = spy.new(function() end)
+
+      for _, action_label in ipairs({
+        gettext("Open"),
+        gettext("Walk me there"),
+      }) do
+        menu:onShowMenuSearch()
+        local search_dialog
+        for idx = #UIManager._window_stack, 1, -1 do
+          local w = UIManager._window_stack[idx].widget
+          if w.title == gettext("Search menu entry") then
+            search_dialog = w
+            break
+          end
+        end
+        assert.is_not_nil(search_dialog)
+        table.insert(shown_widgets, search_dialog)
+        search_dialog:setInputText("sample search")
+        search_dialog.buttons[1][2].callback()
+
+        local results_container = menu.results_menu_container
+        table.insert(shown_widgets, results_container)
+        results_container[1].item_table[1].callback()
+
+        local confirm_box = UIManager._window_stack[#UIManager._window_stack].widget
+        table.insert(shown_widgets, confirm_box)
+        local triggered
+        for _, row in ipairs(confirm_box[1][1][1][1][3].buttons) do
+          for _, btn in ipairs(row) do
+            if btn.text == action_label then
+              triggered = true
+              btn.callback()
+            end
+          end
+        end
+        assert.is_true(triggered)
+        assert.is_false(UIManager:isWindowWidget(confirm_box))
+      end
+
+      assert.spy(menu.openMenu).was_called(2)
+      for _, call in ipairs(warn_spy.calls) do
+        assert.is_nil(tostring(call.vals[1]):match("FixMe"))
+      end
+    end
+  )
 end)

@@ -175,9 +175,7 @@ function Trapper:info(text, fast_refresh)
       UIManager:show(abort_box)
       -- no need to forceRePaint, UIManager will do it when we yield()
       go_on = coroutine.yield() -- abort_box ok/cancel from their coroutine.resume()
-      UIManager:close(abort_box)
       if not go_on then
-        UIManager:close(self.current_widget)
         UIManager:forceRepaint()
         self.current_widget = nil
         return false
@@ -298,6 +296,7 @@ function Trapper:confirm(text, cancel_text, ok_text)
   UIManager:show(self.current_widget)
   -- no need to forceRePaint, UIManager will do it when we yield()
   local ret = coroutine.yield() -- wait for ConfirmBox callback
+  self.current_widget = nil
   logger.dbg("ConfirmBox answers", ret)
   return ret
 end

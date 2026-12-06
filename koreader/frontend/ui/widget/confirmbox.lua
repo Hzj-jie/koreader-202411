@@ -111,18 +111,17 @@ function ConfirmBox:init()
       {
         text = self.cancel_text,
         callback = function()
-          self.cancel_callback()
           UIManager:close(self)
+          self.cancel_callback()
         end,
       },
       {
         text = self.ok_text,
         callback = function()
-          self.ok_callback()
-          if self.keep_dialog_open then
-            return
+          if not self.keep_dialog_open then
+            UIManager:close(self)
           end
-          UIManager:close(self)
+          self.ok_callback()
         end,
       },
     },
@@ -139,13 +138,12 @@ function ConfirmBox:init()
         table.insert(row, {
           text = button.text,
           callback = function()
+            if not self.keep_dialog_open then
+              UIManager:close(self)
+            end
             if button.callback then
               button.callback()
             end
-            if self.keep_dialog_open then
-              return
-            end
-            UIManager:close(self)
           end,
         })
       end
@@ -254,9 +252,9 @@ function ConfirmBox:onClose()
 end
 
 function ConfirmBox:onExit()
+  UIManager:close(self)
   -- Call cancel_callback, parent may expect a choice
   self.cancel_callback()
-  UIManager:close(self)
   return true
 end
 

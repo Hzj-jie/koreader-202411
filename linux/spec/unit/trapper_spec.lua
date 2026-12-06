@@ -327,15 +327,16 @@ describe("Trapper module", function()
         assert.is_not_nil(scheduled_cb)
 
         -- Dismiss the first InfoMessage
-        first_widget.dismiss_callback()
+        first_widget:onTapClose()
+        first_widget:onClose()
 
         assert.is_not_nil(abort_box)
         assert.are.equal("Custom Pause", abort_box.text)
         assert.are.equal("Custom Abort", abort_box.ok_text)
         assert.are.equal("Custom Continue", abort_box.cancel_text)
 
-        -- Tap ok_callback (Abort)
-        abort_box.ok_callback()
+        -- Tap OK button (Abort)
+        abort_box[1][1][1][1][3].buttons[1][2].callback()
 
         assert.is_false(res2)
         local closed_abort = false
@@ -508,10 +509,16 @@ describe("Trapper module", function()
 
     it("should handle dismissal in dismissablePopen", function()
       local orig_scheduleIn = UIManager.scheduleIn
+      local orig_show = UIManager.show
+      finally(function()
+        UIManager.scheduleIn = orig_scheduleIn
+        UIManager.show = orig_show
+        Trapper:clear()
+        Trapper:reset()
+      end)
 
       Trapper:wrap(function()
         local test_widget
-        local orig_show = UIManager.show
         UIManager.show = function(_, widget)
           test_widget = widget
         end
@@ -526,10 +533,7 @@ describe("Trapper module", function()
           Trapper:dismissablePopen("sleep 5; echo 'done'", "Dismiss me")
         assert.is_false(ok)
         assert.is_nil(output)
-        UIManager.show = orig_show
       end)
-
-      UIManager.scheduleIn = orig_scheduleIn
     end)
 
     it(
@@ -1076,6 +1080,67 @@ describe("Trapper confirmation, pause, and popen edge cases", function()
 
         assert.is_true(ok)
         assert.is_nil(res)
+      end
+    )
+
+    it(
+      "aborts info and runs sequential Trapper:confirm dialogs with real UIManager without FixMe warnings",
+      function()
+        local warn_spy = spy.on(require("logger"), "warn")
+        local orig_scheduleIn = UIManager.scheduleIn
+        local scheduled_cb
+        local info_current_after_abort = "unset"
+        local confirm_current_after_first = "unset"
+        finally(function()
+          warn_spy:revert()
+          UIManager.scheduleIn = orig_scheduleIn
+          Trapper:clear()
+          Trapper:reset()
+          UIManager:quit()
+        end)
+
+        UIManager.scheduleIn = function(_, _, cb)
+          scheduled_cb = cb
+        end
+
+        Trapper:reset()
+        Trapper.current_widget = nil
+
+        local info_res, confirm1_res, confirm2_res
+        Trapper:wrap(function()
+          Trapper:info("Initial task")
+          info_res = Trapper:info("Long task")
+          info_current_after_abort = Trapper.current_widget
+          confirm1_res = Trapper:confirm("Proceed first?", "No", "Yes")
+          confirm_current_after_first = Trapper.current_widget
+          confirm2_res = Trapper:confirm("Proceed second?", "No", "Yes")
+        end)
+
+        assert.is_not_nil(scheduled_cb)
+        -- Dismiss InfoMessage cleanly via onTapClose then abort via real abort ConfirmBox button.
+        local info_widget =
+          UIManager._window_stack[#UIManager._window_stack].widget
+        info_widget:onTapClose()
+        local abort_box =
+          UIManager._window_stack[#UIManager._window_stack].widget
+        abort_box[1][1][1][1][3].buttons[1][2].callback()
+        assert.is_false(info_res)
+        assert.is_nil(info_current_after_abort)
+
+        -- Tap Yes on first ConfirmBox, then Yes on second ConfirmBox.
+        local box1 = UIManager._window_stack[#UIManager._window_stack].widget
+        box1[1][1][1][1][3].buttons[1][2].callback()
+        assert.is_true(confirm1_res)
+        assert.is_nil(confirm_current_after_first)
+
+        local box2 = UIManager._window_stack[#UIManager._window_stack].widget
+        box2[1][1][1][1][3].buttons[1][2].callback()
+        assert.is_true(confirm2_res)
+        assert.is_nil(Trapper.current_widget)
+
+        for _, call in ipairs(warn_spy.calls) do
+          assert.is_nil(tostring(call.vals[1]):match("FixMe"))
+        end
       end
     )
   end)
