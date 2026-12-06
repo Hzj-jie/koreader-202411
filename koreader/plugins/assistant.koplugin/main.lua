@@ -450,7 +450,7 @@ function Assistant:addToMainMenu(menu_items)
     }
   end
   menu_items.ai_assistant = {
-    text = gettext("AI Assistant"),
+    text = gettext("AI Assistant settings"),
     sub_item_table_func = function()
       return self:buildMenuItems()
     end,

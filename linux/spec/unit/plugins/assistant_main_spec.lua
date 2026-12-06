@@ -208,7 +208,10 @@ describe("assistant.koplugin main and registration", function()
       plugin:addToMainMenu(menu_items)
       assert.is_nil(menu_items.ai_assistant_ask_book)
       assert.is_table(menu_items.ai_assistant)
-      assert.are.equal(gettext("AI Assistant"), menu_items.ai_assistant.text)
+      assert.are.equal(
+        gettext("AI Assistant settings"),
+        menu_items.ai_assistant.text
+      )
       assert.is_nil(package.loaded["plugins/assistant.koplugin/settings"])
 
       local sub = menu_items.ai_assistant.sub_item_table_func()

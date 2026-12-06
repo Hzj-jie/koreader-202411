@@ -267,7 +267,7 @@ describe("menu_order modules", function()
             sub_item_table = { { text = "W1" }, { text = "W2" } },
           },
           ai_assistant = {
-            text = "AI Assistant",
+            text = "AI Assistant settings",
             sub_item_table = { { text = "A1" }, { text = "A2" } },
           },
         }
