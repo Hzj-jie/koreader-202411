@@ -1495,6 +1495,7 @@ describe("BookInfo", function()
   describe("moveBookMetadata", function()
     local instance
     local mock_file_chooser
+    local mock_menu
     local scan_files = {}
     local dir_attributes = {}
 
@@ -1509,11 +1510,14 @@ describe("BookInfo", function()
         end),
         refreshPath = spy.new(function() end),
       }
+      mock_menu = {
+        onClose = spy.new(function() end),
+      }
       instance = BookInfo:new({
         ui = {
           file_chooser = mock_file_chooser,
+          menu = mock_menu,
         },
-        menu_container = {},
       })
 
       local real_lfs = require("libs/libkoreader-lfs")
@@ -1615,9 +1619,8 @@ describe("BookInfo", function()
 
         move_confirm.ok_callback()
 
-        assert
-          .spy(mock_uimanager.close)
-          .was_called_with(mock_uimanager, instance.menu_container)
+        assert.spy(mock_menu.onClose).was_called_with(mock_menu)
+        assert.spy(mock_uimanager.close).was_not_called()
         assert.spy(mock_docsettings.updateLocation).was_called(2)
         assert
           .spy(mock_docsettings.updateLocation)

@@ -832,7 +832,7 @@ function BookInfo:moveBookMetadata()
             .. gettext("Move book metadata to your preferred location?"),
           ok_text = gettext("Move"),
           ok_callback = function()
-            UIManager:close(self.menu_container)
+            self.ui.menu:onClose()
             for _, book in ipairs(books_to_move) do
               DocSettings.updateLocation(book, book)
             end
