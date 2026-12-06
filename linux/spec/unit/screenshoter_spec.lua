@@ -191,13 +191,14 @@ describe("ReaderScreenshot module", function()
         document = { file = "book.epub" },
         bookinfo = {
           setCustomCoverFromImage = function(_, f, img)
-            custom_cover_set = f == "book.epub" and img == "/tmp/test_shot.png"
+            custom_cover_set = f == "book.epub"
+              and img == "screenshots/test_shot.png"
           end,
         },
       }
       FileManager.instance = {
         file_chooser = {
-          path = "/tmp",
+          path = "screenshots",
           refreshPath = function()
             refresh_path_called = true
           end,
@@ -217,7 +218,7 @@ describe("ReaderScreenshot module", function()
       end)
 
       local s = UIManager:_getScreenshoter()
-      local shot_name = "/tmp/test_shot.png"
+      local shot_name = "screenshots/test_shot.png"
       local caller_called = false
       assert.is_true(s:onScreenshot(shot_name, function()
         caller_called = true
@@ -303,6 +304,7 @@ describe("ReaderScreenshot module", function()
       local InputContainer = require("ui/widget/container/inputcontainer")
       local Key = require("device/key")
       local TextViewer = require("ui/widget/textviewer")
+      local gettext = require("gettext")
       local time = require("ui/time")
 
       local orig_shot = Screen.shot
@@ -346,7 +348,7 @@ describe("ReaderScreenshot module", function()
           if
             top
             and top.title
-            and top.title:find("Screenshot saved to:", 1, true)
+            and top.title:find(gettext("Screenshot saved to:"), 1, true)
           then
             UIManager:close(top)
           else
@@ -385,7 +387,7 @@ describe("ReaderScreenshot module", function()
       }))
       assert.are.equal(0, #shots)
 
-      -- No duplicate FileManager.screenshot when FileManager is initialized
+      -- Base screen widget representing an active UI view on the stack
       local fm = InputContainer:new({
         dimen = Geom:new({ x = 0, y = 0, w = cur_w, h = cur_h }),
       })
@@ -498,11 +500,10 @@ describe("ReaderScreenshot module", function()
         time = nextTime(),
       }))
       assert.are.equal(5, #shots)
-      local new_diag = math.sqrt(cur_w ^ 2 + cur_h ^ 2)
       UIManager:userInput(Event:new("Gesture", {
         ges = "swipe",
         direction = "northeast",
-        distance = new_diag,
+        distance = math.sqrt(cur_w ^ 2 + cur_h ^ 2),
         pos = Geom:new({ x = 10, y = 10, w = 0, h = 0 }),
         time = nextTime(),
       }))
@@ -512,9 +513,8 @@ describe("ReaderScreenshot module", function()
       -- 8. ImageViewer TapDiagonal delegates to chrome-free save, while KeyPressShoot takes raw screenshot
       UIManager:show(fm)
       table.insert(opened_widgets, fm)
-      local Blitbuffer = require("ffi/blitbuffer")
       local iv = ImageViewer:new({
-        image = Blitbuffer.new(100, 100),
+        image = require("ffi/blitbuffer").new(100, 100),
         image_disposable = true,
         with_title_bar = true,
         buttons_visible = true,
@@ -528,8 +528,7 @@ describe("ReaderScreenshot module", function()
       }))
       assert.are.equal(7, #shots)
       assert.truthy(shots[7]:match("ImageViewer_.*%.png$"))
-      local dialog = UIManager:getTopmostVisibleWidget()
-      UIManager:close(dialog)
+      UIManager:close(UIManager:getTopmostVisibleWidget())
       UIManager:userInput(
         Event:new("KeyPress", Key:new("G", { Alt = true, Shift = true }))
       )

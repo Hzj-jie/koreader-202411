@@ -128,11 +128,11 @@ describe("gesturerange module", function()
         rate = 1,
       })
 
-      -- Non-matching direction and short distance at t = 2s must not update last_time
+      -- Non-matching direction (within scale) and short distance at t = 2s must not update last_time
       assert.is_false(g:match({
         ges = "swipe",
         direction = "west",
-        distance = 100,
+        distance = 800,
         time = time.s(2),
       }))
       assert.is_false(g:match({
