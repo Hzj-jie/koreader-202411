@@ -578,12 +578,11 @@ From the footnote popup, you can jump to the footnote location in the book by sw
       end,
       keep_menu_open = true,
       callback = function()
-        local spin_widget
         local get_font_size_widget
         get_font_size_widget = function(show_absolute_font_size_widget)
           local SpinWidget = require("ui/widget/spinwidget")
           if show_absolute_font_size_widget then
-            spin_widget = SpinWidget:new({
+            return SpinWidget:new({
               width = math.floor(Screen:getWidth() * 0.75),
               value = G_reader_settings:read(
                 "footnote_popup_absolute_font_size"
@@ -607,13 +606,11 @@ The footnote popup font can adjust to the font size you've set for the document,
               end,
               extra_text = gettext("Set a relative font size instead"),
               extra_callback = function()
-                UIManager:close(spin_widget)
-                spin_widget = get_font_size_widget(false)
-                self:showWidget(spin_widget)
+                self:showWidget(get_font_size_widget(false))
               end,
             })
           else
-            spin_widget = SpinWidget:new({
+            return SpinWidget:new({
               width = math.floor(Screen:getWidth() * 0.75),
               value = G_reader_settings:read(
                 "footnote_popup_relative_font_size"
@@ -637,18 +634,16 @@ The recommended value is -2.]]),
               end,
               extra_text = gettext("Set an absolute font size instead"),
               extra_callback = function()
-                UIManager:close(spin_widget)
-                spin_widget = get_font_size_widget(true)
-                self:showWidget(spin_widget)
+                self:showWidget(get_font_size_widget(true))
               end,
             })
           end
-          return spin_widget
         end
-        local show_absolute_font_size_widget =
-          G_reader_settings:has("footnote_popup_absolute_font_size")
-        spin_widget = get_font_size_widget(show_absolute_font_size_widget)
-        self:showWidget(spin_widget)
+        self:showWidget(
+          get_font_size_widget(
+            G_reader_settings:has("footnote_popup_absolute_font_size")
+          )
+        )
       end,
       help_text = gettext(
         [[

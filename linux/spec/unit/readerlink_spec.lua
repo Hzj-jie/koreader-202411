@@ -856,5 +856,90 @@ describe("ReaderLink module", function()
         assert.is_true(has_read_epub)
       end
     )
+
+    it(
+      "toggles footnote popup font size SpinWidget mode via extra button without FixMe double-close",
+      function()
+        local gettext = require("gettext")
+        local logger = require("logger")
+        local orig_abs =
+          G_reader_settings:read("footnote_popup_absolute_font_size")
+        local orig_rel =
+          G_reader_settings:read("footnote_popup_relative_font_size")
+        local warn_spy = spy.on(logger, "warn")
+        local shown_spins = {}
+
+        finally(function()
+          warn_spy:revert()
+          for _, spin in ipairs(shown_spins) do
+            UIManager:closeIfShown(spin)
+          end
+          if orig_abs == nil then
+            G_reader_settings:delete("footnote_popup_absolute_font_size")
+          else
+            G_reader_settings:save("footnote_popup_absolute_font_size", orig_abs)
+          end
+          if orig_rel == nil then
+            G_reader_settings:delete("footnote_popup_relative_font_size")
+          else
+            G_reader_settings:save("footnote_popup_relative_font_size", orig_rel)
+          end
+        end)
+
+        G_reader_settings:delete("footnote_popup_absolute_font_size")
+        local menu_items = {}
+        readerui.link:addToMainMenu(menu_items)
+
+        local font_size_item
+        local function find_item(items)
+          for _, item in ipairs(items) do
+            if item.text == gettext("Set footnote popup font size") then
+              font_size_item = item
+              return true
+            elseif item.sub_item_table and find_item(item.sub_item_table) then
+              return true
+            end
+          end
+        end
+        assert.is_true(find_item(menu_items.follow_links.sub_item_table))
+
+        local function tap_button(spin, label)
+          for _, row in ipairs(spin.vgroup[#spin.vgroup][1].buttons) do
+            for _, btn in ipairs(row) do
+              if btn.text == label then
+                btn.callback()
+                return true
+              end
+            end
+          end
+          return false
+        end
+
+        font_size_item.callback()
+        local spin1 = UIManager._window_stack[#UIManager._window_stack].widget
+        table.insert(shown_spins, spin1)
+        assert.is_true(
+          tap_button(spin1, gettext("Set an absolute font size instead"))
+        )
+        assert.is_false(UIManager:isWindowWidget(spin1))
+
+        local spin2 = UIManager._window_stack[#UIManager._window_stack].widget
+        table.insert(shown_spins, spin2)
+        assert.are_not.equal(spin1, spin2)
+        assert.is_true(
+          tap_button(spin2, gettext("Set a relative font size instead"))
+        )
+        assert.is_false(UIManager:isWindowWidget(spin2))
+
+        local spin3 = UIManager._window_stack[#UIManager._window_stack].widget
+        table.insert(shown_spins, spin3)
+        assert.are_not.equal(spin2, spin3)
+        assert.is_true(UIManager:isWindowWidget(spin3))
+
+        for _, call in ipairs(warn_spy.calls) do
+          assert.is_nil(tostring(call.vals[1]):match("FixMe"))
+        end
+      end
+    )
   end)
 end)
