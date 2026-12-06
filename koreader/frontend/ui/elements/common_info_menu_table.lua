@@ -7,6 +7,7 @@ local FfiUtil = require("ffi/util")
 local KeyValuePage = require("ui/widget/keyvaluepage")
 local Menu = require("ui/widget/menu")
 local Notification = require("ui/widget/notification")
+local Size = require("ui/size")
 local UIManager = require("ui/uimanager")
 local Version = require("version")
 local dbg = require("dbg")
@@ -188,30 +189,36 @@ common_info.about = {
     .. T(gettext("Version: %1"), Version:getShortVersion()),
   keep_menu_open = true,
   callback = function()
+    local current_rev = Version:getCurrentRevision()
+    local uncached_rev = Version:getUncachedCurrentRevision()
+    local version_mismatch = uncached_rev ~= current_rev
     UIManager:show(ConfirmBox:new({
+      width = Device.screen:getWidth() - 2 * Size.margin.default,
       text = T(
         gettext(
           "KOReader %1\n\nA document viewer for E Ink devices.\n\n"
             .. "Licensed under Affero GPL v3. All dependencies are free software.\n\n"
             .. "http://koreader.rocks"
         ),
-        BD.ltr(Version:getCurrentRevision())
+        BD.ltr(current_rev)
       ):gsub("koreader.rocks", "github.com/Hzj-jie/koreader-202411")
         .. (
-          Version:getUncachedCurrentRevision()
-              == Version:getCurrentRevision()
-            and ""
-          or "\n\n"
-            .. T(
+          version_mismatch
+            and "\n\n" .. T(
               gettext(
                 "Running version may not match source code version %1.\n"
                   .. "Please consider restarting KOReader at the ealiest convenience."
               ),
-              Version:getUncachedCurrentRevision()
+              uncached_rev
             )
+          or ""
         ),
       icon = "koreader",
-      no_ok_button = true,
+      no_ok_button = not (version_mismatch and Device:canRestart()),
+      ok_text = gettext("Restart KOReader"),
+      ok_callback = function()
+        UIManager:broadcastEvent("Restart")
+      end,
       other_buttons_first = true,
       other_buttons = {
         {
