@@ -316,6 +316,13 @@ describe("Translator module", function()
       find_button(viewer1, gettext("Save main translation to note")).callback()
       assert.spy(add_note).was_called(1)
 
+      Translator:_showTranslation("Bonjour", true, "fr", "en", true, nil)
+      local viewer1_all =
+        UIManager._window_stack[#UIManager._window_stack].widget
+      table.insert(shown_viewers, viewer1_all)
+      find_button(viewer1_all, gettext("Save all to note")).callback()
+      assert.spy(add_note).was_called(2)
+
       -- Case 2: highlight_dialog is currently shown when tapping "Save all to note".
       dialog = WidgetContainer:new({ dimen = Geom:new({ w = 20, h = 20 }) })
       UIManager:show(dialog)

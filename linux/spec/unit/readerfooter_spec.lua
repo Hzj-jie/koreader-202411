@@ -1489,7 +1489,12 @@ describe("Readerfooter module", function()
       local sample_pdf = footer_sample_pdf
       local orig_warn = logger.warn
       local fixme_warnings = {}
+      local readerui
       finally(function()
+        if readerui and readerui.document then
+          readerui:onExit()
+          readerui:onClose()
+        end
         logger.warn = orig_warn
       end)
       logger.warn = function(...)
@@ -1500,7 +1505,7 @@ describe("Readerfooter module", function()
         return orig_warn(...)
       end
 
-      local readerui = ReaderUI:new({
+      readerui = ReaderUI:new({
         dimen = Screen:getSize(),
         document = DocumentRegistry:openDocument(sample_pdf),
       })
@@ -1511,6 +1516,7 @@ describe("Readerfooter module", function()
       local orig_positioner = footer.footer_positioner
       footer.settings.disable_progress_bar = true
       footer:refreshFooter()
+      assert.is_not_nil(footer.footer_content.dimen)
       UIManager:forceRepaint()
       local mini_height = footer:getHeight()
 
@@ -1519,6 +1525,7 @@ describe("Readerfooter module", function()
       footer.settings.disable_progress_bar = false
       footer.settings.progress_bar_position = "above"
       footer:refreshFooter()
+      assert.is_not_nil(footer.footer_content.dimen)
       UIManager:forceRepaint()
 
       assert.are.equal(orig_content, footer.footer_content)
@@ -1538,6 +1545,7 @@ describe("Readerfooter module", function()
 
       readerui:onExit()
       readerui:onClose()
+      readerui = nil
       assert.are.same({}, fixme_warnings)
     end
   )

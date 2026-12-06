@@ -1353,11 +1353,20 @@ describe("InputDialog widget", function()
       dialog:button("keyboard").callback()
       assert.is_falsy(dialog:isKeyboardVisible())
       assert.are.equal("↑⌨", dialog:button("keyboard").text)
+      assert.is_nil(UIManager._dirty[dialog:button("keyboard")])
+      UIManager:forceRepaint()
 
       dialog:button("keyboard").callback()
-      UIManager:forceRepaint()
       assert.is_true(dialog:isKeyboardVisible())
       assert.are.equal("↓⌨", dialog:button("keyboard").text)
+      assert.is_nil(UIManager._dirty[dialog:button("keyboard")])
+      UIManager:forceRepaint()
+
+      dialog:button("keyboard").callback()
+      assert.is_falsy(dialog:isKeyboardVisible())
+      assert.are.equal("↑⌨", dialog:button("keyboard").text)
+      assert.is_nil(UIManager._dirty[dialog:button("keyboard")])
+      UIManager:forceRepaint()
 
       for _, call in ipairs(warn_spy.calls) do
         assert.is_nil(tostring(call.vals[1]):match("FixMe"))
