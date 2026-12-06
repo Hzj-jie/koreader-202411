@@ -81,6 +81,54 @@ describe("ConfirmBox", function()
       assert.are.equal(1, #btn_table.buttons[1])
       assert.are.equal(box.cancel_text, btn_table.buttons[1][1].text)
     end)
+
+    it(
+      "supports optional width while preserving default width when nil",
+      function()
+        local Font = require("ui/font")
+        local Size = require("ui/size")
+        local Screen = Device.screen
+
+        local default_box = ConfirmBox:new({
+          text = "Default width",
+        })
+        assert.are.equal(
+          math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 2 / 3),
+          default_box:getAddedWidgetAvailableWidth()
+        )
+
+        local custom_w = Screen:getWidth() - 2 * Size.margin.default
+        local wide_box = ConfirmBox:new({
+          text = "Wide dialog message",
+          width = custom_w + 0.8,
+        })
+        assert.are.equal(
+          math.floor(custom_w + 0.8),
+          wide_box.movable[1]:getSize().w
+        )
+        assert.is_true(
+          wide_box:getAddedWidgetAvailableWidth()
+            > default_box:getAddedWidgetAvailableWidth()
+        )
+
+        -- Re-init when shrinking oversized text height preserves caller width.
+        local tall_box = ConfirmBox:new({
+          text = string.rep("Long repeated line.\n", 80),
+          width = custom_w,
+        })
+        assert.is_true(
+          tall_box.face.orig_size < Font:getFace("infofont").orig_size
+        )
+        assert.are.equal(math.floor(custom_w), tall_box.movable[1]:getSize().w)
+
+        assert.has_error(function()
+          ConfirmBox:new({
+            text = "Too narrow",
+            width = 10,
+          })
+        end)
+      end
+    )
   end)
 
   describe("button callbacks and other_buttons", function()
