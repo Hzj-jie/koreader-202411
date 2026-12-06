@@ -46,7 +46,7 @@ local menu = {
           end,
           callback = function()
             G_reader_settings:save("duration_format", "classic")
-            UIManager:broadcastEvent("UpdateFooter")
+            UIManager:broadcastEvent("TimeFormatChanged")
           end,
         },
         {
@@ -62,7 +62,7 @@ local menu = {
           end,
           callback = function()
             G_reader_settings:save("duration_format", "modern")
-            UIManager:broadcastEvent("UpdateFooter")
+            UIManager:broadcastEvent("TimeFormatChanged")
           end,
         },
         {
@@ -78,7 +78,7 @@ local menu = {
           end,
           callback = function()
             G_reader_settings:save("duration_format", "letters")
-            UIManager:broadcastEvent("UpdateFooter")
+            UIManager:broadcastEvent("TimeFormatChanged")
           end,
         },
       },

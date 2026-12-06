@@ -1504,7 +1504,7 @@ function ReaderFooter:addToMainMenu(menu_items)
               end
               self.settings.order = self.mode_index
               self:_updateFooterTextGenerator()
-              self:onUpdateFooter()
+              self:_updateFooter()
               UIManager:setDirty(nil, "ui")
             end,
           })
@@ -2030,7 +2030,7 @@ function ReaderFooter:addAdditionalFooterContent(content_func)
     end
   end
   table.insert(self.additional_footer_content, content_func)
-  self:onUpdateFooter()
+  self:_updateFooter()
   return true
 end
 
@@ -2038,7 +2038,7 @@ function ReaderFooter:removeAdditionalFooterContent(content_func)
   for i, v in ipairs(self.additional_footer_content) do
     if v == content_func then
       table.remove(self.additional_footer_content, i)
-      self:onUpdateFooter()
+      self:_updateFooter()
       return true
     end
   end
@@ -2218,15 +2218,20 @@ function ReaderFooter:_repaint()
   end
 end
 
--- Use of this event should be very cautious, ReaderFooter should listen to
--- other events and call this function itself.
-function ReaderFooter:onUpdateFooter()
+function ReaderFooter:_updateFooter()
   if not self.ui.view.footer_visible then
+    self._force_update = nil
     self:_repaint()
     return
   end
   self:_updateFooterPage()
   self:_updateFooterPos()
+end
+
+function ReaderFooter:_forceUpdateFooter()
+  self._force_update = true
+  self:_updateFooter()
+  self._force_update = nil
 end
 
 function ReaderFooter:_isPageMode()
@@ -2307,7 +2312,22 @@ function ReaderFooter:__updateFooterText()
       text = text == "" and value or value .. self:genSeparator() .. text
     end
   end
-  self.footer_text:setText(text)
+
+  if
+    not self.footer_text:setText(text)
+    and not self._force_update
+    and not self.visibility_change
+    and self.progress_bar.percentage == self._last_percentage
+    and self.progress_bar.initial_percentage == self._last_initial_percentage
+    and self._saved_screen_width == self._last_screen_width
+  then
+    return
+  end
+  self._force_update = nil
+
+  self._last_percentage = self.progress_bar.percentage
+  self._last_initial_percentage = self.progress_bar.initial_percentage
+  self._last_screen_width = self._saved_screen_width
 
   if self.settings.disable_progress_bar then
     if self.has_no_mode or text == "" then
@@ -2385,17 +2405,17 @@ end
 -- and will then emit a "TocReset" after the new ToC is made.
 function ReaderFooter:onTocReset()
   self:setTocMarkers(true)
-  self:onUpdateFooter()
+  self:_forceUpdateFooter()
 end
 
-function ReaderFooter:onTimesChange_1M()
-  if self.settings.time then
-    self:onUpdateFooter()
-  end
-end
-ReaderFooter.onFrontlightStateChanged = ReaderFooter.onUpdateFooter
-ReaderFooter.onCharging = ReaderFooter.onUpdateFooter
-ReaderFooter.onNotCharging = ReaderFooter.onUpdateFooter
+ReaderFooter.onTimesChange_1M = ReaderFooter._updateFooter
+ReaderFooter.onFrontlightStateChanged = ReaderFooter._updateFooter
+ReaderFooter.onCharging = ReaderFooter._updateFooter
+ReaderFooter.onNotCharging = ReaderFooter._updateFooter
+ReaderFooter.onNetworkStateChanged = ReaderFooter._updateFooter
+ReaderFooter.onAnnotationsModified = ReaderFooter._updateFooter
+ReaderFooter.onStatisticsStateChanged = ReaderFooter._updateFooter
+ReaderFooter.onFullRefresh = ReaderFooter._forceUpdateFooter
 
 function ReaderFooter:onPageUpdate(pageno)
   local toc_markers_update = false
@@ -2414,9 +2434,11 @@ function ReaderFooter:onPageUpdate(pageno)
   self.pages = self.ui.document:getPageCount()
   if toc_markers_update then
     self:setTocMarkers(true)
+    self._force_update = true
   end
   self.ui.doc_settings:save("doc_pages", self.pages) -- for Book information
   self:_updateFooterPage()
+  self._force_update = nil
 end
 
 function ReaderFooter:onPosUpdate(pos, pageno)
@@ -2450,7 +2472,7 @@ function ReaderFooter:onReaderReady()
   self:resetLayout(self.settings.progress_margin) -- set widget dimen
   self:setTocMarkers()
   self._updateFooterText = self.__updateFooterText
-  self:onUpdateFooter()
+  self:_forceUpdateFooter()
 end
 
 function ReaderFooter:_applyFooterMode()
@@ -2512,7 +2534,7 @@ function ReaderFooter:TapFooter(ges)
       local percentage = (pos.x - dimen.x) / dimen.w
       UIManager:broadcastEvent(Event:new("GotoPercentage", percentage))
     end
-    self:onUpdateFooter()
+    self:_updateFooter()
     return true
   end
   if self.settings.lock_tap then
@@ -2548,7 +2570,7 @@ function ReaderFooter:onToggleFooterMode()
   end
   self:_applyFooterMode()
   G_reader_settings:save("reader_footer_mode", self.mode)
-  self:onUpdateFooter()
+  self:_updateFooter()
   return true
 end
 
@@ -2617,7 +2639,7 @@ end
 function ReaderFooter:refreshFooter()
   self:updateFooterContainer()
   self:resetLayout(true)
-  self:onUpdateFooter()
+  self:_forceUpdateFooter()
   if self.ui.document.provider == "crengine" then
     -- This will ultimately trigger an UpdatePos, hence a ReaderUI repaint.
     UIManager:broadcastEvent(
@@ -2647,7 +2669,7 @@ function ReaderFooter:onResume()
   end
 
   -- Maybe perform a footer repaint on resume if it was visible.
-  self:onUpdateFooter()
+  self:_forceUpdateFooter()
 end
 
 function ReaderFooter:onOutOfScreenSaver()
@@ -2657,20 +2679,14 @@ function ReaderFooter:onOutOfScreenSaver()
 
   self._delayed_screensaver = nil
   -- Maybe perform a footer repaint on resume if it was visible.
-  self:onUpdateFooter()
-end
-
-function ReaderFooter:onNetworkStateChanged()
-  if self.settings.wifi_status then
-    self:onUpdateFooter()
-  end
+  self:_forceUpdateFooter()
 end
 
 function ReaderFooter:onSwapPageTurnButtons()
   if self.settings.page_turning_inverted then
     -- We may receive the event *before* DeviceListener, so delay this to make sure it had a chance to actually swap the settings.
     -- Also delay it further to avoid screwing with TouchMenu highlights...
-    UIManager:scheduleIn(0.5, self.onUpdateFooter, self)
+    UIManager:scheduleIn(0.5, self._updateFooter, self)
   end
 end
 ReaderFooter.onToggleReadingOrder = ReaderFooter.onSwapPageTurnButtons
@@ -2701,7 +2717,7 @@ function ReaderFooter:onBookMetadataChanged(prop_updated)
       or prop_updated.metadata_key_updated == "authors"
     )
   then
-    self:onUpdateFooter()
+    self:_updateFooter()
   end
 end
 
