@@ -223,3 +223,55 @@ describe("MultiConfirmBox", function()
     )
   end)
 end)
+
+describe("MultiConfirmBox real UIManager close-before-callback", function()
+  local MultiConfirmBox
+  local UIManager
+
+  setup(function()
+    require("commonrequire")
+    MultiConfirmBox = require("ui/widget/multiconfirmbox")
+    UIManager = require("ui/uimanager")
+  end)
+
+  it(
+    "closes itself via UIManager before invoking cancel, choice1, and choice2 callbacks",
+    function()
+      local logger = require("logger")
+      local warn_spy = spy.on(logger, "warn")
+      local open_boxes = {}
+      finally(function()
+        warn_spy:revert()
+        for _, box in ipairs(open_boxes) do
+          UIManager:closeIfShown(box)
+        end
+      end)
+
+      local function assert_closes_before(cb_key, col)
+        local is_shown_inside
+        local box
+        local cb_called = spy.new(function()
+          is_shown_inside = UIManager:isWindowWidget(box)
+        end)
+        box = MultiConfirmBox:new({
+          text = "Question",
+          [cb_key] = cb_called,
+        })
+        table.insert(open_boxes, box)
+        UIManager:show(box)
+        box[1][1][1][1][3].buttons[1][col].callback()
+        assert.spy(cb_called).was_called(1)
+        assert.is_false(is_shown_inside)
+        assert.is_false(UIManager:isWindowWidget(box))
+      end
+
+      assert_closes_before("cancel_callback", 1)
+      assert_closes_before("choice1_callback", 2)
+      assert_closes_before("choice2_callback", 3)
+
+      for _, call in ipairs(warn_spy.calls) do
+        assert.is_nil(tostring(call.vals[1]):match("FixMe"))
+      end
+    end
+  )
+end)

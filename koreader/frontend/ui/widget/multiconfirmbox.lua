@@ -97,8 +97,8 @@ function MultiConfirmBox:init()
         {
           text = self.cancel_text,
           callback = function()
-            self.cancel_callback()
             UIManager:close(self)
+            self.cancel_callback()
           end,
         },
         {
@@ -106,8 +106,8 @@ function MultiConfirmBox:init()
           text_func = self.choice1_text_func,
           enabled = self.choice1_enabled,
           callback = function()
-            self.choice1_callback()
             UIManager:close(self)
+            self.choice1_callback()
           end,
         },
         {
@@ -115,8 +115,8 @@ function MultiConfirmBox:init()
           text_func = self.choice2_text_func,
           enabled = self.choice2_enabled,
           callback = function()
-            self.choice2_callback()
             UIManager:close(self)
+            self.choice2_callback()
           end,
         },
       },

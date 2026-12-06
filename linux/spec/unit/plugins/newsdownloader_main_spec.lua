@@ -1446,4 +1446,70 @@ describe("NewsDownloader main plugin module", function()
       end
     end
   )
+
+  it(
+    "toggles boolean feed attributes via MultiConfirmBox without FixMe double-close",
+    function()
+      local FeedView = require("plugins/newsdownloader.koplugin/feed_view")
+      local FFIUtil = require("ffi/util")
+      local logger = require("logger")
+      local tmp_dir = os.tmpname()
+      os.remove(tmp_dir)
+      require("libs/libkoreader-lfs").mkdir(tmp_dir)
+
+      local warn_spy = spy.on(logger, "warn")
+      local shown_boxes = {}
+      local inst
+      finally(function()
+        warn_spy:revert()
+        for _, box in ipairs(shown_boxes) do
+          UIManager:closeIfShown(box)
+        end
+        if inst and inst.kv then
+          UIManager:closeIfShown(inst.kv)
+        end
+        FFIUtil.purgeDir(tmp_dir)
+      end)
+
+      inst = NewsDownloader:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+        path = "plugins/newsdownloader.koplugin",
+        download_dir = tmp_dir .. "/",
+        feed_config_path = tmp_dir .. "/feed_config.lua",
+      })
+      inst.initialized = true
+      inst:saveConfig({
+        {
+          [1] = "https://example.com/rss",
+          limit = 5,
+          download_full_article = false,
+          include_images = false,
+          enable_filter = false,
+          filter_element = "",
+        },
+      })
+
+      inst:editFeedAttribute(1, FeedView.DOWNLOAD_FULL_ARTICLE, false)
+      local box_yes = UIManager._window_stack[#UIManager._window_stack].widget
+      table.insert(shown_boxes, box_yes)
+      box_yes[1][1][1][1][3].buttons[1][2].callback()
+      assert.is_false(UIManager:isWindowWidget(box_yes))
+      assert.is_true(
+        dofile(inst.feed_config_path)[1].download_full_article
+      )
+      UIManager:closeIfShown(inst.kv)
+      inst.kv = nil
+
+      inst:editFeedAttribute(1, FeedView.INCLUDE_IMAGES, true)
+      local box_no = UIManager._window_stack[#UIManager._window_stack].widget
+      table.insert(shown_boxes, box_no)
+      box_no[1][1][1][1][3].buttons[1][3].callback()
+      assert.is_false(UIManager:isWindowWidget(box_no))
+      assert.is_false(dofile(inst.feed_config_path)[1].include_images)
+
+      for _, call in ipairs(warn_spy.calls) do
+        assert.is_nil(tostring(call.vals[1]):match("FixMe"))
+      end
+    end
+  )
 end)

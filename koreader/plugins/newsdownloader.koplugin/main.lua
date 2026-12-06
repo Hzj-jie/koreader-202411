@@ -1014,21 +1014,17 @@ function NewsDownloader:editFeedAttribute(id, key, value)
       text = gettext("Enable CSS filter?")
     end
 
-    local multi_box
-    multi_box = MultiConfirmBox:new({
+    UIManager:show(MultiConfirmBox:new({
       text = text,
       choice1_text = gettext("Yes"),
       choice1_callback = function()
-        UIManager:close(multi_box)
         self:updateFeedConfig(id, key, true)
       end,
       choice2_text = gettext("No"),
       choice2_callback = function()
-        UIManager:close(multi_box)
         self:updateFeedConfig(id, key, false)
       end,
-    })
-    UIManager:show(multi_box)
+    }))
   end
 end
 
