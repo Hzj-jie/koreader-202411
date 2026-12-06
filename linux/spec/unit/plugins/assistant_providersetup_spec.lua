@@ -319,7 +319,7 @@ describe("assistant.koplugin provider setup", function()
         )
         local expected_missing = T(
           gettext(
-            "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
+            "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant settings -> Providers, otherwise Ask will not work."
           ),
           Settings.getKeyFilePath("OpenAI")
         )

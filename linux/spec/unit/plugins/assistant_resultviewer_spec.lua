@@ -618,7 +618,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         assert.are.equal(
           T(
             gettext(
-              "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant -> Providers, otherwise Ask will not work."
+              "API key file not found or empty: %1\n\nPlease create this file with your API key or enter the key in AI Assistant settings -> Providers, otherwise Ask will not work."
             ),
             Settings.getKeyFilePath("Claude")
           ),
@@ -1086,7 +1086,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
   )
 
   it(
-    "opens book-mode ResultViewer from ReaderUI AI Assistant menu and auto-sends first book prompt with doc_props and current TOC hierarchy",
+    "opens book-mode ResultViewer from ReaderUI top Search menu entry and auto-sends first book prompt with doc_props and current TOC hierarchy",
     function()
       local orig_run = NetworkMgr.runWhenOnline
       local orig_send = Request.send
@@ -1135,15 +1135,16 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         local plugin = Assistant:new({ ui = readerui })
         local menu_items = {}
         plugin:addToMainMenu(menu_items)
-        local sub = menu_items.ai_assistant.sub_item_table_func()
+        assert.is_table(menu_items.ai_assistant_ask_book)
+        assert.is_true(menu_items.ai_assistant_ask_book.enabled_func())
         assert.are.equal(
           T(gettext("Ask %1 about this book"), "Claude"),
-          sub[1].text
+          menu_items.ai_assistant_ask_book.text_func()
         )
-        assert.is_true(sub[1].separator)
-        assert.are.equal(gettext("Providers"), sub[2].text)
+        local sub = menu_items.ai_assistant.sub_item_table_func()
+        assert.are.equal(gettext("Providers"), sub[1].text)
 
-        sub[1].callback()
+        menu_items.ai_assistant_ask_book.callback()
         local viewer = top_titled_widget()
         assert.are.equal("Claude (claude-sonnet-4-5)", viewer.title)
         assert.are.equal("book", viewer.conversation.mode)
@@ -1184,7 +1185,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         s:setBookPrompts({})
         s:flush()
         plugin._settings = nil
-        sub[1].callback()
+        menu_items.ai_assistant_ask_book.callback()
         local empty_viewer = top_titled_widget()
         assert.are.equal(1, #sent_reqs)
         assert.is_false(empty_viewer.in_flight)
@@ -1212,12 +1213,11 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         local plugin = Assistant:new({ ui = djvu_ui })
         local menu_items = {}
         plugin:addToMainMenu(menu_items)
-        local sub = menu_items.ai_assistant.sub_item_table_func()
         assert.are.equal(
           T(gettext("Ask %1 about this book"), "Claude"),
-          sub[1].text
+          menu_items.ai_assistant_ask_book.text_func()
         )
-        sub[1].callback()
+        menu_items.ai_assistant_ask_book.callback()
         local viewer = top_titled_widget()
         assert.are.equal("book", viewer.conversation.mode)
         assert.is_true(viewer.in_flight)
@@ -1253,7 +1253,7 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
         local plugin = Assistant:new({ ui = leaves_ui })
         local menu_items = {}
         plugin:addToMainMenu(menu_items)
-        menu_items.ai_assistant.sub_item_table_func()[1].callback()
+        menu_items.ai_assistant_ask_book.callback()
         local viewer = top_titled_widget()
         assert.is_true(viewer.in_flight)
         assert.are.equal(3, #sent_reqs)
