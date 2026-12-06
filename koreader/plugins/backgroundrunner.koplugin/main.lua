@@ -362,12 +362,6 @@ function BackgroundRunner:schedule()
   UIManager:scheduleIn(delay_s, self._scheduled_task)
 end
 
-function BackgroundRunner:resetInsertTime()
-  for _, job in ipairs(PluginShare.backgroundJobs) do
-    job.insert_time = nil
-  end
-end
-
 local BackgroundRunnerWidget = WidgetContainer:extend({
   name = "backgroundrunner",
 })
@@ -380,9 +374,6 @@ end
 
 function BackgroundRunnerWidget:onResume()
   logger.dbg("BackgroundRunnerWidget:onResume()")
-  -- Avoid jobs being executed right after resume, treat all the jobs as freshly
-  -- inserted.
-  BackgroundRunner:resetInsertTime()
   PluginShare.stopBackgroundRunner = false
   BackgroundRunner:schedule()
 end
