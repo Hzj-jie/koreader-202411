@@ -424,43 +424,101 @@ describe("systemstat", function()
         spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
       assert.is_not_nil(key_value_page)
 
+      local net_section = "  " .. gettext("Network")
       local section = ""
       local values = {}
+      local sections = {}
       for _, pair in ipairs(key_value_page.kv_pairs) do
-        if pair[2] == "" then
+        if pair[2] == "" and pair[1] ~= net_section then
           section = pair[1]
+          table.insert(sections, section)
         else
           values[section .. "::" .. pair[1]] = pair[2]
+          if pair[1] == net_section then
+            section = net_section
+            table.insert(sections, section)
+          end
         end
       end
 
       local sys_info = gettext("System information")
+      local cpu_section = "  " .. gettext("CPU")
+      local mem_section = "  " .. gettext("Memory (MB)")
+      assert.are.same({
+        gettext("Counters"),
+        gettext("Process"),
+        gettext("Storage information"),
+        sys_info,
+        cpu_section,
+        mem_section,
+        net_section,
+      }, sections)
+
       assert.are.equal(
         4,
         values[sys_info .. "::" .. gettext("  Number of processes")]
       )
+      assert.is_not_nil(values[sys_info .. "::" .. "  " .. gettext("Up time")])
+      assert.is_not_nil(
+        values[sys_info .. "::" .. "  " .. gettext("Time spent awake")]
+      )
+      assert.is_not_nil(
+        values[sys_info .. "::" .. "  " .. gettext("Time in suspend")]
+      )
       assert.are.equal(
         2,
-        values[sys_info .. "::" .. "  " .. gettext("Number of processors")]
+        values[cpu_section .. "::" .. "    " .. gettext("Number of processors")]
+      )
+      assert.are.equal(
+        "0.01",
+        values[cpu_section .. "::" .. "    " .. gettext("Total ticks (million)")]
+      )
+      assert.are.equal(
+        "0.01",
+        values[cpu_section .. "::" .. "    " .. gettext("Idle ticks (million)")]
       )
       assert.are.equal(
         "25.00%",
-        values[sys_info .. "::" .. "  " .. gettext("1-min system workload")]
+        values[cpu_section .. "::" .. "    " .. gettext("1-min system workload")]
       )
       assert.are.equal(
         "50.00%",
-        values[sys_info .. "::" .. "  " .. gettext("5-min system workload")]
+        values[cpu_section .. "::" .. "    " .. gettext("5-min system workload")]
       )
       assert.are.equal(
         "75.00%",
-        values[sys_info .. "::" .. "  " .. gettext("15-min system workload")]
+        values[cpu_section .. "::" .. "    " .. gettext(
+          "15-min system workload"
+        )]
       )
-      assert.is_nil(values[sys_info .. "::" .. gettext("  Processor usage %")])
-      assert.is_nil(
-        values[sys_info .. "::" .. "  " .. gettext("5 minutes usage %")]
+      assert.are.equal(
+        "28.57",
+        values[cpu_section .. "::" .. "    " .. gettext("Usage % during awake")]
+      )
+      assert.are.equal(
+        "1.00",
+        values[cpu_section .. "::" .. "    " .. gettext("Usage % since boot")]
       )
       assert.is_nil(
-        values[sys_info .. "::" .. "  " .. gettext("15 minutes usage %")]
+        values[cpu_section .. "::" .. "    " .. gettext("Processor usage %")]
+      )
+      assert.is_nil(
+        values[cpu_section .. "::" .. "    " .. gettext("5 minutes usage %")]
+      )
+      assert.is_nil(
+        values[cpu_section .. "::" .. "    " .. gettext("15 minutes usage %")]
+      )
+      assert.are.equal(
+        "512.00",
+        values[mem_section .. "::" .. "    " .. gettext("Total")]
+      )
+      assert.are.equal(
+        "128.00",
+        values[mem_section .. "::" .. "    " .. gettext("Free")]
+      )
+      assert.are.equal(
+        "256.00",
+        values[mem_section .. "::" .. "    " .. gettext("Available")]
       )
       assert.are.equal(
         350,
@@ -677,16 +735,20 @@ describe("systemstat", function()
     local function findKvPairsBySection(kv_pairs)
       local gettext = require("gettext")
       local net_section = "  " .. gettext("Network")
+      local top_section = ""
       local section = ""
       local rows = {}
       for _, pair in ipairs(kv_pairs) do
-        if pair[2] == "" and pair[1] ~= net_section then
+        if pair[1] == net_section then
+          rows[top_section .. "::" .. pair[1]] = pair
+          section = net_section
+        elseif pair[2] == "" then
+          if not pair[1]:match("^  ") then
+            top_section = pair[1]
+          end
           section = pair[1]
         elseif pair[1] then
           rows[section .. "::" .. pair[1]] = pair
-          if pair[1] == net_section then
-            section = net_section
-          end
         end
       end
       return rows
@@ -822,7 +884,7 @@ describe("systemstat", function()
         local in_sys_info = false
         local net_header_idx
         for idx, pair in ipairs(kv_pairs) do
-          if pair[2] == "" and pair[1] ~= net_section then
+          if pair[2] == "" and not pair[1]:match("^  ") then
             in_sys_info = pair[1] == sys_info
           elseif in_sys_info and pair[1] == net_section then
             net_header_idx = idx

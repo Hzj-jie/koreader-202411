@@ -457,44 +457,48 @@ function SystemStat:appendSystemInfo()
         .. "%)",
     })
   end
-  self:put({ "  " .. gettext("Number of processors"), self.sys_stat.cpu.count })
+  self:put({ "  " .. gettext("CPU"), "" })
+  self:put({
+    "    " .. gettext("Number of processors"),
+    self.sys_stat.cpu.count,
+  })
   -- @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
   self:put({
-    gettext("  Total ticks (million)"),
+    "    " .. gettext("Total ticks (million)"),
     string.format("%.2f", self.sys_stat.cpu.total * (1 / 1000000)),
   })
   -- @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
   self:put({
-    gettext("  Idle ticks (million)"),
+    "    " .. gettext("Idle ticks (million)"),
     string.format("%.2f", self.sys_stat.cpu.idle * (1 / 1000000)),
   })
   if #self.sys_stat.cpu.average > 0 then
     self:put({
-      "  " .. gettext("1-min system workload"),
+      "    " .. gettext("1-min system workload"),
       string.format("%.2f%%", self.sys_stat.cpu.average[1] * 100),
     })
   end
   if #self.sys_stat.cpu.average > 1 then
     self:put({
-      "  " .. gettext("5-min system workload"),
+      "    " .. gettext("5-min system workload"),
       string.format("%.2f%%", self.sys_stat.cpu.average[2] * 100),
     })
   end
   if #self.sys_stat.cpu.average > 2 then
     self:put({
-      "  " .. gettext("15-min system workload"),
+      "    " .. gettext("15-min system workload"),
       string.format("%.2f%%", self.sys_stat.cpu.average[3] * 100),
     })
   end
   self:put({
-    "  " .. gettext("Usage % during awake"),
+    "    " .. gettext("Usage % during awake"),
     string.format(
       "%.2f",
       (1 - self.sys_stat.cpu.idle / self.sys_stat.cpu.total) * 100
     ),
   })
   self:put({
-    "  " .. gettext("Usage % since boot"),
+    "    " .. gettext("Usage % since boot"),
     string.format(
       "%.2f",
       (1 - self.sys_stat.cpu.idle / self.sys_stat.cpu.total)
@@ -503,16 +507,17 @@ function SystemStat:appendSystemInfo()
         / self.sys_stat.uptime.sec
     ),
   })
+  self:put({ "  " .. gettext("Memory (MB)"), "" })
   self:put({
-    gettext("  Total memory (MB)"),
+    "    " .. gettext("Total"),
     string.format("%.2f", self.sys_stat.memory.total / 1024),
   })
   self:put({
-    gettext("  Free memory (MB)"),
+    "    " .. gettext("Free"),
     string.format("%.2f", self.sys_stat.memory.free / 1024),
   })
   self:put({
-    gettext("  Available memory (MB)"),
+    "    " .. gettext("Available"),
     string.format("%.2f", self.sys_stat.memory.available / 1024),
   })
   local active_ifaces = {}
