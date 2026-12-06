@@ -672,4 +672,328 @@ describe("systemstat", function()
       gettext("  Processor usage %")
     )
   end)
+
+  describe("network statistics", function()
+    local function findKvPairsBySection(kv_pairs)
+      local section = ""
+      local rows = {}
+      for _, pair in ipairs(kv_pairs) do
+        if pair[2] == "" then
+          section = pair[1]
+        elseif pair[1] then
+          rows[section .. "::" .. pair[1]] = pair
+        end
+      end
+      return rows
+    end
+
+    local function installProcMocks(netdev_provider)
+      local lfs = require("libs/libkoreader-lfs")
+      local orig_io_open = io.open
+      local orig_io_popen = io.popen
+      local orig_lfs_dir = lfs.dir
+
+      local static_files = {
+        ["/proc/stat"] = table.concat({
+          "cpu  1000 100 300 5000 200 50 350 0 0 0",
+          "cpu0 500 50 150 2500 100 25 175 0 0 0",
+          "intr 12345",
+        }, "\n"),
+        ["/proc/meminfo"] = table.concat({
+          "MemTotal:        524288 kB",
+          "MemFree:         131072 kB",
+          "MemAvailable:    262144 kB",
+        }, "\n"),
+        ["/proc/loadavg"] = "0.25 0.50 0.75 1/120 1234",
+        ["/proc/uptime"] = "1000.00 800.00",
+        ["/proc/self/stat"] = "4242 (luajit) R 1 4242 4242 0 -1 4194304 100 0 0 0 200 100 30 20 20 0 4 0 12345 10485760 2560",
+      }
+
+      local counts = { opened = 0, closed = 0 }
+      local function makeMockHandle(content, on_close)
+        local f = io.tmpfile()
+        f:write(content)
+        f:seek("set")
+        if not on_close then
+          return f
+        end
+        return {
+          read = function(_, fmt)
+            return f:read(fmt)
+          end,
+          lines = function()
+            return f:lines()
+          end,
+          close = function()
+            on_close()
+            return f:close()
+          end,
+        }
+      end
+
+      io.open = function(path, mode)
+        if path == "/proc/net/dev" then
+          counts.opened = counts.opened + 1
+          return makeMockHandle(netdev_provider(), function()
+            counts.closed = counts.closed + 1
+          end)
+        end
+        if static_files[path] then
+          return makeMockHandle(static_files[path])
+        end
+        return orig_io_open(path, mode)
+      end
+
+      io.popen = function(cmd)
+        if cmd:match("^df %-h") then
+          return makeMockHandle("")
+        end
+        error("Unexpected io.popen call: " .. tostring(cmd))
+      end
+
+      lfs.dir = function(path)
+        if path == "/proc" then
+          local entries = { ".", "..", "self", "4242" }
+          local idx = 0
+          return function()
+            idx = idx + 1
+            return entries[idx]
+          end,
+            nil
+        end
+        return orig_lfs_dir(path)
+      end
+
+      return counts,
+        function()
+          io.open = orig_io_open
+          io.popen = orig_io_popen
+          lfs.dir = orig_lfs_dir
+        end
+    end
+
+    local NETDEV_HEADER = table.concat({
+      "Inter-|   Receive                                                |  Transmit",
+      " face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed",
+    }, "\n")
+
+    it(
+      "shows system network stats since boot with interface breakdown and excludes loopback",
+      function()
+        local ffiUtil = require("ffi/util")
+        local gettext = require("gettext")
+        local util = require("util")
+        local T = ffiUtil.template
+
+        local netdev_content = NETDEV_HEADER
+          .. "\n"
+          .. table.concat({
+            "    lo: 5000000000 1000 0 0 0 0 0 0 5000000000 1000 0 0 0 0 0 0",
+            "wlan0:1234567890   100 0 0 0 0 0 0 2500000   200 0 0 0 0 0 0",
+            "  eth0:\t500000\t10\t0\t0\t0\t0\t0\t0\t100000\t5\t0\t0\t0\t0\t0\t0",
+            "docker0: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+          }, "\n")
+        local counts, restore = installProcMocks(function()
+          return netdev_content
+        end)
+        finally(restore)
+
+        local fresh_widget_cls = dofile("plugins/systemstat.koplugin/main.lua")
+        assert.are.equal(1, counts.opened)
+        assert.are.equal(1, counts.closed)
+
+        local widget = fresh_widget_cls:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+        widget:onShowSysStatistics()
+        assert.are.equal(2, counts.opened)
+        assert.are.equal(2, counts.closed)
+
+        local page = spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
+        local rows = findKvPairsBySection(page.kv_pairs)
+        local sys_info = gettext("System information")
+
+        local boot_row = rows[sys_info .. "::" .. "  " .. gettext(
+          "Network Rx / Tx since boot"
+        )]
+        assert.is_not_nil(boot_row)
+        local expected_boot = util.getFriendlySize(1234567890 + 500000)
+          .. " / "
+          .. util.getFriendlySize(2500000 + 100000)
+        assert.are.equal(
+          T(gettext("%1 (tap to view)"), expected_boot),
+          boot_row[2]
+        )
+        assert.is_function(boot_row.callback)
+
+        local start_row = rows[sys_info .. "::" .. "  " .. gettext(
+          "Network Rx / Tx since start"
+        )]
+        assert.is_not_nil(start_row)
+        assert.are.equal(
+          util.getFriendlySize(0) .. " / " .. util.getFriendlySize(0),
+          start_row[2]
+        )
+
+        local call_count = #spy_uimanager_show.calls
+        boot_row.callback()
+        assert.are.equal(call_count + 1, #spy_uimanager_show.calls)
+        local iface_page =
+          spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
+        assert.are.equal(gettext("Network interfaces"), iface_page.title)
+        assert.are.same({
+          {
+            "eth0",
+            util.getFriendlySize(500000) .. " / " .. util.getFriendlySize(
+              100000
+            ),
+          },
+          {
+            "wlan0",
+            util.getFriendlySize(1234567890) .. " / " .. util.getFriendlySize(
+              2500000
+            ),
+          },
+        }, iface_page.kv_pairs)
+      end
+    )
+
+    it(
+      "omits tap-to-view breakdown when all non-loopback interfaces have zero traffic",
+      function()
+        local gettext = require("gettext")
+        local util = require("util")
+
+        local netdev_content = NETDEV_HEADER
+          .. "\n"
+          .. table.concat({
+            "    lo: 9999999 50 0 0 0 0 0 0 9999999 50 0 0 0 0 0 0",
+            " wlan0: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+          }, "\n")
+        local _, restore = installProcMocks(function()
+          return netdev_content
+        end)
+        finally(restore)
+
+        local fresh_widget_cls = dofile("plugins/systemstat.koplugin/main.lua")
+        fresh_widget_cls
+          :new({
+            ui = { menu = { registerToMainMenu = function() end } },
+          })
+          :onShowSysStatistics()
+
+        local page = spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
+        local rows = findKvPairsBySection(page.kv_pairs)
+        local boot_row =
+          rows[gettext("System information") .. "::" .. "  " .. gettext(
+            "Network Rx / Tx since boot"
+          )]
+        assert.is_not_nil(boot_row)
+        assert.are.equal(
+          util.getFriendlySize(0) .. " / " .. util.getFriendlySize(0),
+          boot_row[2]
+        )
+        assert.is_nil(boot_row.callback)
+      end
+    )
+
+    it(
+      "accumulates session network delta across Kobo rmmod/insmod, suspend/resume, and wraps",
+      function()
+        local Event = require("ui/event")
+        local ffiUtil = require("ffi/util")
+        local gettext = require("gettext")
+        local util = require("util")
+        local T = ffiUtil.template
+
+        local netdev_content = NETDEV_HEADER
+          .. "\n"
+          .. table.concat({
+            "    lo: 1000 10 0 0 0 0 0 0 1000 10 0 0 0 0 0 0",
+            " wlan0: 1000 10 0 0 0 0 0 0 200 5 0 0 0 0 0 0",
+          }, "\n")
+        local _, restore = installProcMocks(function()
+          return netdev_content
+        end)
+        finally(restore)
+
+        local fresh_widget_cls = dofile("plugins/systemstat.koplugin/main.lua")
+        local widget = fresh_widget_cls:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+
+        -- Pre-rmmod traffic captured on NetworkDisconnecting (+3000 RX / +500 TX).
+        netdev_content = NETDEV_HEADER
+          .. "\n"
+          .. table.concat({
+            "    lo: 50000 20 0 0 0 0 0 0 50000 20 0 0 0 0 0 0",
+            " wlan0: 4000 30 0 0 0 0 0 0 700 15 0 0 0 0 0 0",
+          }, "\n")
+        assert.is_true(widget:handleEvent(Event:new("NetworkDisconnecting")))
+
+        -- Kobo rmmod removes wlan0; NetworkDisconnected clears its stale baseline.
+        netdev_content = NETDEV_HEADER
+          .. "\n"
+          .. "    lo: 60000 25 0 0 0 0 0 0 60000 25 0 0 0 0 0 0"
+        assert.is_true(widget:handleEvent(Event:new("NetworkDisconnected")))
+
+        -- insmod reloads wlan0 at 0 and transfers 6000 / 900 (exceeding old baseline 4000).
+        netdev_content = NETDEV_HEADER
+          .. "\n"
+          .. " wlan0: 6000 40 0 0 0 0 0 0 900 20 0 0 0 0 0 0"
+        widget:onShowSysStatistics()
+
+        local sys_info = gettext("System information")
+        local page1 =
+          spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
+        local rows1 = findKvPairsBySection(page1.kv_pairs)
+        assert.are.equal(
+          T(
+            gettext("%1 (tap to view)"),
+            util.getFriendlySize(6000) .. " / " .. util.getFriendlySize(900)
+          ),
+          rows1[sys_info .. "::" .. "  " .. gettext(
+            "Network Rx / Tx since boot"
+          )][2]
+        )
+        assert.are.equal(
+          util.getFriendlySize(9000) .. " / " .. util.getFriendlySize(1400),
+          rows1[sys_info .. "::" .. "  " .. gettext(
+            "Network Rx / Tx since start"
+          )][2]
+        )
+
+        -- Pre-suspend traffic (+2000 / +600 -> 11000 / 2000), then RX resets/wraps to 500 while TX climbs to 1700.
+        netdev_content = NETDEV_HEADER
+          .. "\n"
+          .. " wlan0: 8000 50 0 0 0 0 0 0 1500 30 0 0 0 0 0 0"
+        assert.is_true(widget:handleEvent(Event:new("Suspend")))
+
+        netdev_content = NETDEV_HEADER
+          .. "\n"
+          .. " wlan0: 500 5 0 0 0 0 0 0 1700 35 0 0 0 0 0 0"
+        assert.is_true(widget:handleEvent(Event:new("Resume")))
+
+        -- RX climbs past pre-suspend 8000 (proves onResume sampled at 500), while TX wraps below 1700.
+        netdev_content = NETDEV_HEADER
+          .. "\n"
+          .. " wlan0: 9500 12 0 0 0 0 0 0 400 40 0 0 0 0 0 0"
+        widget:onShowSysStatistics()
+
+        local page2 =
+          spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
+        local rows2 = findKvPairsBySection(page2.kv_pairs)
+        assert.are.equal(
+          util.getFriendlySize(20500) .. " / " .. util.getFriendlySize(2600),
+          rows2[sys_info .. "::" .. "  " .. gettext(
+            "Network Rx / Tx since start"
+          )][2]
+        )
+        assert.is_nil(widget:onNetworkDisconnecting())
+        assert.is_nil(widget:onNetworkDisconnected())
+        assert.is_nil(widget:onSuspend())
+        assert.is_nil(widget:onResume())
+      end
+    )
+  end)
 end)

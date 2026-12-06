@@ -1069,4 +1069,24 @@ function TermInputText:downLine(skip_callback)
   InputText.downLine(self)
 end
 
+function TermInputText:onKeyPress(key)
+  if not self.focused then
+    return false
+  end
+  if self.strike_callback then
+    if not key:hasModifiers() and key["Tab"] then
+      self.strike_callback("\009")
+      return true
+    end
+    if key["Ctrl"] and key:hasSingleModifier() and #key.key == 1 then
+      local char_byte = key.key:upper():byte()
+      if char_byte >= 65 and char_byte <= 95 then -- 'A'..'Z', '[', '\', ']', '^', '_' -> 0x01..0x1F
+        self.strike_callback(string.char(char_byte - 64))
+        return true
+      end
+    end
+  end
+  return InputText.onKeyPress(self, key)
+end
+
 return TermInputText
