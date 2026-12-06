@@ -254,7 +254,7 @@ function Widget:window() -- final
         "FixMe: self._window_ref ~= self:_window(), "
           .. tostring(self._window_ref)
           .. " vs "
-          .. tostring(self._window())
+          .. tostring(self:_window())
           .. " for "
           .. self:debugStr()
           .. ", _window_ref.widget "

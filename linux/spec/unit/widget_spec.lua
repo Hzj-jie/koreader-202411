@@ -173,3 +173,76 @@ describe("Widget lifecycle and auto-cleanup", function()
     end)
   end)
 end)
+
+describe("Widget:window", function()
+  setup(function()
+    require("commonrequire")
+  end)
+
+  it("logs full mismatched window via self:_window() in DEV_MODE", function()
+    local Geom = require("ui/geometry")
+    local UIManager = require("ui/uimanager")
+    local WidgetContainer = require("ui/widget/container/widgetcontainer")
+    local logger = require("logger")
+    local cache_idx, orig_cache
+    for i = 1, 20 do
+      local name, val = debug.getupvalue(Widget.window, i)
+      assert(name, "CACHE_WINDOW_REF upvalue not found")
+      if name == "CACHE_WINDOW_REF" then
+        cache_idx, orig_cache = i, val
+        break
+      end
+    end
+
+    local orig_dev_mode = G_defaults:isTrue("DEV_MODE")
+    local w = WidgetContainer:new({ dimen = Geom:new({ w = 10, h = 10 }) })
+    local container1 =
+      WidgetContainer:new({ dimen = Geom:new({ w = 10, h = 10 }), w })
+    local container2 =
+      WidgetContainer:new({ dimen = Geom:new({ w = 10, h = 10 }) })
+    local warn_spy, window_spy
+    finally(function()
+      if warn_spy then
+        warn_spy:revert()
+      end
+      if window_spy then
+        window_spy:revert()
+      end
+      UIManager:closeIfShown(container2)
+      UIManager:closeIfShown(container1)
+      debug.setupvalue(Widget.window, cache_idx, orig_cache)
+      G_defaults:save("DEV_MODE", orig_dev_mode)
+    end)
+
+    debug.setupvalue(Widget.window, cache_idx, true)
+    G_defaults:save("DEV_MODE", true)
+
+    UIManager:show(container1)
+    local win1 = w:window()
+    assert.is_not_nil(win1)
+
+    container1[1] = nil
+    container2[1] = w
+    UIManager:show(container2)
+    local win2 = w:_window()
+    assert.is_not_nil(win2)
+    assert.are_not.equal(win1, win2)
+
+    local match = require("luassert.match")
+    warn_spy = spy.on(logger, "warn")
+    window_spy = spy.on(w, "_window")
+    assert.equal(win1, w:window())
+
+    assert.spy(warn_spy).was_called(1)
+    assert.matches(
+      "^FixMe: self._window_ref ~= self:_window%(%), "
+        .. tostring(win1):gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+        .. " vs "
+        .. tostring(win2):gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"),
+      warn_spy.calls[1].vals[1]
+    )
+    assert.spy(window_spy).was_called(3)
+    assert.spy(window_spy).was_called_with(match.ref(w))
+    assert.spy(window_spy).was_not_called_with(nil)
+  end)
+end)
