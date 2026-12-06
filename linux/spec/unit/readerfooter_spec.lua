@@ -1870,4 +1870,101 @@ describe("Readerfooter module", function()
       assert.are.equal(1, repaint_calls)
     end
   )
+
+  it(
+    "broadcasts ReaderFooterVisibilityChange and repaints when re-showing footer with unchanged text",
+    function()
+      local orig_footer_settings = G_reader_settings:read("footer")
+      local orig_footer_mode = G_reader_settings:read("reader_footer_mode")
+      local isolated_pdf =
+        get_isolated_file(footer_sample_pdf, "visibility_repaint")
+      local orig_broadcast = UIManager.broadcastEvent
+      local readerui
+
+      finally(function()
+        UIManager.broadcastEvent = orig_broadcast
+        if readerui then
+          if readerui.view and readerui.view.footer then
+            UIManager:unschedule(readerui.view.footer._updateFooter)
+          end
+          if readerui.document then
+            readerui:onExit()
+            readerui:onClose()
+          end
+        end
+        if orig_footer_settings == nil then
+          G_reader_settings:delete("footer")
+        else
+          G_reader_settings:save("footer", orig_footer_settings)
+        end
+        if orig_footer_mode == nil then
+          G_reader_settings:delete("reader_footer_mode")
+        else
+          G_reader_settings:save("reader_footer_mode", orig_footer_mode)
+        end
+        cleanup_isolated_file(isolated_pdf)
+      end)
+
+      G_reader_settings:delete("reader_footer_mode")
+      G_reader_settings:delete("footer")
+
+      readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(isolated_pdf),
+      })
+
+      -- Close any startup overlays above ReaderUI so _repaint() does not bail out.
+      while true do
+        local top = UIManager:getTopmostVisibleWidget()
+        if not top or top == readerui then
+          break
+        end
+        UIManager:close(top)
+      end
+      assert.are.equal(
+        "ReaderUI",
+        (UIManager:getTopmostVisibleWidget() or {}).name
+      )
+
+      local footer = readerui.view.footer
+      footer.settings.all_at_once = true
+      footer.settings.time = false
+      footer.settings.disable_progress_bar = false
+      footer.settings.reclaim_height = false
+      footer:_updateFooterTextGenerator()
+      footer:refreshFooter()
+
+      assert.is_true(readerui.view.footer_visible)
+      assert.is_nil(footer.visibility_change)
+      local visible_h = readerui.view.visible_area.h
+      local text_before_hide = footer.footer_text.text
+
+      local vis_events = 0
+      UIManager.broadcastEvent = function(self_um, ev)
+        if ev and ev.handler == "onReaderFooterVisibilityChange" then
+          vis_events = vis_events + 1
+        end
+        return orig_broadcast(self_um, ev)
+      end
+
+      -- Hide footer on the same page.
+      UIManager._dirty[readerui.dialog] = nil
+      assert.is_true(footer:onToggleFooterMode())
+      assert.is_false(readerui.view.footer_visible)
+      assert.is_nil(footer.visibility_change)
+      assert.are.equal(1, vis_events)
+      assert.is_true(UIManager._dirty[readerui.dialog])
+      assert.is_true(readerui.view.visible_area.h > visible_h)
+
+      -- Re-show footer on the same page with unchanged text and progress.
+      UIManager._dirty[readerui.dialog] = nil
+      assert.is_true(footer:onToggleFooterMode())
+      assert.is_true(readerui.view.footer_visible)
+      assert.are.equal(text_before_hide, footer.footer_text.text)
+      assert.is_nil(footer.visibility_change)
+      assert.are.equal(2, vis_events)
+      assert.is_true(UIManager._dirty[readerui.dialog])
+      assert.are.equal(visible_h, readerui.view.visible_area.h)
+    end
+  )
 end)
