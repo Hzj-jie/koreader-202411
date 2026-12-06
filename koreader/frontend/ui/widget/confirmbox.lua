@@ -42,6 +42,7 @@ local ConfirmBox = InputContainer:extend({
   modal = true,
   keep_dialog_open = false,
   text = gettext("no text"),
+  width = nil,
   face = Font:getFace("infofont"),
   icon = "notice-question",
   ok_text = gettext("OK"),
@@ -76,8 +77,20 @@ function ConfirmBox:init()
     self.key_events.Exit = { { Device.input.group.Dismiss } }
   end
 
-  self.text_widget_width =
-    math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 2 / 3)
+  local icon_widget = IconWidget:new({
+    icon = self.icon,
+    alpha = true,
+  })
+  if self.width then
+    self.text_widget_width = math.floor(self.width)
+      - 2 * (Size.border.window + self.padding)
+      - icon_widget:getSize().w
+      - Size.span.horizontal_default
+    assert(self.text_widget_width > 0)
+  else
+    self.text_widget_width =
+      math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 2 / 3)
+  end
   local text_widget = TextBoxWidget:new({
     text = self.text,
     face = self.face,
@@ -98,10 +111,7 @@ function ConfirmBox:init()
   end
   local content = HorizontalGroup:new({
     align = "center",
-    IconWidget:new({
-      icon = self.icon,
-      alpha = true,
-    }),
+    icon_widget,
     HorizontalSpan:new({ width = Size.span.horizontal_default }),
     self.text_group,
   })

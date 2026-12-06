@@ -306,49 +306,171 @@ describe("CommonInfoMenuTable element", function()
     end)
 
     it("shows info message when revision matches source revision", function()
+      local Size = require("ui/size")
+      local gettext = require("gettext")
+      local uncached_calls = 0
       Version.getCurrentRevision = function()
         return "git-12345"
       end
       Version.getUncachedCurrentRevision = function()
+        uncached_calls = uncached_calls + 1
         return "git-12345"
       end
 
       local spy_show = stub(UIManager, "show")
+      finally(function()
+        UIManager.show:revert()
+      end)
+
       CommonInfoMenuTable.about.callback()
 
       assert.stub(spy_show).was_called(1)
       local info_msg = spy_show.calls[1].vals[2]
+      local expected_width = Device.screen:getWidth() - 2 * Size.margin.default
+      assert.are.equal(expected_width, info_msg.width)
+      assert.are.equal(expected_width, info_msg.movable[1]:getSize().w)
       assert.are.equal("koreader", info_msg.icon)
-      assert.is_nil(
-        string.find(info_msg.text, "may not match source code version")
+      assert.is_true(info_msg.no_ok_button)
+      assert.are.equal(
+        gettext("Binary versions"),
+        info_msg.other_buttons[1][1].text
       )
-
-      UIManager.show:revert()
+      assert.are.equal(1, #info_msg.movable[1][1][3].buttons[2])
+      assert.is_nil(
+        string.find(
+          info_msg.text,
+          FfiUtil.template(
+            gettext(
+              "Running version may not match source code version %1.\n"
+                .. "Please consider restarting KOReader at the ealiest convenience."
+            ),
+            "git-12345"
+          ),
+          1,
+          true
+        )
+      )
+      assert.are.equal(1, uncached_calls)
     end)
 
     it(
-      "shows restart warning when running revision does not match source revision",
+      "shows restart warning and Restart KOReader button when running revision does not match source revision",
       function()
+        local Size = require("ui/size")
+        local gettext = require("gettext")
+        local current_calls = 0
+        local uncached_calls = 0
+        Version.getCurrentRevision = function()
+          current_calls = current_calls + 1
+          return "git-12345"
+        end
+        Version.getUncachedCurrentRevision = function()
+          uncached_calls = uncached_calls + 1
+          return "git-67890"
+        end
+        Device.canRestart = function()
+          return true
+        end
+
+        local spy_show = stub(UIManager, "show")
+        local spy_broadcast = stub(UIManager, "broadcastEvent")
+        local spy_close = stub(UIManager, "close")
+        finally(function()
+          UIManager.show:revert()
+          UIManager.broadcastEvent:revert()
+          UIManager.close:revert()
+        end)
+
+        CommonInfoMenuTable.about.callback()
+
+        assert.stub(spy_show).was_called(1)
+        local info_msg = spy_show.calls[1].vals[2]
+        local expected_width = Device.screen:getWidth()
+          - 2 * Size.margin.default
+        assert.are.equal(expected_width, info_msg.width)
+        assert.are.equal(expected_width, info_msg.movable[1]:getSize().w)
+        assert.is_false(info_msg.no_ok_button)
+        assert.are.equal(gettext("Restart KOReader"), info_msg.ok_text)
+        assert.are.equal(
+          gettext("Binary versions"),
+          info_msg.other_buttons[1][1].text
+        )
+        assert.is_not_nil(
+          string.find(
+            info_msg.text,
+            FfiUtil.template(
+              gettext(
+                "Running version may not match source code version %1.\n"
+                  .. "Please consider restarting KOReader at the ealiest convenience."
+              ),
+              "git-67890"
+            ),
+            1,
+            true
+          )
+        )
+        assert.are.equal(1, current_calls)
+        assert.are.equal(1, uncached_calls)
+
+        local bottom_row = info_msg.movable[1][1][3].buttons[2]
+        assert.are.equal(2, #bottom_row)
+        assert.are.equal(gettext("Cancel"), bottom_row[1].text)
+        assert.are.equal(gettext("Restart KOReader"), bottom_row[2].text)
+
+        bottom_row[2].callback()
+        assert.stub(spy_broadcast).was_called_with(UIManager, "Restart")
+        assert.stub(spy_close).was_called_with(UIManager, info_msg)
+      end
+    )
+
+    it(
+      "omits Restart KOReader button on version mismatch when Device:canRestart is false",
+      function()
+        local Size = require("ui/size")
+        local gettext = require("gettext")
         Version.getCurrentRevision = function()
           return "git-12345"
         end
         Version.getUncachedCurrentRevision = function()
           return "git-67890"
         end
+        Device.canRestart = function()
+          return false
+        end
 
         local spy_show = stub(UIManager, "show")
+        finally(function()
+          UIManager.show:revert()
+        end)
+
         CommonInfoMenuTable.about.callback()
 
         assert.stub(spy_show).was_called(1)
         local info_msg = spy_show.calls[1].vals[2]
+        assert.are.equal(
+          Device.screen:getWidth() - 2 * Size.margin.default,
+          info_msg.width
+        )
+        assert.is_true(info_msg.no_ok_button)
+        assert.are.equal(1, #info_msg.movable[1][1][3].buttons[2])
+        assert.are.equal(
+          gettext("Cancel"),
+          info_msg.movable[1][1][3].buttons[2][1].text
+        )
         assert.is_not_nil(
           string.find(
             info_msg.text,
-            "Running version may not match source code version"
+            FfiUtil.template(
+              gettext(
+                "Running version may not match source code version %1.\n"
+                  .. "Please consider restarting KOReader at the ealiest convenience."
+              ),
+              "git-67890"
+            ),
+            1,
+            true
           )
         )
-
-        UIManager.show:revert()
       end
     )
   end)
