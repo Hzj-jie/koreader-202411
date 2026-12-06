@@ -674,14 +674,15 @@ describe("DictQuickLookup", function()
       assert.is_true(lookup:onSwipe(nil, swipe_east))
       assert.are.equal(1, lookup.dict_index)
 
-      -- Swipe north -> refresh callback
-      local refreshed = false
-      lookup.refresh_callback = function()
-        refreshed = true
+      -- Swipe north -> broadcast FullRefresh
+      local broadcasted = {}
+      UIManager.broadcastEvent = function(_self, ev)
+        table.insert(broadcasted, ev)
       end
+      assert.is_nil(lookup.refresh_callback)
       local swipe_north = { pos = def_dimen:copy(), direction = "north" }
       assert.is_false(lookup:onSwipe(nil, swipe_north))
-      assert.is_true(refreshed)
+      assert.are.same({ "FullRefresh" }, broadcasted)
     end)
 
     it(

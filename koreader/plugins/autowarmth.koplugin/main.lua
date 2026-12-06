@@ -697,7 +697,6 @@ end
 
 function AutoWarmth:updateItems(menu)
   menu:updateItems()
-  UIManager:broadcastEvent("UpdateFooter")
 end
 
 local about_text = gettext(
@@ -903,7 +902,6 @@ function AutoWarmth:getActivateMenu()
         self.activate = self.activate ~= activator and activator or 0
         G_reader_settings:save("autowarmth_activate", self.activate)
         self:scheduleMidnightUpdate()
-        UIManager:broadcastEvent("UpdateFooter")
       end,
     }
   end
