@@ -429,5 +429,102 @@ describe("TermInputText widget module", function()
         end
       )
     end)
+
+    describe("physical keyboard handling", function()
+      local Device, Key
+
+      setup(function()
+        Device = require("device")
+        Key = require("device/key")
+      end)
+
+      it(
+        "sends Tab and single-modifier Ctrl sequences via strike_callback on SDL",
+        function()
+          assert.is_true(Device:isSDL())
+          local sent = {}
+          local term = TermInputText:new({
+            maxc = 20,
+            maxr = 5,
+            wrap = true,
+            strike_callback = function(seq)
+              table.insert(sent, seq)
+            end,
+          })
+
+          assert.is_true(term:onKeyPress(Key:new("Tab", {})))
+          assert.is_true(term:onKeyPress(Key:new("C", { Ctrl = true })))
+          assert.is_true(term:onKeyPress(Key:new("c", { Ctrl = true })))
+          assert.is_true(term:onKeyPress(Key:new("A", { Ctrl = true })))
+          assert.is_true(term:onKeyPress(Key:new("D", { Ctrl = true })))
+          assert.is_true(term:onKeyPress(Key:new("U", { Ctrl = true })))
+          assert.is_true(term:onKeyPress(Key:new("Z", { Ctrl = true })))
+          assert.is_true(term:onKeyPress(Key:new("[", { Ctrl = true })))
+          assert.is_true(term:onKeyPress(Key:new("_", { Ctrl = true })))
+
+          assert.are.same({
+            "\009",
+            "\003",
+            "\003",
+            "\001",
+            "\004",
+            "\021",
+            "\026",
+            "\027",
+            "\031",
+          }, sent)
+
+          -- Non-intercepted Ctrl / modified Tab / multi-modifier combinations must not transmit.
+          sent = {}
+          assert.is_true(term:onKeyPress(Key:new("Tab", { Shift = true })))
+          assert.is_true(term:onKeyPress(Key:new("Tab", { Ctrl = true })))
+          assert.is_true(term:onKeyPress(Key:new("Tab", { Alt = true })))
+          assert.is_true(term:onKeyPress(Key:new("@", { Ctrl = true })))
+          assert.is_true(term:onKeyPress(Key:new("`", { Ctrl = true })))
+          assert.is_true(term:onKeyPress(Key:new("1", { Ctrl = true })))
+          assert.is_true(term:onKeyPress(Key:new("Up", { Ctrl = true })))
+          assert.is_true(term:onKeyPress(Key:new("Ctrl", { Ctrl = true })))
+          assert.is_false(
+            term:onKeyPress(Key:new("C", { Ctrl = true, Shift = true }))
+          )
+          assert.are.same({}, sent)
+        end
+      )
+
+      it(
+        "respects focused flag and delegates when strike_callback is unset or key is standard",
+        function()
+          local sent = {}
+          local term = TermInputText:new({
+            maxc = 20,
+            maxr = 5,
+            wrap = true,
+            strike_callback = function(seq)
+              table.insert(sent, seq)
+            end,
+          })
+          term:addChars("x", true)
+
+          assert.is_true(term:onKeyPress(Key:new("Backspace", {})))
+          assert.is_true(term:onKeyPress(Key:new("Left", {})))
+          assert.are.same({ "\008", "\027[D" }, sent)
+
+          sent = {}
+          term.focused = false
+          assert.is_false(term:onKeyPress(Key:new("Tab", {})))
+          assert.is_false(term:onKeyPress(Key:new("C", { Ctrl = true })))
+          assert.are.same({}, sent)
+
+          -- Without strike_callback, Tab delegates to InputText (inserts 4 spaces).
+          local plain = TermInputText:new({
+            maxc = 20,
+            maxr = 5,
+            wrap = true,
+          })
+          assert.is_true(plain:onKeyPress(Key:new("Tab", {})))
+          assert.are.same({ " ", " ", " ", " " }, plain.charlist)
+        end
+      )
+    end)
   end)
 end)
