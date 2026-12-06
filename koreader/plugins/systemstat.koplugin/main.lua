@@ -145,6 +145,50 @@ local function systemInfo()
   return result
 end
 
+local function readNetworkStats()
+  local netdev = io.open("/proc/net/dev", "r")
+  assert(netdev ~= nil)
+  local interfaces = {}
+  local total_rx, total_tx = 0, 0
+  for line in netdev:lines() do
+    local iface, rest = line:match("^%s*([^:%s]+)%s*:(.*)$")
+    if iface and iface ~= "lo" then
+      local rx_bytes, tx_bytes
+      local idx = 0
+      for token in rest:gmatch("%S+") do
+        idx = idx + 1
+        if idx == 1 then
+          rx_bytes = tonumber(token)
+        elseif idx == 9 then
+          tx_bytes = tonumber(token)
+          break
+        end
+      end
+      if rx_bytes and tx_bytes then
+        table.insert(interfaces, {
+          name = iface,
+          rx_bytes = rx_bytes,
+          tx_bytes = tx_bytes,
+        })
+        total_rx = total_rx + rx_bytes
+        total_tx = total_tx + tx_bytes
+      end
+    end
+  end
+  netdev:close()
+  return {
+    rx_bytes = total_rx,
+    tx_bytes = total_tx,
+    interfaces = interfaces,
+  }
+end
+
+local function formatRxTx(rx_bytes, tx_bytes)
+  return util.getFriendlySize(rx_bytes)
+    .. " / "
+    .. util.getFriendlySize(tx_bytes)
+end
+
 local SystemStat = {
   start_time = time.realtime(),
   start_monotonic_time = time.boottime_or_realtime_coarse(),
@@ -153,7 +197,48 @@ local SystemStat = {
   discharge_count = 0,
 }
 
+function SystemStat:sampleNetwork()
+  local net_stat = readNetworkStats()
+  local curr = {}
+  for _, iface in ipairs(net_stat.interfaces) do
+    curr[iface.name] = {
+      rx_bytes = iface.rx_bytes,
+      tx_bytes = iface.tx_bytes,
+    }
+  end
+  if not self.net_last then
+    self.net_last = curr
+    return net_stat
+  end
+  for name, counters in pairs(curr) do
+    local prev = self.net_last[name]
+    self.net_session.rx_bytes = self.net_session.rx_bytes
+      + (
+        prev
+          and counters.rx_bytes >= prev.rx_bytes
+          and counters.rx_bytes - prev.rx_bytes
+        or counters.rx_bytes
+      )
+    self.net_session.tx_bytes = self.net_session.tx_bytes
+      + (
+        prev
+          and counters.tx_bytes >= prev.tx_bytes
+          and counters.tx_bytes - prev.tx_bytes
+        or counters.tx_bytes
+      )
+  end
+  self.net_last = curr
+  return net_stat
+end
+
 function SystemStat:init()
+  self.net_last = nil
+  self.net_session = {
+    rx_bytes = 0,
+    tx_bytes = 0,
+  }
+  self:sampleNetwork()
+
   if Device:isCervantes() or Device:isPocketBook() then
     self.storage_filter = "mmcblk"
   elseif Device:isKobo() then
@@ -436,6 +521,42 @@ function SystemStat:appendSystemInfo()
     gettext("  Available memory (MB)"),
     string.format("%.2f", self.sys_stat.memory.available / 1024),
   })
+  local active_ifaces = {}
+  for _, iface in ipairs(self.sys_stat.network.interfaces) do
+    if iface.rx_bytes > 0 or iface.tx_bytes > 0 then
+      table.insert(active_ifaces, iface)
+    end
+  end
+  local boot_summary =
+    formatRxTx(self.sys_stat.network.rx_bytes, self.sys_stat.network.tx_bytes)
+  local boot_row = {
+    "  " .. gettext("Network Rx / Tx since boot"),
+    #active_ifaces > 0 and T(gettext("%1 (tap to view)"), boot_summary)
+      or boot_summary,
+  }
+  if #active_ifaces > 0 then
+    table.sort(active_ifaces, function(a, b)
+      return a.name < b.name
+    end)
+    boot_row.callback = function()
+      local kv_pairs = {}
+      for _, iface in ipairs(active_ifaces) do
+        table.insert(kv_pairs, {
+          iface.name,
+          formatRxTx(iface.rx_bytes, iface.tx_bytes),
+        })
+      end
+      UIManager:show(KeyValuePage:new({
+        title = gettext("Network interfaces"),
+        kv_pairs = kv_pairs,
+      }))
+    end
+  end
+  self:put(boot_row)
+  self:put({
+    "  " .. gettext("Network Rx / Tx since start"),
+    formatRxTx(self.net_session.rx_bytes, self.net_session.tx_bytes),
+  })
 end
 
 function SystemStat:appendProcessInfo()
@@ -547,6 +668,7 @@ end
 
 function SystemStat:onResume()
   self.wakeup_count = self.wakeup_count + 1
+  self:sampleNetwork()
 end
 
 function SystemStat:onNotCharging()
@@ -557,6 +679,7 @@ end
 function SystemStat:showStatistics()
   self.kv_pairs = {}
   self.sys_stat = systemInfo()
+  self.sys_stat.network = self:sampleNetwork()
   self:appendCounters()
   self:putSeparator()
   self:appendProcessInfo()
@@ -605,12 +728,24 @@ function SystemStatWidget:onShowSysStatistics()
   SystemStat:showStatistics()
 end
 
+function SystemStatWidget:onSuspend()
+  SystemStat:sampleNetwork()
+end
+
 function SystemStatWidget:onResume()
   SystemStat:onResume()
 end
 
 function SystemStatWidget:onNotCharging()
   SystemStat:onNotCharging()
+end
+
+function SystemStatWidget:onNetworkDisconnecting()
+  SystemStat:sampleNetwork()
+end
+
+function SystemStatWidget:onNetworkDisconnected()
+  SystemStat:sampleNetwork()
 end
 
 return SystemStatWidget
