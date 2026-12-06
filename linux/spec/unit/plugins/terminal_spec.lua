@@ -1356,5 +1356,51 @@ describe("Terminal plugin button tap integration", function()
         end)
       end
     )
+
+    it(
+      "routes physical Tab and Ctrl+C key events through Terminal InputDialog",
+      function()
+        local Event = require("ui/event")
+        local Key = require("device/key")
+        local filemanager = FileManager:new({
+          dimen = Screen:getSize(),
+          root_path = "spec/unit/data",
+        })
+        local terminal = filemanager.terminal
+
+        while #UIManager._window_stack > 1 do
+          UIManager:close(
+            UIManager._window_stack[#UIManager._window_stack].widget
+          )
+        end
+
+        local transmitted = {}
+        terminal.spawnShell = function(self)
+          self.is_shell_open = true
+          return true
+        end
+        terminal.receive = function()
+          return ""
+        end
+        terminal.transmit = function(_, chars)
+          table.insert(transmitted, chars)
+        end
+        terminal.refresh = function() end
+
+        terminal:onTerminalStart(filemanager.menu)
+        UIManager:forceRepaint()
+
+        local dialog = terminal.input_dialog
+        UIManager:userInput(Event:new("KeyPress", Key:new("Tab", {})))
+        UIManager:userInput(
+          Event:new("KeyPress", Key:new("C", { Ctrl = true }))
+        )
+        UIManager:userInput(
+          Event:new("KeyPress", Key:new("C", { Ctrl = true, Shift = true }))
+        )
+        assert.are.same({ "\009", "\003" }, transmitted)
+        assert.is_true(dialog._input_widget.focused)
+      end
+    )
   end)
 end)
