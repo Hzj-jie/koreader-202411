@@ -1805,7 +1805,7 @@ function CreDocument:register(registry)
   registry:addProvider("html.zip", "application/html+zip", self, 100) -- Alternative mimetype for OPDS.
   registry:addProvider("log", "text/plain", self)
   registry:addProvider("log.zip", "application/zip", self)
-  registry:addProvider("md", "text/plain", self)
+  registry:addProvider("md", "text/markdown", self)
   registry:addProvider("md.zip", "application/zip", self)
   registry:addProvider("mobi", "application/x-mobipocket-ebook", self, 90)
   registry:addProvider(
