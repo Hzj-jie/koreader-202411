@@ -498,5 +498,95 @@ describe("CoverBrowser plugin main module", function()
         CoverBrowser.initGrid(nil, "mosaic_image") -- nil safe
       end
     )
+
+    it(
+      "does not close nil file_dialog or log FixMe in book info cache menu callbacks",
+      function()
+        local gettext = require("gettext")
+        local logger = require("logger")
+        local saved = snapshotState()
+        local orig_show = UIManager.show
+        local orig_close = UIManager.close
+        local orig_warn = logger.warn
+        local shown = {}
+        local close_args = {}
+        local fixme_warnings = {}
+        finally(function()
+          for i = #shown, 1, -1 do
+            UIManager:closeIfShown(shown[i])
+          end
+          logger.warn = orig_warn
+          UIManager.close = orig_close
+          UIManager.show = orig_show
+          restoreState(saved)
+        end)
+
+        logger.warn = function(...)
+          local msg_str = table.concat({ ... })
+          if msg_str:find("FixMe", 1, true) then
+            table.insert(fixme_warnings, msg_str)
+          end
+          return orig_warn(...)
+        end
+        UIManager.show = function(uim, widget)
+          table.insert(shown, widget)
+          return orig_show(uim, widget)
+        end
+        UIManager.close = function(uim, widget, ...)
+          table.insert(close_args, widget == nil and false or widget)
+          return orig_close(uim, widget, ...)
+        end
+
+        local cb = CoverBrowser:new({
+          ui = {
+            file_chooser = {
+              updateItems = function() end,
+              _recalculateDimen = function() end,
+              changeToPath = function() end,
+            },
+            menu = { registerToMainMenu = function() end },
+          },
+        })
+        local menu_items = {
+          filebrowser_settings = { sub_item_table = { {}, {}, {}, {}, {} } },
+        }
+        cb:addToMainMenu(menu_items)
+
+        local function findMenuItem(items, label)
+          for _, item in ipairs(items or {}) do
+            if item.text == label then
+              return item
+            end
+            local found = findMenuItem(item.sub_item_table, label)
+            if found then
+              return found
+            end
+          end
+        end
+        local cache_menu = findMenuItem(
+          menu_items.filebrowser_settings.sub_item_table,
+          gettext("Book info cache management")
+        )
+        assert.is_table(cache_menu)
+        assert.is_table(cache_menu.sub_item_table)
+
+        local targets = {
+          [gettext("Prune cache of removed books")] = true,
+          [gettext("Compact cache database")] = true,
+          [gettext("Delete cache database")] = true,
+        }
+        local invoked = 0
+        for _, entry in ipairs(cache_menu.sub_item_table) do
+          if targets[entry.text] then
+            invoked = invoked + 1
+            entry.callback()
+          end
+        end
+        assert.are.equal(3, invoked)
+        assert.are.equal(3, #shown)
+        assert.are.same({}, close_args)
+        assert.are.same({}, fixme_warnings)
+      end
+    )
   end)
 end)

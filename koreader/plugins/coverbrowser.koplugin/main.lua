@@ -498,7 +498,6 @@ function CoverBrowser:addToMainMenu(menu_items)
             keep_menu_open = true,
             callback = function()
               local ConfirmBox = require("ui/widget/confirmbox")
-              UIManager:close(self.file_dialog)
               UIManager:show(ConfirmBox:new({
                 -- Checking file existences is quite fast, but deleting entries is slow.
                 text = gettext(
@@ -525,7 +524,6 @@ function CoverBrowser:addToMainMenu(menu_items)
             keep_menu_open = true,
             callback = function()
               local ConfirmBox = require("ui/widget/confirmbox")
-              UIManager:close(self.file_dialog)
               UIManager:show(ConfirmBox:new({
                 text = gettext(
                   "Are you sure that you want to compact cache database?\n(This may take a while.)"
@@ -551,7 +549,6 @@ function CoverBrowser:addToMainMenu(menu_items)
             keep_menu_open = true,
             callback = function()
               local ConfirmBox = require("ui/widget/confirmbox")
-              UIManager:close(self.file_dialog)
               UIManager:show(ConfirmBox:new({
                 text = gettext(
                   "Are you sure that you want to delete cover and metadata cache?\n(This will also reset your display mode settings.)"
