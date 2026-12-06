@@ -854,7 +854,7 @@ describe("BackgroundRunner widget tests", function()
 
       MockTime:increase(2)
       UIManager:handleInput()
-      MockTime:increase(2)
+      MockTime:increase(60)
       UIManager:handleInput()
       assert.is_false(job_pass.timeout)
 
@@ -869,7 +869,7 @@ describe("BackgroundRunner widget tests", function()
 
       MockTime:increase(2)
       UIManager:handleInput()
-      MockTime:increase(2)
+      MockTime:increase(60)
       UIManager:handleInput()
       assert.is_true(job_timeout.timeout)
     end
@@ -1365,8 +1365,9 @@ describe("BackgroundRunner widget tests", function()
       assert.is_false(UIManager.DeviceIdling)
       assert.are.equal(0, #broadcasted_events)
 
-      -- 2. Device reaches idle threshold (>=300s): sets DeviceIdling and broadcasts DeviceIdling
+      -- 2. Device reaches idle threshold (>=300s) and job reaches 60s from insert_time
       idle_seconds = 301
+      MockTime:increase(60)
       BackgroundRunner:_execute()
       assert.are.equal(1, executed_count)
       assert.is_true(UIManager.DeviceIdling)
@@ -1391,6 +1392,73 @@ describe("BackgroundRunner widget tests", function()
       idle_seconds = 50
       BackgroundRunner:_execute()
       assert.are.equal(2, executed_count)
+    end
+  )
+
+  it(
+    "throttles all when = 'idle' jobs to at least 60s from insert_time while idling",
+    function()
+      local BackgroundRunner = getBackgroundRunner()
+      local UIManager = require("ui/uimanager")
+      local orig_device_idling = UIManager.DeviceIdling
+      UIManager.DeviceIdling = true
+
+      finally(function()
+        UIManager.DeviceIdling = orig_device_idling
+        PluginShare.backgroundJobs = {}
+      end)
+
+      local oneshot_count = 0
+      table.insert(PluginShare.backgroundJobs, {
+        when = "idle",
+        executable = function()
+          oneshot_count = oneshot_count + 1
+        end,
+      })
+
+      local repeat_count = 0
+      table.insert(PluginShare.backgroundJobs, {
+        when = "idle",
+        repeated = true,
+        executable = function()
+          repeat_count = repeat_count + 1
+        end,
+      })
+
+      -- Initial tick stamps insert_time; neither runs before 60s even while already idling.
+      BackgroundRunner:_execute()
+      assert.are.equal(0, oneshot_count)
+      assert.are.equal(0, repeat_count)
+
+      MockTime:increase(59)
+      BackgroundRunner:_execute()
+      assert.are.equal(0, oneshot_count)
+      assert.are.equal(0, repeat_count)
+
+      -- At 60s both run; a newly inserted idle job stamps its own insert_time and waits 60s too.
+      local late_oneshot_count = 0
+      table.insert(PluginShare.backgroundJobs, {
+        when = "idle",
+        executable = function()
+          late_oneshot_count = late_oneshot_count + 1
+        end,
+      })
+      MockTime:increase(1)
+      BackgroundRunner:_execute()
+      assert.are.equal(1, oneshot_count)
+      assert.are.equal(1, repeat_count)
+      assert.are.equal(0, late_oneshot_count)
+
+      MockTime:increase(59)
+      BackgroundRunner:_execute()
+      assert.are.equal(0, late_oneshot_count)
+      assert.are.equal(1, repeat_count)
+
+      MockTime:increase(1)
+      BackgroundRunner:_execute()
+      assert.are.equal(1, oneshot_count)
+      assert.are.equal(1, late_oneshot_count)
+      assert.are.equal(2, repeat_count)
     end
   )
 

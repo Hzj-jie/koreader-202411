@@ -161,6 +161,167 @@ describe("NetworkListener module", function()
       NetworkMgr.toggleWifiOff = old_toggleWifiOff
     end)
 
+    it(
+      "validates IgnoreTxPackets counts and preserves nil TX baseline until sampled",
+      function()
+        local listener = NetworkListener:new()
+        local orig_isTrue = G_reader_settings.isTrue
+        local orig_isWifiOn = NetworkMgr.isWifiOn
+        local orig_toggleWifiOff = NetworkMgr.toggleWifiOff
+        local orig_getTxPackets = listener._getTxPackets
+
+        finally(function()
+          G_reader_settings.isTrue = orig_isTrue
+          NetworkMgr.isWifiOn = orig_isWifiOn
+          NetworkMgr.toggleWifiOff = orig_toggleWifiOff
+          listener._getTxPackets = orig_getTxPackets
+          listener:onNetworkStateChanged()
+        end)
+
+        assert.has_error(function()
+          listener:onIgnoreTxPackets(nil)
+        end)
+        assert.has_error(function()
+          listener:onIgnoreTxPackets("1")
+        end)
+        assert.has_error(function()
+          listener:onIgnoreTxPackets(-1)
+        end)
+        assert.has_error(function()
+          listener:onIgnoreTxPackets(0 / 0)
+        end)
+
+        local sysfs_tx = 100
+        local toggled_off = 0
+        G_reader_settings.isTrue = function(_self, key)
+          return key == "auto_disable_wifi"
+        end
+        NetworkMgr.isWifiOn = function()
+          return true
+        end
+        NetworkMgr.toggleWifiOff = function()
+          toggled_off = toggled_off + 1
+        end
+        listener._getTxPackets = function()
+          return sysfs_tx
+        end
+
+        -- IgnoreTxPackets before baseline is sampled does not crash or corrupt baseline.
+        listener:onNetworkStateChanged()
+        listener:onIgnoreTxPackets(0)
+        listener:onIgnoreTxPackets(95)
+        listener:onTimesChange_5M()
+        assert.are.equal(0, toggled_off)
+
+        -- With 0 additional packets since initial sample 100, idle window turns Wi-Fi off.
+        listener:onTimesChange_5M()
+        assert.are.equal(1, toggled_off)
+      end
+    )
+
+    it(
+      "ignores online-check TX packets delivered via NetworkMgr IgnoreTxPackets events end-to-end",
+      function()
+        local Widget = require("ui/widget/widget")
+        local WidgetContainer = require("ui/widget/container/widgetcontainer")
+        local util = require("util")
+        local listener = NetworkListener:new()
+        local container = WidgetContainer:new({
+          dimen = Device.screen:getSize(),
+          Widget:new({ dimen = Device.screen:getSize() }),
+          listener,
+        })
+        UIManager:show(container)
+
+        local orig_isTrue = G_reader_settings.isTrue
+        local orig_isWifiOn = NetworkMgr.isWifiOn
+        local orig_toggleWifiOff = NetworkMgr.toggleWifiOff
+        local orig_isConnected = NetworkMgr.isConnected
+        local orig_isOnline = NetworkMgr._isOnline
+        local orig_was_online = NetworkMgr.was_online
+        local orig_last_check = NetworkMgr.last_online_check_time
+        local orig_getTxPackets = listener._getTxPackets
+
+        finally(function()
+          UIManager:close(container)
+          G_reader_settings.isTrue = orig_isTrue
+          NetworkMgr.isWifiOn = orig_isWifiOn
+          NetworkMgr.toggleWifiOff = orig_toggleWifiOff
+          NetworkMgr.isConnected = orig_isConnected
+          NetworkMgr._isOnline = orig_isOnline
+          NetworkMgr.was_online = orig_was_online
+          NetworkMgr.last_online_check_time = orig_last_check
+          listener._getTxPackets = orig_getTxPackets
+          listener:onNetworkStateChanged()
+        end)
+
+        local sysfs_tx = 100
+        local online_probe_result = true
+        local toggled_off = 0
+        G_reader_settings.isTrue = function(_self, key)
+          return key == "auto_disable_wifi"
+        end
+        NetworkMgr.isWifiOn = util.yes
+        NetworkMgr.isConnected = util.yes
+        NetworkMgr.toggleWifiOff = function()
+          toggled_off = toggled_off + 1
+        end
+        NetworkMgr._isOnline = function()
+          sysfs_tx = sysfs_tx + (online_probe_result and 1 or 2)
+          return online_probe_result
+        end
+        listener._getTxPackets = function()
+          return sysfs_tx
+        end
+
+        listener:onNetworkStateChanged()
+        -- First 5M sample sets baseline to 100.
+        listener:onTimesChange_5M()
+        assert.are.equal(0, toggled_off)
+
+        -- 20 connected queryOnlineState() calls exceed noise margin 12,
+        -- but IgnoreTxPackets(1) events advance baseline to 120 -> Wi-Fi turns off.
+        NetworkMgr.was_online = true
+        NetworkMgr.last_online_check_time = 0
+        for _ = 1, 20 do
+          NetworkMgr:queryOnlineState()
+        end
+        assert.are.equal(120, sysfs_tx)
+        listener:onTimesChange_5M()
+        assert.are.equal(1, toggled_off)
+
+        -- Sample a live baseline (120), then reconnect (was_online false -> true) so IgnoreTxPackets(1)
+        -- runs before NetworkStateChanged resets _last_tx_packets to nil.
+        listener:onTimesChange_5M()
+        assert.are.equal(1, toggled_off)
+        NetworkMgr.was_online = false
+        NetworkMgr:queryOnlineState()
+        assert.are.equal(121, sysfs_tx)
+        -- Sampling again at 121 must only set a fresh baseline rather than toggling Wi-Fi off.
+        listener:onTimesChange_5M()
+        assert.are.equal(1, toggled_off)
+
+        -- 20 real packets + 5 probes keeps Wi-Fi on.
+        for _ = 1, 5 do
+          NetworkMgr:queryOnlineState()
+        end
+        sysfs_tx = sysfs_tx + 20
+        listener:onTimesChange_5M()
+        assert.are.equal(1, toggled_off)
+
+        -- Next 5m idle window with 13 offline checks (2 DNS retries each = 26 TX; IgnoreTxPackets(1) would leave 13 > 12)
+        -- still turns Wi-Fi off because offline _setOnlineState emits IgnoreTxPackets(2).
+        online_probe_result = false
+        NetworkMgr.was_online = false
+        for _ = 1, 13 do
+          NetworkMgr:queryOnlineState()
+        end
+        assert.are.equal(172, sysfs_tx)
+        listener:onTimesChange_5M()
+        assert.are.equal(2, toggled_off)
+      end
+    )
+
     it("handles onInfoWifiOn when already connected", function()
       local listener = NetworkListener:new()
       stub(NetworkMgr, "isConnected").returns(true)

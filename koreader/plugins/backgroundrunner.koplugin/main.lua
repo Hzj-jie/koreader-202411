@@ -102,7 +102,6 @@ local function _clone(job)
   result.callback = job.callback
   result.catch_exception = job.catch_exception
   result.insert_time = time.monotonic()
-  result.idle_repeat = true
   return result
 end
 
@@ -273,7 +272,7 @@ function BackgroundRunner:_execute()
         should_execute = (time.monotonic() - job.insert_time >= time.s(60))
       else
         should_execute = UIManager.DeviceIdling
-          and (not job.idle_repeat or time.since(job.insert_time) >= time.s(60))
+          and (time.since(job.insert_time) >= time.s(60))
       end
     end
 
@@ -338,10 +337,6 @@ function BackgroundRunner:schedule()
       elseif job.when == "best-effort" then
         min_delay = math.min(min_delay, time.s(60) - (now - job.insert_time))
       elseif job.when == "idle" and UIManager.DeviceIdling then
-        if not job.idle_repeat then
-          min_delay = time.s(1)
-          break
-        end
         min_delay = math.min(min_delay, time.s(60) - (now - job.insert_time))
       end
     end

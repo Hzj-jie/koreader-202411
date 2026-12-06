@@ -97,6 +97,12 @@ local function raiseNetworkEvent(t)
   UIManager:broadcastEvent(Event:new("NetworkStateChanged"))
 end
 
+-- Account for online-check DNS probes (1 when online, 2 for glibc offline retries).
+local function ignoreOnlineCheckTx(online)
+  UIManager:broadcastEvent(Event:new("IgnoreTxPackets", online and 1 or 2))
+  return online
+end
+
 function NetworkMgr:_networkConnected()
   -- A less preferred way to allow Emulator raising the events.
   raiseNetworkEvent("Connected")
@@ -115,12 +121,24 @@ function NetworkMgr:wrapCallback(complete_callback)
 end
 
 function NetworkMgr:_returnOnlineState()
-  return self:isConnected() and self:_isOnline()
+  if not self:isConnected() then
+    return false, false
+  end
+  local online, probed = self:_isOnline()
+  return online, probed ~= false
 end
 
 function NetworkMgr:queryOnlineState()
   -- This function is blocking, so only the start time needs to be recorded.
-  self:_setOnlineState(self:_returnOnlineState())
+  if not self:isConnected() then
+    self:_setOnlineState(false)
+    return
+  end
+  local online, probed = self:_returnOnlineState()
+  if probed ~= false then
+    online = ignoreOnlineCheckTx(online)
+  end
+  self:_setOnlineState(online)
 end
 
 function NetworkMgr:_networkDisconnected()
@@ -231,10 +249,6 @@ local function hasUnmanagedNetwork()
   return Device:hasNetwork() and not Device:hasWifiToggle()
 end
 
-local function checkOnlineForkAction()
-  return NetworkMgr:_returnOnlineState()
-end
-
 function NetworkMgr:init()
   if not Device:hasNetwork() then
     return self
@@ -277,9 +291,14 @@ function NetworkMgr:init()
           end
           BackgroundJobs.insertKeyed({
             executable = "fork",
-            action = checkOnlineForkAction,
+            action = function()
+              return (self:_returnOnlineState())
+            end,
             callback = function(job)
-              self:_setOnlineState(job.result == true, job.start_time)
+              self:_setOnlineState(
+                ignoreOnlineCheckTx(job.result == true),
+                job.start_time
+              )
             end,
           })
         end,
@@ -668,7 +687,10 @@ end
 -- It's not expected to override this function, it provides platform independent ways of checking
 -- internet access.
 function NetworkMgr:_isOnline()
-  return self:_hasDefaultRoute() or self:_canResolveHostnames()
+  if self:_hasDefaultRoute() then
+    return true, false
+  end
+  return self:_canResolveHostnames(), true
 end
 
 -- Return a cached online state from the last _isOnline call.
@@ -679,7 +701,7 @@ function NetworkMgr:isOnline()
   end
 
   -- Updating self.was_online may be delayed as long as 1 minute.
-  return self:isConnected() and self.was_online
+  return self.was_online == true and self:isConnected()
 end
 
 function NetworkMgr:setHTTPProxy(proxy)
