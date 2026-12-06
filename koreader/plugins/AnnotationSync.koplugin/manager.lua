@@ -200,9 +200,8 @@ function SyncManager:_startSync(file, trigger, trash)
         return { file = file, success = false, unreadable = true }
       end
       NetworkMgr:queryOnlineState()
-      while not NetworkMgr:isOnline() do
-        require("ffi/util").sleep(10)
-        NetworkMgr:queryOnlineState()
+      if not NetworkMgr:isOnline() then
+        return { file = file, success = false }
       end
 
       local json_path = self:_writeAnnotationsJSON(doc)
@@ -386,7 +385,11 @@ end
 -- Starts the first book the user asked to sync. Without one, with auto sync
 -- on, starts the first book of the queue that is not in cooldown.
 function SyncManager:dispatchNextSync()
-  if self.running or not NetworkMgr:isOnline() then
+  if
+    self.running
+    or (not next(self.requested) and not self.plugin.settings.network_auto_sync)
+    or not NetworkMgr:isOnline()
+  then
     return false
   end
 
@@ -806,8 +809,7 @@ function SyncManager:getLocalSettingValue(key, caches)
       local active_reader_path = DataStorage:getDataDir()
         .. READER_SETTINGS_FILE
       local ok, active_reader = pcall(dofile, active_reader_path)
-      caches.reader = (ok and type(active_reader) == "table")
-          and active_reader
+      caches.reader = (ok and type(active_reader) == "table") and active_reader
         or {}
     end
     return utils.get_nested_value(caches.reader, full_key)

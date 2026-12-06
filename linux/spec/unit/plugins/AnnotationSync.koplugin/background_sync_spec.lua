@@ -691,7 +691,7 @@ describe("Background Sync Behavior", function()
     )
 
     it(
-      "child process loops queryOnlineState and sleeps until online before writing JSON and snapshot",
+      "child process fails fast without sleeping or writing JSON when offline",
       function()
         local doc = readerui.document.file
         sync_manager:addToChangedDocumentsFile(doc)
@@ -706,14 +706,12 @@ describe("Background Sync Behavior", function()
         local ffi_util = require("ffi/util")
         local old_sleep = ffi_util.sleep
 
-        local online_checks = 0
         local query_calls = 0
         local sleep_calls = {}
-        local json_written_while_offline = false
+        local json_written = false
 
         NetworkMgr.isOnline = function()
-          online_checks = online_checks + 1
-          return online_checks >= 3
+          return false
         end
 
         NetworkMgr.queryOnlineState = function()
@@ -722,13 +720,14 @@ describe("Background Sync Behavior", function()
 
         ffi_util.sleep = function(sec)
           table.insert(sleep_calls, sec)
+          if #sleep_calls > 2 then
+            error("Loop exceeded max sleep calls")
+          end
         end
 
         local old_writeJSON = sync_manager._writeAnnotationsJSON
         sync_manager._writeAnnotationsJSON = function(self_m, d)
-          if not NetworkMgr:isOnline() then
-            json_written_while_offline = true
-          end
+          json_written = true
           return old_writeJSON(self_m, d)
         end
 
@@ -740,12 +739,10 @@ describe("Background Sync Behavior", function()
         end)
 
         local action_res = job.action()
-        assert.is_table(action_res)
-        assert.is_true(action_res.success)
-        assert.is_false(json_written_while_offline)
-        assert.is_true(query_calls >= 1)
-        assert.is_true(#sleep_calls >= 1)
-        assert.is_equal(10, sleep_calls[1])
+        assert.are.same({ file = doc, success = false }, action_res)
+        assert.is_false(json_written)
+        assert.are.equal(1, query_calls)
+        assert.are.equal(0, #sleep_calls)
       end
     )
 
@@ -768,8 +765,7 @@ describe("Background Sync Behavior", function()
         local online = true
         local query_calls = 0
         local sleep_calls = {}
-        local json_written_queries = nil
-        local json_written_online = nil
+        local json_written = false
 
         NetworkMgr.isOnline = function()
           return online
@@ -777,24 +773,19 @@ describe("Background Sync Behavior", function()
 
         NetworkMgr.queryOnlineState = function()
           query_calls = query_calls + 1
-          if query_calls == 1 then
-            online = false
-          elseif query_calls == 2 then
-            online = true
-          end
+          online = false
         end
 
         ffi_util.sleep = function(sec)
           table.insert(sleep_calls, sec)
-          if #sleep_calls > 5 then
+          if #sleep_calls > 2 then
             error("Loop exceeded max sleep calls")
           end
         end
 
         local old_writeJSON = sync_manager._writeAnnotationsJSON
         sync_manager._writeAnnotationsJSON = function(self_m, d)
-          json_written_queries = query_calls
-          json_written_online = online
+          json_written = true
           return old_writeJSON(self_m, d)
         end
 
@@ -806,12 +797,32 @@ describe("Background Sync Behavior", function()
         end)
 
         local action_res = job.action()
-        assert.is_table(action_res)
-        assert.is_true(action_res.success)
-        assert.is_equal(2, json_written_queries)
-        assert.is_true(json_written_online)
-        assert.is_equal(1, #sleep_calls)
-        assert.is_equal(10, sleep_calls[1])
+        assert.are.same({ file = doc, success = false }, action_res)
+        assert.is_false(json_written)
+        assert.are.equal(1, query_calls)
+        assert.are.equal(0, #sleep_calls)
+      end
+    )
+
+    it(
+      "dispatchNextSync skips reading changed documents when network_auto_sync is off and nothing is requested",
+      function()
+        plugin_instance.settings.network_auto_sync = false
+        sync_manager.requested = {}
+
+        local load_calls = 0
+        local old_load = sync_manager._loadChangedDocuments
+        sync_manager._loadChangedDocuments = function(self_m)
+          load_calls = load_calls + 1
+          return old_load(self_m)
+        end
+        finally(function()
+          sync_manager._loadChangedDocuments = old_load
+        end)
+
+        assert.is_false(sync_manager:dispatchNextSync())
+        plugin_instance:onTimesChange_1M()
+        assert.are.equal(0, load_calls)
       end
     )
 
