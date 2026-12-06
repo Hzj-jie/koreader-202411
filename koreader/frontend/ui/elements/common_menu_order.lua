@@ -163,6 +163,9 @@ local function mergeWith(b)
       "wikipedia_lookup",
       "wikipedia_history",
       "----------------------------",
+      "dictionary_settings",
+      "wikipedia_settings",
+      "ai_assistant",
     },
     main = {
       "history",

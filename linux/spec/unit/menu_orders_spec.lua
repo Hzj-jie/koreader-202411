@@ -145,6 +145,20 @@ describe("menu_order modules", function()
 
       local common = common_menu_order({})
       assert.is_nil(common.search_settings)
+      assert.are.same({
+        "dictionary_lookup",
+        "dictionary_lookup_history",
+        "vocabbuilder",
+        "----------------------------",
+        "ai_assistant_ask_book",
+        "----------------------------",
+        "wikipedia_lookup",
+        "wikipedia_history",
+        "----------------------------",
+        "dictionary_settings",
+        "wikipedia_settings",
+        "ai_assistant",
+      }, common.search)
       for _, search_order in ipairs({
         common.search,
         fm_order.search,

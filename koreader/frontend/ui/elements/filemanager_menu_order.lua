@@ -22,18 +22,16 @@ local order = require("ui/elements/common_menu_order")({
 
 table.insert(order.document, 2, "document_metadata_location_move")
 
-for _, v in ipairs({
+local search_pos = #order.search - 2
+for i, v in ipairs({
   "file_search",
   "file_search_results",
   "find_book_in_calibre_catalog",
   "----------------------------",
   "opds",
   "----------------------------",
-  "dictionary_settings",
-  "wikipedia_settings",
-  "ai_assistant",
 }) do
-  table.insert(order.search, v)
+  table.insert(order.search, search_pos + i - 1, v)
 end
 
 return order

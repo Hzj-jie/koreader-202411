@@ -78,7 +78,8 @@ for _, v in ipairs({
   table.insert(order.taps_and_gestures, v)
 end
 
-for _, v in ipairs({
+local search_pos = #order.search - 2
+for i, v in ipairs({
   "translate_current_page",
   "----------------------------",
   "find_book_in_calibre_catalog",
@@ -86,13 +87,15 @@ for _, v in ipairs({
   "fulltext_search_findall_results",
   "bookmark_search",
   "----------------------------",
-  "dictionary_settings",
-  "wikipedia_settings",
+}) do
+  table.insert(order.search, search_pos + i - 1, v)
+end
+
+for _, v in ipairs({
   "translation_settings",
   "fulltext_search_settings",
-  "ai_assistant",
 }) do
-  table.insert(order.search, v)
+  table.insert(order.search, #order.search, v)
 end
 
 for _, v in ipairs({
