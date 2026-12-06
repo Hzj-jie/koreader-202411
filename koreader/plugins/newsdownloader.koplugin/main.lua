@@ -28,7 +28,6 @@ local dateparser = require("plugins/newsdownloader.koplugin/lib/dateparser")
 local gettext = require("gettext")
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
-local time = require("ui/time")
 local util = require("util")
 local T = FFIUtil.template
 
@@ -57,7 +56,6 @@ local _feed_queue = {}
 local _is_manual_sync = false
 local _manual_sync_has_errors = false
 local _current_fork_feed = nil
-local _last_idle_time = nil
 
 local _news_settings = nil
 function NewsDownloader.getSettings()
@@ -463,11 +461,6 @@ function NewsDownloader.syncWhenIdle()
   if not settings:isTrue("auto_sync") then
     return
   end
-
-  if _last_idle_time and time.since(_last_idle_time) < time.s(60) then
-    return
-  end
-  _last_idle_time = time.monotonic()
 
   if not NetworkMgr:isOnline() then
     return
