@@ -192,53 +192,53 @@ describe("ButtonDialog", function()
   end)
 
   describe("lifecycle, tap close, and focus", function()
-    it("should enforce single active instance in onShow and onClose", function()
-      local dialog1 = ButtonDialog:new({
-        buttons = { { { text = "Btn 1", id = "btn1" } } },
-      })
-      local dialog2 = ButtonDialog:new({
-        buttons = { { { text = "Btn 2", id = "btn2" } } },
-      })
-      local delta = 0
-      finally(function()
-        while delta > 0 do
-          delta = delta - 1
-          dialog1:onClose()
-        end
-        while delta < 0 do
-          delta = delta + 1
-          dialog1:onShow()
-        end
-      end)
+    it(
+      "should allow multiple active instances across show and nested callbacks",
+      function()
+        local dialog1, dialog2
+        dialog1 = ButtonDialog:new({
+          buttons = {
+            {
+              {
+                text = "Open Second",
+                id = "open_second",
+                callback = function()
+                  dialog2 = ButtonDialog:new({
+                    buttons = { { { text = "Btn 2", id = "btn2" } } },
+                  })
+                  UIManager:show(dialog2)
+                end,
+              },
+            },
+          },
+        })
+        local second_dialog = ButtonDialog:new({
+          buttons = { { { text = "Stacked", id = "stacked" } } },
+        })
+        finally(function()
+          if dialog2 then
+            UIManager:closeIfShown(dialog2)
+          end
+          UIManager:closeIfShown(second_dialog)
+          UIManager:closeIfShown(dialog1)
+        end)
 
-      delta = delta + 1
-      dialog1:onShow()
+        UIManager:show(dialog1)
+        UIManager:show(second_dialog)
+        assert.is_true(UIManager:isWindowWidget(dialog1))
+        assert.is_true(UIManager:isWindowWidget(second_dialog))
+        UIManager:close(second_dialog)
+        assert.is_false(UIManager:isWindowWidget(second_dialog))
 
-      -- onShow increments active_instances before asserting, so track and balance it
-      delta = delta + 1
-      assert.error_matches(function()
-        dialog2:onShow()
-      end, "Multiple ButtonDialog instances detected!")
-
-      delta = delta - 1
-      dialog2:onClose()
-      delta = delta - 1
-      dialog1:onClose()
-
-      -- Subsequent show/close cycle succeeds once previous instances are closed
-      delta = delta + 1
-      dialog1:onShow()
-      delta = delta - 1
-      dialog1:onClose()
-
-      -- Closing when no instance is active asserts (and decrements before asserting)
-      delta = delta - 1
-      assert.error_matches(function()
-        dialog1:onClose()
-      end, "ButtonDialog active instances count went negative!")
-      delta = delta + 1
-      dialog1:onShow()
-    end)
+        -- Opening another ButtonDialog from inside a button callback also succeeds cleanly
+        dialog1:getButtonById("open_second").callback()
+        assert.truthy(dialog2)
+        assert.is_true(UIManager:isWindowWidget(dialog1))
+        assert.is_true(UIManager:isWindowWidget(dialog2))
+        UIManager:close(dialog2)
+        UIManager:close(dialog1)
+      end
+    )
 
     it("should handle onExit and tap_close_callback", function()
       local tap_closed = false
