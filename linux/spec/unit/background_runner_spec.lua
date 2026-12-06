@@ -339,14 +339,100 @@ describe("BackgroundRunner widget tests", function()
     requireBackgroundRunner():onResume()
     MockTime:increase(2)
     UIManager:handleInput()
-    assert.are.equal(1, executed)
-    MockTime:increase(2)
-    UIManager:handleInput()
     assert.are.equal(2, executed)
     MockTime:increase(2)
     UIManager:handleInput()
     assert.are.equal(3, executed)
   end)
+
+  it(
+    "preserves insert_time across suspend/resume so long numeric and best-effort jobs accumulate awake time",
+    function()
+      local runner = requireBackgroundRunner():new({
+        dimen = Device.screen:getSize(),
+      })
+      UIManager:show(runner)
+      finally(function()
+        UIManager:close(runner)
+        require("util").clearTable(PluginShare.backgroundJobs)
+        PluginShare.stopBackgroundRunner = nil
+      end)
+
+      local best_effort_runs = 0
+      local long_runs = 0
+      require("background_jobs").insert({
+        when = "best-effort",
+        executable = function()
+          best_effort_runs = best_effort_runs + 1
+        end,
+      })
+      require("background_jobs").insert({
+        when = 900,
+        repeated = true,
+        executable = function()
+          long_runs = long_runs + 1
+        end,
+      })
+
+      -- First tick stamps insert_time for both jobs at t + 1.
+      MockTime:increase(1)
+      UIManager:handleInput()
+      assert.are.equal(0, best_effort_runs)
+      assert.are.equal(0, long_runs)
+
+      -- 30s awake before suspend, then resume with CLOCK_MONOTONIC frozen during sleep.
+      MockTime:increase(30)
+      UIManager:handleInput()
+      assert.are.equal(0, best_effort_runs)
+      UIManager:broadcastEvent("Suspend")
+      UIManager:broadcastEvent("Resume")
+      MockTime:increase(1)
+      UIManager:handleInput()
+      assert.are.equal(0, best_effort_runs)
+      assert.are.equal(0, long_runs)
+
+      -- Best-effort fires at 60s cumulative awake time (59s not yet, +1s runs).
+      MockTime:increase(28)
+      UIManager:handleInput()
+      assert.are.equal(0, best_effort_runs)
+      MockTime:increase(1)
+      UIManager:handleInput()
+      assert.are.equal(1, best_effort_runs)
+      assert.are.equal(0, long_runs)
+
+      -- Long job continues accumulating across additional short awake sessions.
+      MockTime:increase(240)
+      UIManager:handleInput()
+      UIManager:broadcastEvent("Suspend")
+      UIManager:broadcastEvent("Resume")
+      MockTime:increase(1)
+      UIManager:handleInput()
+      assert.are.equal(0, long_runs)
+
+      MockTime:increase(300)
+      UIManager:handleInput()
+      UIManager:broadcastEvent("Suspend")
+      UIManager:broadcastEvent("Resume")
+      MockTime:increase(1)
+      UIManager:handleInput()
+      assert.are.equal(0, long_runs)
+
+      -- 899s total awake time must not run; 900s must run once.
+      MockTime:increase(297)
+      UIManager:handleInput()
+      assert.are.equal(0, long_runs)
+      MockTime:increase(1)
+      UIManager:handleInput()
+      assert.are.equal(1, long_runs)
+
+      -- Freshly repeated clone starts a new 900s cycle rather than firing on next resume.
+      UIManager:broadcastEvent("Suspend")
+      UIManager:broadcastEvent("Resume")
+      MockTime:increase(1)
+      UIManager:handleInput()
+      assert.are.equal(1, long_runs)
+    end
+  )
 
   it("does not run inserted jobs while suspended", function()
     local runner = requireBackgroundRunner():new({
