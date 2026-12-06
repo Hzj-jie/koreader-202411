@@ -1175,8 +1175,7 @@ See Style tweaks → Miscellaneous → Alternative ToC hints.]])
               self.ui.document:buildAlternativeToc()
               self.ui.doc_settings:makeTrue("alternative_toc")
               self:onShowToc()
-              self.ui.view.footer:setTocMarkers(true)
-              UIManager:broadcastEvent("UpdateFooter")
+              UIManager:broadcastEvent("TocReset")
               UIManager:broadcastEvent(Event:new("UpdateTopStatusBarMarkers"))
             end,
           }))
@@ -1278,7 +1277,7 @@ Enabling this option will restrict display to the chapter titles of progress bar
         callback = function()
           self.toc_chapter_title_bind_to_ticks =
             not self.toc_chapter_title_bind_to_ticks
-          UIManager:broadcastEvent("UpdateFooter")
+          UIManager:broadcastEvent("TocReset")
         end,
       })
       return toc_ticks_levels

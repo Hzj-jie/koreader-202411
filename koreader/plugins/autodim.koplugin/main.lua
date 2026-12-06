@@ -180,16 +180,10 @@ function AutoDim:_rampTask(fl_diff, delay)
   end
   local fl_level = Powerd:frontlightIntensity()
   if fl_level <= AUTODIM_END_FL then
-    if Device:hasEinkScreen() then
-      UIManager:broadcastEvent("UpdateFooter")
-    end
     return
   end
   fl_level = fl_level - 1
   Powerd:setIntensity(fl_level)
-  if not Device:hasEinkScreen() then
-    UIManager:broadcastEvent("UpdateFooter")
-  end
   if fl_level > AUTODIM_END_FL then
     UIManager:scheduleIn(delay, AutoDim._rampTask, self, fl_diff, delay)
   end

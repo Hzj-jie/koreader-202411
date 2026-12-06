@@ -54,8 +54,6 @@ local DictQuickLookup = InputContainer:extend({
   -- sboxes containing highlighted text, quick lookup window tries to not hide the word
   word_boxes = nil,
 
-  -- refresh_callback will be called before we trigger full refresh in onSwipe
-  refresh_callback = nil,
   html_dictionary_link_tapped_callback = nil,
 
   -- Static class member, holds a ref to the currently opened widgets (in instantiation order).
@@ -1208,11 +1206,8 @@ function DictQuickLookup:onSwipe(arg, ges)
     elseif direction == "east" then
       self:onChangeToPrevDict()
     else
-      if self.refresh_callback then
-        self.refresh_callback()
-      end
-      -- trigger a full-screen HQ flashing refresh
-      UIManager:scheduleRefresh("full")
+      -- trigger a full-screen HQ flashing refresh (and let ReaderFooter refresh)
+      UIManager:broadcastEvent("FullRefresh")
       -- a long diagonal swipe may also be used for taking a screenshot,
       -- so let it propagate
       return false

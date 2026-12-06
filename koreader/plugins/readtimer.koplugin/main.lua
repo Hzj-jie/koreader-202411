@@ -122,13 +122,6 @@ function ReadTimer:onTimesChange_1M()
   if self.show_value_in_header then
     UIManager:broadcastEvent("UpdateHeader")
   end
-  if self.show_value_in_footer then
-    -- This is a little bit wasteful. When time is showed, ReaderFooter listens
-    -- to onTimesChange_1M and the onUpdateFooter will be called twice.
-    -- It's easy to create a different event handler to avoid double-updating,
-    -- but it seems not very necessary.
-    UIManager:broadcastEvent("UpdateFooter")
-  end
 end
 
 function ReadTimer:scheduled()
