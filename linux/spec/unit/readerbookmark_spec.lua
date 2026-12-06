@@ -1716,7 +1716,12 @@ describe("ReaderBookmark module", function()
         bookmark_mod.ui.annotation.annotations = { ann }
 
         local pdf_calls = {}
-        readerui.highlight.writePdfAnnotation = function(_, action, target, content)
+        readerui.highlight.writePdfAnnotation = function(
+          _,
+          action,
+          target,
+          content
+        )
           table.insert(
             pdf_calls,
             { action = action, target = target, content = content }
@@ -1774,7 +1779,10 @@ describe("ReaderBookmark module", function()
           end)
 
           -- 6. combineNote formatting rule
-          assert.are.equal("New note", bookmark_mod.combineNote(nil, "New note"))
+          assert.are.equal(
+            "New note",
+            bookmark_mod.combineNote(nil, "New note")
+          )
           assert.are.equal("New note", bookmark_mod.combineNote("", "New note"))
           assert.are.equal(
             "Old note\n\nNew note",
@@ -1786,6 +1794,46 @@ describe("ReaderBookmark module", function()
         readerui.highlight.writePdfAnnotation = orig_write_pdf
         bookmark_mod.ui.annotation.annotations = orig_annotations
         assert.is_true(ok, err)
+      end
+    )
+
+    it(
+      "removes annotation before broadcasting AnnotationsModified and emits it for plain bookmarks",
+      function()
+        local bookmark_mod = readerui.bookmark
+        local orig_annotations = bookmark_mod.ui.annotation.annotations
+        local orig_broadcast = UIManager.broadcastEvent
+        finally(function()
+          UIManager.broadcastEvent = orig_broadcast
+          bookmark_mod.ui.annotation.annotations = orig_annotations
+        end)
+
+        local bookmark = { page = 1 }
+        local highlight = { page = 2, drawer = "lighten" }
+        local note = { page = 3, drawer = "lighten", note = "Note" }
+        bookmark_mod.ui.annotation.annotations = { bookmark, highlight, note }
+
+        local seen = {}
+        UIManager.broadcastEvent = function(self_u, ev)
+          if type(ev) == "table" and ev.handler == "onAnnotationsModified" then
+            table.insert(seen, {
+              count = bookmark_mod.ui.annotation:getNumberOfAnnotations(),
+              payload = ev.args[1],
+            })
+          end
+          return orig_broadcast(self_u, ev)
+        end
+
+        bookmark_mod:removeItemByIndex(3)
+        bookmark_mod:removeItemByIndex(2)
+        bookmark_mod:removeItemByIndex(1)
+
+        assert.are.equal(0, bookmark_mod.ui.annotation:getNumberOfAnnotations())
+        assert.are.same({
+          { count = 2, payload = { note, nb_notes_added = -1 } },
+          { count = 1, payload = { highlight, nb_highlights_added = -1 } },
+          { count = 0, payload = { bookmark } },
+        }, seen)
       end
     )
   end)
