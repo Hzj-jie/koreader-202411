@@ -630,13 +630,6 @@ function InputDialog:showKeyboard(ignore_first_hold_release)
     self.dimen = nil
     self._should_show_keyboard = true
     self:init()
-
-    local keyboard_button = self.button_table:getButtonById("keyboard")
-    if keyboard_button then
-      keyboard_button:setText("↓⌨")
-      keyboard_button:onUnfocus()
-      keyboard_button:scheduleRepaint()
-    end
     self:refreshButtons()
   end
   self:_showKeyboard(ignore_first_hold_release)
@@ -654,13 +647,6 @@ function InputDialog:closeKeyboard()
     self.dimen = nil
     self._should_show_keyboard = false
     self:init()
-
-    local keyboard_button = self.button_table:getButtonById("keyboard")
-    if keyboard_button then
-      keyboard_button:setText("↑⌨")
-      keyboard_button:onUnfocus()
-      keyboard_button:scheduleRepaint()
-    end
     self:refreshButtons()
   else
     self:_closeKeyboard()

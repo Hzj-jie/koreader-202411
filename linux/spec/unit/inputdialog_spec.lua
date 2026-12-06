@@ -1317,4 +1317,51 @@ describe("InputDialog widget", function()
     assert.is_false(UIManager:isWindowWidget(dialog))
     assert.are.equal(0, under_tapped)
   end)
+
+  it(
+    "toggles keyboard on fullscreen add_nav_bar InputDialog without FixMe Unknown widget warnings",
+    function()
+      local logger = require("logger")
+      local UIManager = require("ui/uimanager")
+      local orig_layout = G_reader_settings:read("keyboard_layout")
+      local warn_spy = spy.on(logger, "warn")
+      local dialog
+
+      finally(function()
+        warn_spy:revert()
+        if dialog then
+          UIManager:closeIfShown(dialog)
+        end
+        if orig_layout == nil then
+          G_reader_settings:delete("keyboard_layout")
+        else
+          G_reader_settings:save("keyboard_layout", orig_layout)
+        end
+      end)
+
+      G_reader_settings:save("keyboard_layout", "en")
+      dialog = InputDialog:new({
+        title = "Fullscreen Editor",
+        input = "line 1\nline 2",
+        allow_newline = true,
+        fullscreen = true,
+        add_nav_bar = true,
+      })
+      UIManager:show(dialog)
+      UIManager:forceRepaint()
+
+      dialog:button("keyboard").callback()
+      assert.is_falsy(dialog:isKeyboardVisible())
+      assert.are.equal("↑⌨", dialog:button("keyboard").text)
+
+      dialog:button("keyboard").callback()
+      UIManager:forceRepaint()
+      assert.is_true(dialog:isKeyboardVisible())
+      assert.are.equal("↓⌨", dialog:button("keyboard").text)
+
+      for _, call in ipairs(warn_spy.calls) do
+        assert.is_nil(tostring(call.vals[1]):match("FixMe"))
+      end
+    end
+  )
 end)
