@@ -222,11 +222,13 @@ describe("NetworkListener module", function()
     it(
       "ignores online-check TX packets delivered via NetworkMgr IgnoreTxPackets events end-to-end",
       function()
+        local Widget = require("ui/widget/widget")
         local WidgetContainer = require("ui/widget/container/widgetcontainer")
         local util = require("util")
         local listener = NetworkListener:new()
         local container = WidgetContainer:new({
           dimen = Device.screen:getSize(),
+          Widget:new({ dimen = Device.screen:getSize() }),
           listener,
         })
         UIManager:show(container)
