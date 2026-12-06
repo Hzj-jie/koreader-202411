@@ -1444,16 +1444,21 @@ describe("BackgroundRunner widget tests", function()
       }
       table.insert(PluginShare.backgroundJobs, test_job)
 
-      -- 1. Device not idle (<300s and DeviceIdling=false): should not run, no event
+      -- 1. Device not idle (<300s and DeviceIdling=false): should not run even after 60s
       idle_seconds = 200
       BackgroundRunner:_execute()
       assert.are.equal(0, executed_count)
       assert.is_false(UIManager.DeviceIdling)
       assert.are.equal(0, #broadcasted_events)
 
-      -- 2. Device reaches idle threshold (>=300s) and job reaches 60s from insert_time
-      idle_seconds = 301
       MockTime:increase(60)
+      BackgroundRunner:_execute()
+      assert.are.equal(0, executed_count)
+      assert.is_false(UIManager.DeviceIdling)
+      assert.are.equal(0, #broadcasted_events)
+
+      -- 2. Device reaches idle threshold (>=300s) and runs the already-aged (>=60s) job
+      idle_seconds = 301
       BackgroundRunner:_execute()
       assert.are.equal(1, executed_count)
       assert.is_true(UIManager.DeviceIdling)
@@ -1474,10 +1479,12 @@ describe("BackgroundRunner widget tests", function()
       assert.is_false(UIManager.DeviceIdling)
       assert.are.equal("DeviceBusy", broadcasted_events[#broadcasted_events])
 
-      -- 5. Next execution pass while not idle does not run idle job
+      -- 5. Next execution pass while not idle does not run idle job even past 60s
       idle_seconds = 50
+      MockTime:increase(60)
       BackgroundRunner:_execute()
       assert.are.equal(2, executed_count)
+      assert.is_false(UIManager.DeviceIdling)
     end
   )
 
