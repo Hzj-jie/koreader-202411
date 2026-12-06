@@ -268,6 +268,7 @@ function BackgroundRunner:_execute()
         should_execute = (time.monotonic() - job.insert_time >= time.s(60))
       else
         should_execute = UIManager.DeviceIdling
+          and (time.since(job.insert_time) >= time.s(60))
       end
     end
 
