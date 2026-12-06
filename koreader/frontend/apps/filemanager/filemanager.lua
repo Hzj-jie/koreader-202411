@@ -11,7 +11,6 @@ local Event = require("ui/event")
 local FileChooser = require("ui/widget/filechooser")
 local FileManagerBookInfo = require("apps/filemanager/filemanagerbookinfo")
 local FileManagerCollection = require("apps/filemanager/filemanagercollection")
-local FileManagerConverter = require("apps/filemanager/filemanagerconverter")
 local FileManagerFileSearcher =
   require("apps/filemanager/filemanagerfilesearcher")
 local FileManagerHistory = require("apps/filemanager/filemanagerhistory")
@@ -337,17 +336,6 @@ function FileManager:setupLayout()
       if Device:canExecuteScript(file) then
         table.insert(buttons, {
           filemanagerutil.genExecuteScriptButton(file, close_dialog_callback),
-        })
-      end
-      if FileManagerConverter:isSupported(file) then
-        table.insert(buttons, {
-          {
-            text = gettext("Convert"),
-            callback = function()
-              UIManager:close(self.file_dialog)
-              FileManagerConverter:showConvertButtons(file, self)
-            end,
-          },
         })
       end
     else -- folder
