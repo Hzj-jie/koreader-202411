@@ -47,6 +47,13 @@ function NetworkListener:onTimesChange_5M()
   self:_wifiActivityCheck()
 end
 
+function NetworkListener:onIgnoreTxPackets(count)
+  assert(type(count) == "number" and count >= 0)
+  if _last_tx_packets ~= nil then
+    _last_tx_packets = _last_tx_packets + count
+  end
+end
+
 function NetworkListener:onToggleWifi()
   -- This is not a bug, but to allow users connecting to the wifi network if the
   -- wifi is on but not connected.

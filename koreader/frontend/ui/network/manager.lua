@@ -97,6 +97,12 @@ local function raiseNetworkEvent(t)
   UIManager:broadcastEvent(Event:new("NetworkStateChanged"))
 end
 
+-- Account for online-check DNS probes (1 when online, 2 for glibc offline retries).
+local function ignoreOnlineCheckTx(online)
+  UIManager:broadcastEvent(Event:new("IgnoreTxPackets", online and 1 or 2))
+  return online
+end
+
 function NetworkMgr:_networkConnected()
   -- A less preferred way to allow Emulator raising the events.
   raiseNetworkEvent("Connected")
@@ -120,7 +126,11 @@ end
 
 function NetworkMgr:queryOnlineState()
   -- This function is blocking, so only the start time needs to be recorded.
-  self:_setOnlineState(self:_returnOnlineState())
+  if not self:isConnected() then
+    self:_setOnlineState(false)
+    return
+  end
+  self:_setOnlineState(ignoreOnlineCheckTx(self:_returnOnlineState()))
 end
 
 function NetworkMgr:_networkDisconnected()
@@ -257,17 +267,31 @@ function NetworkMgr:init()
       "NetworkMgr: init will restore Wi-Fi in the background"
     )
 
-    require("background_jobs").insert({
-      when = "best-effort",
-      repeated = true,
-      executable = "fork",
-      action = function()
-        return self:_returnOnlineState()
-      end,
-      callback = function(job)
-        self:_setOnlineState(job.result == true, job.start_time)
-      end,
-    })
+    if not hasUnmanagedNetwork() then
+      local BackgroundJobs = require("background_jobs")
+      BackgroundJobs.insert({
+        when = "best-effort",
+        repeated = true,
+        executable = function()
+          if not self:isConnected() then
+            self:_setOnlineState(false)
+            return
+          end
+          BackgroundJobs.insertKeyed({
+            executable = "fork",
+            action = function()
+              return self:_returnOnlineState()
+            end,
+            callback = function(job)
+              self:_setOnlineState(
+                ignoreOnlineCheckTx(job.result == true),
+                job.start_time
+              )
+            end,
+          })
+        end,
+      })
+    end
   end)
 
   return self
@@ -674,7 +698,7 @@ function NetworkMgr:isOnline()
   end
 
   -- Updating self.was_online may be delayed as long as 1 minute.
-  return self:isConnected() and self.was_online
+  return self.was_online == true and self:isConnected()
 end
 
 function NetworkMgr:setHTTPProxy(proxy)
