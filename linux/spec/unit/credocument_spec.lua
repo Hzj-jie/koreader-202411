@@ -561,19 +561,24 @@ describe("CreDocument unit tests", function()
         assert.is_true(DocumentRegistry:hasProvider(nil, "text/markdown"))
         assert.are.same("md", DocumentRegistry.mimetype_ext["text/markdown"])
 
-        local tmp_md = os.tmpname() .. ".md"
+        local tmp_md = require("datastorage"):getTmpDir()
+          .. "/credocument_md_test.md"
+        local md_doc
+        finally(function()
+          if md_doc then
+            md_doc:close()
+          end
+          os.remove(tmp_md)
+          require("ffi/util").purgeDir(tmp_md:gsub("%.md$", ".sdr"))
+        end)
+
         local f = assert(io.open(tmp_md, "w"))
         f:write(
           "# Heading One\n\nParagraph with **bold**.\n\n## Sub Heading\n\n- item\n"
         )
         f:close()
 
-        local md_doc = assert(DocumentRegistry:openDocument(tmp_md))
-        finally(function()
-          md_doc:close()
-          os.remove(tmp_md)
-          os.execute("rm -rf " .. tmp_md:gsub("%.md$", ".sdr"))
-        end)
+        md_doc = assert(DocumentRegistry:openDocument(tmp_md))
 
         assert.are.same("./data/epub.css", md_doc.default_css)
         assert.is_true(md_doc:loadDocument())

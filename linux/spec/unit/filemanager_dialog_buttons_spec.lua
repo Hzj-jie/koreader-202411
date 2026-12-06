@@ -1,5 +1,5 @@
 describe("FileDialogButtonsReady event across FileManager dialogs", function()
-  local ButtonDialog, FileManager, FileManagerCollection, FileManagerHistory, FileSearcher, UIManager, WidgetContainer, lfs
+  local ButtonDialog, FileManager, FileManagerCollection, FileManagerHistory, FileSearcher, UIManager, WidgetContainer, gettext, lfs
   local tmp_dir, book_path, sub_dir
 
   local function create_listener(label, recorded)
@@ -51,6 +51,7 @@ describe("FileDialogButtonsReady event across FileManager dialogs", function()
     FileSearcher = require("apps/filemanager/filemanagerfilesearcher")
     UIManager = require("ui/uimanager")
     WidgetContainer = require("ui/widget/container/widgetcontainer")
+    gettext = require("gettext")
     lfs = require("libs/libkoreader-lfs")
 
     tmp_dir = os.tmpname()
@@ -253,24 +254,29 @@ describe("FileDialogButtonsReady event across FileManager dialogs", function()
     "does not show Convert button in FileManager hold dialog for Markdown files",
     function()
       local md_path = tmp_dir .. "/sample.md"
+      local fm, dialog
+      finally(function()
+        if dialog then
+          UIManager:close(dialog)
+        end
+        if fm then
+          UIManager:close(fm)
+        end
+        os.remove(md_path)
+      end)
+
       local f = assert(io.open(md_path, "wb"))
       f:write("# Sample\n")
       f:close()
 
-      local fm = FileManager:new({
+      fm = FileManager:new({
         dimen = require("device").screen:getSize(),
         root_path = tmp_dir,
       })
-      finally(function()
-        os.remove(md_path)
-        UIManager:close(fm)
-      end)
-
       fm.file_chooser:showFileDialog({ path = md_path, is_file = true })
-      local dialog = fm.file_chooser.file_dialog
+      dialog = fm.file_chooser.file_dialog
       assert.is_table(dialog)
-      assert.is_nil(find_button(dialog, require("gettext")("Convert")))
-      UIManager:close(dialog)
+      assert.is_nil(find_button(dialog, gettext("Convert")))
     end
   )
 end)
