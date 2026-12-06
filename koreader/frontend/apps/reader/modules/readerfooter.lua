@@ -834,19 +834,23 @@ function ReaderFooter:updateFooterContainer()
   else
     table.insert(self.vertical_frame, self.footer_container)
   end
-  self.footer_content = FrameContainer:new({
-    self.vertical_frame,
-    background = Blitbuffer.COLOR_WHITE,
-    bordersize = 0,
-    padding = 0,
-    padding_bottom = self.bottom_padding,
-  })
-
-  self.footer_positioner = BottomContainer:new({
-    dimen = Geom:new(),
-    self.footer_content,
-  })
-  self[1] = self.footer_positioner
+  if self.footer_content then
+    self.footer_content[1] = self.vertical_frame
+    self.footer_content.padding_bottom = self.bottom_padding
+  else
+    self.footer_content = FrameContainer:new({
+      self.vertical_frame,
+      background = Blitbuffer.COLOR_WHITE,
+      bordersize = 0,
+      padding = 0,
+      padding_bottom = self.bottom_padding,
+    })
+    self.footer_positioner = BottomContainer:new({
+      dimen = Geom:new(),
+      self.footer_content,
+    })
+    self[1] = self.footer_positioner
+  end
 end
 
 function ReaderFooter:setupTouchZones()

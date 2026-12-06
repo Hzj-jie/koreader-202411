@@ -1481,4 +1481,64 @@ describe("Readerfooter module", function()
       end
     end
   )
+
+  it(
+    "reuses footer_content across rebuilds without orphaned dirty FixMe warnings",
+    function()
+      local logger = require("logger")
+      local sample_pdf = footer_sample_pdf
+      local orig_warn = logger.warn
+      local fixme_warnings = {}
+      finally(function()
+        logger.warn = orig_warn
+      end)
+      logger.warn = function(...)
+        local msg_str = table.concat({ ... })
+        if msg_str:find("FixMe", 1, true) then
+          table.insert(fixme_warnings, msg_str)
+        end
+        return orig_warn(...)
+      end
+
+      local readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(sample_pdf),
+      })
+      UIManager:forceRepaint()
+
+      local footer = readerui.view.footer
+      local orig_content = footer.footer_content
+      local orig_positioner = footer.footer_positioner
+      footer.settings.disable_progress_bar = true
+      footer:refreshFooter()
+      UIManager:forceRepaint()
+      local mini_height = footer:getHeight()
+
+      -- Queue footer_content dirty repaint, then rebuild taller footer before flushing.
+      footer:onUpdateFooter()
+      footer.settings.disable_progress_bar = false
+      footer.settings.progress_bar_position = "above"
+      footer:refreshFooter()
+      UIManager:forceRepaint()
+
+      assert.are.equal(orig_content, footer.footer_content)
+      assert.are.equal(orig_positioner, footer.footer_positioner)
+      assert.is_true(footer:getHeight() > mini_height)
+      assert.are.equal(
+        Screen:getHeight() - footer:getHeight(),
+        footer.footer_content.dimen.y
+      )
+
+      -- Toggle visibility off -> on across two quick taps without intervening forceRepaint.
+      footer.mode = 0
+      footer:TapFooter()
+      footer.mode = 0
+      footer:TapFooter()
+      UIManager:forceRepaint()
+
+      readerui:onExit()
+      readerui:onClose()
+      assert.are.same({}, fixme_warnings)
+    end
+  )
 end)
