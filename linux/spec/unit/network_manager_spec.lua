@@ -801,17 +801,21 @@ describe("network_manager module", function()
       "should raise NetworkOnline or NetworkOffline from queryOnlineState on the next tick and only when the online state flips",
       function()
         local orig_returnOnlineState = NetworkMgr._returnOnlineState
+        local orig_isConnected = NetworkMgr.isConnected
         local orig_broadcastEvent = UIManager.broadcastEvent
         local orig_nextTick = UIManager.nextTick
         local orig_was_online = NetworkMgr.was_online
         local orig_last_check = NetworkMgr.last_online_check_time
         finally(function()
           NetworkMgr._returnOnlineState = orig_returnOnlineState
+          NetworkMgr.isConnected = orig_isConnected
           UIManager.broadcastEvent = orig_broadcastEvent
           UIManager.nextTick = orig_nextTick
           NetworkMgr.was_online = orig_was_online
           NetworkMgr.last_online_check_time = orig_last_check
         end)
+        local util = require("util")
+        NetworkMgr.isConnected = util.yes
         local states = { true, false, false, true, true }
         local calls = 0
         NetworkMgr._returnOnlineState = function()
@@ -819,8 +823,12 @@ describe("network_manager module", function()
           return states[calls]
         end
         local events = {}
+        local ignored_counts = {}
         UIManager.broadcastEvent = function(_, event)
           table.insert(events, event.handler)
+          if event.handler == "onIgnoreTxPackets" then
+            table.insert(ignored_counts, event.args[1])
+          end
         end
         local ticks = {}
         UIManager.nextTick = function(_, action)
@@ -834,11 +842,23 @@ describe("network_manager module", function()
         end
 
         assert.are.equal(#states, calls)
-        assert.are.same({}, events)
+        assert.are.same({ 1, 2, 2, 1, 1 }, ignored_counts)
+        assert.are.same({
+          "onIgnoreTxPackets",
+          "onIgnoreTxPackets",
+          "onIgnoreTxPackets",
+          "onIgnoreTxPackets",
+          "onIgnoreTxPackets",
+        }, events)
         for _, action in ipairs(ticks) do
           action()
         end
         assert.are.same({
+          "onIgnoreTxPackets",
+          "onIgnoreTxPackets",
+          "onIgnoreTxPackets",
+          "onIgnoreTxPackets",
+          "onIgnoreTxPackets",
           "onNetworkOffline",
           "onNetworkStateChanged",
           "onNetworkOnline",
@@ -849,29 +869,393 @@ describe("network_manager module", function()
   end)
 
   describe("background online check job scheduling in init", function()
-    it("should insert background fork job for online state checking", function()
-      local background_jobs = require("background_jobs")
-      local orig_insert = background_jobs.insert
-      local inserted_jobs = {}
-      background_jobs.insert = function(job)
-        table.insert(inserted_jobs, job)
-      end
+    it(
+      "skips background online check job on unmanaged network platforms",
+      function()
+        local background_jobs = require("background_jobs")
+        local util = require("util")
+        local orig_insert = background_jobs.insert
+        local orig_hasNetwork = Device.hasNetwork
+        local orig_hasWifiToggle = Device.hasWifiToggle
+        finally(function()
+          background_jobs.insert = orig_insert
+          Device.hasNetwork = orig_hasNetwork
+          Device.hasWifiToggle = orig_hasWifiToggle
+          package.loaded["ui/network/manager"] = nil
+        end)
 
-      package.loaded["ui/network/manager"] = nil
-      local NetworkMgr = require("ui/network/manager") --luacheck: ignore
-      UIManager:_checkTasks()
-
-      assert.is_true(#inserted_jobs >= 1)
-      local found_fork_job = false
-      for _, job in ipairs(inserted_jobs) do
-        if job.executable == "fork" and type(job.action) == "function" then
-          found_fork_job = true
+        local inserted_jobs = {}
+        background_jobs.insert = function(job)
+          table.insert(inserted_jobs, job)
         end
-      end
-      assert.is_true(found_fork_job)
+        Device.hasNetwork = util.yes
+        Device.hasWifiToggle = util.no
 
-      background_jobs.insert = orig_insert
-    end)
+        package.loaded["ui/network/manager"] = nil
+        require("ui/network/manager")
+        UIManager:_checkTasks()
+
+        assert.are.equal(0, #inserted_jobs)
+      end
+    )
+
+    it(
+      "checks isConnected in-process before dispatching fork and preserves _isOnline dr or rh",
+      function()
+        local background_jobs = require("background_jobs")
+        local util = require("util")
+        local orig_insert = background_jobs.insert
+        local orig_insertKeyed = background_jobs.insertKeyed
+        local orig_hasNetwork = Device.hasNetwork
+        local orig_hasWifiToggle = Device.hasWifiToggle
+        local orig_nextTick = UIManager.nextTick
+        finally(function()
+          background_jobs.insert = orig_insert
+          background_jobs.insertKeyed = orig_insertKeyed
+          Device.hasNetwork = orig_hasNetwork
+          Device.hasWifiToggle = orig_hasWifiToggle
+          UIManager.nextTick = orig_nextTick
+          package.loaded["ui/network/manager"] = nil
+        end)
+
+        local inserted_jobs = {}
+        local keyed_jobs = {}
+        background_jobs.insert = function(job)
+          table.insert(inserted_jobs, job)
+        end
+        background_jobs.insertKeyed = function(job)
+          table.insert(keyed_jobs, job)
+          return true
+        end
+        Device.hasNetwork = util.yes
+        Device.hasWifiToggle = util.yes
+        UIManager.nextTick = function(_self, fn)
+          fn()
+        end
+
+        package.loaded["ui/network/manager"] = nil
+        local mgr = require("ui/network/manager")
+        local connected = false
+        mgr.isConnected = function()
+          return connected
+        end
+
+        assert.are.equal(1, #inserted_jobs)
+        local job = inserted_jobs[1]
+        assert.are.equal("best-effort", job.when)
+        assert.is_true(job.repeated)
+        assert.is_function(job.executable)
+
+        -- Disconnected: marks offline directly without spawning a fork job.
+        mgr.was_online = true
+        job.executable()
+        assert.is_false(mgr.was_online)
+        assert.are.equal(0, #keyed_jobs)
+
+        -- Stale fork callback started before disconnect cannot flip state back online.
+        local disconnect_time = mgr.last_online_check_time
+        connected = true
+        job.executable()
+        assert.are.equal(1, #keyed_jobs)
+        local fork_job = keyed_jobs[1]
+        assert.are.equal("fork", fork_job.executable)
+        assert.is_function(fork_job.action)
+        fork_job.callback({ result = true, start_time = disconnect_time - 1 })
+        assert.is_false(mgr.was_online)
+
+        -- Fresh fork callback updates online state cleanly.
+        fork_job.callback({ result = true, start_time = disconnect_time + 1 })
+        assert.is_true(mgr.was_online)
+
+        -- _isOnline keeps evaluating both _hasDefaultRoute and _canResolveHostnames (issue #573).
+        local dr_calls, rh_calls = 0, 0
+        mgr._hasDefaultRoute = function()
+          dr_calls = dr_calls + 1
+          return true
+        end
+        mgr._canResolveHostnames = function()
+          rh_calls = rh_calls + 1
+          return false
+        end
+        assert.is_true(mgr:_isOnline())
+        assert.are.equal(1, dr_calls)
+        assert.are.equal(1, rh_calls)
+      end
+    )
+
+    it(
+      "uses socket.dns.toip and emits IgnoreTxPackets only from connected queryOnlineState before _setOnlineState",
+      function()
+        local socket = require("socket")
+        local util = require("util")
+        local orig_toip = socket.dns.toip
+        local orig_broadcast = UIManager.broadcastEvent
+        local orig_nextTick = UIManager.nextTick
+        finally(function()
+          socket.dns.toip = orig_toip
+          UIManager.broadcastEvent = orig_broadcast
+          UIManager.nextTick = orig_nextTick
+          package.loaded["ui/network/manager"] = nil
+        end)
+
+        package.loaded["ui/network/manager"] = nil
+        local mgr = require("ui/network/manager")
+        assert.is_nil(mgr._online_check_tx_packets)
+        assert.is_nil(mgr.getOnlineCheckTxPackets)
+
+        local queried_hosts = {}
+        local toip_result = "131.107.255.255"
+        socket.dns.toip = function(host)
+          table.insert(queried_hosts, host)
+          return toip_result
+        end
+        local ok = mgr:_canResolveHostnames()
+        assert.is_true(ok)
+        toip_result = nil
+        assert.is_false(mgr:_canResolveHostnames())
+        assert.are.same(
+          { "dns.msftncsi.com", "dns.msftncsi.com" },
+          queried_hosts
+        )
+
+        local events = {}
+        local orig_setOnlineState = mgr._setOnlineState
+        mgr._setOnlineState = function(self_m, new_state, check_time)
+          table.insert(
+            events,
+            { handler = "setOnlineState", arg = new_state }
+          )
+          return orig_setOnlineState(self_m, new_state, check_time)
+        end
+        UIManager.broadcastEvent = function(_self, ev)
+          table.insert(events, { handler = ev.handler, arg = ev.args[1] })
+        end
+        UIManager.nextTick = function(_self, fn)
+          fn()
+        end
+
+        local is_online_calls = 0
+        local online_value = true
+        mgr._isOnline = function()
+          is_online_calls = is_online_calls + 1
+          return online_value
+        end
+
+        -- Disconnected queryOnlineState, _networkDisconnected, and direct _setOnlineState emit zero IgnoreTxPackets.
+        mgr.last_online_check_time = 0
+        mgr.was_online = true
+        mgr.isConnected = util.no
+        mgr:queryOnlineState()
+        assert.are.equal(0, is_online_calls)
+        assert.is_false(mgr.was_online)
+        assert.are.same({
+          { handler = "setOnlineState", arg = false },
+          { handler = "onNetworkOffline" },
+          { handler = "onNetworkStateChanged" },
+        }, events)
+
+        events = {}
+        mgr.was_online = true
+        mgr:_networkDisconnected()
+        assert.are.same({
+          { handler = "onNetworkDisconnected" },
+          { handler = "onNetworkStateChanged" },
+          { handler = "setOnlineState", arg = false },
+          { handler = "onNetworkOffline" },
+          { handler = "onNetworkStateChanged" },
+        }, events)
+
+        events = {}
+        mgr:_setOnlineState(true, mgr.last_online_check_time + 1)
+        mgr:_setOnlineState(false, mgr.last_online_check_time + 1)
+        assert.are.same({
+          { handler = "setOnlineState", arg = true },
+          { handler = "onNetworkOnline" },
+          { handler = "onNetworkStateChanged" },
+          { handler = "setOnlineState", arg = false },
+          { handler = "onNetworkOffline" },
+          { handler = "onNetworkStateChanged" },
+        }, events)
+
+        -- Connected queryOnlineState emits IgnoreTxPackets(1) when online before _setOnlineState (flip and unchanged).
+        events = {}
+        mgr.isConnected = util.yes
+        online_value = true
+        mgr:queryOnlineState()
+        mgr:queryOnlineState()
+        assert.are.equal(2, is_online_calls)
+        assert.is_true(mgr.was_online)
+        assert.are.same({
+          { handler = "onIgnoreTxPackets", arg = 1 },
+          { handler = "setOnlineState", arg = true },
+          { handler = "onNetworkOnline" },
+          { handler = "onNetworkStateChanged" },
+          { handler = "onIgnoreTxPackets", arg = 1 },
+          { handler = "setOnlineState", arg = true },
+        }, events)
+
+        -- Connected queryOnlineState emits IgnoreTxPackets(2) when offline before _setOnlineState (flip and unchanged).
+        events = {}
+        online_value = false
+        mgr:queryOnlineState()
+        mgr:queryOnlineState()
+        assert.are.equal(4, is_online_calls)
+        assert.is_false(mgr.was_online)
+        assert.are.same({
+          { handler = "onIgnoreTxPackets", arg = 2 },
+          { handler = "setOnlineState", arg = false },
+          { handler = "onNetworkOffline" },
+          { handler = "onNetworkStateChanged" },
+          { handler = "onIgnoreTxPackets", arg = 2 },
+          { handler = "setOnlineState", arg = false },
+        }, events)
+      end
+    )
+
+    it(
+      "deduplicates inline fork action via insertKeyed and emits IgnoreTxPackets only in connected fork callbacks",
+      function()
+        local background_jobs = require("background_jobs")
+        local util = require("util")
+        local orig_insert = background_jobs.insert
+        local orig_insertKeyed = background_jobs.insertKeyed
+        local orig_hasNetwork = Device.hasNetwork
+        local orig_hasWifiToggle = Device.hasWifiToggle
+        local orig_broadcast = UIManager.broadcastEvent
+        local orig_nextTick = UIManager.nextTick
+        background_jobs.clearKeys()
+        finally(function()
+          background_jobs.insert = orig_insert
+          background_jobs.insertKeyed = orig_insertKeyed
+          Device.hasNetwork = orig_hasNetwork
+          Device.hasWifiToggle = orig_hasWifiToggle
+          UIManager.broadcastEvent = orig_broadcast
+          UIManager.nextTick = orig_nextTick
+          background_jobs.clearKeys()
+          package.loaded["ui/network/manager"] = nil
+        end)
+
+        local inserted_jobs = {}
+        local insert_results = {}
+        background_jobs.insert = function(job)
+          table.insert(inserted_jobs, job)
+        end
+        background_jobs.insertKeyed = function(job)
+          local ok = orig_insertKeyed(job)
+          table.insert(insert_results, ok)
+          return ok
+        end
+        Device.hasNetwork = util.yes
+        Device.hasWifiToggle = util.yes
+
+        local events = {}
+        UIManager.broadcastEvent = function(_self, ev)
+          table.insert(events, { handler = ev.handler, arg = ev.args[1] })
+        end
+        UIManager.nextTick = function(_self, fn)
+          fn()
+        end
+
+        package.loaded["ui/network/manager"] = nil
+        local mgr = require("ui/network/manager")
+        local orig_setOnlineState = mgr._setOnlineState
+        mgr._setOnlineState = function(self_m, new_state, check_time)
+          table.insert(
+            events,
+            { handler = "setOnlineState", arg = new_state }
+          )
+          return orig_setOnlineState(self_m, new_state, check_time)
+        end
+
+        -- Disconnected periodic tick skips fork and emits zero IgnoreTxPackets.
+        mgr.was_online = true
+        mgr.isConnected = util.no
+        inserted_jobs[1].executable()
+        assert.is_false(mgr.was_online)
+        assert.are.same({}, insert_results)
+        assert.are.same({
+          { handler = "setOnlineState", arg = false },
+          { handler = "onNetworkOffline" },
+          { handler = "onNetworkStateChanged" },
+        }, events)
+
+        mgr.isConnected = util.yes
+        mgr._hasDefaultRoute = util.no
+        mgr._canResolveHostnames = util.yes
+
+        -- Two consecutive ticks must dedup via BackgroundJobs.insertKeyed despite inline action closure.
+        events = {}
+        inserted_jobs[1].executable()
+        inserted_jobs[1].executable()
+        assert.are.same({ true, false }, insert_results)
+        assert.are.equal(2, #inserted_jobs)
+        local fork_job = inserted_jobs[2]
+
+        -- Fork child returns plain boolean and emits no UI events.
+        assert.is_true(fork_job.action())
+        assert.are.same({}, events)
+
+        -- Stale parent callback emits IgnoreTxPackets(2) before _setOnlineState skips state flip.
+        mgr.was_online = true
+        mgr.last_online_check_time = 100
+        fork_job.callback({
+          result = false,
+          start_time = 99,
+        })
+        assert.is_true(mgr.was_online)
+        assert.are.same({
+          { handler = "onIgnoreTxPackets", arg = 2 },
+          { handler = "setOnlineState", arg = false },
+        }, events)
+
+        -- Completing callback clears dedup key; unchanged true parent callback emits IgnoreTxPackets(1).
+        events = {}
+        inserted_jobs[1].executable()
+        assert.are.same({ true, false, true }, insert_results)
+        assert.are.equal(3, #inserted_jobs)
+        inserted_jobs[3].callback({
+          result = true,
+          start_time = 101,
+        })
+        assert.are.same({
+          { handler = "onIgnoreTxPackets", arg = 1 },
+          { handler = "setOnlineState", arg = true },
+        }, events)
+
+        -- Timeout / non-boolean result emits IgnoreTxPackets(2) before _setOnlineState(false).
+        events = {}
+        inserted_jobs[1].executable()
+        assert.are.equal(4, #inserted_jobs)
+        inserted_jobs[4].callback({
+          result = 255,
+          timeout = true,
+          start_time = 102,
+        })
+        assert.is_false(mgr.was_online)
+        assert.are.same({
+          { handler = "onIgnoreTxPackets", arg = 2 },
+          { handler = "setOnlineState", arg = false },
+          { handler = "onNetworkOffline" },
+          { handler = "onNetworkStateChanged" },
+        }, events)
+
+        -- Fresh true result emits IgnoreTxPackets(1) before _setOnlineState(true).
+        events = {}
+        inserted_jobs[1].executable()
+        assert.are.equal(5, #inserted_jobs)
+        inserted_jobs[5].callback({
+          result = true,
+          start_time = 103,
+        })
+        assert.is_true(mgr.was_online)
+        assert.are.same({
+          { handler = "onIgnoreTxPackets", arg = 1 },
+          { handler = "setOnlineState", arg = true },
+          { handler = "onNetworkOnline" },
+          { handler = "onNetworkStateChanged" },
+        }, events)
+      end
+    )
   end)
 
   describe("Menu tables, Proxy and Power settings", function()
@@ -1687,6 +2071,15 @@ describe("network_manager module", function()
           UIManager.show = function() end
           UIManager.close = function() end
           UIManager.forceRepaint = function() end
+
+          connected_state = true
+          NetworkMgr.was_online = nil
+          assert.is_false(NetworkMgr:isOnline())
+          assert.are.equal(0, connected_calls)
+
+          NetworkMgr.was_online = false
+          assert.is_false(NetworkMgr:isOnline())
+          assert.are.equal(0, connected_calls)
 
           connected_state = false
           NetworkMgr.was_online = true
