@@ -553,4 +553,44 @@ describe("CreDocument unit tests", function()
       end
     )
   end)
+
+  describe("Markdown native support", function()
+    it(
+      "should register text/markdown and render md files natively with headings in TOC",
+      function()
+        assert.is_true(DocumentRegistry:hasProvider(nil, "text/markdown"))
+        assert.are.same("md", DocumentRegistry.mimetype_ext["text/markdown"])
+
+        local tmp_md = require("datastorage"):getTmpDir()
+          .. "/credocument_md_test.md"
+        local md_doc
+        finally(function()
+          if md_doc then
+            md_doc:close()
+          end
+          os.remove(tmp_md)
+          require("ffi/util").purgeDir(tmp_md:gsub("%.md$", ".sdr"))
+        end)
+
+        local f = assert(io.open(tmp_md, "w"))
+        f:write(
+          "# Heading One\n\nParagraph with **bold**.\n\n## Sub Heading\n\n- item\n"
+        )
+        f:close()
+
+        md_doc = assert(DocumentRegistry:openDocument(tmp_md))
+
+        assert.are.same("./data/epub.css", md_doc.default_css)
+        assert.is_true(md_doc:loadDocument())
+        md_doc:render()
+        assert.are.same("Markdown", md_doc:getDocumentFormat())
+        local toc = md_doc:getToc()
+        assert.are.equal(2, #toc)
+        assert.are.equal(1, toc[1].depth)
+        assert.are.equal("Heading One", toc[1].title)
+        assert.are.equal(2, toc[2].depth)
+        assert.are.equal("Sub Heading", toc[2].title)
+      end
+    )
+  end)
 end)
