@@ -352,6 +352,7 @@ describe("Readerdictionary module", function()
 
         local menu_items = {}
         dictionary:addToMainMenu(menu_items)
+        assert.is_nil(menu_items.search_settings)
         assert.is_table(menu_items.dictionary_settings)
         assert.is_table(menu_items.dictionary_settings.sub_item_table)
         assert.is_table(menu_items.dictionary_lookup_history)
@@ -575,6 +576,7 @@ describe("Readerdictionary module", function()
         end
         local menu_items = {}
         dictionary:addToMainMenu(menu_items)
+        assert.is_nil(menu_items.search_settings)
         assert.is_table(menu_items.dictionary_settings)
         assert.is_table(menu_items.dictionary_lookup)
         for _, item in ipairs(menu_items.dictionary_settings.sub_item_table) do

@@ -85,16 +85,14 @@ for _, v in ipairs({
   "fulltext_search",
   "fulltext_search_findall_results",
   "bookmark_search",
+  "----------------------------",
+  "dictionary_settings",
+  "wikipedia_settings",
+  "translation_settings",
+  "fulltext_search_settings",
+  "ai_assistant",
 }) do
   table.insert(order.search, v)
-end
-
-for _, v in ipairs({
-  "translation_settings",
-  "----------------------------",
-  "fulltext_search_settings",
-}) do
-  table.insert(order.search_settings, v)
 end
 
 for _, v in ipairs({

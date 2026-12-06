@@ -150,21 +150,41 @@ describe("assistant.koplugin main and registration", function()
     end
     assert.is_nil(index_of(reader_menu_order.tools, "ai_assistant"))
     assert.is_nil(index_of(filemanager_menu_order.tools, "ai_assistant"))
-    for _, search_order in ipairs({
-      reader_menu_order.search,
-      filemanager_menu_order.search,
-    }) do
-      local vocab_idx = index_of(search_order, "vocabbuilder")
-      local ai_idx = index_of(search_order, "ai_assistant")
-      local wiki_idx = index_of(search_order, "wikipedia_lookup")
-      assert.is_number(vocab_idx)
-      assert.is_number(ai_idx)
-      assert.is_number(wiki_idx)
-      assert.is_true(vocab_idx < ai_idx)
-      assert.is_true(ai_idx < wiki_idx)
-      assert.are.equal("----------------------------", search_order[ai_idx - 1])
-      assert.are.equal("----------------------------", search_order[ai_idx + 1])
-    end
+    assert.is_nil(reader_menu_order.search_settings)
+    assert.is_nil(filemanager_menu_order.search_settings)
+
+    local reader_vocab = index_of(reader_menu_order.search, "vocabbuilder")
+    local reader_ask = index_of(reader_menu_order.search, "ai_assistant_ask_book")
+    local reader_wiki = index_of(reader_menu_order.search, "wikipedia_lookup")
+    local reader_bookmark = index_of(reader_menu_order.search, "bookmark_search")
+    local reader_ai = index_of(reader_menu_order.search, "ai_assistant")
+    assert.is_number(reader_vocab)
+    assert.is_number(reader_ask)
+    assert.is_number(reader_wiki)
+    assert.is_number(reader_bookmark)
+    assert.is_number(reader_ai)
+    assert.is_true(reader_vocab < reader_ask)
+    assert.is_true(reader_ask < reader_wiki)
+    assert.are.equal(
+      "----------------------------",
+      reader_menu_order.search[reader_ask - 1]
+    )
+    assert.are.equal(
+      "----------------------------",
+      reader_menu_order.search[reader_ask + 1]
+    )
+    assert.is_true(reader_bookmark < reader_ai)
+
+    local fm_vocab = index_of(filemanager_menu_order.search, "vocabbuilder")
+    local fm_wiki = index_of(filemanager_menu_order.search, "wikipedia_lookup")
+    local fm_opds = index_of(filemanager_menu_order.search, "opds")
+    local fm_ai = index_of(filemanager_menu_order.search, "ai_assistant")
+    assert.is_number(fm_vocab)
+    assert.is_number(fm_wiki)
+    assert.is_number(fm_opds)
+    assert.is_number(fm_ai)
+    assert.is_true(fm_vocab < fm_wiki)
+    assert.is_true(fm_opds < fm_ai)
   end)
 
   it(
@@ -186,6 +206,7 @@ describe("assistant.koplugin main and registration", function()
 
       local menu_items = {}
       plugin:addToMainMenu(menu_items)
+      assert.is_nil(menu_items.ai_assistant_ask_book)
       assert.is_table(menu_items.ai_assistant)
       assert.are.equal(gettext("AI Assistant"), menu_items.ai_assistant.text)
       assert.is_nil(package.loaded["plugins/assistant.koplugin/settings"])
@@ -304,8 +325,9 @@ describe("assistant.koplugin main and registration", function()
   )
 
   it(
-    "shows Ask <provider> about this book before Providers only in ReaderUI with an active provider and updates dynamically",
+    "registers Ask <provider> about this book in ReaderUI top Search menu lazily, leaves AI Assistant settings-only, and updates dynamically",
     function()
+      package.loaded["plugins/assistant.koplugin/settings"] = nil
       local Assistant = require("plugins/assistant.koplugin/main")
       local T = ffiUtil.template
       local fm_plugin = Assistant:new({
@@ -323,8 +345,18 @@ describe("assistant.koplugin main and registration", function()
       local fm_menu, reader_menu = {}, {}
       fm_plugin:addToMainMenu(fm_menu)
       reader_plugin:addToMainMenu(reader_menu)
+      assert.is_nil(package.loaded["plugins/assistant.koplugin/settings"])
 
-      -- Without an active provider, both FileManager and ReaderUI start at Providers.
+      -- FileManager never gets the top-level book prompt; both AI Assistant submenus contain only settings.
+      assert.is_nil(fm_menu.ai_assistant_ask_book)
+      assert.is_table(reader_menu.ai_assistant_ask_book)
+
+      -- Without an active provider, Ask entry is disabled with a non-nil fallback label, and AI Assistant starts at Providers.
+      assert.is_false(reader_menu.ai_assistant_ask_book.enabled_func())
+      assert.are.equal(
+        gettext("Ask AI about this book"),
+        reader_menu.ai_assistant_ask_book.text_func()
+      )
       assert.are.equal(
         gettext("Providers"),
         fm_menu.ai_assistant.sub_item_table_func()[1].text
@@ -334,7 +366,7 @@ describe("assistant.koplugin main and registration", function()
         reader_menu.ai_assistant.sub_item_table_func()[1].text
       )
 
-      -- Adding an active provider shows the entry in ReaderUI before Providers, still hidden in FileManager.
+      -- Adding an active provider enables the top-level ReaderUI item without adding it into AI Assistant settings or FileManager.
       local p1 = assert(reader_plugin:getSettings():saveProvider({
         name = "Claude",
         protocol = "anthropic",
@@ -344,16 +376,18 @@ describe("assistant.koplugin main and registration", function()
       reader_plugin:getSettings():flush()
       fm_plugin._settings = nil
 
+      assert.is_nil(fm_menu.ai_assistant_ask_book)
       local fm_items = fm_menu.ai_assistant.sub_item_table_func()
       assert.are.equal(gettext("Providers"), fm_items[1].text)
 
-      local reader_items = reader_menu.ai_assistant.sub_item_table_func()
+      assert.is_true(reader_menu.ai_assistant_ask_book.enabled_func())
       assert.are.equal(
         T(gettext("Ask %1 about this book"), "Claude"),
-        reader_items[1].text
+        reader_menu.ai_assistant_ask_book.text_func()
       )
-      assert.is_true(reader_items[1].separator)
-      assert.are.equal(gettext("Providers"), reader_items[2].text)
+      local reader_items = reader_menu.ai_assistant.sub_item_table_func()
+      assert.are.equal(5, #reader_items)
+      assert.are.equal(gettext("Providers"), reader_items[1].text)
 
       -- Switching active provider updates the label dynamically.
       local p2 = assert(reader_plugin:getSettings():saveProvider({
@@ -363,18 +397,20 @@ describe("assistant.koplugin main and registration", function()
         model = "gemini-flash-lite-latest",
       }))
       reader_plugin:getSettings():setActiveProvider(p2.id)
-      reader_items = reader_menu.ai_assistant.sub_item_table_func()
+      assert.is_true(reader_menu.ai_assistant_ask_book.enabled_func())
       assert.are.equal(
         T(gettext("Ask %1 about this book"), "Gemini"),
-        reader_items[1].text
+        reader_menu.ai_assistant_ask_book.text_func()
       )
-      assert.are.equal(gettext("Providers"), reader_items[2].text)
 
-      -- Deleting all providers hides the entry again.
+      -- Deleting all providers disables the top-level entry and falls back to the generic label.
       assert.is_true(reader_plugin:getSettings():deleteProvider(p2.id))
       assert.is_true(reader_plugin:getSettings():deleteProvider(p1.id))
-      reader_items = reader_menu.ai_assistant.sub_item_table_func()
-      assert.are.equal(gettext("Providers"), reader_items[1].text)
+      assert.is_false(reader_menu.ai_assistant_ask_book.enabled_func())
+      assert.are.equal(
+        gettext("Ask AI about this book"),
+        reader_menu.ai_assistant_ask_book.text_func()
+      )
     end
   )
 end)

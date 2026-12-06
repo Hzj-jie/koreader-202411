@@ -154,21 +154,15 @@ local function mergeWith(b)
       -- Coming from plugins
     },
     search = {
-      "search_settings",
-      "----------------------------",
       "dictionary_lookup",
       "dictionary_lookup_history",
       "vocabbuilder",
       "----------------------------",
-      "ai_assistant",
+      "ai_assistant_ask_book",
       "----------------------------",
       "wikipedia_lookup",
       "wikipedia_history",
       "----------------------------",
-    },
-    search_settings = {
-      "dictionary_settings",
-      "wikipedia_settings",
     },
     main = {
       "history",

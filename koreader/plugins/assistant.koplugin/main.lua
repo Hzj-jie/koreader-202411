@@ -425,23 +425,30 @@ function Assistant:buildMenuItems()
       end,
     },
   }
-  local provider = self.ui.document and settings:getActiveProvider()
-  if provider then
-    table.insert(items, 1, {
-      text = require("ffi/util").template(
-        gettext("Ask %1 about this book"),
-        provider.name
-      ),
-      separator = true,
-      callback = function()
-        self:openBookViewer()
-      end,
-    })
-  end
   return items
 end
 
 function Assistant:addToMainMenu(menu_items)
+  if self.ui.document then
+    menu_items.ai_assistant_ask_book = {
+      text_func = function()
+        local provider = self:getSettings():getActiveProvider()
+        if provider then
+          return require("ffi/util").template(
+            gettext("Ask %1 about this book"),
+            provider.name
+          )
+        end
+        return gettext("Ask AI about this book")
+      end,
+      enabled_func = function()
+        return self:getSettings():getActiveProvider() ~= nil
+      end,
+      callback = function()
+        self:openBookViewer()
+      end,
+    }
+  end
   menu_items.ai_assistant = {
     text = gettext("AI Assistant"),
     sub_item_table_func = function()

@@ -28,6 +28,10 @@ for _, v in ipairs({
   "find_book_in_calibre_catalog",
   "----------------------------",
   "opds",
+  "----------------------------",
+  "dictionary_settings",
+  "wikipedia_settings",
+  "ai_assistant",
 }) do
   table.insert(order.search, v)
 end
