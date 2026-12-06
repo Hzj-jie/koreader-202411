@@ -32,6 +32,7 @@ describe("menu_order modules", function()
     assert.is_table(fm_order.filemanager_settings)
     assert.is_table(fm_order.plus_menu)
     assert.is_table(fm_order.search)
+    assert.is_nil(fm_order.search_settings)
   end)
 
   it("should generate reader_menu_order structure", function()
@@ -47,7 +48,7 @@ describe("menu_order modules", function()
     assert.is_table(reader_order.document)
     assert.is_table(reader_order.taps_and_gestures)
     assert.is_table(reader_order.search)
-    assert.is_table(reader_order.search_settings)
+    assert.is_nil(reader_order.search_settings)
     assert.is_table(reader_order.main)
   end)
 
@@ -132,4 +133,226 @@ describe("menu_order modules", function()
       assert.is_true(bench_idx < about_idx)
     end
   end)
+
+  it(
+    "should remove search_settings and place search settings after functional items",
+    function()
+      local common_menu_order = require("ui/elements/common_menu_order")
+      local fm_order = require("ui/elements/filemanager_menu_order")
+      local reader_order = require("ui/elements/reader_menu_order")
+      local MenuSorter = require("ui/menusorter")
+      local util = require("util")
+
+      local common = common_menu_order({})
+      assert.is_nil(common.search_settings)
+      assert.are.same({
+        "dictionary_lookup",
+        "dictionary_lookup_history",
+        "vocabbuilder",
+        "----------------------------",
+        "ai_assistant_ask_book",
+        "----------------------------",
+        "wikipedia_lookup",
+        "wikipedia_history",
+        "----------------------------",
+        "dictionary_settings",
+        "wikipedia_settings",
+        "ai_assistant",
+      }, common.search)
+      for _, search_order in ipairs({
+        common.search,
+        fm_order.search,
+        reader_order.search,
+      }) do
+        assert.is_false(util.arrayContains(search_order, "search_settings"))
+      end
+
+      local function index_of(list, key)
+        for i, item in ipairs(list) do
+          if item == key then
+            return i
+          end
+        end
+        return nil
+      end
+
+      local reader_functional = {
+        "dictionary_lookup",
+        "dictionary_lookup_history",
+        "vocabbuilder",
+        "ai_assistant_ask_book",
+        "wikipedia_lookup",
+        "wikipedia_history",
+        "translate_current_page",
+        "find_book_in_calibre_catalog",
+        "fulltext_search",
+        "fulltext_search_findall_results",
+        "bookmark_search",
+      }
+      local reader_settings = {
+        "dictionary_settings",
+        "wikipedia_settings",
+        "translation_settings",
+        "fulltext_search_settings",
+        "ai_assistant",
+      }
+      local max_func = 0
+      for _, key in ipairs(reader_functional) do
+        local idx = index_of(reader_order.search, key)
+        assert.is_number(idx, key)
+        if idx > max_func then
+          max_func = idx
+        end
+      end
+      local min_setting = math.huge
+      for _, key in ipairs(reader_settings) do
+        local idx = index_of(reader_order.search, key)
+        assert.is_number(idx, key)
+        if idx < min_setting then
+          min_setting = idx
+        end
+      end
+      assert.is_true(max_func + 1 < min_setting)
+      assert.are.equal(
+        "----------------------------",
+        reader_order.search[min_setting - 1]
+      )
+
+      local fm_functional = {
+        "dictionary_lookup",
+        "dictionary_lookup_history",
+        "vocabbuilder",
+        "wikipedia_lookup",
+        "wikipedia_history",
+        "file_search",
+        "file_search_results",
+        "find_book_in_calibre_catalog",
+        "opds",
+      }
+      local fm_settings = {
+        "dictionary_settings",
+        "wikipedia_settings",
+        "ai_assistant",
+      }
+      max_func = 0
+      for _, key in ipairs(fm_functional) do
+        local idx = index_of(fm_order.search, key)
+        assert.is_number(idx, key)
+        if idx > max_func then
+          max_func = idx
+        end
+      end
+      min_setting = math.huge
+      for _, key in ipairs(fm_settings) do
+        local idx = index_of(fm_order.search, key)
+        assert.is_number(idx, key)
+        if idx < min_setting then
+          min_setting = idx
+        end
+      end
+      assert.is_true(max_func + 1 < min_setting)
+      assert.are.equal(
+        "----------------------------",
+        fm_order.search[min_setting - 1]
+      )
+      assert.is_true(
+        index_of(fm_order.search, "vocabbuilder")
+          < index_of(fm_order.search, "wikipedia_lookup")
+      )
+
+      -- End-to-end MenuSorter verification: Reader keeps Ask entry before Wikipedia,
+      -- FileManager omits it while collapsing adjacent separators, and both append settings last.
+      local function make_items(include_reader)
+        local items = {
+          ["KOMenu:menu_buttons"] = {},
+          search = { text = "Search" },
+          dictionary_lookup = { text = "Dictionary lookup" },
+          dictionary_lookup_history = { text = "Dictionary lookup history" },
+          vocabbuilder = { text = "Vocabulary builder" },
+          wikipedia_lookup = { text = "Wikipedia lookup" },
+          wikipedia_history = { text = "Wikipedia history" },
+          find_book_in_calibre_catalog = { text = "Calibre metadata search" },
+          dictionary_settings = {
+            text = "Dictionary settings",
+            sub_item_table = { { text = "D1" }, { text = "D2" } },
+          },
+          wikipedia_settings = {
+            text = "Wikipedia settings",
+            sub_item_table = { { text = "W1" }, { text = "W2" } },
+          },
+          ai_assistant = {
+            text = "AI Assistant settings",
+            sub_item_table = { { text = "A1" }, { text = "A2" } },
+          },
+        }
+        if include_reader then
+          items.ai_assistant_ask_book = { text = "Ask Claude about this book" }
+          items.translate_current_page = { text = "Translate current page" }
+          items.fulltext_search = { text = "Fulltext search" }
+          items.fulltext_search_findall_results = { text = "Last results" }
+          items.bookmark_search = { text = "Bookmark search" }
+          items.translation_settings = {
+            text = "Translation settings",
+            sub_item_table = { { text = "T1" }, { text = "T2" } },
+          }
+          items.fulltext_search_settings = {
+            text = "Fulltext search settings",
+            sub_item_table = { { text = "F1" }, { text = "F2" } },
+          }
+        else
+          items.file_search = { text = "File search" }
+          items.file_search_results = { text = "Last file search results" }
+          items.opds = { text = "OPDS catalog" }
+        end
+        return items
+      end
+
+      local sorted_reader = MenuSorter:_sort(make_items(true), reader_order)
+      local reader_search_ids = {}
+      for _, entry in ipairs(sorted_reader[1]) do
+        table.insert(reader_search_ids, entry.id)
+      end
+      assert.are.same({
+        "dictionary_lookup",
+        "dictionary_lookup_history",
+        "vocabbuilder",
+        "ai_assistant_ask_book",
+        "wikipedia_lookup",
+        "wikipedia_history",
+        "translate_current_page",
+        "find_book_in_calibre_catalog",
+        "fulltext_search",
+        "fulltext_search_findall_results",
+        "bookmark_search",
+        "dictionary_settings",
+        "wikipedia_settings",
+        "translation_settings",
+        "fulltext_search_settings",
+        "ai_assistant",
+      }, reader_search_ids)
+      assert.is_true(sorted_reader[1][11].separator)
+
+      local sorted_fm = MenuSorter:_sort(make_items(false), fm_order)
+      local fm_search_ids = {}
+      for _, entry in ipairs(sorted_fm[1]) do
+        table.insert(fm_search_ids, entry.id)
+      end
+      assert.are.same({
+        "dictionary_lookup",
+        "dictionary_lookup_history",
+        "vocabbuilder",
+        "wikipedia_lookup",
+        "wikipedia_history",
+        "file_search",
+        "file_search_results",
+        "find_book_in_calibre_catalog",
+        "opds",
+        "dictionary_settings",
+        "wikipedia_settings",
+        "ai_assistant",
+      }, fm_search_ids)
+      assert.is_true(sorted_fm[1][3].separator)
+      assert.is_true(sorted_fm[1][9].separator)
+    end
+  )
 end)
