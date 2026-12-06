@@ -974,16 +974,17 @@ describe("systemstat", function()
           .. " wlan0: 500 5 0 0 0 0 0 0 1700 35 0 0 0 0 0 0"
         assert.is_true(widget:handleEvent(Event:new("Resume")))
 
+        -- RX climbs past pre-suspend 8000 (proves onResume sampled at 500), while TX wraps below 1700.
         netdev_content = NETDEV_HEADER
           .. "\n"
-          .. " wlan0: 1500 12 0 0 0 0 0 0 2000 40 0 0 0 0 0 0"
+          .. " wlan0: 9500 12 0 0 0 0 0 0 400 40 0 0 0 0 0 0"
         widget:onShowSysStatistics()
 
         local page2 =
           spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
         local rows2 = findKvPairsBySection(page2.kv_pairs)
         assert.are.equal(
-          util.getFriendlySize(12500) .. " / " .. util.getFriendlySize(2500),
+          util.getFriendlySize(20500) .. " / " .. util.getFriendlySize(2600),
           rows2[sys_info .. "::" .. "  " .. gettext(
             "Network Rx / Tx since start"
           )][2]
