@@ -307,7 +307,7 @@ describe("Readerfooter module", function()
     })
     local footer = readerui.view.footer
     footer:onPageUpdate(1)
-    footer:onUpdateFooter()
+    footer:_updateFooter()
     local timeinfo = footer.textGeneratorMap.time(footer)
     local page_count = readerui.document:getPageCount()
     -- c.f., NOTE above, Statistics are disabled, hence the N/A results
@@ -337,7 +337,7 @@ describe("Readerfooter module", function()
       document = DocumentRegistry:openDocument(sample_pdf),
     })
     local footer = readerui.view.footer
-    readerui.view.footer:onUpdateFooter()
+    readerui.view.footer:_updateFooter()
     local timeinfo = readerui.view.footer.textGeneratorMap.time(footer)
     assert.are.same(
       "1 / 2 | " .. timeinfo .. " | ⇒ 1 | 0% | ⤠ 50% | ⏳ N/A | ⤻ N/A",
@@ -364,7 +364,7 @@ describe("Readerfooter module", function()
     local footer = readerui.view.footer
     footer:addToMainMenu(fake_menu)
     footer:resetLayout()
-    footer:onUpdateFooter()
+    footer:_updateFooter()
     local timeinfo = footer.textGeneratorMap.time(footer)
     assert.are.same(
       "1 / 2 | " .. timeinfo .. " | ⇒ 1 | 0% | ⤠ 50% | ⏳ N/A | ⤻ N/A",
@@ -469,7 +469,7 @@ describe("Readerfooter module", function()
     })
     local footer = readerui.view.footer
     local horizontal_margin = Screen:scaleBySize(10) * 2
-    footer:onUpdateFooter()
+    footer:_updateFooter()
     -- Account for trimming of the leading 0 in the AM
     local expected = is_am() and 362 or 370
     assert.is.same(expected, footer.text_width)
@@ -872,7 +872,7 @@ describe("Readerfooter module", function()
       end
 
       -- Force update footer to apply mock initial status
-      footer:onUpdateFooter()
+      footer:_updateFooter()
 
       -- Default wifi status should be network_off icon "\u{E71C}"
       assert.truthy(footer.footer_text.text:find("\u{E71C}"))
@@ -1135,7 +1135,7 @@ describe("Readerfooter module", function()
       -- it can't fire after this test closes the reader.
       footer.settings.page_turning_inverted = true
       footer:onSwapPageTurnButtons()
-      assert.is_true(UIManager:unschedule(footer.onUpdateFooter))
+      assert.is_true(UIManager:unschedule(footer._updateFooter))
 
       -- onEnterFlippingMode & onExitFlippingMode
       footer:onEnterFlippingMode()
@@ -1404,7 +1404,7 @@ describe("Readerfooter module", function()
         walk_menu(fake_menu.status_bar.sub_item_table)
       end
 
-      footer:onUpdateFooter()
+      footer:_updateFooter()
 
       readerui:onExit()
       readerui:onClose()
@@ -1457,9 +1457,11 @@ describe("Readerfooter module", function()
         document = DocumentRegistry:openDocument(sample_epub),
       })
       local footer = no_net_ui.view.footer
-      footer:onUpdateFooter()
+      footer:_updateFooter()
       assert.is_nil(footer.mode_list.wifi_status)
-      assert.is_nil(footer.footer_text.text:find(C_("FooterLetterPrefix", "W:"), 1, true))
+      assert.is_nil(
+        footer.footer_text.text:find(C_("FooterLetterPrefix", "W:"), 1, true)
+      )
 
       local fake_menu = { setting = {} }
       footer:addToMainMenu(fake_menu)
@@ -1472,13 +1474,400 @@ describe("Readerfooter module", function()
       end
       assert.is_table(status_items_submenu)
 
-      local wifi_item_title = T(
-        gettext("Wi-Fi status (%1)"),
-        C_("FooterLetterPrefix", "W:")
-      )
+      local wifi_item_title =
+        T(gettext("Wi-Fi status (%1)"), C_("FooterLetterPrefix", "W:"))
       for _, item in ipairs(status_items_submenu) do
         assert.are_not.equal(wifi_item_title, item.text)
       end
+    end
+  )
+
+  it(
+    "removes onUpdateFooter and skips unchanged footer repaints unless forced",
+    function()
+      local DeviceListener = require("device/devicelistener")
+      local Event = require("ui/event")
+      local orig_footer_settings = G_reader_settings:read("footer")
+      local orig_screensaver_delay = G_reader_settings:read("screensaver_delay")
+      local settings = {}
+      for k, v in pairs(orig_footer_settings or {}) do
+        settings[k] = v
+      end
+      settings.all_at_once = true
+      settings.disable_progress_bar = false
+      settings.page_progress = false
+      settings.pages_left_book = false
+      settings.pages_left = false
+      settings.percentage = false
+      settings.bookmark_count = false
+      settings.time = false
+      settings.battery = false
+      settings.book_time_to_read = false
+      settings.chapter_time_to_read = false
+      settings.custom_text = true
+      G_reader_settings:save("footer", settings)
+
+      local sample_pdf = footer_sample_pdf
+      purgeDir(DocSettings:open(sample_pdf).candidates[1].dir)
+      os.remove(DocSettings:getHistoryPath(sample_pdf))
+
+      local repaint_calls = 0
+      local orig_class_repaint = ReaderFooter._repaint
+      ReaderFooter._repaint = function(self_f)
+        repaint_calls = repaint_calls + 1
+        return orig_class_repaint(self_f)
+      end
+
+      local readerui
+      local orig_device_full_refresh = DeviceListener.onFullRefresh
+      local orig_set_toc_markers
+      local orig_reset_layout
+      finally(function()
+        ReaderFooter._repaint = orig_class_repaint
+        DeviceListener.onFullRefresh = orig_device_full_refresh
+        if readerui then
+          local f = readerui.view and readerui.view.footer
+          if f then
+            if orig_set_toc_markers then
+              f.setTocMarkers = orig_set_toc_markers
+            end
+            if orig_reset_layout and f.horizontal_group then
+              f.horizontal_group.resetLayout = orig_reset_layout
+            end
+            UIManager:unschedule(f._updateFooter)
+          end
+          if readerui.document then
+            readerui:onExit()
+            readerui:onClose()
+          end
+        end
+        if orig_footer_settings == nil then
+          G_reader_settings:delete("footer")
+        else
+          G_reader_settings:save("footer", orig_footer_settings)
+        end
+        if orig_screensaver_delay == nil then
+          G_reader_settings:delete("screensaver_delay")
+        else
+          G_reader_settings:save("screensaver_delay", orig_screensaver_delay)
+        end
+        purgeDir(DocSettings:open(sample_pdf).candidates[1].dir)
+        os.remove(DocSettings:getHistoryPath(sample_pdf))
+      end)
+
+      readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(sample_pdf),
+      })
+      -- onReaderReady forced an initial repaint.
+      assert.are.equal(1, repaint_calls)
+
+      local footer = readerui.view.footer
+      orig_set_toc_markers = footer.setTocMarkers
+      local layout_calls = 0
+      orig_reset_layout = footer.horizontal_group.resetLayout
+      footer.horizontal_group.resetLayout = function(self_hg)
+        layout_calls = layout_calls + 1
+        return orig_reset_layout(self_hg)
+      end
+
+      assert.is_nil(footer.onUpdateFooter)
+      assert.is_nil(ReaderFooter.onUpdateFooter)
+      assert.are.equal(
+        ReaderFooter._updateFooter,
+        ReaderFooter.onTimesChange_1M
+      )
+      assert.are.equal(
+        ReaderFooter._updateFooter,
+        ReaderFooter.onNetworkStateChanged
+      )
+      assert.are.equal(
+        ReaderFooter._updateFooter,
+        ReaderFooter.onAnnotationsModified
+      )
+      assert.are.equal(
+        ReaderFooter._updateFooter,
+        ReaderFooter.onStatisticsStateChanged
+      )
+      assert.are.equal(
+        ReaderFooter._updateFooter,
+        ReaderFooter.onFrontlightStateChanged
+      )
+      assert.are.equal(ReaderFooter._updateFooter, ReaderFooter.onCharging)
+      assert.are.equal(ReaderFooter._updateFooter, ReaderFooter.onNotCharging)
+      assert.are.equal(
+        ReaderFooter._forceUpdateFooter,
+        ReaderFooter.onFullRefresh
+      )
+
+      -- Unchanged _updateFooter skips layout and repaint.
+      repaint_calls = 0
+      footer:_updateFooter()
+      assert.are.equal(0, repaint_calls)
+      assert.are.equal(0, layout_calls)
+
+      -- AnnotationsModified passes a payload arg; with bookmark_count disabled or unchanged text,
+      -- it must not falsely trigger a forced layout/repaint.
+      readerui.bookmark:onToggleBookmark()
+      assert.are.equal(0, repaint_calls)
+      assert.are.equal(0, layout_calls)
+
+      footer.settings.bookmark_count = true
+      footer:_updateFooterTextGenerator()
+      footer:_updateFooter()
+      assert.are.equal(1, repaint_calls)
+      assert.are.equal(1, layout_calls)
+      local with_bookmark_text = footer.footer_text.text
+
+      readerui.bookmark:onToggleBookmark()
+      assert.are.equal(2, repaint_calls)
+      assert.are.equal(2, layout_calls)
+      local without_bookmark_text = footer.footer_text.text
+      assert.are_not.equal(with_bookmark_text, without_bookmark_text)
+
+      -- Payload-bearing AnnotationsModified with identical rendered count skips layout and repaint.
+      readerui:broadcastEvent(
+        Event:new("AnnotationsModified", { dummy = true })
+      )
+      assert.are.equal(2, repaint_calls)
+      assert.are.equal(2, layout_calls)
+
+      readerui.bookmark:onToggleBookmark()
+      assert.are.equal(3, repaint_calls)
+      assert.are.equal(with_bookmark_text, footer.footer_text.text)
+
+      readerui.bookmark:removeItemByIndex(1)
+      assert.are.equal(4, repaint_calls)
+      assert.are.equal(without_bookmark_text, footer.footer_text.text)
+
+      -- StatisticsStateChanged repaints only when rendered text actually changes.
+      readerui:broadcastEvent(Event:new("StatisticsStateChanged"))
+      assert.are.equal(4, repaint_calls)
+      footer.settings.book_time_to_read = true
+      footer:_updateFooterTextGenerator()
+      readerui:broadcastEvent(Event:new("StatisticsStateChanged"))
+      assert.are.equal(5, repaint_calls)
+      readerui:broadcastEvent(Event:new("StatisticsStateChanged"))
+      assert.are.equal(5, repaint_calls)
+      footer.settings.chapter_time_to_read = true
+      footer:_updateFooterTextGenerator()
+      readerui:broadcastEvent(Event:new("StatisticsStateChanged"))
+      assert.are.equal(6, repaint_calls)
+      footer.settings.book_time_to_read = false
+      footer.settings.chapter_time_to_read = false
+      footer:_updateFooterTextGenerator()
+      footer:_updateFooter()
+      assert.are.equal(7, repaint_calls)
+
+      -- TimesChange_1M skips when output is unchanged and repaints when additional content changes.
+      local extra_text = "RT 00:05"
+      readerui:broadcastEvent(Event:new("TimesChange_1M"))
+      assert.are.equal(7, repaint_calls)
+      footer:addAdditionalFooterContent(function()
+        return extra_text
+      end)
+      assert.are.equal(8, repaint_calls)
+      assert.truthy(footer.footer_text.text:find("RT 00:05", 1, true))
+      readerui:broadcastEvent(Event:new("TimesChange_1M"))
+      assert.are.equal(8, repaint_calls)
+      extra_text = "RT 00:06"
+      readerui:broadcastEvent(Event:new("TimesChange_1M"))
+      assert.are.equal(9, repaint_calls)
+      assert.truthy(footer.footer_text.text:find("RT 00:06", 1, true))
+
+      -- Progress percentage change repaints even when footer text stays identical, then repeats skip.
+      local before_page_text = footer.footer_text.text
+      footer:onPageUpdate(2)
+      assert.are.equal(before_page_text, footer.footer_text.text)
+      assert.are.equal(10, repaint_calls)
+      footer:_updateFooter()
+      assert.are.equal(10, repaint_calls)
+
+      -- Initial percentage change alone (mutated before _updateFooter) triggers repaint.
+      footer.progress_bar.initial_pos_marker = true
+      footer.progress_bar.initial_percentage = 0.25
+      footer:_updateFooter()
+      assert.are.equal(11, repaint_calls)
+      footer:_updateFooter()
+      assert.are.equal(11, repaint_calls)
+
+      -- Forced callers still repaint when text and percentages are unchanged.
+      local dev_refresh_calls = 0
+      DeviceListener.onFullRefresh = function()
+        dev_refresh_calls = dev_refresh_calls + 1
+      end
+      assert.is_false(
+        readerui:handleEvent(Event:new("FullRefresh"):asUserInput())
+      )
+      assert.are.equal(12, repaint_calls)
+      assert.are.equal(1, dev_refresh_calls)
+      readerui:broadcastEvent(Event:new("FullRefresh"))
+      assert.are.equal(13, repaint_calls)
+      assert.are.equal(2, dev_refresh_calls)
+
+      local toc_reset_called = false
+      footer.setTocMarkers = function(self_f, reset)
+        toc_reset_called = reset
+        return orig_set_toc_markers(self_f, reset)
+      end
+      readerui:broadcastEvent(Event:new("TocReset"))
+      assert.is_true(toc_reset_called)
+      assert.are.equal(14, repaint_calls)
+
+      footer:refreshFooter()
+      assert.are.equal(15, repaint_calls)
+
+      G_reader_settings:save("screensaver_delay", "disable")
+      footer:onResume()
+      assert.are.equal(16, repaint_calls)
+
+      G_reader_settings:save("screensaver_delay", "1")
+      footer:onResume()
+      assert.are.equal(16, repaint_calls)
+      footer:onOutOfScreenSaver()
+      assert.are.equal(17, repaint_calls)
+    end
+  )
+
+  it(
+    "recomputes footer layout on screen resize and hidden-flow changes even when text and percentages match",
+    function()
+      local Geom = require("ui/geometry")
+      local orig_footer_settings = G_reader_settings:read("footer")
+      local orig_custom_text =
+        G_reader_settings:read("reader_footer_custom_text")
+      local settings = {}
+      for k, v in pairs(orig_footer_settings or {}) do
+        settings[k] = v
+      end
+      settings.all_at_once = true
+      settings.disable_progress_bar = false
+      settings.progress_bar_position = "alongside"
+      settings.progress_bar_min_width_pct = 20
+      settings.page_progress = false
+      settings.pages_left_book = false
+      settings.pages_left = false
+      settings.percentage = false
+      settings.bookmark_count = false
+      settings.time = false
+      settings.battery = false
+      settings.book_time_to_read = false
+      settings.chapter_time_to_read = false
+      settings.custom_text = true
+      G_reader_settings:save("footer", settings)
+      G_reader_settings:save(
+        "reader_footer_custom_text",
+        string.rep("WideFooter ", 8)
+      )
+
+      local isolated_pdf = get_isolated_file(footer_sample_pdf, "resize_flow")
+      local orig_get_width = Screen.getWidth
+      local orig_get_height = Screen.getHeight
+      local orig_get_size = Screen.getSize
+      local cur_w, cur_h = 800, 600
+      Screen.getWidth = function()
+        return cur_w
+      end
+      Screen.getHeight = function()
+        return cur_h
+      end
+      Screen.getSize = function()
+        return Geom:new({ w = cur_w, h = cur_h })
+      end
+
+      local repaint_calls = 0
+      local orig_class_repaint = ReaderFooter._repaint
+      ReaderFooter._repaint = function(self_f)
+        repaint_calls = repaint_calls + 1
+        return orig_class_repaint(self_f)
+      end
+
+      local readerui
+      finally(function()
+        ReaderFooter._repaint = orig_class_repaint
+        Screen.getWidth = orig_get_width
+        Screen.getHeight = orig_get_height
+        Screen.getSize = orig_get_size
+        if readerui and readerui.document then
+          readerui:onExit()
+          readerui:onClose()
+        end
+        if orig_footer_settings == nil then
+          G_reader_settings:delete("footer")
+        else
+          G_reader_settings:save("footer", orig_footer_settings)
+        end
+        if orig_custom_text == nil then
+          G_reader_settings:delete("reader_footer_custom_text")
+        else
+          G_reader_settings:save("reader_footer_custom_text", orig_custom_text)
+        end
+        cleanup_isolated_file(isolated_pdf)
+      end)
+
+      readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(isolated_pdf),
+      })
+      local footer = readerui.view.footer
+      assert.are.equal(1, repaint_calls)
+
+      local wide_max_w = footer.footer_text.max_width
+      local wide_text_w = footer.text_width
+      local wide_bar_w = footer.progress_bar.width
+      assert.is_true(wide_bar_w > 0)
+
+      -- Resizing to narrower portrait screen with identical text & percentage must recompute max_width and widths.
+      cur_w, cur_h = 600, 800
+      footer:onSetDimensions()
+      footer:onPageUpdate(1)
+      assert.are.equal(2, repaint_calls)
+      assert.is_true(footer.footer_text.max_width < wide_max_w)
+      assert.is_true(footer.progress_bar.width > 0)
+      assert.are.equal(footer.text_width, footer.text_container.dimen.w)
+      footer:_updateFooter()
+      assert.are.equal(2, repaint_calls)
+
+      -- Resizing back to landscape expands max_width and bar width again.
+      cur_w, cur_h = 800, 600
+      footer:onSetDimensions()
+      footer:onPageUpdate(1)
+      assert.are.equal(3, repaint_calls)
+      assert.are.equal(wide_max_w, footer.footer_text.max_width)
+      assert.are.equal(wide_text_w, footer.text_width)
+      assert.are.equal(wide_bar_w, footer.progress_bar.width)
+
+      -- Hidden-flow transition in onPageUpdate forces repaint even if text and percentage stay identical.
+      readerui.document.hasHiddenFlows = function()
+        return true
+      end
+      readerui.document.getPageFlow = function(_, p)
+        return p <= 1 and 0 or 1
+      end
+      readerui.document.getPageNumberInFlow = function()
+        return 1
+      end
+      readerui.document.getTotalPagesInFlow = function()
+        return 2
+      end
+      local toc_reset_called
+      local orig_set_toc_markers = footer.setTocMarkers
+      footer.setTocMarkers = function(self_f, reset)
+        toc_reset_called = reset
+        return orig_set_toc_markers(self_f, reset)
+      end
+
+      footer:onPageUpdate(1)
+      repaint_calls = 0
+      toc_reset_called = nil
+
+      footer:onPageUpdate(2)
+      assert.is_true(toc_reset_called)
+      assert.are.equal(1, repaint_calls)
+      assert.is_nil(footer._force_update)
+
+      footer:onPageUpdate(2)
+      assert.are.equal(1, repaint_calls)
     end
   )
 end)
