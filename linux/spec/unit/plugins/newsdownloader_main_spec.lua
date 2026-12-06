@@ -868,17 +868,7 @@ describe("NewsDownloader main plugin module", function()
     stub(NewsDownloader, "getSettings").returns(inst.settings)
 
     local NetworkMgr = require("ui/network/manager")
-    local time = require("ui/time")
     local orig_online = NetworkMgr.isOnline
-    local orig_monotonic = time.monotonic
-    local orig_since = time.since
-    local fake_now = 0
-    time.monotonic = function()
-      return fake_now
-    end
-    time.since = function(t)
-      return fake_now - t
-    end
     local is_online = true
     local online_call_count = 0
     NetworkMgr.isOnline = function()
@@ -905,8 +895,6 @@ describe("NewsDownloader main plugin module", function()
 
     finally(function()
       NetworkMgr.isOnline = orig_online
-      time.monotonic = orig_monotonic
-      time.since = orig_since
       BackgroundJobs.insertKeyed = orig_insert
       NewsDownloader.processFeedSource = orig_process
       NewsDownloader.file_extension = orig_file_extension
@@ -928,20 +916,17 @@ describe("NewsDownloader main plugin module", function()
 
     -- 1. Does nothing when auto_sync is false/nil
     inst.settings:delete("auto_sync")
-    fake_now = fake_now + time.s(61)
     NewsDownloader.syncWhenIdle()
     assert.is_nil(captured_job)
 
     -- 2. Does nothing when network is offline
     inst.settings:save("auto_sync", true)
     is_online = false
-    fake_now = fake_now + time.s(61)
     NewsDownloader.syncWhenIdle()
     assert.is_nil(captured_job)
 
     -- 3. Enqueues oldest due feed when online
     is_online = true
-    fake_now = fake_now + time.s(61)
     online_call_count = 0
     local now = os.time()
     local times = inst.settings:readTableRef("feed_last_sync_times")
@@ -954,14 +939,6 @@ describe("NewsDownloader main plugin module", function()
     assert.is_not_nil(captured_job)
     assert.are.equal("fork", captured_job.executable)
 
-    -- Verify throttle suppresses duplicate runs within 60s
-    local saved_job = captured_job
-    captured_job = nil
-    NewsDownloader.syncWhenIdle()
-    assert.are.equal(1, online_call_count)
-    assert.is_nil(captured_job)
-    captured_job = saved_job
-
     -- Verify it selected feed1 (the due feed)
     local bg_res = captured_job.action()
     assert.is_true(bg_res.ok)
@@ -973,8 +950,7 @@ describe("NewsDownloader main plugin module", function()
     captured_job.callback({ result = bg_res })
     assert.is_true(times["https://example.com/feed1.xml"] >= now)
 
-    -- 4. When all feeds are recent (<3600s), syncWhenIdle enqueues nothing, but checks online after 60s
-    fake_now = fake_now + time.s(61)
+    -- 4. When all feeds are recent (<3600s), syncWhenIdle enqueues nothing, but checks online
     captured_job = nil
     times["https://example.com/feed1.xml"] = os.time() - 500
     times["https://example.com/feed2.xml"] = os.time() - 500
@@ -988,7 +964,6 @@ describe("NewsDownloader main plugin module", function()
       { [1] = "https://example.com/empty-limit.xml", limit = "" },
       { [1] = "https://example.com/valid-due.xml", limit = "4" },
     })
-    fake_now = fake_now + time.s(61)
     captured_job = nil
     processed_urls = {}
     NewsDownloader.syncWhenIdle()
@@ -1002,7 +977,6 @@ describe("NewsDownloader main plugin module", function()
       { [1] = "https://example.com/bad-limit.xml", limit = "abc" },
       { [1] = "https://example.com/empty-limit.xml", limit = "" },
     })
-    fake_now = fake_now + time.s(61)
     captured_job = nil
     NewsDownloader.syncWhenIdle()
     assert.is_nil(captured_job)
@@ -1029,6 +1003,80 @@ describe("NewsDownloader main plugin module", function()
     assert.is_true(found_count > 0)
     assert.are.equal(1, call_count)
   end)
+
+  it(
+    "throttles registered idle sync job via BackgroundRunner 60s cooldown end-to-end",
+    function()
+      local Device = require("device")
+      local MockTime = require("mock_time")
+      local NetworkMgr = require("ui/network/manager")
+      local PluginShare = require("pluginshare")
+
+      local orig_jobs = {}
+      local orig_insert_times = {}
+      for i, job in ipairs(PluginShare.backgroundJobs) do
+        orig_jobs[i] = job
+        orig_insert_times[i] = job.insert_time
+      end
+      local orig_wait_event = Device.input.waitEvent
+      Device.input.waitEvent = function() end
+      local orig_device_idling = UIManager.DeviceIdling
+      UIManager.DeviceIdling = true
+
+      local online_checks = 0
+      local orig_is_online = NetworkMgr.isOnline
+      NetworkMgr.isOnline = function()
+        online_checks = online_checks + 1
+        return false
+      end
+      stub(NewsDownloader, "getSettings").returns({
+        isTrue = function(_self, key)
+          return key == "auto_sync"
+        end,
+      })
+
+      MockTime:install()
+      UIManager:setRunForeverMode()
+      requireBackgroundRunner()
+
+      finally(function()
+        NewsDownloader.getSettings:revert()
+        NetworkMgr.isOnline = orig_is_online
+        stopBackgroundRunner()
+        UIManager:unsetRunForeverMode()
+        MockTime:increase(2)
+        UIManager:handleInput()
+        for i, job in ipairs(orig_jobs) do
+          job.insert_time = orig_insert_times[i]
+        end
+        PluginShare.backgroundJobs = orig_jobs
+        UIManager.DeviceIdling = orig_device_idling
+        Device.input.waitEvent = orig_wait_event
+        MockTime:uninstall()
+      end)
+
+      -- First tick stamps insert_time; waits 60s before running even while idling.
+      MockTime:increase(1)
+      UIManager:handleInput()
+      assert.are.equal(0, online_checks)
+
+      MockTime:increase(59)
+      UIManager:handleInput()
+      assert.are.equal(0, online_checks)
+
+      MockTime:increase(1)
+      UIManager:handleInput()
+      assert.are.equal(1, online_checks)
+
+      MockTime:increase(59)
+      UIManager:handleInput()
+      assert.are.equal(1, online_checks)
+
+      MockTime:increase(1)
+      UIManager:handleInput()
+      assert.are.equal(2, online_checks)
+    end
+  )
 
   it(
     "preserves manual completion and error notifications across idle promotion and re-sync (issue #157)",
@@ -1209,7 +1257,6 @@ describe("NewsDownloader main plugin module", function()
       local Trapper = require("ui/trapper")
       local gettext = require("gettext")
       local lfs = require("libs/libkoreader-lfs")
-      local time = require("ui/time")
       local util = require("util")
 
       local tmp_dir = os.tmpname()
@@ -1275,16 +1322,6 @@ describe("NewsDownloader main plugin module", function()
         return true
       end
 
-      local fake_now = time.s(10000)
-      local orig_monotonic = time.monotonic
-      local orig_since = time.since
-      time.monotonic = function()
-        return fake_now
-      end
-      time.since = function(t)
-        return fake_now - t
-      end
-
       finally(function()
         UIManager.show = orig_show
         UIManager.close = orig_close
@@ -1294,8 +1331,6 @@ describe("NewsDownloader main plugin module", function()
         Trapper.wrap = orig_wrap
         NetworkMgr.isOnline = orig_is_online
         BackgroundJobs.insertKeyed = orig_insert
-        time.monotonic = orig_monotonic
-        time.since = orig_since
         NewsDownloader.getSettings:revert()
         FFIUtil.purgeDir(tmp_dir)
       end)
@@ -1346,8 +1381,7 @@ describe("NewsDownloader main plugin module", function()
           ))
         end
 
-        -- 2. syncWhenIdle (verify throttle gate did not short-circuit)
-        fake_now = fake_now + time.s(61)
+        -- 2. syncWhenIdle
         local prev_online_checks = online_checks
         captured_job = nil
         NewsDownloader.syncWhenIdle()
