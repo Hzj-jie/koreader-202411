@@ -58,9 +58,10 @@ describe("ReaderScreenshot module", function()
     end)
     UIManager:run()
     assert.is_nil(readerui.screenshot)
-    assert.is_true(UIManager:_getScreenshoter():onScreenshot(name))
+    UIManager:broadcastEvent(Event:new("Screenshot", name))
     assert.truthy(lfs.attributes(name, "mode"))
     local dialog = UIManager._window_stack[#UIManager._window_stack].widget
+    assert.is_not_nil(dialog)
     UIManager:close(dialog)
     UIManager:quit()
     os.remove(name)
@@ -80,9 +81,10 @@ describe("ReaderScreenshot module", function()
     end)
     UIManager:run()
     assert.is_nil(readerui.screenshot)
-    assert.is_true(UIManager:_getScreenshoter():onScreenshot(name))
+    UIManager:broadcastEvent(Event:new("Screenshot", name))
     assert.truthy(lfs.attributes(name, "mode"))
     local dialog = UIManager._window_stack[#UIManager._window_stack].widget
+    assert.is_not_nil(dialog)
     UIManager:close(dialog)
     UIManager:quit()
     os.remove(name)
@@ -217,7 +219,7 @@ describe("ReaderScreenshot module", function()
         end
       end)
 
-      local s = UIManager:_getScreenshoter()
+      local s = Screenshoter:new()
       local shot_name = "screenshots/test_shot.png"
       local caller_called = false
       assert.is_true(s:onScreenshot(shot_name, function()
@@ -329,13 +331,22 @@ describe("ReaderScreenshot module", function()
         return cur_h
       end
 
-      -- Start from a fresh UIManager screenshoter state
-      UIManager:init()
+      local orig_new = Screenshoter.new
+      local new_calls = 0
+      Screenshoter.new = function(...)
+        new_calls = new_calls + 1
+        return orig_new(...)
+      end
+
+      -- Start from a fresh UIManager screenshoter state (kept private inside UIManager)
+      assert.is_nil(UIManager._getScreenshoter)
       assert.is_nil(UIManager._screenshoter)
+      UIManager:init()
+      assert.are.equal(0, new_calls)
 
       -- Lazy check: unrelated broadcasts do not instantiate Screenshoter eagerly
       UIManager:broadcastEvent(Event:new("UnrelatedEarlyEvent"))
-      assert.is_nil(UIManager._screenshoter)
+      assert.are.equal(0, new_calls)
 
       local opened_widgets = {}
       local function closeTracked()
@@ -360,6 +371,7 @@ describe("ReaderScreenshot module", function()
       finally(function()
         closeTracked()
         UIManager:setIgnoreTouchInput(false)
+        Screenshoter.new = orig_new
         Screen.shot = orig_shot
         Screen.getWidth = orig_get_w
         Screen.getHeight = orig_get_h
@@ -404,6 +416,7 @@ describe("ReaderScreenshot module", function()
         time = nextTime(),
       }))
       assert.are.equal(1, #shots)
+      assert.are.equal(1, new_calls)
       closeTracked()
 
       -- 2. ButtonDialog (modal=true) must not block SwipeDiagonal and must stack without crashing
@@ -566,6 +579,7 @@ describe("ReaderScreenshot module", function()
         keys_after_connect[k] = true
       end
       assert.is_not_nil(keys_after_connect.KeyPressShoot)
+      assert.are.equal(1, new_calls)
     end
   )
 end)
