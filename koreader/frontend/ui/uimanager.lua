@@ -16,6 +16,7 @@ local Input = Device.input
 local Screen = Device.screen
 
 local _screenshoter
+local user_input_hijackers = {}
 
 -- When a mode is not supported by the hardware, the next level will be
 -- automatically used.
@@ -221,6 +222,7 @@ end
 
 function UIManager:init()
   _screenshoter = nil
+  user_input_hijackers = {}
   self.event_handlers = {
     Power = function(input_event)
       Device:handlePowerEvent(input_event)
@@ -869,18 +871,40 @@ which itself will take care of propagating an event to its members.
 @param event an @{ui.event.Event|Event} object or string, string will be
              converted to Event:new().
 ]]
+function UIManager:registerUserInputHijacker(hijacker)
+  assert(type(hijacker) == "table" and util.isCallable(hijacker.handleEvent))
+  if not util.arrayContains(user_input_hijackers, hijacker) then
+    table.insert(user_input_hijackers, hijacker)
+  end
+end
+
+function UIManager:unregisterUserInputHijacker(hijacker)
+  local idx = util.arrayContains(user_input_hijackers, hijacker)
+  if idx then
+    table.remove(user_input_hijackers, idx)
+  end
+end
+
 function UIManager:userInput(event)
   if type(event) == "string" then
     event = Event:new(event)
   end
   event:asUserInput()
 
-  if
-    self._window_stack[1]
-    and not Device.screen_saver_mode
-    and getScreenshoter():handleEvent(event)
-  then
-    return
+  if self._window_stack[1] and not Device.screen_saver_mode then
+    if user_input_hijackers[1] then
+      for _, hijacker in ipairs({ unpack(user_input_hijackers) }) do
+        if
+          util.arrayContains(user_input_hijackers, hijacker)
+          and hijacker:handleEvent(event)
+        then
+          return
+        end
+      end
+    end
+    if getScreenshoter():handleEvent(event) then
+      return
+    end
   end
 
   local checked_widgets = {}
@@ -1841,6 +1865,9 @@ function UIManager:keyEvents()
 
   for i = 1, #self._window_stack do
     check_widget(self._window_stack[i].widget)
+  end
+  for _, hijacker in ipairs(user_input_hijackers) do
+    check_widget(hijacker)
   end
   check_widget(getScreenshoter())
   return require("ffi/SortedIteration")(key_events)
