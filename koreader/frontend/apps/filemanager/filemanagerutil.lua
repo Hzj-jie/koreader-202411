@@ -351,13 +351,24 @@ function filemanagerutil.genExecuteScriptButton(file, caller_callback)
       })
       UIManager:show(script_is_running_msg)
       UIManager:scheduleIn(0.5, function()
-        local rv
-        if Device:isAndroid() then
+        local dir = ffiutil.dirname(file)
+        if dir:sub(1, 1) ~= "/" then
+          dir = "./" .. dir
+        end
+        local is_android = Device:isAndroid()
+        if is_android then
           Device:setIgnoreInput(true)
-          rv = os.execute("sh " .. ffiutil.realpath(file)) -- run by sh, because sdcard has no execute permissions
+        end
+        -- run by sh on Android, because sdcard has no execute permissions
+        local rv = os.execute(
+          "cd "
+            .. util.shell_escape({ dir })
+            .. " && "
+            .. (is_android and "sh " or "")
+            .. util.shell_escape({ ffiutil.realpath(file) })
+        )
+        if is_android then
           Device:setIgnoreInput(false)
-        else
-          rv = os.execute(ffiutil.realpath(file))
         end
         UIManager:close(script_is_running_msg)
         if rv == 0 then
