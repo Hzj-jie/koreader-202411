@@ -172,6 +172,8 @@ function FileManager:setupLayout()
       item.dim = not item.dim and true or nil
       file_manager.selected_files[item.path] = item.dim
       self:updateItems()
+    elseif Device:canExecuteScript(item.path) then
+      self:showFileDialog(item)
     else
       file_manager:openFile(item.path)
     end
