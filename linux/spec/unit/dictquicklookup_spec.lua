@@ -633,6 +633,7 @@ describe("DictQuickLookup", function()
 
       lookup:showWikiResultsMenu()
       assert.are.equal(1, util.tableSize(lookup.menu_opened))
+      assert.are.same({ 10, 5 }, next(lookup.menu_opened).rows_per_page)
     end)
   end)
 
