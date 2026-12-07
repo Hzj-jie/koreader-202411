@@ -732,6 +732,11 @@ describe("Gestures plugin", function()
           dimen = Geom:new({ x = 0, y = 0, w = w, h = h }),
         })
         local notif = Notification:new({ text = "toast" })
+        local ui_received = 0
+        ui_widget.onGesture = function()
+          ui_received = ui_received + 1
+          return true
+        end
 
         finally(function()
           exec_stub:revert()
@@ -778,14 +783,26 @@ describe("Gestures plugin", function()
         local diag = math.sqrt(w ^ 2 + h ^ 2)
         gestures.gestures.long_diagonal_swipe = { screenshot = true }
         gestures.gestures.short_diagonal_swipe = { full_refresh = true }
+        local long_t = nextTime()
         UIManager:userInput(Event:new("Gesture", {
           ges = "swipe",
           direction = "northeast",
           distance = diag,
           pos = Geom:new({ x = 10, y = 10, w = 0, h = 0 }),
-          time = nextTime(),
+          time = long_t,
         }))
         assert.are.same({ screenshot = true }, executed[3])
+
+        -- Rate-limited duplicate long_diagonal_swipe is consumed and does not fall through to short_diagonal_swipe or window stack
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "swipe",
+          direction = "northeast",
+          distance = diag,
+          pos = Geom:new({ x = 10, y = 10, w = 0, h = 0 }),
+          time = long_t + time.s(0.5),
+        }))
+        assert.are.equal(3, #executed)
+        assert.are.equal(0, ui_received)
 
         -- Shorter diagonal swipe falls through to short_diagonal_swipe
         UIManager:userInput(Event:new("Gesture", {
@@ -818,9 +835,7 @@ describe("Gestures plugin", function()
         gestures.gestures.two_finger_swipe_east = { toggle_touch_input = true }
         gestures.gestures.spread_gesture = { increase_font = 0 }
 
-        -- Non-global two_finger_tap_top_left_corner is NOT intercepted over overlay (note: diagonal still checks broadcast!)
-        -- Set diagonal nil too so corner pass-through reaches overlay_widget
-        gestures.gestures.two_finger_tap_diagonal = nil
+        -- Configured non-global corner gesture over overlay returns false without falling through to two_finger_tap_diagonal
         UIManager:userInput(Event:new("Gesture", {
           ges = "two_finger_tap",
           pos = Geom:new({ x = 5, y = 5, w = 0, h = 0 }),
@@ -829,6 +844,27 @@ describe("Gestures plugin", function()
         assert.are.equal(5, #executed)
         assert.are.same({ "two_finger_tap" }, overlay_received)
 
+        -- Same for non-global long_diagonal_swipe over overlay vs global short_diagonal_swipe
+        gestures.gestures.long_diagonal_swipe = { show_menu = true }
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "swipe",
+          direction = "southeast",
+          distance = diag,
+          pos = Geom:new({ x = 10, y = 10, w = 0, h = 0 }),
+          time = nextTime(),
+        }))
+        assert.are.equal(5, #executed)
+        assert.are.same({ "two_finger_tap", "swipe" }, overlay_received)
+
+        -- Unassigned corner zone still falls through to global two_finger_tap_diagonal
+        gestures.gestures.two_finger_tap_top_left_corner = nil
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "two_finger_tap",
+          pos = Geom:new({ x = 5, y = 5, w = 0, h = 0 }),
+          time = nextTime(),
+        }))
+        assert.are.same({ screenshot = true }, executed[6])
+
         -- touch_input_* action pierces overlay
         UIManager:userInput(Event:new("Gesture", {
           ges = "two_finger_swipe",
@@ -836,7 +872,7 @@ describe("Gestures plugin", function()
           pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
           time = nextTime(),
         }))
-        assert.are.same({ toggle_touch_input = true }, executed[6])
+        assert.are.same({ toggle_touch_input = true }, executed[7])
 
         -- Non-global spread_gesture reaches overlay instead of triggering increase_font
         UIManager:userInput(Event:new("Gesture", {
@@ -844,8 +880,11 @@ describe("Gestures plugin", function()
           pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
           time = nextTime(),
         }))
-        assert.are.equal(6, #executed)
-        assert.are.same({ "two_finger_tap", "spread" }, overlay_received)
+        assert.are.equal(7, #executed)
+        assert.are.same(
+          { "two_finger_tap", "swipe", "spread" },
+          overlay_received
+        )
 
         -- multiswipe_recorder (widget with onMultiswipe on top) is never hijacked even when multiswipe action is global
         local recorder = InputDialog:new({ title = "Rec" })
@@ -866,13 +905,45 @@ describe("Gestures plugin", function()
         UIManager:forceRepaint()
         UIManager:userInput(Event:new("Gesture", {
           ges = "multiswipe",
+          direction = "north",
           multiswipe_directions = "east south west north",
           pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
           time = nextTime(),
         }))
         assert.is_true(recorded)
-        assert.are.equal(6, #executed)
+        assert.are.equal(7, #executed)
+
+        -- Under IgnoreTouchInput touch lock, always_active multiswipe still unlocks even over recorder
+        gestures.gestures.multiswipe_east_south_west_north = {
+          toggle_touch_input = true,
+          settings = { always_active = true },
+        }
+        UIManager:setIgnoreTouchInput(true)
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "multiswipe",
+          direction = "north",
+          multiswipe_directions = "east south west north",
+          pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
+          time = nextTime(),
+        }))
+        assert.are.same({
+          toggle_touch_input = true,
+          settings = { always_active = true },
+        }, executed[8])
+        UIManager:setIgnoreTouchInput(false)
         UIManager:close(recorder)
+
+        -- After closing recorder, the same multiswipe IS hijacked even over overlay_widget
+        gestures.gestures.multiswipe_east_south_west_north =
+          { full_refresh = true }
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "multiswipe",
+          direction = "north",
+          multiswipe_directions = "east south west north",
+          pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
+          time = nextTime(),
+        }))
+        assert.are.same({ full_refresh = true }, executed[9])
 
         -- Under IgnoreTouchInput touch lock, even always_active corner tap unlocks over an overlay
         gestures.gestures.tap_top_left_corner = { toggle_touch_input = true }
@@ -883,13 +954,95 @@ describe("Gestures plugin", function()
           pos = Geom:new({ x = 5, y = 5, w = 0, h = 0 }),
           time = nextTime(),
         }))
-        assert.are.equal(6, #executed)
+        assert.are.equal(9, #executed)
         UIManager:userInput(Event:new("Gesture", {
           ges = "tap",
           pos = Geom:new({ x = 5, y = 5, w = 0, h = 0 }),
           time = nextTime(),
         }))
-        assert.are.same({ toggle_touch_input = true }, executed[7])
+        assert.are.same({ toggle_touch_input = true }, executed[10])
+      end
+    )
+
+    it(
+      "suppresses re-entrant gestures and resets handling_gesture on action error",
+      function()
+        local Geom = require("ui/geometry")
+        local time = require("ui/time")
+        local w, h = Screen:getWidth(), Screen:getHeight()
+        local ui_widget = InputContainer:new({
+          dimen = Geom:new({ x = 0, y = 0, w = w, h = h }),
+          menu = { registerToMainMenu = function() end },
+          document = nil,
+        })
+        local gestures = GesturesClass:new({
+          ui = ui_widget,
+          path = "plugins/gestures.koplugin",
+        })
+
+        local mode = "reenter"
+        local calls = {}
+        local inner_ui_received = 0
+        ui_widget.onGesture = function()
+          inner_ui_received = inner_ui_received + 1
+          return true
+        end
+        local exec_stub = stub(Dispatcher, "execute", function(_, settings)
+          table.insert(calls, settings)
+          if mode == "reenter" and settings.screenshot then
+            mode = "idle"
+            UIManager:userInput(Event:new("Gesture", {
+              ges = "two_finger_swipe",
+              direction = "east",
+              pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
+              time = time.s(300),
+            }))
+          elseif mode == "boom" then
+            error("boom")
+          end
+        end)
+
+        finally(function()
+          exec_stub:revert()
+          UIManager:closeIfShown(ui_widget)
+          gestures:onClose()
+          UIManager:init()
+        end)
+
+        UIManager:show(ui_widget)
+        gestures.gestures.two_finger_tap_diagonal = { screenshot = true }
+        gestures.gestures.two_finger_swipe_east = { full_refresh = true }
+
+        -- Re-entrant Gesture while handling_gesture is active must bypass hijacker instead of dispatching inner action
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "two_finger_tap",
+          pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
+          time = time.s(200),
+        }))
+        assert.are.equal(1, inner_ui_received)
+        assert.are.same({ { screenshot = true } }, calls)
+
+        -- Action error resets handling_gesture so subsequent gestures still execute
+        mode = "boom"
+        local ok, err = pcall(function()
+          UIManager:userInput(Event:new("Gesture", {
+            ges = "two_finger_swipe",
+            direction = "east",
+            pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
+            time = time.s(310),
+          }))
+        end)
+        assert.is_false(ok)
+        assert.is_truthy(tostring(err):find("boom", 1, true))
+
+        mode = "idle"
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "two_finger_swipe",
+          direction = "east",
+          pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
+          time = time.s(320),
+        }))
+        assert.are.equal(3, #calls)
       end
     )
   end)

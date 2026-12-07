@@ -1961,7 +1961,7 @@ function Dispatcher:isActionEnabled(action)
   return not disabled
 end
 
-function Dispatcher:hasGlobalAction(settings)
+function Dispatcher:hasOnlyGlobalActions(settings)
   if not settings then
     return false
   end

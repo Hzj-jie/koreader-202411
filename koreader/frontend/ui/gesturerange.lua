@@ -18,7 +18,7 @@ function GestureRange:new(from_o)
   return o
 end
 
-function GestureRange:match(gs)
+function GestureRange:match(gs, skip_rate)
   if gs.ges ~= self.ges then
     return false
   end
@@ -50,7 +50,7 @@ function GestureRange:match(gs)
       return false
     end
   end
-  if self.rate then
+  if self.rate and not skip_rate then
     -- This field sets up rate-limiting (in matches per second).
     -- It's mostly useful for e-Ink devices with less powerful CPUs
     -- and screens that cannot handle the amount of gesture events that would otherwise be generated.

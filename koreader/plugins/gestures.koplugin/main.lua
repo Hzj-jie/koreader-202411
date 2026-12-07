@@ -945,29 +945,6 @@ function Gestures:addToMainMenu(menu_items)
   self:addIntervals(menu_items)
 end
 
-local function matchHijackedZone(z, ges)
-  if ges.ges ~= z.ges then
-    return false
-  end
-  if z.direction and not z.direction[ges.direction] then
-    return false
-  end
-  if z.gs_range.range and not z.gs_range.range:contains(ges.pos) then
-    return false
-  end
-  if z.gs_range.scale then
-    local scale = ges.distance or ges.span
-    if
-      not scale
-      or z.gs_range.scale[1] > scale
-      or z.gs_range.scale[2] < scale
-    then
-      return false
-    end
-  end
-  return true
-end
-
 function gestures_hijacker:handleEvent(event)
   if handling_gesture or event.handler ~= "onGesture" then
     return false
@@ -977,7 +954,8 @@ function gestures_hijacker:handleEvent(event)
   if not instance or not ges then
     return false
   end
-  if ges.ges == "multiswipe" then
+  local touch_locked = UIManager._input_gestures_disabled
+  if not touch_locked and ges.ges == "multiswipe" then
     for win in UIManager:topdown_windows_iter() do
       if win.widget == instance.ui then
         break
@@ -990,11 +968,12 @@ function gestures_hijacker:handleEvent(event)
       end
     end
   end
-  local touch_locked = UIManager._input_gestures_disabled
   local covered = not touch_locked and instance:isCoveredByOverlay()
   for _, z in ipairs(instance.hijacker_zones) do
     if
-      (touch_locked or not z.touch_lock_only) and matchHijackedZone(z, ges)
+      (touch_locked or not z.touch_lock_only)
+      and (not z.direction or z.direction[ges.direction])
+      and z.gs_range:match(ges, true)
     then
       local eligible
       if touch_locked then
@@ -1006,18 +985,31 @@ function gestures_hijacker:handleEvent(event)
             instance.gestures["multiswipe_" .. instance:safeMultiswipeName(
               ges.multiswipe_directions
             )]
-          eligible = action_list ~= nil
-            and (not covered or Dispatcher:hasGlobalAction(action_list))
+          if action_list ~= nil then
+            if covered and not Dispatcher:hasOnlyGlobalActions(action_list) then
+              return false
+            end
+            eligible = true
+          end
         else
           eligible = instance.multiswipes_enabled == nil and not covered
         end
       else
         local action_list = instance.gestures[z.id]
-        eligible = action_list ~= nil
+        if
+          action_list ~= nil
           and not (ges.ges == "hold" and instance.ignore_hold_corners)
-          and (not covered or Dispatcher:hasGlobalAction(action_list))
+        then
+          if covered and not Dispatcher:hasOnlyGlobalActions(action_list) then
+            return false
+          end
+          eligible = true
+        end
       end
-      if eligible and z.gs_range:match(ges) then
+      if eligible then
+        if z.gs_range.rate and not z.gs_range:match(ges) then
+          return true
+        end
         handling_gesture = true
         local ok, res = pcall(function()
           if z.id == "multiswipe" then
@@ -1102,16 +1094,6 @@ function Gestures:initGesture()
     northwest = true,
     southeast = true,
     southwest = true,
-  }
-  local all_dirs = {
-    northeast = true,
-    northwest = true,
-    southeast = true,
-    southwest = true,
-    east = true,
-    west = true,
-    north = true,
-    south = true,
   }
   local hijacker_specs = {
     {
@@ -1275,7 +1257,6 @@ function Gestures:initGesture()
       id = "multiswipe",
       ges = "multiswipe",
       screen_zone = zones.fullscreen,
-      direction = all_dirs,
     },
     -- Window-stack zones kept on self.ui also need unlock evaluation when touch-locked under popups
     {
