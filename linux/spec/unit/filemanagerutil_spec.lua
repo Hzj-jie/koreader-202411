@@ -828,3 +828,215 @@ describe("filemanagerutil", function()
     )
   end)
 end)
+
+describe("filemanagerutil.genExecuteScriptButton", function()
+  local Device, UIManager, ffiutil, filemanagerutil, gettext, lfs, util
+  local T
+  local temp_seq = 0
+
+  setup(function()
+    if package.unloadAll then
+      package.unloadAll()
+    end
+    package.loaded["commonrequire"] = nil
+    require("commonrequire")
+    Device = require("device")
+    UIManager = require("ui/uimanager")
+    ffiutil = require("ffi/util")
+    filemanagerutil = require("apps/filemanager/filemanagerutil")
+    gettext = require("gettext")
+    lfs = require("libs/libkoreader-lfs")
+    util = require("util")
+    T = ffiutil.template
+  end)
+
+  teardown(function()
+    if package.unloadAll then
+      package.unloadAll()
+    end
+    package.loaded["commonrequire"] = nil
+  end)
+
+  local function createTempRoot()
+    temp_seq = temp_seq + 1
+    local root = require("datastorage"):getFullDataDir()
+      .. "/script_cwd_tmp_"
+      .. temp_seq
+    assert.is_true(lfs.mkdir(root))
+    return root
+  end
+
+  local function writeExecutableScript(path, body)
+    local f = assert(io.open(path, "w"))
+    f:write("#!/bin/sh\n" .. body .. "\n")
+    f:close()
+    assert.are.equal(0, os.execute("chmod +x " .. util.shell_escape({ path })))
+  end
+
+  local function readTrimmed(path)
+    local f = assert(io.open(path, "r"))
+    local content = f:read("*a"):gsub("%s+$", "")
+    f:close()
+    return content
+  end
+
+  local function runButton(file, shown_msgs, closed_msgs)
+    local orig_show = UIManager.show
+    local orig_close = UIManager.close
+    local orig_schedule = UIManager.scheduleIn
+    local closed_caller = false
+    UIManager.show = function(_, widget)
+      table.insert(shown_msgs, widget)
+    end
+    UIManager.close = function(_, widget)
+      table.insert(closed_msgs, widget)
+    end
+    UIManager.scheduleIn = function(_, _delay, cb)
+      cb()
+    end
+    local btn = filemanagerutil.genExecuteScriptButton(file, function()
+      closed_caller = true
+    end)
+    assert.are.equal(T(gettext("Execute %1 script"), "shell"), btn.text)
+    local ok, err = pcall(btn.callback)
+    UIManager.show = orig_show
+    UIManager.close = orig_close
+    UIManager.scheduleIn = orig_schedule
+    if not ok then
+      error(err)
+    end
+    assert.is_true(closed_caller)
+  end
+
+  local function runAndExpectSuccess(file, pwd_file, expected_dir)
+    local shown, closed = {}, {}
+    runButton(file, shown, closed)
+    assert.are.equal(2, #shown)
+    assert.are.equal(shown[1], closed[1])
+    assert.are.equal(gettext("The script exited successfully."), shown[2].text)
+    assert.are.equal(ffiutil.realpath(expected_dir), readTrimmed(pwd_file))
+  end
+
+  it(
+    "runs scripts in their containing directory across special chars, relative paths, and symlinks without mutating process cwd",
+    function()
+      local orig_cwd = lfs.currentdir()
+      local orig_is_android = Device.isAndroid
+      local root = createTempRoot()
+      finally(function()
+        Device.isAndroid = orig_is_android
+        lfs.chdir(orig_cwd)
+        ffiutil.purgeDir(root)
+      end)
+
+      Device.isAndroid = function()
+        return false
+      end
+
+      -- Absolute path containing leading '-', space, and single quote
+      local special_dir = root .. "/-dir with 'quote' and space"
+      assert.is_true(lfs.mkdir(special_dir))
+      local special_script = special_dir .. "/write 'cwd'.sh"
+      writeExecutableScript(special_script, 'pwd > "$PWD/pwd.txt"')
+      runAndExpectSuccess(
+        special_script,
+        special_dir .. "/pwd.txt",
+        special_dir
+      )
+      assert.are.equal(orig_cwd, lfs.currentdir())
+
+      -- Symlinked script should run with the symlink's directory as CWD, not the target's
+      local target_dir = root .. "/target_dir"
+      local link_dir = root .. "/link_dir"
+      assert.is_true(lfs.mkdir(target_dir))
+      assert.is_true(lfs.mkdir(link_dir))
+      local target_script = target_dir .. "/sym_script.sh"
+      writeExecutableScript(target_script, 'pwd > "sym_pwd.txt"')
+      local link_script = link_dir .. "/sym_alias.sh"
+      assert.is_true(lfs.link(target_script, link_script, true))
+
+      runAndExpectSuccess(link_script, link_dir .. "/sym_pwd.txt", link_dir)
+      assert.is_nil(io.open(target_dir .. "/sym_pwd.txt", "r"))
+
+      -- Relative paths starting with '-' or bare filename must prefix './' cleanly
+      local rel_dir = root .. "/-rel dir"
+      assert.is_true(lfs.mkdir(rel_dir))
+      writeExecutableScript(rel_dir .. "/rel.sh", 'pwd > "rel_pwd.txt"')
+      writeExecutableScript(root .. "/bare.sh", 'pwd > "bare_pwd.txt"')
+      assert.is_true(lfs.chdir(root))
+
+      runAndExpectSuccess("-rel dir/rel.sh", rel_dir .. "/rel_pwd.txt", rel_dir)
+      runAndExpectSuccess("bare.sh", root .. "/bare_pwd.txt", root)
+    end
+  )
+
+  it("reports non-zero exit codes with a warning InfoMessage", function()
+    local orig_is_android = Device.isAndroid
+    local root = createTempRoot()
+    finally(function()
+      Device.isAndroid = orig_is_android
+      ffiutil.purgeDir(root)
+    end)
+
+    Device.isAndroid = function()
+      return false
+    end
+
+    local fail_script = root .. "/fail.sh"
+    writeExecutableScript(fail_script, "exit 3")
+    local shown, closed = {}, {}
+    runButton(fail_script, shown, closed)
+    assert.are.equal(2, #shown)
+    assert.are.equal(shown[1], closed[1])
+    assert.are.equal(
+      T(gettext("The script returned a non-zero status code: %1!"), 3),
+      shown[2].text
+    )
+    assert.are.equal("notice-warning", shown[2].icon)
+  end)
+
+  it(
+    "uses escaped child-shell cd and sh prefix on Android while toggling ignore input",
+    function()
+      local orig_is_android = Device.isAndroid
+      local orig_set_ignore = Device.setIgnoreInput
+      local orig_realpath = ffiutil.realpath
+      local events = {}
+      local exec_stub = stub(os, "execute", function(cmd)
+        table.insert(events, { kind = "exec", cmd = cmd })
+        return 0
+      end)
+      finally(function()
+        exec_stub:revert()
+        Device.isAndroid = orig_is_android
+        Device.setIgnoreInput = orig_set_ignore
+        ffiutil.realpath = orig_realpath
+      end)
+
+      Device.isAndroid = function()
+        return true
+      end
+      Device.setIgnoreInput = function(_, ignore)
+        table.insert(events, { kind = "ignore", value = ignore })
+      end
+      ffiutil.realpath = function(path)
+        return "/real/target/" .. ffiutil.basename(path)
+      end
+
+      local shown, closed = {}, {}
+      runButton("/sdcard/my scripts/a'b/run.sh", shown, closed)
+      assert.are.same({
+        { kind = "ignore", value = true },
+        {
+          kind = "exec",
+          cmd = "cd '/sdcard/my scripts/a'\\''b' && sh '/real/target/run.sh'",
+        },
+        { kind = "ignore", value = false },
+      }, events)
+      assert.are.equal(
+        gettext("The script exited successfully."),
+        shown[2].text
+      )
+    end
+  )
+end)
