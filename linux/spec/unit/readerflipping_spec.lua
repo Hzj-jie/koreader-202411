@@ -152,8 +152,12 @@ describe("ReaderFlipping module", function()
         end
 
         mock_ui.rolling.rendering_state = states.FULL_RENDERING_READY
-        local ready_w =
-          flipping:getRollingRenderingStateIconWidget():getSize().w
+        local ready_size =
+          flipping:getRollingRenderingStateIconWidget():getSize()
+        local ready_w = ready_size.w
+        local expected_y =
+          math.floor((flipping.flipping_widget:getSize().h - ready_size.h) / 2)
+        assert.is_true(expected_y > 0)
         mock_ui.rolling.rendering_state = states.RELOADING_DOCUMENT
         local reload_w =
           flipping:getRollingRenderingStateIconWidget():getSize().w
@@ -162,9 +166,11 @@ describe("ReaderFlipping module", function()
         -- LTR grow: Ready -> paint -> Reloading
         mock_ui.rolling.rendering_state = states.FULL_RENDERING_READY
         flipping:paintTo(bb, 0, 0)
+        assert.are.equal(expected_y, flipping[1][1].dimen.y)
         mock_ui.rolling.rendering_state = states.RELOADING_DOCUMENT
         local grow_region = flipping:getRefreshRegion()
         assert.are.equal(0, grow_region.x)
+        assert.are.equal(expected_y, grow_region.y)
         assert.are.equal(reload_w, grow_region.w)
 
         -- LTR shrink: Reloading -> paint -> Ready (must still cover wider previous region)
@@ -172,6 +178,7 @@ describe("ReaderFlipping module", function()
         mock_ui.rolling.rendering_state = states.FULL_RENDERING_READY
         local shrink_region = flipping:getRefreshRegion()
         assert.are.equal(0, shrink_region.x)
+        assert.are.equal(expected_y, shrink_region.y)
         assert.are.equal(reload_w, shrink_region.w)
 
         -- Cross-branch transition: Reloading (wider) -> long_hold_widget (32x32 taller) -> back
@@ -203,17 +210,22 @@ describe("ReaderFlipping module", function()
         assert.are.equal(0, clear_region.x)
         assert.are.equal(ready_w, clear_region.w)
         flipping:paintTo(bb, 0, 0)
+        assert.is_nil(flipping._last_painted_dimen)
         assert.are.equal(flipping[1][1].dimen, flipping:getRefreshRegion())
 
-        -- RTL first paint must align to right edge without spanning x = 0
+        -- resetLayout() clears stale LTR painted bounds before RTL first paint
+        mock_ui.rolling.rendering_state = states.FULL_RENDERING_READY
+        flipping:paintTo(bb, 0, 0)
+        assert.is_not_nil(flipping._last_painted_dimen)
         flipping:resetLayout()
+        assert.is_nil(flipping._last_painted_dimen)
         BD.mirroredUILayout = function()
           return true
         end
         local screen_w = Screen:getWidth()
-        mock_ui.rolling.rendering_state = states.FULL_RENDERING_READY
         local rtl_first = flipping:getRefreshRegion()
         assert.are.equal(screen_w - ready_w, rtl_first.x)
+        assert.are.equal(expected_y, rtl_first.y)
         assert.are.equal(ready_w, rtl_first.w)
 
         -- RTL grow & shrink: Ready -> paint -> Reloading -> paint -> Ready
@@ -228,6 +240,17 @@ describe("ReaderFlipping module", function()
         local rtl_shrink = flipping:getRefreshRegion()
         assert.are.equal(screen_w - reload_w, rtl_shrink.x)
         assert.are.equal(reload_w, rtl_shrink.w)
+
+        -- onClose() clears stale RTL painted bounds
+        assert.is_not_nil(flipping._last_painted_dimen)
+        flipping:onClose()
+        assert.is_nil(flipping._last_painted_dimen)
+        BD.mirroredUILayout = function()
+          return false
+        end
+        local after_close = flipping:getRefreshRegion()
+        assert.are.equal(0, after_close.x)
+        assert.are.equal(ready_w, after_close.w)
       end)
       BD.mirroredUILayout = orig_mirrored
       bb:free()
