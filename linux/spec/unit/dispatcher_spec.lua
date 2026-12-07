@@ -957,8 +957,13 @@ describe("dispatcher", function()
           screenshot = true,
           full_refresh = true,
           toggle_touch_input = true,
-          settings = { order = { "screenshot", "full_refresh" } },
+          settings = {
+            order = { "screenshot", "full_refresh", "toggle_touch_input" },
+          },
         }))
+        assert.is_true(disp:hasOnlyGlobalActions({ touch_input_on = true }))
+        assert.is_true(disp:hasOnlyGlobalActions({ touch_input_off = true }))
+        assert.is_true(disp:hasOnlyGlobalActions({ toggle_touch_input = true }))
         assert.is_false(disp:hasOnlyGlobalActions({ show_menu = true }))
         assert.is_false(disp:hasOnlyGlobalActions({ restart = true }))
         assert.is_false(

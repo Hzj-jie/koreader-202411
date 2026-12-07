@@ -684,6 +684,33 @@ describe("Gestures plugin", function()
         }) do
           assert.is_truthy(gestures_instance.hijacker._zones[id], id)
         end
+        local hijacked_order = {}
+        for i, tz in ipairs(gestures_instance.hijacker._ordered_touch_zones) do
+          hijacked_order[tz.def.id] = i
+        end
+        assert.are.same(
+          { "short_diagonal_swipe" },
+          gestures_instance.hijacker._zones.long_diagonal_swipe.def.overrides
+        )
+        assert.is_true(
+          hijacked_order.long_diagonal_swipe
+            < hijacked_order.short_diagonal_swipe
+        )
+        for _, corner in ipairs({
+          "two_finger_tap_top_left_corner",
+          "two_finger_tap_top_right_corner",
+          "two_finger_tap_bottom_right_corner",
+          "two_finger_tap_bottom_left_corner",
+        }) do
+          assert.are.same(
+            { "two_finger_tap_diagonal" },
+            gestures_instance.hijacker._zones[corner].def.overrides
+          )
+          assert.is_true(
+            hijacked_order[corner] < hijacked_order.two_finger_tap_diagonal,
+            corner
+          )
+        end
 
         assert.is_truthy(
           gestures_instance
