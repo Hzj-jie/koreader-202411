@@ -152,12 +152,10 @@ describe("ReaderProgress module", function()
     local res_north = progress:onSwipe(nil, { direction = "north" })
     assert.is_false(res_north)
 
-    -- Diagonal swipe should schedule refresh and return false
+    -- Diagonal swipe should return false without scheduleRefresh
     local res_diag = progress:onSwipe(nil, { direction = "south_east" })
     assert.is_false(res_diag)
-    assert
-      .stub(UIManager.scheduleRefresh)
-      .was_called_with(match.ref(UIManager), "full")
+    assert.stub(UIManager.scheduleRefresh).was_not.called()
   end)
 
   it("should exit on close and handle key or multiswipe events", function()
