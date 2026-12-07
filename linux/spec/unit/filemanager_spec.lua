@@ -1253,31 +1253,28 @@ describe("FileManager module", function()
     FileManager.instance:onExit()
   end)
 
-  it(
-    "should reject a second FileManager instance before showing it",
-    function()
-      local filemanager = FileManager:new({
+  it("should reject a second FileManager instance before showing it", function()
+    local filemanager = FileManager:new({
+      dimen = Screen:getSize(),
+      root_path = "spec/unit/data",
+    })
+    finally(function()
+      if FileManager.instance == filemanager then
+        filemanager:onExit()
+      end
+    end)
+
+    local stack_size_before = #UIManager._window_stack
+    assert.error_matches(function()
+      FileManager:new({
         dimen = Screen:getSize(),
         root_path = "spec/unit/data",
       })
-      finally(function()
-        if FileManager.instance == filemanager then
-          filemanager:onExit()
-        end
-      end)
+    end, "Multiple FileManager instances detected!")
 
-      local stack_size_before = #UIManager._window_stack
-      assert.error_matches(function()
-        FileManager:new({
-          dimen = Screen:getSize(),
-          root_path = "spec/unit/data",
-        })
-      end, "Multiple FileManager instances detected!")
-
-      assert.are.equal(stack_size_before, #UIManager._window_stack)
-      assert.are.equal(filemanager, FileManager.instance)
-    end
-  )
+    assert.are.equal(stack_size_before, #UIManager._window_stack)
+    assert.are.equal(filemanager, FileManager.instance)
+  end)
 
   it("should keep the focused file on restart", function()
     local focused_file = util.realpath("spec/unit/data") .. "/2col.pdf"
@@ -1873,68 +1870,184 @@ describe("FileManager module", function()
   end)
 
   describe("class-level dialog entry points", function()
-    it("shows dialogs via UIManager without calling showWidget on classes", function()
-      local UIManager = require("ui/uimanager")
-      local BookInfo = require("apps/filemanager/filemanagerbookinfo")
-      local FileManagerShortcuts =
-        require("apps/filemanager/filemanagershortcuts")
-      local shown = {}
-      local orig_show = UIManager.show
-      local orig_file_chooser = rawget(FileManager, "file_chooser")
-      finally(function()
-        UIManager.show = orig_show
-        FileManager.file_chooser = orig_file_chooser
-        FileManagerShortcuts.shortcuts_menu = nil
-        BookInfo.kvp_widget = nil
-      end)
+    it(
+      "shows dialogs via UIManager without calling showWidget on classes",
+      function()
+        local UIManager = require("ui/uimanager")
+        local BookInfo = require("apps/filemanager/filemanagerbookinfo")
+        local FileManagerShortcuts =
+          require("apps/filemanager/filemanagershortcuts")
+        local shown = {}
+        local orig_show = UIManager.show
+        local orig_file_chooser = rawget(FileManager, "file_chooser")
+        finally(function()
+          UIManager.show = orig_show
+          FileManager.file_chooser = orig_file_chooser
+          FileManagerShortcuts.shortcuts_menu = nil
+          BookInfo.kvp_widget = nil
+        end)
 
-      UIManager.show = function(_, widget)
-        table.insert(shown, widget)
+        UIManager.show = function(_, widget)
+          table.insert(shown, widget)
+        end
+
+        -- FileManager class-level calls
+        FileManager:showDeleteFileDialog("/nonexistent_item1_test")
+        FileManager:deleteFile("/nonexistent_item1_test", true)
+        FileManager.file_chooser = {
+          path = "/proc/koreader_no_such_dir",
+          refreshPath = function() end,
+          changeToPath = function() end,
+        }
+        FileManager:createFolder()
+        local folder_dialog = shown[#shown]
+        folder_dialog:setInputText("x")
+        folder_dialog.buttons[1][2].callback()
+        assert.are.equal(4, #shown)
+        assert.is_nil(rawget(FileManager, "_shown_widgets"))
+
+        -- BookInfo class-level calls
+        local sample_pdf = "spec/unit/data/2col.pdf"
+        local sample_props = BookInfo.getDocProps(sample_pdf)
+        local before_bookinfo = #shown
+        BookInfo:onShowBookDescription(nil, sample_pdf)
+        BookInfo:onShowBookCover(sample_pdf)
+        BookInfo:onShowBookCover("spec/unit/data/sample.txt")
+        BookInfo:show(sample_pdf)
+        BookInfo:showBookProp("title", "A title")
+        assert.are.equal(before_bookinfo + 5, #shown)
+
+        local before_cover = #shown
+        BookInfo:setCustomCover(sample_pdf, sample_props)
+        assert.is_true(#shown > before_cover)
+
+        local before_custom = #shown
+        BookInfo:showCustomEditDialog(sample_pdf, sample_props, "title")
+        BookInfo:showCustomDialog(sample_pdf, sample_props, "title")
+        shown[#shown].buttons[2][1].callback()
+        BookInfo:editSummary(sample_pdf, sample_props)
+        assert.are.equal(before_custom + 4, #shown)
+        assert.is_nil(rawget(BookInfo, "_shown_widgets"))
+
+        -- FileManagerShortcuts class-level call (PathChooser select_callback mode)
+        local before_shortcuts = #shown
+        FileManagerShortcuts:onShowFolderShortcutsDialog(function() end)
+        assert.are.equal(before_shortcuts + 1, #shown)
+        assert.is_nil(rawget(FileManagerShortcuts, "_shown_widgets"))
       end
+    )
+  end)
 
-      -- FileManager class-level calls
-      FileManager:showDeleteFileDialog("/nonexistent_item1_test")
-      FileManager:deleteFile("/nonexistent_item1_test", true)
-      FileManager.file_chooser = {
-        path = "/proc/koreader_no_such_dir",
-        refreshPath = function() end,
-        changeToPath = function() end,
-      }
-      FileManager:createFolder()
-      local folder_dialog = shown[#shown]
-      folder_dialog:setInputText("x")
-      folder_dialog.buttons[1][2].callback()
-      assert.are.equal(4, #shown)
-      assert.is_nil(rawget(FileManager, "_shown_widgets"))
+  describe("fileSelect script long-press menu default", function()
+    it(
+      "opens hold dialog instead of opening file on single tap for executable scripts, while honoring multi-select and canExecuteScript",
+      function()
+        local Device = require("device")
+        local DocumentRegistry = require("document/documentregistry")
+        local gettext = require("gettext")
+        local tmp_dir = require("datastorage"):getFullDataDir()
+          .. "/fm_script_tap_test"
+        lfs.mkdir(tmp_dir)
+        local sh_path = tmp_dir .. "/run.sh"
+        local upper_sh_path = tmp_dir .. "/UPPER.SH"
+        local py_path = tmp_dir .. "/tool.py"
+        local epub_path = tmp_dir .. "/book.epub"
+        for _, p in ipairs({ sh_path, upper_sh_path, py_path, epub_path }) do
+          local f = assert(io.open(p, "wb"))
+          f:write("stub\n")
+          f:close()
+        end
 
-      -- BookInfo class-level calls
-      local sample_pdf = "spec/unit/data/2col.pdf"
-      local sample_props = BookInfo.getDocProps(sample_pdf)
-      local before_bookinfo = #shown
-      BookInfo:onShowBookDescription(nil, sample_pdf)
-      BookInfo:onShowBookCover(sample_pdf)
-      BookInfo:onShowBookCover("spec/unit/data/sample.txt")
-      BookInfo:show(sample_pdf)
-      BookInfo:showBookProp("title", "A title")
-      assert.are.equal(before_bookinfo + 5, #shown)
+        local fm
+        local orig_can_exec = Device.canExecuteScript
+        finally(function()
+          DocumentRegistry:setProvider(sh_path, nil, true)
+          Device.canExecuteScript = orig_can_exec
+          if fm and fm.file_chooser and fm.file_chooser.file_dialog then
+            UIManager:close(fm.file_chooser.file_dialog)
+          end
+          if fm and FileManager.instance == fm then
+            fm:onExit()
+          end
+          util.purgeDir(tmp_dir)
+        end)
 
-      local before_cover = #shown
-      BookInfo:setCustomCover(sample_pdf, sample_props)
-      assert.is_true(#shown > before_cover)
+        fm = FileManager:new({
+          dimen = Screen:getSize(),
+          root_path = tmp_dir,
+        })
+        local opened = {}
+        fm.openFile = function(_, path)
+          table.insert(opened, path)
+        end
 
-      local before_custom = #shown
-      BookInfo:showCustomEditDialog(sample_pdf, sample_props, "title")
-      BookInfo:showCustomDialog(sample_pdf, sample_props, "title")
-      shown[#shown].buttons[2][1].callback()
-      BookInfo:editSummary(sample_pdf, sample_props)
-      assert.are.equal(before_custom + 4, #shown)
-      assert.is_nil(rawget(BookInfo, "_shown_widgets"))
+        local function find_button(dlg, label)
+          for _, row in ipairs(dlg.buttons) do
+            for _, btn in ipairs(row) do
+              if btn.text == label then
+                return btn
+              end
+            end
+          end
+        end
 
-      -- FileManagerShortcuts class-level call (PathChooser select_callback mode)
-      local before_shortcuts = #shown
-      FileManagerShortcuts:onShowFolderShortcutsDialog(function() end)
-      assert.are.equal(before_shortcuts + 1, #shown)
-      assert.is_nil(rawget(FileManagerShortcuts, "_shown_widgets"))
-    end)
+        -- 1. Single-tapping .sh, .SH, and .py opens hold dialog instead of openFile and creates no .sdr
+        for _, case in ipairs({
+          { path = sh_path, script_type = "shell" },
+          { path = upper_sh_path, script_type = "shell" },
+          { path = py_path, script_type = "python" },
+        }) do
+          fm.file_chooser.file_dialog = nil
+          fm.file_chooser:onMenuSelect({ path = case.path, is_file = true })
+          assert.are.same({}, opened)
+          local dlg = fm.file_chooser.file_dialog
+          assert.is_table(dlg)
+          assert.is_not_nil(
+            find_button(
+              dlg,
+              util.template(gettext("Execute %1 script"), case.script_type)
+            )
+          )
+          assert.is_false(docsettings:hasSidecarFile(case.path))
+          UIManager:close(dlg)
+          fm.file_chooser.file_dialog = nil
+        end
+
+        -- 2. Explicit associated provider still opens hold dialog on tap (Option B, compatible with #578 Open)
+        DocumentRegistry:setProvider(
+          sh_path,
+          DocumentRegistry:getProviderFromKey("textviewer"),
+          true
+        )
+        fm.file_chooser:onMenuSelect({ path = sh_path, is_file = true })
+        assert.are.same({}, opened)
+        assert.is_table(fm.file_chooser.file_dialog)
+        UIManager:close(fm.file_chooser.file_dialog)
+        fm.file_chooser.file_dialog = nil
+
+        -- 3. Regular file still calls openFile without opening hold dialog
+        fm.file_chooser:onMenuSelect({ path = epub_path, is_file = true })
+        assert.is_nil(fm.file_chooser.file_dialog)
+        assert.are.same({ epub_path }, opened)
+
+        -- 4. Multi-select mode toggles selection on .sh instead of opening dialog or openFile
+        fm.selected_files = {}
+        local sh_item = { path = sh_path, is_file = true }
+        fm.file_chooser:onMenuSelect(sh_item)
+        assert.is_true(sh_item.dim)
+        assert.is_true(fm.selected_files[sh_path])
+        assert.is_nil(fm.file_chooser.file_dialog)
+        assert.are.same({ epub_path }, opened)
+        fm.selected_files = nil
+
+        -- 5. When Device:canExecuteScript returns nil (e.g., F-Droid Android), single tap falls back to openFile
+        Device.canExecuteScript = function()
+          return nil
+        end
+        fm.file_chooser:onMenuSelect({ path = sh_path, is_file = true })
+        assert.is_nil(fm.file_chooser.file_dialog)
+        assert.are.same({ epub_path, sh_path }, opened)
+      end
+    )
   end)
 end)
