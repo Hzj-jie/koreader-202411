@@ -204,9 +204,9 @@ describe("FootnoteWidget", function()
     -- North -> No-op
     assert.is_false(widget:onSwipeFollow(nil, { direction = "north" }))
 
-    -- Diagonal -> Full refresh
+    -- Diagonal -> No-op without scheduling full refresh
     assert.is_false(widget:onSwipeFollow(nil, { direction = "northeast" }))
-    assert.are.equal("full", refreshed)
+    assert.is_nil(refreshed)
 
     UIManager.scheduleRefresh = orig_refresh
   end)

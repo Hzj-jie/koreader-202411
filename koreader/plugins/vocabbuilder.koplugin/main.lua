@@ -2081,11 +2081,7 @@ function VocabularyBuilderWidget:onSwipe(arg, ges_ev)
   elseif direction == "north" then
     -- open filter
     self:onShowFilter()
-  else -- diagonal swipe
-    -- trigger full refresh
-    UIManager:scheduleRefresh("full")
-    -- a long diagonal swipe may also be used for taking a screenshot,
-    -- so let it propagate
+  else
     return false
   end
 end

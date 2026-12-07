@@ -1475,14 +1475,8 @@ function PageBrowserWidget:onSwipe(arg, ges)
       end
       return true
     end
-  else
-    -- diagonal swipe
-    -- trigger full refresh
-    UIManager:scheduleRefresh("full")
-    -- a long diagonal swipe may also be used for taking a screenshot,
-    -- so let it propagate
-    return false
   end
+  return false
 end
 
 function PageBrowserWidget:onPan(arg, ges)

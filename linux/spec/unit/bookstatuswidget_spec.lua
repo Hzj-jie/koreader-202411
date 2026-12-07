@@ -225,14 +225,14 @@ describe("BookStatusWidget widget module", function()
     assert.is_false(widget:onSwipe(nil, { direction = "west" }))
     assert.is_false(widget:onSwipe(nil, { direction = "north" }))
 
-    -- Diagonal swipe should trigger full refresh and return false
+    -- Diagonal swipe should return false without scheduling full refresh
     local dirty_mode = nil
     local old_setDirty = UIManager.setDirty
     UIManager.setDirty = function(self, target, mode)
       dirty_mode = mode
     end
     assert.is_false(widget:onSwipe(nil, { direction = "northeast" }))
-    assert.are.equal("full", dirty_mode)
+    assert.is_nil(dirty_mode)
     UIManager.setDirty = old_setDirty
 
     -- Swipe south should trigger onExit

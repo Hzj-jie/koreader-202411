@@ -1585,11 +1585,6 @@ function Menu:onSwipe(arg, ges_ev)
     end
     -- If there is no close button, it's a top level Menu and swipe
     -- up/down may hide/show top menu
-  elseif direction == "north" then -- luacheck: ignore 542
-    -- no use for now
-  else -- diagonal swipe
-    -- trigger full refresh
-    UIManager:scheduleRefresh("full")
   end
 end
 

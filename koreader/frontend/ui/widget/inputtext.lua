@@ -105,9 +105,6 @@ local function initTouchEvents()
         HoldReleaseTextBox = {
           self:myRange("hold_release"),
         },
-        SwipeTextBox = {
-          self:myRange("swipe"),
-        },
         -- These are just to stop propagation of the event to
         -- parents in case there's a MovableContainer among them
         -- Commented for now, as this needs work
@@ -141,9 +138,7 @@ local function initTouchEvents()
       if self.parent.onSwitchFocus then
         self.parent:onSwitchFocus(self)
       else
-        if
-          not self.disable_auto_keyboard and not self:isKeyboardVisible()
-        then
+        if not self.disable_auto_keyboard and not self:isKeyboardVisible() then
           if self.parent.showKeyboard then
             -- Defer delegating to parent:showKeyboard() until after cursor positioning below:
             -- InputDialog:showKeyboard() snapshots charpos/top_line_num, frees the current
@@ -317,27 +312,6 @@ local function initTouchEvents()
         self._hold_handled = nil
         return true
       end
-      return false
-    end
-
-    function InputText:onSwipeTextBox(_arg, ges)
-      -- Allow refreshing the widget (actually, the screen) with the classic
-      -- Diagonal Swipe, as we're only using the quick "ui" mode while editing
-      if
-        ges.direction == "northeast"
-        or ges.direction == "northwest"
-        or ges.direction == "southeast"
-        or ges.direction == "southwest"
-      then
-        if self.refresh_callback then
-          self.refresh_callback()
-        end
-        -- Trigger a full-screen HQ flashing refresh so
-        -- the keyboard can also be fully redrawn
-        UIManager:scheduleRefresh("full")
-      end
-      -- Let it propagate in any case (a long diagonal swipe may also be
-      -- used for taking a screenshot)
       return false
     end
   end

@@ -1206,10 +1206,6 @@ function DictQuickLookup:onSwipe(arg, ges)
     elseif direction == "east" then
       self:onChangeToPrevDict()
     else
-      -- trigger a full-screen HQ flashing refresh (and let ReaderFooter refresh)
-      UIManager:broadcastEvent("FullRefresh")
-      -- a long diagonal swipe may also be used for taking a screenshot,
-      -- so let it propagate
       return false
     end
     return true

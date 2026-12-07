@@ -535,13 +535,8 @@ function ReaderProgress:onSwipe(arg, ges_ev)
   if ges_ev.direction == "south" then
     -- Allow easier closing with swipe up/down
     return self:onExit()
-  else -- diagonal swipe
-    -- trigger full refresh
-    UIManager:scheduleRefresh("full")
-    -- a long diagonal swipe may also be used for taking a screenshot,
-    -- so let it propagate
-    return false
   end
+  return false
 end
 
 function ReaderProgress:onExit()

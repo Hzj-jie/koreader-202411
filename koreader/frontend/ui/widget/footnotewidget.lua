@@ -458,13 +458,6 @@ function FootnoteWidget:onSwipeFollow(arg, ges)
       self.close_callback(self.height)
     end
     return true
-  elseif direction == "north" then -- luacheck: ignore 542
-    -- no use for now
-  else -- diagonal swipe
-    -- trigger full refresh
-    UIManager:scheduleRefresh("full")
-    -- a long diagonal swipe may also be used for taking a screenshot,
-    -- so let it propagate
   end
   return false
 end

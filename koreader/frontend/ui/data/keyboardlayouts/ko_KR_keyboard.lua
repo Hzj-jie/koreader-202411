@@ -93,7 +93,6 @@ local wrapInputBox = function(inputbox)
 
     wrap_touch_event_func_with_hghelper_reset(inputbox, "onTapTextBox")
     wrap_touch_event_func_with_hghelper_reset(inputbox, "onHoldTextBox")
-    wrap_touch_event_func_with_hghelper_reset(inputbox, "onSwipeTextBox")
 
     return function() -- return unwrap function
       restore_func_references(inputbox)

@@ -148,10 +148,6 @@ local function wrapInputBox(inputbox)
       wrappers,
       util.wrapMethod(inputbox, "onHoldTextBox", nil, exitKeitaiMode)
     )
-    table.insert(
-      wrappers,
-      util.wrapMethod(inputbox, "onSwipeTextBox", nil, exitKeitaiMode)
-    )
 
     -- addChars is the only method we need a more complicated wrapper for.
     table.insert(

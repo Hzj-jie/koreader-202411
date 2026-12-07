@@ -118,6 +118,12 @@ describe("TextViewer", function()
     tv:onTapClose(nil, { pos = Geom:new({ x = -100, y = -100 }) })
     tv:onSwipe(nil, { pos = tv.textw.dimen:copy(), direction = "west" })
     tv:onSwipe(nil, { pos = tv.textw.dimen:copy(), direction = "east" })
+    local refresh_spy = spy.on(UIManager, "scheduleRefresh")
+    assert.is_false(
+      tv:onSwipe(nil, { pos = tv.textw.dimen:copy(), direction = "northeast" })
+    )
+    assert.spy(refresh_spy).was_not.called()
+    refresh_spy:revert()
     tv:onMultiSwipe({})
 
     -- Forwarding

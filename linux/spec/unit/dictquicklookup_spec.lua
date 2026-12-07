@@ -674,15 +674,21 @@ describe("DictQuickLookup", function()
       assert.is_true(lookup:onSwipe(nil, swipe_east))
       assert.are.equal(1, lookup.dict_index)
 
-      -- Swipe north -> broadcast FullRefresh
+      -- Swipe north / diagonal -> pass through without broadcasting FullRefresh
       local broadcasted = {}
+      local orig_broadcast = UIManager.broadcastEvent
       UIManager.broadcastEvent = function(_self, ev)
         table.insert(broadcasted, ev)
       end
-      assert.is_nil(lookup.refresh_callback)
+      finally(function()
+        UIManager.broadcastEvent = orig_broadcast
+      end)
       local swipe_north = { pos = def_dimen:copy(), direction = "north" }
       assert.is_false(lookup:onSwipe(nil, swipe_north))
-      assert.are.same({ "FullRefresh" }, broadcasted)
+      assert.is_false(
+        lookup:onSwipe(nil, { pos = def_dimen:copy(), direction = "northeast" })
+      )
+      assert.are.same({}, broadcasted)
     end)
 
     it(
@@ -980,7 +986,10 @@ describe("DictQuickLookup", function()
 
         -- Confirm saving -> triggers Wikipedia:createEpubWithUI
         shown_confirm.ok_callback()
-        assert.are.equal(tmp_books_dir .. "/WikiTopic.EN.epub", epub_created_path)
+        assert.are.equal(
+          tmp_books_dir .. "/WikiTopic.EN.epub",
+          epub_created_path
+        )
         assert.truthy(shown_confirm.ok_callback)
         shown_confirm.ok_callback()
         assert.are.equal(epub_created_path, epub_shown_path)

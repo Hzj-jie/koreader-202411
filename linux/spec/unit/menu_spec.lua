@@ -380,6 +380,12 @@ describe("Menu widget", function()
       end
       m:onSwipe(nil, { direction = "south" })
       assert.is_true(exited)
+
+      local UIManager = require("ui/uimanager")
+      local refresh_spy = spy.on(UIManager, "scheduleRefresh")
+      m:onSwipe(nil, { direction = "northeast" })
+      assert.spy(refresh_spy).was_not.called()
+      refresh_spy:revert()
     end)
 
     it("should handle pan (mousewheel) gestures", function()

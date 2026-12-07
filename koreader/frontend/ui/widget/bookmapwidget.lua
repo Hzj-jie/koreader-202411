@@ -1889,13 +1889,8 @@ function BookMapWidget:onSwipe(arg, ges)
     return self:onScrollPageUp()
   elseif direction == "west" or direction == "east" then
     return true
-  else -- diagonal swipe
-    -- trigger full refresh
-    UIManager:scheduleRefresh("full")
-    -- a long diagonal swipe may also be used for taking a screenshot,
-    -- so let it propagate
-    return false
   end
+  return false
 end
 
 function BookMapWidget:onPan(arg, ges)

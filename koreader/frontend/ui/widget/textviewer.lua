@@ -417,10 +417,6 @@ function TextViewer:onSwipe(arg, ges)
       self.scroll_text_w:scrollText(-1)
       return true
     else
-      -- trigger a full-screen HQ flashing refresh
-      UIManager:scheduleRefresh("full")
-      -- a long diagonal swipe may also be used for taking a screenshot,
-      -- so let it propagate
       return false
     end
   end

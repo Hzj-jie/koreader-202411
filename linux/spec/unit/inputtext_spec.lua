@@ -458,19 +458,12 @@ describe("InputText widget module", function()
       assert.is_true(input.focused)
     end)
 
-    it("should handle onSwipeTextBox", function()
+    it("does not register SwipeTextBox or onSwipeTextBox", function()
       local input = require("ui/widget/inputtext"):new({
         text = "hello world",
       })
-      local refreshed = false
-      input.refresh_callback = function()
-        refreshed = true
-      end
-      local handled = input:onSwipeTextBox(nil, {
-        direction = "northeast",
-      })
-      assert.is_false(handled)
-      assert.is_true(refreshed)
+      assert.is_nil(input.onSwipeTextBox)
+      assert.is_nil(input.ges_events and input.ges_events.SwipeTextBox)
     end)
 
     it("should handle onHoldTextBox and clipboard actions", function()
@@ -554,29 +547,17 @@ describe("InputText widget module", function()
       Device.input.setClipboardText = orig_set_cb
     end)
 
-    it("should handle onSwipeTextBox and test strike_callback", function()
+    it("should test strike_callback on resyncPos", function()
       local struck = false
-      local refreshed = false
       local input = require("ui/widget/inputtext"):new({
         text = "line1\nline2\nline3\nline4\nline5",
         strike_callback = function()
           struck = true
         end,
-        refresh_callback = function()
-          refreshed = true
-        end,
       })
 
       input:resyncPos()
       assert.is_true(struck)
-
-      local ges = {
-        direction = "northeast",
-        distance = 30,
-        pos = { x = 50, y = 50 },
-      }
-      assert.is_false(input:onSwipeTextBox(nil, ges))
-      assert.is_true(refreshed)
     end)
   end)
 

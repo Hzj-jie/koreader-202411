@@ -546,13 +546,8 @@ function BookStatusWidget:onSwipe(arg, ges_ev)
   if ges_ev.direction == "south" then
     -- Allow easier closing with swipe down
     return self:onExit()
-  else -- diagonal swipe
-    -- trigger full refresh
-    UIManager:setDirty(nil, "full", nil, true)
-    -- a long diagonal swipe may also be used for taking a screenshot,
-    -- so let it propagate
-    return false
   end
+  return false
 end
 
 function BookStatusWidget:onMultiSwipe(arg, _ges_ev)
