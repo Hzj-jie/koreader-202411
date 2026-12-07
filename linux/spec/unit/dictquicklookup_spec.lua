@@ -633,6 +633,7 @@ describe("DictQuickLookup", function()
 
       lookup:showWikiResultsMenu()
       assert.are.equal(1, util.tableSize(lookup.menu_opened))
+      assert.are.same({ 10, 5 }, next(lookup.menu_opened).rows_per_page)
     end)
   end)
 
@@ -980,7 +981,10 @@ describe("DictQuickLookup", function()
 
         -- Confirm saving -> triggers Wikipedia:createEpubWithUI
         shown_confirm.ok_callback()
-        assert.are.equal(tmp_books_dir .. "/WikiTopic.EN.epub", epub_created_path)
+        assert.are.equal(
+          tmp_books_dir .. "/WikiTopic.EN.epub",
+          epub_created_path
+        )
         assert.truthy(shown_confirm.ok_callback)
         shown_confirm.ok_callback()
         assert.are.equal(epub_created_path, epub_shown_path)
