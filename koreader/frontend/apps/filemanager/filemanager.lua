@@ -338,6 +338,14 @@ function FileManager:setupLayout()
       if Device:canExecuteScript(file) then
         table.insert(buttons, {
           filemanagerutil.genExecuteScriptButton(file, close_dialog_callback),
+          {
+            text = gettext("Open"),
+            enabled = DocumentRegistry:hasProvider(file, nil, true), -- allow auxiliary providers
+            callback = function()
+              UIManager:close(self.file_dialog)
+              file_manager:openFile(file)
+            end,
+          },
         })
       end
     else -- folder
