@@ -307,4 +307,121 @@ describe("ReaderWikipedia module", function()
       end
     )
   end)
+
+  describe("lookupWikipedia search result ordering", function()
+    it(
+      "preserves ascending page.index order and handles index-less full-page results",
+      function()
+        local NetworkMgr = require("ui/network/manager")
+        local UIManager = require("ui/uimanager")
+        local Wikipedia = require("ui/wikipedia")
+
+        local orig_run_when_online = NetworkMgr.runWhenOnline
+        local orig_search = Wikipedia.searchAndGetIntros
+        local orig_full = Wikipedia.getFullPage
+        local readerui
+
+        finally(function()
+          NetworkMgr.runWhenOnline = orig_run_when_online
+          Wikipedia.searchAndGetIntros = orig_search
+          Wikipedia.getFullPage = orig_full
+          if readerui then
+            if readerui.wikipedia and readerui.wikipedia.dict_window then
+              UIManager:closeIfShown(readerui.wikipedia.dict_window)
+            end
+            readerui:onExit()
+            readerui:onClose()
+          end
+          UIManager:quit()
+        end)
+
+        readerui = ReaderUI:new({
+          dimen = Screen:getSize(),
+          document = DocumentRegistry:openDocument(
+            "spec/front/unit/data/leaves.epub"
+          ),
+        })
+        readerui.wikipedia.disable_history = true
+        NetworkMgr.runWhenOnline = function(_, cb)
+          cb()
+          return true
+        end
+
+        local function lookupTitles(mock_pages, get_fullpage)
+          Wikipedia.searchAndGetIntros = function()
+            return mock_pages
+          end
+          Wikipedia.getFullPage = function()
+            return mock_pages
+          end
+          readerui.wikipedia:onLookupWikipedia("Test", true, nil, get_fullpage)
+          local titles = {}
+          for _, r in ipairs(readerui.wikipedia.dict_window.results) do
+            table.insert(titles, r.word)
+          end
+          UIManager:close(readerui.wikipedia.dict_window)
+          return titles
+        end
+
+        -- Sparse 1-based MediaWiki page.index values must stay strictly ordered
+        assert.are.same(
+          { "Rank 1", "Rank 2", "Rank 4", "Rank 16" },
+          lookupTitles({
+            ["1001"] = {
+              pageid = 1001,
+              index = 1,
+              title = "Rank 1",
+              extract = "e1",
+            },
+            ["1002"] = {
+              pageid = 1002,
+              index = 16,
+              title = "Rank 16",
+              extract = "e16",
+            },
+            ["1003"] = {
+              pageid = 1003,
+              index = 4,
+              title = "Rank 4",
+              extract = "e4",
+            },
+            ["1004"] = {
+              pageid = 1004,
+              index = 2,
+              title = "Rank 2",
+              extract = "e2",
+            },
+          })
+        )
+
+        -- Contiguous 1-based sets (n = 9 across multiple key hashes) must stay 1..9
+        -- (sorted_pages[page.index + 1] + pairs() scrambles n=9 on both LuaJIT and Lua 5.5)
+        local expected_9 = {}
+        for i = 1, 9 do
+          table.insert(expected_9, "Page " .. i)
+        end
+        for seed = 1, 20 do
+          local pages_9 = {}
+          for i = 1, 9 do
+            local key = "k" .. (seed * 100 + i * 73 % 97) .. "_" .. i
+            pages_9[key] = {
+              pageid = i,
+              index = i,
+              title = "Page " .. i,
+              extract = "ext " .. i,
+            }
+          end
+          assert.are.same(expected_9, lookupTitles(pages_9))
+        end
+
+        -- Index-less getFullPage response still renders properly
+        assert.are.same(
+          { "E-book" },
+          lookupTitles({
+            ["456"] = { pageid = 456, title = "E-book", extract = "Full body" },
+          }, true)
+        )
+      end
+    )
+  end)
 end)

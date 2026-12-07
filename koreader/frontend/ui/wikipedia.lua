@@ -30,7 +30,7 @@ local Wikipedia = {
     generator = "search",
     gsrnamespace = "0",
     -- gsrsearch = nil, -- text to lookup, will be added below
-    gsrlimit = 30, -- max nb of results to get
+    gsrlimit = 10, -- max nb of results to get (stay within MediaWiki's exlimit=20 cap)
     exlimit = "max",
     prop = "extracts|info|pageimages", -- 'extracts' to get text, 'info' to get full page length
     format = "json",
