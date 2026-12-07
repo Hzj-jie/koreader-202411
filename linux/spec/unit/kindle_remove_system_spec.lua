@@ -1,7 +1,6 @@
 local lfs = require("libs/libkoreader-lfs")
 
 describe("Kindle remove-system.sh", function()
-  local DataStorage
   local tmp_root
   local workspace_dir
 
@@ -89,8 +88,7 @@ describe("Kindle remove-system.sh", function()
 
   setup(function()
     require("commonrequire")
-    DataStorage = require("datastorage")
-    tmp_root = DataStorage:getTmpDir()
+    tmp_root = require("datastorage"):getTmpDir()
     workspace_dir =
       assert(os.getenv("KO_WORKSPACE_DIR"), "KO_WORKSPACE_DIR must be set")
   end)
@@ -330,6 +328,7 @@ describe("Kindle remove-system.sh", function()
       for _, case in ipairs({
         { args = { link_target }, msg = "symlink" },
         { args = { "-d", link_target }, msg = "symlink" },
+        { args = { "-d", link_target .. "/" }, msg = "symlink" },
         { args = { "-d", dangling }, msg = "symlink" },
         {
           args = { "-d", fifo },
@@ -381,23 +380,36 @@ describe("Kindle remove-system.sh", function()
       assert(lfs.mkdir(target))
       writeFile(target .. "/busy.dat", "in-use")
 
-      local fail_rm_bin = sandbox .. "/fail_rm_bin"
-      assert(lfs.mkdir(fail_rm_bin))
-      writeFile(fail_rm_bin .. "/rm", "#!/bin/sh\necho 'busy' >&2\nexit 1\n")
-      assert.are.same(
-        0,
-        os.execute("chmod +x " .. shellQuote(fail_rm_bin .. "/rm"))
-      )
+      for _, case in ipairs({
+        {
+          name = "fail_rm_bin",
+          body = "#!/bin/sh\necho 'busy' >&2\nexit 1\n",
+          msg = "Failed to remove",
+        },
+        {
+          name = "noop_rm_bin",
+          body = "#!/bin/sh\nexit 0\n",
+          msg = "still exists after removal",
+        },
+      }) do
+        local rm_bin = sandbox .. "/" .. case.name
+        assert(lfs.mkdir(rm_bin))
+        writeFile(rm_bin .. "/rm", case.body)
+        assert.are.same(
+          0,
+          os.execute("chmod +x " .. shellQuote(rm_bin .. "/rm"))
+        )
 
-      local rm_rc, _, rm_err = runScript(sandbox, {
-        stub_bin = stub_bin,
-        extra_bin = fail_rm_bin,
-        args = { "-d", target },
-      })
-      assert.is_not.same(0, rm_rc)
-      assert.truthy(rm_err:find("Failed to remove", 1, true))
-      assert.are.same("directory", lfs.attributes(target, "mode"))
-      assert.are.same("in-use", readFile(target .. "/busy.dat"))
+        local rm_rc, _, rm_err = runScript(sandbox, {
+          stub_bin = stub_bin,
+          extra_bin = rm_bin,
+          args = { "-d", target },
+        })
+        assert.is_not.same(0, rm_rc)
+        assert.truthy(rm_err:find(case.msg, 1, true))
+        assert.are.same("directory", lfs.attributes(target, "mode"))
+        assert.are.same("in-use", readFile(target .. "/busy.dat"))
+      end
 
       local ro_parent = sandbox .. "/ro_parent"
       assert(lfs.mkdir(ro_parent))
