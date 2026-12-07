@@ -1,6 +1,6 @@
 describe("Gestures settings recovery", function()
   local FileManager, Gestures, InputContainer
-  local gestures_path, instances, orig_fm, orig_gestures, orig_rtl
+  local gestures_path, instances, orig_fm, orig_gestures, orig_rtl, orig_migrated
 
   local function writeGesturesFile(content)
     local f = assert(io.open(gestures_path, "wb"))
@@ -71,6 +71,20 @@ describe("Gestures settings recovery", function()
         "gesture_readerui_lang_direction_rtl"
       ),
     }
+    orig_migrated = {
+      gestures_screenshot_defaults_migrated_gesture_fm = G_reader_settings:read(
+        "gestures_screenshot_defaults_migrated_gesture_fm"
+      ),
+      gestures_screenshot_defaults_migrated_gesture_reader = G_reader_settings:read(
+        "gestures_screenshot_defaults_migrated_gesture_reader"
+      ),
+    }
+    G_reader_settings:makeTrue(
+      "gestures_screenshot_defaults_migrated_gesture_fm"
+    )
+    G_reader_settings:makeTrue(
+      "gestures_screenshot_defaults_migrated_gesture_reader"
+    )
   end)
 
   after_each(function()
@@ -82,6 +96,13 @@ describe("Gestures settings recovery", function()
     FileManager.instance = orig_fm
 
     for key, value in pairs(orig_rtl) do
+      if value ~= nil then
+        G_reader_settings:save(key, value)
+      else
+        G_reader_settings:delete(key)
+      end
+    end
+    for key, value in pairs(orig_migrated) do
       if value ~= nil then
         G_reader_settings:save(key, value)
       else
@@ -287,4 +308,60 @@ describe("Gestures settings recovery", function()
     assert.is_nil(gestures.gestures.tap_top_left_corner)
     assert.is_nil(gestures.settings_data.data.gesture_reader)
   end)
+
+  it(
+    "migrates missing screenshot gestures once per mode without overriding cleared or fresh configs",
+    function()
+      G_reader_settings:delete(
+        "gestures_screenshot_defaults_migrated_gesture_fm"
+      )
+      writeGesturesFile(
+        "return { gesture_fm = { tap_top_left_corner = { full_refresh = true }, long_diagonal_swipe = { night_mode = true } } }\n"
+      )
+
+      local migrated = openGestures(false)
+      assert.is_true(migrated.updated)
+      assert.is_true(
+        G_reader_settings:isTrue(
+          "gestures_screenshot_defaults_migrated_gesture_fm"
+        )
+      )
+      assert.are.same(
+        { screenshot = true },
+        migrated.gestures.two_finger_tap_diagonal
+      )
+      assert.are.same(
+        { night_mode = true },
+        migrated.gestures.long_diagonal_swipe
+      )
+
+      -- Clearing either screenshot gesture afterward does not re-seed on future loads
+      migrated.gestures.two_finger_tap_diagonal = nil
+      migrated.settings_data:flush()
+      local reopened = openGestures(false)
+      assert.is_false(reopened.updated)
+      assert.is_nil(reopened.gestures.two_finger_tap_diagonal)
+
+      -- Fresh recovery from defaults already contains both keys, so updated stays false
+      G_reader_settings:delete(
+        "gestures_screenshot_defaults_migrated_gesture_reader"
+      )
+      writeGesturesFile("")
+      local fresh_reader = openGestures(true)
+      assert.is_false(fresh_reader.updated)
+      assert.is_true(
+        G_reader_settings:isTrue(
+          "gestures_screenshot_defaults_migrated_gesture_reader"
+        )
+      )
+      assert.are.same(
+        { screenshot = true },
+        fresh_reader.gestures.two_finger_tap_diagonal
+      )
+      assert.are.same(
+        { screenshot = true },
+        fresh_reader.gestures.long_diagonal_swipe
+      )
+    end
+  )
 end)

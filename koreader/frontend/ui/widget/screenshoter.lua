@@ -1,61 +1,22 @@
 local BD = require("ui/bidi")
 local ButtonDialog = require("ui/widget/buttondialog")
 local DataStorage = require("datastorage")
-local Device = require("device")
-local GestureRange = require("ui/gesturerange")
-local InputContainer = require("ui/widget/container/inputcontainer")
 local UIManager = require("ui/uimanager")
 local filemanagerutil = require("apps/filemanager/filemanagerutil")
 local Screen = require("device").screen
 local gettext = require("gettext")
 
-local Screenshoter = InputContainer:extend({
+local Screenshoter = {
   prefix = "Screenshot",
   default_dir = DataStorage:getFullDataDir() .. "/screenshots",
-})
-
-function Screenshoter:_updateSwipeDiagonal()
-  if self.ges_events and self.ges_events.SwipeDiagonal then
-    local diagonal = math.sqrt(Screen:getWidth() ^ 2 + Screen:getHeight() ^ 2)
-    self.ges_events.SwipeDiagonal[1].scale = {
-      diagonal - Screen:scaleBySize(200),
-      diagonal,
-    }
-  end
-end
-
-Screenshoter.onScreenResize = Screenshoter._updateSwipeDiagonal
-Screenshoter.onSetDimensions = Screenshoter._updateSwipeDiagonal
-
-function Screenshoter:init()
-  self:registerKeyEvents()
-  if not Device:isTouchDevice() then
-    return
-  end
-
-  self.ges_events = {
-    TapDiagonal = {
-      GestureRange:new({
-        ges = "two_finger_tap",
-        rate = 1.0,
-      }),
-    },
-    SwipeDiagonal = {
-      GestureRange:new({
-        ges = "swipe",
-        rate = 1.0,
-      }),
-    },
-  }
-  self:_updateSwipeDiagonal()
-end
+}
 
 function Screenshoter:getScreenshotDir()
   local screenshot_dir = G_reader_settings:read("screenshot_dir")
   return screenshot_dir and screenshot_dir:gsub("/$", "") or self.default_dir
 end
 
-function Screenshoter:onScreenshot(screenshot_name, caller_callback)
+function Screenshoter:screenshot(screenshot_name, caller_callback)
   local reader_ui = require("apps/reader/readerui").instance
   local FileManager = require("apps/filemanager/filemanager")
   if not screenshot_name then
@@ -151,40 +112,5 @@ function Screenshoter:chooseFolder()
     default_path
   )
 end
-
-function Screenshoter:onKeyPressShoot()
-  return self:onScreenshot()
-end
-
-function Screenshoter:onTapDiagonal()
-  local top = UIManager:getTopmostVisibleWidget()
-  if top and top.onTapDiagonal then
-    return top:onTapDiagonal()
-  end
-  return self:onScreenshot()
-end
-
-function Screenshoter:onSwipeDiagonal()
-  return self:onScreenshot()
-end
-
-function Screenshoter:registerKeyEvents()
-  if Device:hasKeyboard() then
-    self.key_events.KeyPressShoot = {
-      { "Alt", "Shift", "G" }, -- same as stock Kindle firmware
-    }
-  elseif Device:hasScreenKB() then
-    -- kindle 4 case: same as stock firmware.
-    self.key_events.KeyPressShoot = {
-      { "ScreenKB", "Menu" },
-    }
-    -- unable to add other non-touch devices as simultaneous key presses won't work without modifiers
-  else
-    self.key_events.KeyPressShoot = nil
-  end
-end
-
-Screenshoter.onPhysicalKeyboardConnected = Screenshoter.registerKeyEvents
-Screenshoter.onPhysicalKeyboardDisconnected = Screenshoter.registerKeyEvents
 
 return Screenshoter

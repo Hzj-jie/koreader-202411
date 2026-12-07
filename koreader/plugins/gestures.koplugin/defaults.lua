@@ -41,6 +41,8 @@ return {
     two_finger_tap_top_right_corner = nil,
     two_finger_tap_bottom_left_corner = nil,
     two_finger_tap_bottom_right_corner = nil,
+    two_finger_tap_diagonal = { screenshot = true },
+    long_diagonal_swipe = { screenshot = true },
     short_diagonal_swipe = { full_refresh = true },
     multiswipe = {},
     multiswipe_west_east = {},
@@ -128,6 +130,8 @@ return {
     two_finger_tap_top_right_corner = nil,
     two_finger_tap_bottom_left_corner = nil,
     two_finger_tap_bottom_right_corner = nil,
+    two_finger_tap_diagonal = { screenshot = true },
+    long_diagonal_swipe = { screenshot = true },
     short_diagonal_swipe = { full_refresh = true },
     multiswipe = {}, -- otherwise registerGesture() won't pick up on multiswipes
     multiswipe_west_east = { previous_location = true },

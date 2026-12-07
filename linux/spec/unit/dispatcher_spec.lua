@@ -1135,4 +1135,53 @@ describe("dispatcher", function()
       end
     )
   end)
+
+  describe("hasGlobalAction", function()
+    it(
+      "identifies broadcast and touch_input actions and rejects empty, mixed, or non-global actions",
+      function()
+        local Device = require("device")
+        local ReaderUI = require("apps/reader/readerui")
+        local orig_is_touch = Device.isTouchDevice
+        local orig_reader = ReaderUI.instance
+        local orig_dispatcher = package.loaded["dispatcher"]
+        finally(function()
+          Device.isTouchDevice = orig_is_touch
+          ReaderUI.instance = orig_reader
+          package.loaded["dispatcher"] = orig_dispatcher
+        end)
+
+        Device.isTouchDevice = function()
+          return true
+        end
+        package.loaded["dispatcher"] = nil
+        local disp = require("dispatcher")
+
+        assert.is_false(disp:hasGlobalAction(nil))
+        assert.is_false(disp:hasGlobalAction({}))
+        assert.is_false(
+          disp:hasGlobalAction({ settings = { always_active = true } })
+        )
+        assert.is_true(disp:hasGlobalAction({ screenshot = true }))
+        assert.is_true(disp:hasGlobalAction({
+          screenshot = true,
+          full_refresh = true,
+          settings = { order = { "screenshot", "full_refresh" } },
+        }))
+        assert.is_true(disp:hasGlobalAction({ touch_input_on = true }))
+        assert.is_true(disp:hasGlobalAction({ touch_input_off = true }))
+        assert.is_true(disp:hasGlobalAction({ toggle_touch_input = true }))
+        assert.is_false(disp:hasGlobalAction({ show_menu = true }))
+        assert.is_false(disp:hasGlobalAction({ restart = true }))
+        assert.is_false(
+          disp:hasGlobalAction({ screenshot = true, show_menu = true })
+        )
+
+        ReaderUI.instance = nil
+        assert.is_true(disp:hasGlobalAction({ screenshot = true, toc = true }))
+        ReaderUI.instance = { paging = true }
+        assert.is_false(disp:hasGlobalAction({ screenshot = true, toc = true }))
+      end
+    )
+  end)
 end)

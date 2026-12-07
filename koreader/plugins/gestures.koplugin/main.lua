@@ -38,6 +38,9 @@ local Gestures = WidgetContainer:extend({
 })
 local gestures_path =
   FFIUtil.joinPath(DataStorage:getSettingsDir(), "gestures.lua")
+local active_instances = {}
+local gestures_hijacker = {}
+local handling_gesture = false
 
 local gestures_list = {
   tap_top_left_corner = gettext("Top left"),
@@ -66,6 +69,8 @@ local gestures_list = {
   two_finger_tap_top_right_corner = gettext("Top right"),
   two_finger_tap_bottom_left_corner = gettext("Bottom left"),
   two_finger_tap_bottom_right_corner = gettext("Bottom right"),
+  two_finger_tap_diagonal = gettext("Diagonal"),
+  long_diagonal_swipe = gettext("Long diagonal swipe"),
   short_diagonal_swipe = gettext("Short diagonal swipe"),
   two_finger_swipe_east = "⇒",
   two_finger_swipe_west = "⇐",
@@ -218,9 +223,23 @@ function Gestures:init()
     G_reader_settings:flipNilOrFalse(ges_dir_setting)
   end
 
+  local migration_key = "gestures_screenshot_defaults_migrated_"
+    .. self.ges_mode
+  if not G_reader_settings:isTrue(migration_key) then
+    for _, key in ipairs({ "two_finger_tap_diagonal", "long_diagonal_swipe" }) do
+      if self.gestures[key] == nil and self.defaults[key] ~= nil then
+        self.gestures[key] = util.tableDeepCopy(self.defaults[key])
+        self.updated = true
+      end
+    end
+    G_reader_settings:makeTrue(migration_key)
+  end
+
   self.ui.menu:registerToMainMenu(self)
   Dispatcher:init()
   self:initGesture()
+  table.insert(active_instances, self)
+  UIManager:registerUserInputHijacker(gestures_hijacker)
   -- Overload InputContainer's stub to allow it to recognize "always active" gestures
   InputContainer.isGestureAlwaysActive = function(
     _this,
@@ -232,8 +251,25 @@ function Gestures:init()
 end
 
 function Gestures:onClose()
-  -- Restore the stub implementation on teardown, to avoid pinning a stale instance of ourselves
-  InputContainer.isGestureAlwaysActive = InputContainer._isGestureAlwaysActive
+  for i = #active_instances, 1, -1 do
+    if active_instances[i] == self then
+      table.remove(active_instances, i)
+    end
+  end
+  local remaining = active_instances[#active_instances]
+  if remaining then
+    InputContainer.isGestureAlwaysActive = function(
+      _this,
+      ges,
+      multiswipe_directions
+    )
+      return remaining:isGestureAlwaysActive(ges, multiswipe_directions)
+    end
+  else
+    UIManager:unregisterUserInputHijacker(gestures_hijacker)
+    -- Restore the stub implementation on teardown, to avoid pinning a stale instance of ourselves
+    InputContainer.isGestureAlwaysActive = InputContainer._isGestureAlwaysActive
+  end
 end
 
 function Gestures:gestureTitleFunc(ges)
@@ -829,6 +865,7 @@ function Gestures:addToMainMenu(menu_items)
       {
         text = gettext("One-finger swipe"),
         sub_item_table = self:genSubItemTable({
+          "long_diagonal_swipe",
           "short_diagonal_swipe",
           "one_finger_swipe_left_edge_down",
           "one_finger_swipe_left_edge_up",
@@ -866,6 +903,7 @@ function Gestures:addToMainMenu(menu_items)
         "two_finger_tap_top_right_corner",
         "two_finger_tap_bottom_left_corner",
         "two_finger_tap_bottom_right_corner",
+        "two_finger_tap_diagonal",
       }),
     })
     table.insert(menu_items.gesture_manager.sub_item_table, {
@@ -897,114 +935,460 @@ function Gestures:addToMainMenu(menu_items)
   self:addIntervals(menu_items)
 end
 
-function Gestures:initGesture()
-  for ges, _ in pairs(gestures_list) do
-    self:setupGesture(ges)
+local function matchHijackedZone(z, ges)
+  if ges.ges ~= z.ges then
+    return false
+  end
+  if z.direction and not z.direction[ges.direction] then
+    return false
+  end
+  if z.gs_range.range and not z.gs_range.range:contains(ges.pos) then
+    return false
+  end
+  if z.gs_range.scale then
+    local scale = ges.distance or ges.span
+    if
+      not scale
+      or z.gs_range.scale[1] > scale
+      or z.gs_range.scale[2] < scale
+    then
+      return false
+    end
+  end
+  return true
+end
+
+function gestures_hijacker:handleEvent(event)
+  if handling_gesture or event.handler ~= "onGesture" then
+    return false
+  end
+  local instance = active_instances[#active_instances]
+  local ges = event.args[1]
+  if not instance or not ges then
+    return false
+  end
+  if ges.ges == "multiswipe" then
+    for win in UIManager:topdown_windows_iter() do
+      if win.widget == instance.ui then
+        break
+      end
+      if win.widget.onMultiswipe then
+        return false
+      end
+      if win.widget:isShownModal() then
+        break
+      end
+    end
+  end
+  local touch_locked = UIManager._input_gestures_disabled
+  local covered = not touch_locked and instance:isCoveredByOverlay()
+  for _, z in ipairs(instance.hijacker_zones) do
+    if
+      (touch_locked or not z.touch_lock_only) and matchHijackedZone(z, ges)
+    then
+      local eligible
+      if touch_locked then
+        eligible =
+          instance:isGestureAlwaysActive(z.id, ges.multiswipe_directions)
+      elseif z.id == "multiswipe" then
+        if instance.multiswipes_enabled then
+          local action_list =
+            instance.gestures["multiswipe_" .. instance:safeMultiswipeName(
+              ges.multiswipe_directions
+            )]
+          eligible = action_list ~= nil
+            and (not covered or Dispatcher:hasGlobalAction(action_list))
+        else
+          eligible = instance.multiswipes_enabled == nil and not covered
+        end
+      else
+        local action_list = instance.gestures[z.id]
+        eligible = action_list ~= nil
+          and not (ges.ges == "hold" and instance.ignore_hold_corners)
+          and (not covered or Dispatcher:hasGlobalAction(action_list))
+      end
+      if eligible and z.gs_range:match(ges) then
+        handling_gesture = true
+        local ok, res = pcall(function()
+          if z.id == "multiswipe" then
+            return instance:multiswipeAction(ges.multiswipe_directions, ges)
+          end
+          return instance:gestureAction(z.id, ges)
+        end)
+        handling_gesture = false
+        if not ok then
+          error(res)
+        end
+        if res then
+          return true
+        end
+      end
+    end
+  end
+  return false
+end
+
+function Gestures:isCoveredByOverlay()
+  for win in UIManager:topdown_windows_iter() do
+    local widget = win.widget
+    if widget == self.ui then
+      return false
+    end
+    if not widget.invisible and not widget.toast then
+      return true
+    end
+  end
+  return false
+end
+
+local function ratioZone(rect)
+  return {
+    ratio_x = rect.x,
+    ratio_y = rect.y,
+    ratio_w = rect.w,
+    ratio_h = rect.h,
+  }
+end
+
+local function getScreenZones()
+  return {
+    fullscreen = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 },
+    left_edge = ratioZone(G_defaults:read("DSWIPE_ZONE_LEFT_EDGE")),
+    right_edge = ratioZone(G_defaults:read("DSWIPE_ZONE_RIGHT_EDGE")),
+    top_edge = ratioZone(G_defaults:read("DSWIPE_ZONE_TOP_EDGE")),
+    bottom_edge = ratioZone(G_defaults:read("DSWIPE_ZONE_BOTTOM_EDGE")),
+    top_left_corner = ratioZone(G_defaults:read("DTAP_ZONE_TOP_LEFT")),
+    top_right_corner = ratioZone(G_defaults:read("DTAP_ZONE_TOP_RIGHT")),
+    bottom_left_corner = ratioZone(G_defaults:read("DTAP_ZONE_BOTTOM_LEFT")),
+    bottom_right_corner = ratioZone(G_defaults:read("DTAP_ZONE_BOTTOM_RIGHT")),
+    left = ratioZone(G_defaults:read("DDOUBLE_TAP_ZONE_PREV_CHAPTER")),
+    right = ratioZone(G_defaults:read("DDOUBLE_TAP_ZONE_NEXT_CHAPTER")),
+  }
+end
+
+function Gestures:updateHijackerZones()
+  local screen_dimen = Geom:new({
+    x = 0,
+    y = 0,
+    w = Screen:getWidth(),
+    h = Screen:getHeight(),
+  })
+  local diagonal = math.sqrt(screen_dimen.w ^ 2 + screen_dimen.h ^ 2)
+  for _, z in ipairs(self.hijacker_zones) do
+    z.gs_range.range = screen_dimen:copy():resize(z.screen_zone)
+    if z.id == "long_diagonal_swipe" then
+      z.gs_range.scale = { diagonal - Screen:scaleBySize(200), diagonal }
+    end
   end
 end
 
-function Gestures:setupGesture(ges)
+Gestures.onScreenResize = Gestures.updateHijackerZones
+Gestures.onSetDimensions = Gestures.updateHijackerZones
+
+function Gestures:initGesture()
+  local zones = getScreenZones()
+  local diag_dirs = {
+    northeast = true,
+    northwest = true,
+    southeast = true,
+    southwest = true,
+  }
+  local all_dirs = {
+    northeast = true,
+    northwest = true,
+    southeast = true,
+    southwest = true,
+    east = true,
+    west = true,
+    north = true,
+    south = true,
+  }
+  local hijacker_specs = {
+    {
+      id = "long_diagonal_swipe",
+      ges = "swipe",
+      screen_zone = zones.fullscreen,
+      direction = diag_dirs,
+      rate = 1.0,
+    },
+    {
+      id = "short_diagonal_swipe",
+      ges = "swipe",
+      screen_zone = zones.fullscreen,
+      direction = diag_dirs,
+    },
+    {
+      id = "one_finger_swipe_left_edge_down",
+      ges = "swipe",
+      screen_zone = zones.left_edge,
+      direction = { south = true },
+    },
+    {
+      id = "one_finger_swipe_left_edge_up",
+      ges = "swipe",
+      screen_zone = zones.left_edge,
+      direction = { north = true },
+    },
+    {
+      id = "one_finger_swipe_right_edge_down",
+      ges = "swipe",
+      screen_zone = zones.right_edge,
+      direction = { south = true },
+    },
+    {
+      id = "one_finger_swipe_right_edge_up",
+      ges = "swipe",
+      screen_zone = zones.right_edge,
+      direction = { north = true },
+    },
+    {
+      id = "one_finger_swipe_top_edge_right",
+      ges = "swipe",
+      screen_zone = zones.top_edge,
+      direction = { east = true },
+    },
+    {
+      id = "one_finger_swipe_top_edge_left",
+      ges = "swipe",
+      screen_zone = zones.top_edge,
+      direction = { west = true },
+    },
+    {
+      id = "one_finger_swipe_bottom_edge_right",
+      ges = "swipe",
+      screen_zone = zones.bottom_edge,
+      direction = { east = true },
+    },
+    {
+      id = "one_finger_swipe_bottom_edge_left",
+      ges = "swipe",
+      screen_zone = zones.bottom_edge,
+      direction = { west = true },
+    },
+    {
+      id = "two_finger_tap_top_left_corner",
+      ges = "two_finger_tap",
+      screen_zone = zones.top_left_corner,
+    },
+    {
+      id = "two_finger_tap_top_right_corner",
+      ges = "two_finger_tap",
+      screen_zone = zones.top_right_corner,
+    },
+    {
+      id = "two_finger_tap_bottom_right_corner",
+      ges = "two_finger_tap",
+      screen_zone = zones.bottom_right_corner,
+    },
+    {
+      id = "two_finger_tap_bottom_left_corner",
+      ges = "two_finger_tap",
+      screen_zone = zones.bottom_left_corner,
+    },
+    {
+      id = "two_finger_tap_diagonal",
+      ges = "two_finger_tap",
+      screen_zone = zones.fullscreen,
+      rate = 1.0,
+    },
+    {
+      id = "two_finger_swipe_west",
+      ges = "two_finger_swipe",
+      screen_zone = zones.fullscreen,
+      direction = { west = true },
+    },
+    {
+      id = "two_finger_swipe_east",
+      ges = "two_finger_swipe",
+      screen_zone = zones.fullscreen,
+      direction = { east = true },
+    },
+    {
+      id = "two_finger_swipe_south",
+      ges = "two_finger_swipe",
+      screen_zone = zones.fullscreen,
+      direction = { south = true },
+    },
+    {
+      id = "two_finger_swipe_north",
+      ges = "two_finger_swipe",
+      screen_zone = zones.fullscreen,
+      direction = { north = true },
+    },
+    {
+      id = "two_finger_swipe_northwest",
+      ges = "two_finger_swipe",
+      screen_zone = zones.fullscreen,
+      direction = { northwest = true },
+    },
+    {
+      id = "two_finger_swipe_northeast",
+      ges = "two_finger_swipe",
+      screen_zone = zones.fullscreen,
+      direction = { northeast = true },
+    },
+    {
+      id = "two_finger_swipe_southwest",
+      ges = "two_finger_swipe",
+      screen_zone = zones.fullscreen,
+      direction = { southwest = true },
+    },
+    {
+      id = "two_finger_swipe_southeast",
+      ges = "two_finger_swipe",
+      screen_zone = zones.fullscreen,
+      direction = { southeast = true },
+    },
+    {
+      id = "spread_gesture",
+      ges = "spread",
+      screen_zone = zones.fullscreen,
+    },
+    {
+      id = "pinch_gesture",
+      ges = "pinch",
+      screen_zone = zones.fullscreen,
+    },
+    {
+      id = "rotate_cw",
+      ges = "rotate",
+      screen_zone = zones.fullscreen,
+      direction = { cw = true },
+    },
+    {
+      id = "rotate_ccw",
+      ges = "rotate",
+      screen_zone = zones.fullscreen,
+      direction = { ccw = true },
+    },
+    {
+      id = "multiswipe",
+      ges = "multiswipe",
+      screen_zone = zones.fullscreen,
+      direction = all_dirs,
+    },
+    -- Window-stack zones kept on self.ui also need unlock evaluation when touch-locked under popups
+    {
+      id = "tap_top_left_corner",
+      ges = "tap",
+      screen_zone = zones.top_left_corner,
+      touch_lock_only = true,
+    },
+    {
+      id = "tap_top_right_corner",
+      ges = "tap",
+      screen_zone = zones.top_right_corner,
+      touch_lock_only = true,
+    },
+    {
+      id = "tap_right_bottom_corner",
+      ges = "tap",
+      screen_zone = zones.bottom_right_corner,
+      touch_lock_only = true,
+    },
+    {
+      id = "tap_left_bottom_corner",
+      ges = "tap",
+      screen_zone = zones.bottom_left_corner,
+      touch_lock_only = true,
+    },
+    {
+      id = "double_tap_top_left_corner",
+      ges = "double_tap",
+      screen_zone = zones.top_left_corner,
+      touch_lock_only = true,
+    },
+    {
+      id = "double_tap_top_right_corner",
+      ges = "double_tap",
+      screen_zone = zones.top_right_corner,
+      touch_lock_only = true,
+    },
+    {
+      id = "double_tap_bottom_right_corner",
+      ges = "double_tap",
+      screen_zone = zones.bottom_right_corner,
+      touch_lock_only = true,
+    },
+    {
+      id = "double_tap_bottom_left_corner",
+      ges = "double_tap",
+      screen_zone = zones.bottom_left_corner,
+      touch_lock_only = true,
+    },
+    {
+      id = "double_tap_left_side",
+      ges = "double_tap",
+      screen_zone = zones.left,
+      touch_lock_only = true,
+    },
+    {
+      id = "double_tap_right_side",
+      ges = "double_tap",
+      screen_zone = zones.right,
+      touch_lock_only = true,
+    },
+    {
+      id = "hold_top_left_corner",
+      ges = "hold",
+      screen_zone = zones.top_left_corner,
+      touch_lock_only = true,
+    },
+    {
+      id = "hold_top_right_corner",
+      ges = "hold",
+      screen_zone = zones.top_right_corner,
+      touch_lock_only = true,
+    },
+    {
+      id = "hold_bottom_right_corner",
+      ges = "hold",
+      screen_zone = zones.bottom_right_corner,
+      touch_lock_only = true,
+    },
+    {
+      id = "hold_bottom_left_corner",
+      ges = "hold",
+      screen_zone = zones.bottom_left_corner,
+      touch_lock_only = true,
+    },
+  }
+  self.hijacker_zones = {}
+  for _, spec in ipairs(hijacker_specs) do
+    table.insert(self.hijacker_zones, {
+      id = spec.id,
+      ges = spec.ges,
+      screen_zone = spec.screen_zone,
+      direction = spec.direction,
+      touch_lock_only = spec.touch_lock_only,
+      gs_range = GestureRange:new({
+        ges = spec.ges,
+        rate = spec.rate,
+      }),
+    })
+  end
+  self:updateHijackerZones()
+
+  for ges, _ in pairs(gestures_list) do
+    self:setupGesture(ges, zones)
+  end
+end
+
+function Gestures:setupGesture(ges, zones)
   local ges_type
   local zone
   local overrides
   local direction
 
-  local zone_fullscreen = {
-    ratio_x = 0,
-    ratio_y = 0,
-    ratio_w = 1,
-    ratio_h = 1,
-  }
-
-  local dswipe_zone_left_edge = G_defaults:read("DSWIPE_ZONE_LEFT_EDGE")
-  local zone_left_edge = {
-    ratio_x = dswipe_zone_left_edge.x,
-    ratio_y = dswipe_zone_left_edge.y,
-    ratio_w = dswipe_zone_left_edge.w,
-    ratio_h = dswipe_zone_left_edge.h,
-  }
-  local dswipe_zone_right_edge = G_defaults:read("DSWIPE_ZONE_RIGHT_EDGE")
-  local zone_right_edge = {
-    ratio_x = dswipe_zone_right_edge.x,
-    ratio_y = dswipe_zone_right_edge.y,
-    ratio_w = dswipe_zone_right_edge.w,
-    ratio_h = dswipe_zone_right_edge.h,
-  }
-  local dswipe_zone_top_edge = G_defaults:read("DSWIPE_ZONE_TOP_EDGE")
-  local zone_top_edge = {
-    ratio_x = dswipe_zone_top_edge.x,
-    ratio_y = dswipe_zone_top_edge.y,
-    ratio_w = dswipe_zone_top_edge.w,
-    ratio_h = dswipe_zone_top_edge.h,
-  }
-  local dswipe_zone_bottom_edge = G_defaults:read("DSWIPE_ZONE_BOTTOM_EDGE")
-  local zone_bottom_edge = {
-    ratio_x = dswipe_zone_bottom_edge.x,
-    ratio_y = dswipe_zone_bottom_edge.y,
-    ratio_w = dswipe_zone_bottom_edge.w,
-    ratio_h = dswipe_zone_bottom_edge.h,
-  }
-
-  local dtap_zone_top_left = G_defaults:read("DTAP_ZONE_TOP_LEFT")
-  local zone_top_left_corner = {
-    ratio_x = dtap_zone_top_left.x,
-    ratio_y = dtap_zone_top_left.y,
-    ratio_w = dtap_zone_top_left.w,
-    ratio_h = dtap_zone_top_left.h,
-  }
-  local dtap_zone_top_right = G_defaults:read("DTAP_ZONE_TOP_RIGHT")
-  local zone_top_right_corner = {
-    ratio_x = dtap_zone_top_right.x,
-    ratio_y = dtap_zone_top_right.y,
-    ratio_w = dtap_zone_top_right.w,
-    ratio_h = dtap_zone_top_right.h,
-  }
-  local dtap_zone_bottom_left = G_defaults:read("DTAP_ZONE_BOTTOM_LEFT")
-  local zone_bottom_left_corner = {
-    ratio_x = dtap_zone_bottom_left.x,
-    ratio_y = dtap_zone_bottom_left.y,
-    ratio_w = dtap_zone_bottom_left.w,
-    ratio_h = dtap_zone_bottom_left.h,
-  }
-  local dtap_zone_bottom_right = G_defaults:read("DTAP_ZONE_BOTTOM_RIGHT")
-  local zone_bottom_right_corner = {
-    ratio_x = dtap_zone_bottom_right.x,
-    ratio_y = dtap_zone_bottom_right.y,
-    ratio_w = dtap_zone_bottom_right.w,
-    ratio_h = dtap_zone_bottom_right.h,
-  }
-  -- NOTE: The defaults are effectively mapped to G_defaults:read("DTAP_ZONE_BACKWARD") & G_defaults:read("DTAP_ZONE_FORWARD")
-  local ddouble_tap_zone_prev_chapter =
-    G_defaults:read("DDOUBLE_TAP_ZONE_PREV_CHAPTER")
-  local zone_left = {
-    ratio_x = ddouble_tap_zone_prev_chapter.x,
-    ratio_y = ddouble_tap_zone_prev_chapter.y,
-    ratio_w = ddouble_tap_zone_prev_chapter.w,
-    ratio_h = ddouble_tap_zone_prev_chapter.h,
-  }
-  local ddouble_tap_zone_next_chapter =
-    G_defaults:read("DDOUBLE_TAP_ZONE_NEXT_CHAPTER")
-  local zone_right = {
-    ratio_x = ddouble_tap_zone_next_chapter.x,
-    ratio_y = ddouble_tap_zone_next_chapter.y,
-    ratio_w = ddouble_tap_zone_next_chapter.w,
-    ratio_h = ddouble_tap_zone_next_chapter.h,
-  }
-
   local overrides_tap_corner
   local overrides_double_tap_corner
   local overrides_hold_corner
-  local overrides_vertical_edge, overrides_horizontal_edge
   local overrides_pan, overrides_pan_release
   local overrides_swipe_pan, overrides_swipe_pan_release
   if self.is_docless then
     overrides_tap_corner = {
       "filemanager_ext_tap",
       "filemanager_tap",
-    }
-    overrides_horizontal_edge = {
-      "filemanager_ext_swipe",
-      "filemanager_swipe",
     }
   else
     overrides_tap_corner = {
@@ -1027,23 +1411,6 @@ function Gestures:setupGesture(ges)
       "readerhighlight_hold",
       "readerfooter_hold",
     }
-    overrides_vertical_edge = {
-      "readerconfigmenu_ext_swipe",
-      "readerconfigmenu_swipe",
-      "readermenu_ext_swipe",
-      "readermenu_swipe",
-      "paging_swipe",
-      "rolling_swipe",
-    }
-    overrides_horizontal_edge = {
-      "swipe_link",
-      "readerconfigmenu_ext_swipe",
-      "readerconfigmenu_swipe",
-      "readermenu_ext_swipe",
-      "readermenu_swipe",
-      "paging_swipe",
-      "rolling_swipe",
-    }
     overrides_pan = {
       "paging_swipe",
       "rolling_swipe",
@@ -1053,232 +1420,129 @@ function Gestures:setupGesture(ges)
     }
   end
 
-  if ges == "multiswipe" then
-    ges_type = "multiswipe"
-    zone = zone_fullscreen
-    direction = {
-      northeast = true,
-      northwest = true,
-      southeast = true,
-      southwest = true,
-      east = true,
-      west = true,
-      north = true,
-      south = true,
-    }
-  elseif ges == "tap_top_left_corner" then
+  if ges == "tap_top_left_corner" then
     ges_type = "tap"
-    zone = zone_top_left_corner
+    zone = zones.top_left_corner
     overrides = overrides_tap_corner
   elseif ges == "tap_top_right_corner" then
     ges_type = "tap"
-    zone = zone_top_right_corner
+    zone = zones.top_right_corner
     overrides = overrides_tap_corner
   elseif ges == "tap_right_bottom_corner" then
     ges_type = "tap"
-    zone = zone_bottom_right_corner
+    zone = zones.bottom_right_corner
     overrides = overrides_tap_corner
   elseif ges == "tap_left_bottom_corner" then
     ges_type = "tap"
-    zone = zone_bottom_left_corner
+    zone = zones.bottom_left_corner
     overrides = overrides_tap_corner
   elseif ges == "double_tap_left_side" then
     ges_type = "double_tap"
-    zone = zone_left
+    zone = zones.left
   elseif ges == "double_tap_right_side" then
     ges_type = "double_tap"
-    zone = zone_right
+    zone = zones.right
   elseif ges == "double_tap_top_left_corner" then
     ges_type = "double_tap"
-    zone = zone_top_left_corner
+    zone = zones.top_left_corner
     overrides = overrides_double_tap_corner
   elseif ges == "double_tap_top_right_corner" then
     ges_type = "double_tap"
-    zone = zone_top_right_corner
+    zone = zones.top_right_corner
     overrides = overrides_double_tap_corner
   elseif ges == "double_tap_bottom_right_corner" then
     ges_type = "double_tap"
-    zone = zone_bottom_right_corner
+    zone = zones.bottom_right_corner
     overrides = overrides_double_tap_corner
   elseif ges == "double_tap_bottom_left_corner" then
     ges_type = "double_tap"
-    zone = zone_bottom_left_corner
+    zone = zones.bottom_left_corner
     overrides = overrides_double_tap_corner
   elseif ges == "hold_top_left_corner" then
     ges_type = "hold"
-    zone = zone_top_left_corner
+    zone = zones.top_left_corner
     overrides = overrides_hold_corner
   elseif ges == "hold_top_right_corner" then
     ges_type = "hold"
-    zone = zone_top_right_corner
+    zone = zones.top_right_corner
     overrides = overrides_hold_corner
   elseif ges == "hold_bottom_right_corner" then
     ges_type = "hold"
-    zone = zone_bottom_right_corner
+    zone = zones.bottom_right_corner
     overrides = overrides_hold_corner
   elseif ges == "hold_bottom_left_corner" then
     ges_type = "hold"
-    zone = zone_bottom_left_corner
+    zone = zones.bottom_left_corner
     overrides = overrides_hold_corner
   elseif ges == "one_finger_swipe_left_edge_down" then
     ges_type = "swipe"
-    zone = zone_left_edge
+    zone = zones.left_edge
     direction = { south = true }
-    overrides = overrides_vertical_edge
     overrides_swipe_pan = overrides_pan
     overrides_swipe_pan_release = overrides_pan_release
   elseif ges == "one_finger_swipe_left_edge_up" then
     ges_type = "swipe"
-    zone = zone_left_edge
+    zone = zones.left_edge
     direction = { north = true }
-    overrides = overrides_vertical_edge
     overrides_swipe_pan = overrides_pan
     overrides_swipe_pan_release = overrides_pan_release
   elseif ges == "one_finger_swipe_right_edge_down" then
     ges_type = "swipe"
-    zone = zone_right_edge
+    zone = zones.right_edge
     direction = { south = true }
-    overrides = overrides_vertical_edge
     overrides_swipe_pan = overrides_pan
     overrides_swipe_pan_release = overrides_pan_release
   elseif ges == "one_finger_swipe_right_edge_up" then
     ges_type = "swipe"
-    zone = zone_right_edge
+    zone = zones.right_edge
     direction = { north = true }
-    overrides = overrides_vertical_edge
     overrides_swipe_pan = overrides_pan
     overrides_swipe_pan_release = overrides_pan_release
   elseif ges == "one_finger_swipe_top_edge_right" then
     ges_type = "swipe"
-    zone = zone_top_edge
+    zone = zones.top_edge
     direction = { east = true }
-    overrides = overrides_horizontal_edge
     overrides_swipe_pan = overrides_pan
     overrides_swipe_pan_release = overrides_pan_release
   elseif ges == "one_finger_swipe_top_edge_left" then
     ges_type = "swipe"
-    zone = zone_top_edge
+    zone = zones.top_edge
     direction = { west = true }
-    overrides = overrides_horizontal_edge
     overrides_swipe_pan = overrides_pan
     overrides_swipe_pan_release = overrides_pan_release
   elseif ges == "one_finger_swipe_bottom_edge_right" then
     ges_type = "swipe"
-    zone = zone_bottom_edge
+    zone = zones.bottom_edge
     direction = { east = true }
-    overrides = overrides_horizontal_edge
     overrides_swipe_pan = overrides_pan
     overrides_swipe_pan_release = overrides_pan_release
   elseif ges == "one_finger_swipe_bottom_edge_left" then
     ges_type = "swipe"
-    zone = zone_bottom_edge
+    zone = zones.bottom_edge
     direction = { west = true }
-    overrides = overrides_horizontal_edge
     overrides_swipe_pan = overrides_pan
     overrides_swipe_pan_release = overrides_pan_release
-  elseif ges == "two_finger_tap_top_left_corner" then
-    ges_type = "two_finger_tap"
-    zone = zone_top_left_corner
-  elseif ges == "two_finger_tap_top_right_corner" then
-    ges_type = "two_finger_tap"
-    zone = zone_top_right_corner
-  elseif ges == "two_finger_tap_bottom_right_corner" then
-    ges_type = "two_finger_tap"
-    zone = zone_bottom_right_corner
-  elseif ges == "two_finger_tap_bottom_left_corner" then
-    ges_type = "two_finger_tap"
-    zone = zone_bottom_left_corner
-  elseif ges == "two_finger_swipe_west" then
-    ges_type = "two_finger_swipe"
-    zone = zone_fullscreen
-    direction = { west = true }
-  elseif ges == "two_finger_swipe_east" then
-    ges_type = "two_finger_swipe"
-    zone = zone_fullscreen
-    direction = { east = true }
-  elseif ges == "two_finger_swipe_south" then
-    ges_type = "two_finger_swipe"
-    zone = zone_fullscreen
-    direction = { south = true }
-  elseif ges == "two_finger_swipe_north" then
-    ges_type = "two_finger_swipe"
-    zone = zone_fullscreen
-    direction = { north = true }
-  elseif ges == "two_finger_swipe_northwest" then
-    ges_type = "two_finger_swipe"
-    zone = zone_fullscreen
-    direction = { northwest = true }
-  elseif ges == "two_finger_swipe_northeast" then
-    ges_type = "two_finger_swipe"
-    zone = zone_fullscreen
-    direction = { northeast = true }
-  elseif ges == "two_finger_swipe_southwest" then
-    ges_type = "two_finger_swipe"
-    zone = zone_fullscreen
-    direction = { southwest = true }
-  elseif ges == "two_finger_swipe_southeast" then
-    ges_type = "two_finger_swipe"
-    zone = zone_fullscreen
-    direction = { southeast = true }
-  elseif ges == "short_diagonal_swipe" then
-    ges_type = "swipe"
-    zone = {
-      ratio_x = 0.0,
-      ratio_y = 0,
-      ratio_w = 1,
-      ratio_h = 1,
-    }
-    direction =
-      { northeast = true, northwest = true, southeast = true, southwest = true }
-    if self.is_docless then
-      overrides = {
-        "filemanager_ext_tap",
-        "filemanager_tap",
-        "filemanager_ext_swipe",
-        "filemanager_swipe",
-      }
-    else
-      overrides = {
-        "paging_swipe",
-        "rolling_swipe",
-      }
-    end
-  elseif ges == "spread_gesture" then
-    ges_type = "spread"
-    zone = zone_fullscreen
-  elseif ges == "pinch_gesture" then
-    ges_type = "pinch"
-    zone = zone_fullscreen
-  elseif ges == "rotate_cw" then
-    ges_type = "rotate"
-    zone = zone_fullscreen
-    direction = { cw = true }
-  elseif ges == "rotate_ccw" then
-    ges_type = "rotate"
-    zone = zone_fullscreen
-    direction = { ccw = true }
   else
     return
   end
-  self:registerGesture(ges, ges_type, zone, overrides, direction)
-  -- make dummy zone to disable panning and panning_release when gesture is swipe
-  if ges_type == "swipe" and ges ~= "short_diagonal_swipe" then
-    local pan_gesture = ges .. "_pan"
-    local pan_release_gesture = ges .. "_pan_release"
+  -- Edge swipes themselves are handled by gestures_hijacker; only keep dummy pan suppression zones on self.ui
+  if ges_type == "swipe" then
     self:registerGesture(
-      pan_gesture,
+      ges .. "_pan",
       "pan",
       zone,
       overrides_swipe_pan,
       direction
     )
     self:registerGesture(
-      pan_release_gesture,
+      ges .. "_pan_release",
       "pan_release",
       zone,
       overrides_swipe_pan_release,
       direction
     )
+  else
+    self:registerGesture(ges, ges_type, zone, overrides, direction)
   end
 end
 

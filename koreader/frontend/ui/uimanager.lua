@@ -15,7 +15,6 @@ local util = require("util")
 local Input = Device.input
 local Screen = Device.screen
 
-local _screenshoter
 local user_input_hijackers = {}
 
 -- When a mode is not supported by the hardware, the next level will be
@@ -80,13 +79,6 @@ end
 local function _widgetDebugStr(widget)
   assert(_isWidget(widget))
   return widget:debugStr()
-end
-
-local function getScreenshoter()
-  if not _screenshoter then
-    _screenshoter = require("ui/widget/screenshoter"):new()
-  end
-  return _screenshoter
 end
 
 -- How long to wait between ZMQ wakeups: 50ms.
@@ -221,7 +213,6 @@ function UIManager:cropping_region(widget)
 end
 
 function UIManager:init()
-  _screenshoter = nil
   user_input_hijackers = {}
   self.event_handlers = {
     Power = function(input_event)
@@ -902,9 +893,6 @@ function UIManager:userInput(event)
         end
       end
     end
-    if getScreenshoter():handleEvent(event) then
-      return
-    end
   end
 
   local checked_widgets = {}
@@ -950,9 +938,6 @@ function UIManager:broadcastEvent(event)
     else
       i = i - 1
     end
-  end
-  if _screenshoter or event.handler == "onScreenshot" then
-    getScreenshoter():broadcastEvent(event)
   end
 end
 
@@ -1869,7 +1854,6 @@ function UIManager:keyEvents()
   for _, hijacker in ipairs(user_input_hijackers) do
     check_widget(hijacker)
   end
-  check_widget(getScreenshoter())
   return require("ffi/SortedIteration")(key_events)
 end
 

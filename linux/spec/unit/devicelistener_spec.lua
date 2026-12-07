@@ -8,6 +8,8 @@ describe("devicelistener", function()
   local mock_powerd
   local mock_notification
   local mock_mass_storage
+  local mock_screenshoter
+  local registered_hijackers
 
   before_each(function()
     mock_screen = {
@@ -79,6 +81,15 @@ describe("devicelistener", function()
       showLightDialog = spy.new(function() end),
       exit = spy.new(function() end),
       toggleKeyRepeat = spy.new(function() end),
+      hasKeyboard = spy.new(function()
+        return true
+      end),
+      hasScreenKB = spy.new(function()
+        return false
+      end),
+      isTouchDevice = spy.new(function()
+        return true
+      end),
     }
     package.loaded["device"] = mock_device
 
@@ -137,6 +148,7 @@ describe("devicelistener", function()
     }
     _G.G_named_settings = mock_named_settings
 
+    registered_hijackers = {}
     mock_uimanager = {
       toggleNightMode = spy.new(function() end),
       broadcastEvent = spy.new(function() end),
@@ -147,6 +159,25 @@ describe("devicelistener", function()
       askForPowerOff = spy.new(function() end),
       scheduleRefresh = spy.new(function() end),
       setIgnoreTouchInput = spy.new(function() end),
+      getTopmostVisibleWidget = function()
+        return nil
+      end,
+      registerUserInputHijacker = spy.new(function(self, hijacker)
+        for _, existing in ipairs(registered_hijackers) do
+          if existing == hijacker then
+            return
+          end
+        end
+        table.insert(registered_hijackers, hijacker)
+      end),
+      unregisterUserInputHijacker = spy.new(function(self, hijacker)
+        for i, existing in ipairs(registered_hijackers) do
+          if existing == hijacker then
+            table.remove(registered_hijackers, i)
+            return
+          end
+        end
+      end),
       scheduleIn = spy.new(function(self, _delay, cb)
         if cb then
           cb()
@@ -154,6 +185,13 @@ describe("devicelistener", function()
       end),
     }
     package.loaded["ui/uimanager"] = mock_uimanager
+
+    mock_screenshoter = {
+      screenshot = spy.new(function()
+        return true
+      end),
+    }
+    package.loaded["ui/widget/screenshoter"] = mock_screenshoter
 
     mock_notification = {
       notify = spy.new(function() end),
@@ -206,6 +244,7 @@ describe("devicelistener", function()
     package.loaded["ffi/util"] = nil
     package.loaded["util"] = nil
     package.loaded["ui/widget/eventlistener"] = nil
+    package.loaded["ui/widget/screenshoter"] = nil
     package.loaded["device/devicelistener"] = nil
     _G.G_reader_settings = nil
     _G.G_named_settings = nil
@@ -911,6 +950,138 @@ describe("devicelistener", function()
 
         assert.is_nil(package.loaded["libs/libkoreader-cre"])
       end)
+    end)
+
+    describe("screenshot and KeyPressShoot hijacker", function()
+      it(
+        "delegates onScreenshot to Screenshoter:screenshot or topmost widget onSaveImageView",
+        function()
+          local save_cb = spy.new(function()
+            return true
+          end)
+          local top_viewer = { onSaveImageView = save_cb }
+          mock_uimanager.getTopmostVisibleWidget = function()
+            return top_viewer
+          end
+
+          local listener = DeviceListener:new({})
+          local cb = function() end
+          assert.is_true(listener:onScreenshot("custom/shot.png", cb))
+          assert
+            .spy(mock_screenshoter.screenshot).was
+            .called_with(mock_screenshoter, "custom/shot.png", cb)
+          assert.spy(save_cb).was_not.called()
+
+          assert.is_true(listener:onScreenshot())
+          assert.spy(save_cb).was.called_with(top_viewer)
+
+          mock_uimanager.getTopmostVisibleWidget = function()
+            return {}
+          end
+          assert.is_true(listener:onScreenshot())
+          assert.spy(mock_screenshoter.screenshot).was.called(2)
+        end
+      )
+
+      it(
+        "registers key_events on key_hijacker across keyboard states and only intercepts onKeyPress",
+        function()
+          local listener = DeviceListener:new({})
+          assert.are.equal(1, #registered_hijackers)
+          local hijacker = registered_hijackers[1]
+          assert.are.same(
+            { { "Alt", "Shift", "G" } },
+            hijacker.key_events.KeyPressShoot
+          )
+
+          mock_device.hasKeyboard = spy.new(function()
+            return false
+          end)
+          mock_device.hasScreenKB = spy.new(function()
+            return true
+          end)
+          listener:onPhysicalKeyboardDisconnected()
+          assert.are.same(
+            { { "ScreenKB", "Menu" } },
+            hijacker.key_events.KeyPressShoot
+          )
+
+          mock_device.hasScreenKB = spy.new(function()
+            return false
+          end)
+          listener:onPhysicalKeyboardConnected()
+          assert.is_nil(hijacker.key_events.KeyPressShoot)
+
+          mock_device.hasKeyboard = spy.new(function()
+            return true
+          end)
+          listener:onPhysicalKeyboardConnected()
+          assert.is_not_nil(hijacker.key_events.KeyPressShoot)
+
+          local matching_key = {
+            match = function(_, seq)
+              return seq[1] == "Alt" and seq[2] == "Shift" and seq[3] == "G"
+            end,
+          }
+          local non_matching_key = {
+            match = function()
+              return false
+            end,
+          }
+
+          assert.is_falsy(hijacker:handleEvent({
+            handler = "onKeyRepeat",
+            args = { matching_key },
+          }))
+          assert.is_falsy(hijacker:handleEvent({
+            handler = "onGesture",
+            args = { {} },
+          }))
+          assert.is_falsy(hijacker:handleEvent({
+            handler = "onKeyPress",
+            args = { non_matching_key },
+          }))
+          assert.spy(mock_screenshoter.screenshot).was_not.called()
+
+          assert.is_true(hijacker:handleEvent({
+            handler = "onKeyPress",
+            args = { matching_key },
+          }))
+          assert.spy(mock_screenshoter.screenshot).was.called(1)
+        end
+      )
+
+      it(
+        "keeps key_hijacker registered until the last DeviceListener closes",
+        function()
+          local first = DeviceListener:new({})
+          local second = DeviceListener:new({})
+          assert.are.equal(1, #registered_hijackers)
+          local hijacker = registered_hijackers[1]
+
+          local second_onScreenshot = spy.on(second, "onScreenshot")
+          local first_onScreenshot = spy.on(first, "onScreenshot")
+          local key = {
+            match = function()
+              return true
+            end,
+          }
+
+          hijacker:handleEvent({ handler = "onKeyPress", args = { key } })
+          assert.spy(second_onScreenshot).was.called(1)
+          assert.spy(first_onScreenshot).was_not.called()
+
+          second:onClose()
+          assert.are.equal(1, #registered_hijackers)
+          hijacker:handleEvent({ handler = "onKeyPress", args = { key } })
+          assert.spy(first_onScreenshot).was.called(1)
+
+          first:onClose()
+          assert.are.equal(0, #registered_hijackers)
+          first:onClose()
+          assert.spy(mock_uimanager.unregisterUserInputHijacker).was.called(1)
+        end
+      )
     end)
   end)
 end)

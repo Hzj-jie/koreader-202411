@@ -3,12 +3,81 @@ local Event = require("ui/event")
 local EventListener = require("ui/widget/eventlistener")
 local Notification = require("ui/widget/notification")
 local Screen = Device.screen
+local Screenshoter = require("ui/widget/screenshoter")
 local UIManager = require("ui/uimanager")
 local bit = require("bit")
 local gettext = require("gettext")
 local T = require("ffi/util").template
 
+local active_listeners = {}
+local key_hijacker = {
+  key_events = {},
+}
+
+function key_hijacker:handleEvent(event)
+  if event.handler == "onKeyPress" then
+    local seq = self.key_events.KeyPressShoot
+    if seq then
+      local key = event.args[1]
+      for _, oneseq in ipairs(seq) do
+        if key:match(oneseq) then
+          local active = active_listeners[#active_listeners]
+          return active and active:onScreenshot() or false
+        end
+      end
+    end
+  end
+  return false
+end
+
 local DeviceListener = EventListener:extend({})
+
+function DeviceListener:init()
+  table.insert(active_listeners, self)
+  self:registerKeyEvents()
+  UIManager:registerUserInputHijacker(key_hijacker)
+end
+
+function DeviceListener:onClose()
+  local removed = false
+  for i = #active_listeners, 1, -1 do
+    if active_listeners[i] == self then
+      table.remove(active_listeners, i)
+      removed = true
+    end
+  end
+  if removed and #active_listeners == 0 then
+    UIManager:unregisterUserInputHijacker(key_hijacker)
+  end
+end
+
+function DeviceListener:registerKeyEvents()
+  if Device:hasKeyboard() then
+    key_hijacker.key_events.KeyPressShoot = {
+      { "Alt", "Shift", "G" }, -- same as stock Kindle firmware
+    }
+  elseif Device:hasScreenKB() then
+    -- kindle 4 case: same as stock firmware.
+    key_hijacker.key_events.KeyPressShoot = {
+      { "ScreenKB", "Menu" },
+    }
+  else
+    key_hijacker.key_events.KeyPressShoot = nil
+  end
+end
+
+DeviceListener.onPhysicalKeyboardConnected = DeviceListener.registerKeyEvents
+DeviceListener.onPhysicalKeyboardDisconnected = DeviceListener.registerKeyEvents
+
+function DeviceListener:onScreenshot(screenshot_name, caller_callback)
+  if not screenshot_name then
+    local top = UIManager:getTopmostVisibleWidget()
+    if top and top.onSaveImageView then
+      return top:onSaveImageView()
+    end
+  end
+  return Screenshoter:screenshot(screenshot_name, caller_callback)
+end
 
 function DeviceListener:onToggleNightMode(night_mode)
   if night_mode == nil then

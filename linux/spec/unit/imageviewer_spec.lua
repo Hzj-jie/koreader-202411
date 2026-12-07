@@ -139,7 +139,8 @@ describe("ImageViewer", function()
         viewer.buttons_visible = true
       end
     end)
-    viewer:onTapDiagonal()
+    assert.is_nil(viewer.onTapDiagonal)
+    viewer:onSaveImageView()
     assert.truthy(captured_shot)
     assert.truthy(captured_shot:match("ImageViewer_.*%.png$"))
     saved_dialog = UIManager:getTopmostVisibleWidget()

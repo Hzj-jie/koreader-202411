@@ -1139,10 +1139,7 @@ describe("UIManager spec", function()
             collected[k] = v
           end
 
-          assert.are.same(
-            { "BottomOnly", "KeyPressShoot", "Shared", "TopOnly" },
-            collected_keys
-          )
+          assert.are.same({ "BottomOnly", "Shared", "TopOnly" }, collected_keys)
           assert.is_nil(collected.Inactive)
           assert.is_nil(collected.AnyKeyPressed)
           assert.is_nil(collected.SelectByShortCut)
@@ -1747,5 +1744,10 @@ describe("UIManager spec", function()
         assert.is_nil(collected.HijackerOnly)
       end
     )
+
+    it("does not expose legacy hardcoded screenshoter state", function()
+      assert.is_nil(UIManager._screenshoter)
+      assert.is_nil(UIManager._getScreenshoter)
+    end)
   end)
 end)

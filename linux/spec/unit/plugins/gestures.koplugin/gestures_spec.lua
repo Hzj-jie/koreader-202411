@@ -586,26 +586,289 @@ describe("Gestures plugin", function()
       assert.are.equal("➡ ⬅", name)
     end)
 
-    it("omits Wi-Fi multiswipe defaults when Device:hasNetwork() is false", function()
-      local orig_has_network = Device.hasNetwork
-      local orig_has_toggle = Device.hasWifiToggle
-      finally(function()
-        Device.hasNetwork = orig_has_network
-        Device.hasWifiToggle = orig_has_toggle
-      end)
+    it(
+      "omits Wi-Fi multiswipe defaults when Device:hasNetwork() is false",
+      function()
+        local orig_has_network = Device.hasNetwork
+        local orig_has_toggle = Device.hasWifiToggle
+        finally(function()
+          Device.hasNetwork = orig_has_network
+          Device.hasWifiToggle = orig_has_toggle
+        end)
 
-      Device.hasNetwork = function()
-        return false
+        Device.hasNetwork = function()
+          return false
+        end
+        Device.hasWifiToggle = function()
+          return true
+        end
+        local defaults = dofile("plugins/gestures.koplugin/defaults.lua")
+        for _, mode in ipairs({ "gesture_fm", "gesture_reader" }) do
+          assert.are.same(
+            {},
+            defaults[mode].multiswipe_northwest_southwest_northwest
+          )
+          assert.are.same(
+            {},
+            defaults[mode].multiswipe_southeast_southwest_northwest
+          )
+          assert.are.same(
+            {},
+            defaults[mode].multiswipe_southeast_northeast_northwest
+          )
+        end
       end
-      Device.hasWifiToggle = function()
-        return true
+    )
+  end)
+
+  describe("user_input_hijackers integration", function()
+    it(
+      "splits hijacked gestures from window-stack touch zones and exposes screenshot labels in menus",
+      function()
+        local gettext = require("gettext")
+        local zone_ids = {}
+        for _, z in ipairs(mock_ui.registered_zones) do
+          zone_ids[z.id] = true
+        end
+
+        -- Edge _pan / _pan_release suppression zones stay on self.ui, while swipe/two-finger/multiswipe/spread/pinch/rotate move to hijacker
+        assert.is_true(zone_ids.tap_top_left_corner)
+        assert.is_true(zone_ids.hold_top_left_corner)
+        assert.is_true(zone_ids.double_tap_left_side)
+        assert.is_true(zone_ids.one_finger_swipe_left_edge_down_pan)
+        assert.is_true(zone_ids.one_finger_swipe_left_edge_down_pan_release)
+        assert.is_nil(zone_ids.one_finger_swipe_left_edge_down)
+        assert.is_nil(zone_ids.short_diagonal_swipe)
+        assert.is_nil(zone_ids.long_diagonal_swipe)
+        assert.is_nil(zone_ids.two_finger_tap_top_left_corner)
+        assert.is_nil(zone_ids.two_finger_tap_diagonal)
+        assert.is_nil(zone_ids.two_finger_swipe_east)
+        assert.is_nil(zone_ids.spread_gesture)
+        assert.is_nil(zone_ids.pinch_gesture)
+        assert.is_nil(zone_ids.rotate_cw)
+        assert.is_nil(zone_ids.multiswipe)
+
+        assert.is_truthy(
+          gestures_instance
+            :gestureTitleFunc("two_finger_tap_diagonal")
+            :find(gettext("Diagonal"), 1, true)
+        )
+        assert.is_truthy(
+          gestures_instance
+            :gestureTitleFunc("long_diagonal_swipe")
+            :find(gettext("Long diagonal swipe"), 1, true)
+        )
+
+        local menu_items = {}
+        gestures_instance:addToMainMenu(menu_items)
+        local swipe_sub =
+          menu_items.gesture_manager.sub_item_table[6].sub_item_table
+        local two_finger_tap_sub
+        for _, entry in ipairs(menu_items.gesture_manager.sub_item_table) do
+          if entry.text == gettext("Two-finger tap corner") then
+            two_finger_tap_sub = entry.sub_item_table
+            break
+          end
+        end
+        assert.is_truthy(
+          swipe_sub[1].text_func():find(gettext("Long diagonal swipe"), 1, true)
+        )
+        assert.is_truthy(two_finger_tap_sub)
+        assert.is_truthy(
+          two_finger_tap_sub[#two_finger_tap_sub]
+            .text_func()
+            :find(gettext("Diagonal"), 1, true)
+        )
       end
-      local defaults = dofile("plugins/gestures.koplugin/defaults.lua")
-      for _, mode in ipairs({ "gesture_fm", "gesture_reader" }) do
-        assert.are.same({}, defaults[mode].multiswipe_northwest_southwest_northwest)
-        assert.are.same({}, defaults[mode].multiswipe_southeast_southwest_northwest)
-        assert.are.same({}, defaults[mode].multiswipe_southeast_northeast_northwest)
+    )
+
+    it(
+      "enforces precedence, multiswipe_recorder bypass, overlay gating, and touch-lock unlock",
+      function()
+        local Geom = require("ui/geometry")
+        local InputDialog = require("ui/widget/inputdialog")
+        local Notification = require("ui/widget/notification")
+        local time = require("ui/time")
+
+        local w, h = Screen:getWidth(), Screen:getHeight()
+        local ui_widget = InputContainer:new({
+          dimen = Geom:new({ x = 0, y = 0, w = w, h = h }),
+          menu = { registerToMainMenu = function() end },
+          document = nil,
+        })
+        local gestures = GesturesClass:new({
+          ui = ui_widget,
+          path = "plugins/gestures.koplugin",
+        })
+        gestures.multiswipes_enabled = true
+
+        local executed = {}
+        local exec_stub = stub(Dispatcher, "execute", function(_, settings)
+          table.insert(executed, settings)
+        end)
+        local overlay_widget = InputContainer:new({
+          dimen = Geom:new({ x = 0, y = 0, w = w, h = h }),
+        })
+        local notif = Notification:new({ text = "toast" })
+
+        finally(function()
+          exec_stub:revert()
+          UIManager:setIgnoreTouchInput(false)
+          UIManager:closeIfShown(notif)
+          UIManager:closeIfShown(overlay_widget)
+          UIManager:closeIfShown(ui_widget)
+          gestures:onClose()
+          UIManager:init()
+        end)
+
+        local t = 200
+        local function nextTime()
+          t = t + 5
+          return time.s(t)
+        end
+
+        UIManager:show(ui_widget)
+
+        -- Corner two-finger tap takes precedence over two_finger_tap_diagonal
+        gestures.gestures.two_finger_tap_top_left_corner = { toc = true }
+        gestures.gestures.two_finger_tap_diagonal = { screenshot = true }
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "two_finger_tap",
+          pos = Geom:new({ x = 5, y = 5, w = 0, h = 0 }),
+          time = nextTime(),
+        }))
+        assert.are.same({ { toc = true } }, executed)
+
+        -- Outside corners, two_finger_tap_diagonal fires
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "two_finger_tap",
+          pos = Geom:new({
+            x = math.floor(w / 2),
+            y = math.floor(h / 2),
+            w = 0,
+            h = 0,
+          }),
+          time = nextTime(),
+        }))
+        assert.are.same({ screenshot = true }, executed[2])
+
+        -- long_diagonal_swipe takes precedence over short_diagonal_swipe when distance fits diagonal
+        local diag = math.sqrt(w ^ 2 + h ^ 2)
+        gestures.gestures.long_diagonal_swipe = { screenshot = true }
+        gestures.gestures.short_diagonal_swipe = { full_refresh = true }
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "swipe",
+          direction = "northeast",
+          distance = diag,
+          pos = Geom:new({ x = 10, y = 10, w = 0, h = 0 }),
+          time = nextTime(),
+        }))
+        assert.are.same({ screenshot = true }, executed[3])
+
+        -- Shorter diagonal swipe falls through to short_diagonal_swipe
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "swipe",
+          direction = "northeast",
+          distance = 50,
+          pos = Geom:new({ x = 10, y = 10, w = 0, h = 0 }),
+          time = nextTime(),
+        }))
+        assert.are.same({ full_refresh = true }, executed[4])
+
+        -- Toast Notification above ui_widget is NOT treated as an overlay
+        UIManager:show(notif)
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "two_finger_tap",
+          pos = Geom:new({ x = 5, y = 5, w = 0, h = 0 }),
+          time = nextTime(),
+        }))
+        assert.are.same({ toc = true }, executed[5])
+        UIManager:closeIfShown(notif)
+
+        -- Non-modal/fullscreen overlay above ui_widget blocks non-global gestures, but allows global broadcast & touch_input_* actions
+        local overlay_received = {}
+        overlay_widget.onGesture = function(_, ev)
+          table.insert(overlay_received, ev.ges)
+          return true
+        end
+        UIManager:show(overlay_widget)
+        gestures.gestures.two_finger_tap_top_left_corner = { show_menu = true }
+        gestures.gestures.two_finger_swipe_east = { toggle_touch_input = true }
+        gestures.gestures.spread_gesture = { increase_font = 0 }
+
+        -- Non-global two_finger_tap_top_left_corner is NOT intercepted over overlay (note: diagonal still checks broadcast!)
+        -- Set diagonal nil too so corner pass-through reaches overlay_widget
+        gestures.gestures.two_finger_tap_diagonal = nil
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "two_finger_tap",
+          pos = Geom:new({ x = 5, y = 5, w = 0, h = 0 }),
+          time = nextTime(),
+        }))
+        assert.are.equal(5, #executed)
+        assert.are.same({ "two_finger_tap" }, overlay_received)
+
+        -- touch_input_* action pierces overlay
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "two_finger_swipe",
+          direction = "east",
+          pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
+          time = nextTime(),
+        }))
+        assert.are.same({ toggle_touch_input = true }, executed[6])
+
+        -- Non-global spread_gesture reaches overlay instead of triggering increase_font
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "spread",
+          pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
+          time = nextTime(),
+        }))
+        assert.are.equal(6, #executed)
+        assert.are.same({ "two_finger_tap", "spread" }, overlay_received)
+
+        -- multiswipe_recorder (widget with onMultiswipe on top) is never hijacked even when multiswipe action is global
+        local recorder = InputDialog:new({ title = "Rec" })
+        local recorded = false
+        recorder.onMultiswipe = function()
+          recorded = true
+          return true
+        end
+        recorder.ges_events.Multiswipe = {
+          require("ui/gesturerange"):new({
+            ges = "multiswipe",
+            range = Geom:new({ x = 0, y = 0, w = w, h = h }),
+          }),
+        }
+        gestures.gestures.multiswipe_east_south_west_north =
+          { full_refresh = true }
+        UIManager:show(recorder)
+        UIManager:forceRepaint()
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "multiswipe",
+          multiswipe_directions = "east south west north",
+          pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
+          time = nextTime(),
+        }))
+        assert.is_true(recorded)
+        assert.are.equal(6, #executed)
+        UIManager:close(recorder)
+
+        -- Under IgnoreTouchInput touch lock, even always_active corner tap unlocks over an overlay
+        gestures.gestures.tap_top_left_corner = { toggle_touch_input = true }
+        gestures.gestures.two_finger_tap_diagonal = { screenshot = true }
+        UIManager:setIgnoreTouchInput(true)
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "two_finger_tap",
+          pos = Geom:new({ x = 5, y = 5, w = 0, h = 0 }),
+          time = nextTime(),
+        }))
+        assert.are.equal(6, #executed)
+        UIManager:userInput(Event:new("Gesture", {
+          ges = "tap",
+          pos = Geom:new({ x = 5, y = 5, w = 0, h = 0 }),
+          time = nextTime(),
+        }))
+        assert.are.same({ toggle_touch_input = true }, executed[7])
       end
-    end)
+    )
   end)
 end)

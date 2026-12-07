@@ -1930,6 +1930,31 @@ function Dispatcher:isActionEnabled(action)
   return not disabled
 end
 
+function Dispatcher:hasGlobalAction(settings)
+  if not settings then
+    return false
+  end
+  local has_action = false
+  for k, v in iter_func(settings) do
+    if type(k) == "number" then
+      k = v
+    end
+    local action_def = settingsList[k]
+    if self:isActionEnabled(action_def) then
+      has_action = true
+      if
+        not action_def.broadcast
+        and k ~= "touch_input_on"
+        and k ~= "touch_input_off"
+        and k ~= "toggle_touch_input"
+      then
+        return false
+      end
+    end
+  end
+  return has_action
+end
+
 function Dispatcher:_showAsMenu(settings, exec_props)
   local title = settings.settings.name or gettext("QuickMenu")
   local keep_open_on_apply = settings.settings.keep_open_on_apply
