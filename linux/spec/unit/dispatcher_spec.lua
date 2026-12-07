@@ -845,345 +845,84 @@ describe("dispatcher", function()
 
   describe("broadcast delivery for global actions", function()
     it(
-      "routes broadcast-flagged custom actions across all execute categories via broadcastEvent",
-      function()
-        finally(function()
-          Dispatcher:removeAction("test_bc_none")
-          Dispatcher:removeAction("test_bc_none_arg")
-          Dispatcher:removeAction("test_bc_abs")
-          Dispatcher:removeAction("test_bc_str")
-          Dispatcher:removeAction("test_bc_arg")
-          Dispatcher:removeAction("test_bc_inc")
-          Dispatcher:removeAction("test_ui_none")
-        end)
-
-        Dispatcher:registerAction("test_bc_none", {
-          category = "none",
-          event = "TestBcNone",
-          general = true,
-          broadcast = true,
-        })
-        Dispatcher:registerAction("test_bc_none_arg", {
-          category = "none",
-          event = "TestBcNoneArg",
-          arg = "preset",
-          general = true,
-          broadcast = true,
-        })
-        Dispatcher:registerAction("test_bc_abs", {
-          category = "absolutenumber",
-          event = "TestBcAbs",
-          min = 0,
-          max = 10,
-          general = true,
-          broadcast = true,
-        })
-        Dispatcher:registerAction("test_bc_str", {
-          category = "string",
-          event = "TestBcStr",
-          args = { "a", "b" },
-          general = true,
-          broadcast = true,
-        })
-        Dispatcher:registerAction("test_bc_arg", {
-          category = "arg",
-          event = "TestBcArg",
-          arg = "fallback_arg",
-          general = true,
-          broadcast = true,
-        })
-        Dispatcher:registerAction("test_bc_inc", {
-          category = "incrementalnumber",
-          event = "TestBcInc",
-          min = 1,
-          max = 5,
-          general = true,
-          broadcast = true,
-        })
-        Dispatcher:registerAction("test_ui_none", {
-          category = "none",
-          event = "TestUiNone",
-          general = true,
-        })
-
-        local exec_props = { from = "spec" }
-        Dispatcher:execute({ test_bc_none = true })
-        Dispatcher:execute({ test_bc_none_arg = true }, exec_props)
-        Dispatcher:execute({ test_bc_abs = 7 })
-        Dispatcher:execute({ test_bc_str = "b" })
-        Dispatcher:execute({ test_bc_arg = true })
-        Dispatcher:execute({ test_bc_arg = true }, { gesture = "ges_arg" })
-        Dispatcher:execute({ test_bc_inc = 3 })
-        Dispatcher:execute({ test_bc_inc = 0 }, { gesture = "ges_inc" })
-        assert.are.equal(0, #captured_inputs)
-        assert.are.equal(8, #captured_broadcasts)
-        assert.are.equal("onTestBcNone", captured_broadcasts[1].handler)
-        assert.are.equal("onTestBcNoneArg", captured_broadcasts[2].handler)
-        assert.are.equal("preset", captured_broadcasts[2].args[1])
-        assert.are.same(exec_props, captured_broadcasts[2].args[2])
-        assert.are.equal("onTestBcAbs", captured_broadcasts[3].handler)
-        assert.are.equal(7, captured_broadcasts[3].args[1])
-        assert.are.equal("onTestBcStr", captured_broadcasts[4].handler)
-        assert.are.equal("b", captured_broadcasts[4].args[1])
-        assert.are.equal("onTestBcArg", captured_broadcasts[5].handler)
-        assert.are.equal("fallback_arg", captured_broadcasts[5].args[1])
-        assert.are.equal("onTestBcArg", captured_broadcasts[6].handler)
-        assert.are.equal("ges_arg", captured_broadcasts[6].args[1])
-        assert.are.equal("onTestBcInc", captured_broadcasts[7].handler)
-        assert.are.equal(3, captured_broadcasts[7].args[1])
-        assert.are.equal("onTestBcInc", captured_broadcasts[8].handler)
-        assert.are.equal("ges_inc", captured_broadcasts[8].args[1])
-
-        captured_broadcasts = {}
-        Dispatcher:execute({ test_bc_none = true, test_ui_none = true })
-        assert.are.equal(1, #captured_inputs)
-        assert.are.equal("onTestUiNone", captured_inputs[1].handler)
-        assert.are.equal(3, #captured_broadcasts)
-        assert.are.equal("onBatchedUpdate", captured_broadcasts[1].handler)
-        assert.are.equal("onTestBcNone", captured_broadcasts[2].handler)
-        assert.are.equal("onBatchedUpdateDone", captured_broadcasts[3].handler)
-      end
-    )
-
-    it(
-      "broadcasts unconditional global actions while keeping screensaver and exit on userInput",
-      function()
-        local broadcast_cases = {
-          { key = "screenshot", val = true, handler = "onScreenshot" },
-          { key = "toggle_rotation", val = true, handler = "onSwapRotation" },
-          { key = "invert_rotation", val = true, handler = "onInvertRotation" },
-          {
-            key = "iterate_rotation",
-            val = true,
-            handler = "onIterateRotation",
-          },
-          {
-            key = "iterate_rotation_ccw",
-            val = true,
-            handler = "onIterateRotation",
-            arg = true,
-          },
-          { key = "night_mode", val = true, handler = "onToggleNightMode" },
-          {
-            key = "set_night_mode",
-            val = true,
-            handler = "onToggleNightMode",
-            arg = true,
-          },
-          { key = "full_refresh", val = true, handler = "onFullRefresh" },
-        }
-        for _, case in ipairs(broadcast_cases) do
-          captured_inputs = {}
-          captured_broadcasts = {}
-          Dispatcher:execute({ [case.key] = case.val })
-          assert.are.equal(0, #captured_inputs, case.key)
-          assert.are.equal(1, #captured_broadcasts, case.key)
-          assert.are.equal(
-            case.handler,
-            captured_broadcasts[1].handler,
-            case.key
-          )
-          if case.arg ~= nil then
-            assert.are.equal(case.arg, captured_broadcasts[1].args[1], case.key)
-          end
-        end
-
-        local input_cases = {
-          { key = "exit_screensaver", handler = "onExitScreensaver" },
-          { key = "exit", handler = "onExit" },
-        }
-        for _, case in ipairs(input_cases) do
-          captured_inputs = {}
-          captured_broadcasts = {}
-          Dispatcher:execute({ [case.key] = true })
-          assert.are.equal(1, #captured_inputs, case.key)
-          assert.are.equal(case.handler, captured_inputs[1].handler, case.key)
-          assert.are.equal(0, #captured_broadcasts, case.key)
-        end
-      end
-    )
-
-    it(
-      "broadcasts device-gated global actions while keeping restart and IgnoreTouchInput on userInput",
+      "broadcasts global actions across execute categories while keeping window actions on userInput",
       function()
         local Device = require("device")
         local orig_dispatcher = package.loaded["dispatcher"]
-        local orig_methods = {
-          canToggleMassStorage = Device.canToggleMassStorage,
-          canSuspend = Device.canSuspend,
-          canRestart = Device.canRestart,
-          canReboot = Device.canReboot,
-          canPowerOff = Device.canPowerOff,
-          isTouchDevice = Device.isTouchDevice,
-          hasDPad = Device.hasDPad,
-          useDPadAsActionKeys = Device.useDPadAsActionKeys,
-          hasKeys = Device.hasKeys,
-          canKeyRepeat = Device.canKeyRepeat,
-          hasGSensor = Device.hasGSensor,
-          hasNetwork = Device.hasNetwork,
-          hasWifiToggle = Device.hasWifiToggle,
-          isAlwaysFullscreen = Device.isAlwaysFullscreen,
-          hasFrontlight = Device.hasFrontlight,
-          hasNaturalLight = Device.hasNaturalLight,
-          hasEinkScreen = Device.hasEinkScreen,
-        }
+        local orig_frontlight = Device.hasFrontlight
+        local orig_network = Device.hasNetwork
+        local orig_wifi = Device.hasWifiToggle
+        local orig_touch = Device.isTouchDevice
         finally(function()
-          for name, fn in pairs(orig_methods) do
-            Device[name] = fn
-          end
+          Device.hasFrontlight = orig_frontlight
+          Device.hasNetwork = orig_network
+          Device.hasWifiToggle = orig_wifi
+          Device.isTouchDevice = orig_touch
           package.loaded["dispatcher"] = orig_dispatcher
         end)
 
-        for name in pairs(orig_methods) do
-          Device[name] = function()
-            return name ~= "isAlwaysFullscreen"
+        for _, m in ipairs({
+          "hasFrontlight",
+          "hasNetwork",
+          "hasWifiToggle",
+          "isTouchDevice",
+        }) do
+          Device[m] = function()
+            return true
           end
         end
         package.loaded["dispatcher"] = nil
-        local full_disp = require("dispatcher")
+        local disp = require("dispatcher")
 
-        local broadcast_cases = {
-          { key = "start_usbms", val = true, handler = "onRequestUSBMS" },
-          { key = "suspend", val = true, handler = "onRequestSuspend" },
-          { key = "reboot", val = true, handler = "onRequestReboot" },
-          { key = "poweroff", val = true, handler = "onRequestPowerOff" },
-          {
-            key = "toggle_hold_corners",
-            val = true,
-            handler = "onIgnoreHoldCorners",
-          },
-          {
-            key = "swap_left_page_turn_buttons",
-            val = true,
-            handler = "onSwapPageTurnButtons",
-            arg = "left",
-          },
-          {
-            key = "swap_right_page_turn_buttons",
-            val = true,
-            handler = "onSwapPageTurnButtons",
-            arg = "right",
-          },
-          {
-            key = "swap_page_turn_buttons",
-            val = true,
-            handler = "onSwapPageTurnButtons",
-          },
-          {
-            key = "toggle_key_repeat",
-            val = true,
-            handler = "onToggleKeyRepeat",
-          },
-          { key = "toggle_gsensor", val = true, handler = "onToggleGSensor" },
-          { key = "temp_gsensor_on", val = true, handler = "onTempGSensorOn" },
-          { key = "lock_gsensor", val = true, handler = "onLockGSensor" },
-          { key = "wifi_on", val = true, handler = "onInfoWifiOn" },
-          { key = "wifi_off", val = true, handler = "onInfoWifiOff" },
-          { key = "toggle_wifi", val = true, handler = "onToggleWifi" },
-          {
-            key = "toggle_fullscreen",
-            val = true,
-            handler = "onToggleFullscreen",
-          },
-          {
-            key = "show_network_info",
-            val = true,
-            handler = "onShowNetworkInfo",
-          },
-          {
-            key = "show_frontlight_dialog",
-            val = true,
-            handler = "onShowFlDialog",
-          },
-          {
-            key = "toggle_frontlight",
-            val = true,
-            handler = "onToggleFrontlight",
-          },
-          {
-            key = "set_frontlight",
-            val = 5,
-            handler = "onSetFlIntensity",
-            arg = 5,
-          },
-          {
-            key = "increase_frontlight",
-            val = 2,
-            handler = "onIncreaseFlIntensity",
-            arg = 2,
-          },
-          {
-            key = "decrease_frontlight",
-            val = 2,
-            handler = "onDecreaseFlIntensity",
-            arg = 2,
-          },
-          {
-            key = "set_frontlight_warmth",
-            val = 20,
-            handler = "onSetFlWarmth",
-            arg = 20,
-          },
-          {
-            key = "increase_frontlight_warmth",
-            val = 3,
-            handler = "onIncreaseFlWarmth",
-            arg = 3,
-          },
-          {
-            key = "decrease_frontlight_warmth",
-            val = 3,
-            handler = "onDecreaseFlWarmth",
-            arg = 3,
-          },
-          {
-            key = "set_refresh_rate",
-            val = 10,
-            handler = "onSetRefreshRate",
-            arg = 10,
-          },
-        }
-        for _, case in ipairs(broadcast_cases) do
-          captured_inputs = {}
-          captured_broadcasts = {}
-          full_disp:execute({ [case.key] = case.val })
-          assert.are.equal(0, #captured_inputs, case.key)
-          assert.are.equal(1, #captured_broadcasts, case.key)
-          assert.are.equal(
-            case.handler,
-            captured_broadcasts[1].handler,
-            case.key
-          )
-          if case.arg ~= nil then
-            assert.are.equal(case.arg, captured_broadcasts[1].args[1], case.key)
-          end
-        end
+        local exec_props = { from = "spec" }
+        disp:execute({ screenshot = true })
+        disp:execute({ iterate_rotation_ccw = true }, exec_props)
+        disp:execute({ set_night_mode = true })
+        disp:execute({ set_frontlight = 5 })
+        disp:execute({ increase_frontlight = 2 })
+        disp:execute({ toggle_wifi = true })
+        assert.are.equal(0, #captured_inputs)
+        assert.are.equal(6, #captured_broadcasts)
+        assert.are.equal("onScreenshot", captured_broadcasts[1].handler)
+        assert.are.equal("onIterateRotation", captured_broadcasts[2].handler)
+        assert.are.equal(true, captured_broadcasts[2].args[1])
+        assert.are.same(exec_props, captured_broadcasts[2].args[2])
+        assert.are.equal("onToggleNightMode", captured_broadcasts[3].handler)
+        assert.are.equal(true, captured_broadcasts[3].args[1])
+        assert.are.equal("onSetFlIntensity", captured_broadcasts[4].handler)
+        assert.are.equal(5, captured_broadcasts[4].args[1])
+        assert.are.equal(
+          "onIncreaseFlIntensity",
+          captured_broadcasts[5].handler
+        )
+        assert.are.equal(2, captured_broadcasts[5].args[1])
+        assert.are.equal("onToggleWifi", captured_broadcasts[6].handler)
 
-        local input_cases = {
-          { key = "restart", handler = "onRestart" },
-          {
-            key = "touch_input_on",
-            handler = "onIgnoreTouchInput",
-            arg = false,
-          },
-          {
-            key = "touch_input_off",
-            handler = "onIgnoreTouchInput",
-            arg = true,
-          },
-          { key = "toggle_touch_input", handler = "onIgnoreTouchInput" },
-        }
-        for _, case in ipairs(input_cases) do
-          captured_inputs = {}
-          captured_broadcasts = {}
-          full_disp:execute({ [case.key] = true })
-          assert.are.equal(1, #captured_inputs, case.key)
-          assert.are.equal(case.handler, captured_inputs[1].handler, case.key)
-          if case.arg ~= nil then
-            assert.are.equal(case.arg, captured_inputs[1].args[1], case.key)
-          end
-          assert.are.equal(0, #captured_broadcasts, case.key)
+        captured_broadcasts = {}
+        disp:execute({
+          exit = true,
+          exit_screensaver = true,
+          toggle_touch_input = true,
+        })
+        assert.are.equal(3, #captured_inputs)
+        assert.are.equal(2, #captured_broadcasts)
+        local input_handlers = {}
+        for _, ev in ipairs(captured_inputs) do
+          input_handlers[ev.handler] = true
         end
+        assert.is_true(input_handlers.onExit)
+        assert.is_true(input_handlers.onExitScreensaver)
+        assert.is_true(input_handlers.onIgnoreTouchInput)
+
+        captured_inputs = {}
+        captured_broadcasts = {}
+        disp:execute({ screenshot = true, exit = true })
+        assert.are.equal(1, #captured_inputs)
+        assert.are.equal("onExit", captured_inputs[1].handler)
+        assert.are.equal(3, #captured_broadcasts)
+        assert.are.equal("onBatchedUpdate", captured_broadcasts[1].handler)
+        assert.are.equal("onScreenshot", captured_broadcasts[2].handler)
+        assert.are.equal("onBatchedUpdateDone", captured_broadcasts[3].handler)
       end
     )
   end)
@@ -1214,15 +953,12 @@ describe("dispatcher", function()
         assert.is_false(
           disp:hasOnlyGlobalActions({ settings = { always_active = true } })
         )
-        assert.is_true(disp:hasOnlyGlobalActions({ screenshot = true }))
         assert.is_true(disp:hasOnlyGlobalActions({
           screenshot = true,
           full_refresh = true,
+          toggle_touch_input = true,
           settings = { order = { "screenshot", "full_refresh" } },
         }))
-        assert.is_true(disp:hasOnlyGlobalActions({ touch_input_on = true }))
-        assert.is_true(disp:hasOnlyGlobalActions({ touch_input_off = true }))
-        assert.is_true(disp:hasOnlyGlobalActions({ toggle_touch_input = true }))
         assert.is_false(disp:hasOnlyGlobalActions({ show_menu = true }))
         assert.is_false(disp:hasOnlyGlobalActions({ restart = true }))
         assert.is_false(

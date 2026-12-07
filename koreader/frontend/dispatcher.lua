@@ -25,7 +25,6 @@ Each setting contains:
 * args: allowed values for string.
 * toggle: display name for args
 * separator: put a separator after in the menu list
-* broadcast: deliver via UIManager:broadcastEvent instead of UIManager:userInput
 * configurable: can be parsed from cre/kopt and used to set `document.configurable`. Should not be set manually
 --]]
 --
@@ -128,7 +127,6 @@ local settingsList = {
     event = "Screenshot",
     title = gettext("Screenshot"),
     general = true,
-    broadcast = true,
     separator = true,
   },
   ----
@@ -145,7 +143,6 @@ local settingsList = {
     event = "RequestUSBMS",
     title = gettext("Start USB storage"),
     device = true,
-    broadcast = true,
     condition = Device:canToggleMassStorage(),
   },
   suspend = {
@@ -153,7 +150,6 @@ local settingsList = {
     event = "RequestSuspend",
     title = gettext("Sleep"),
     device = true,
-    broadcast = true,
     condition = Device:canSuspend(),
   },
   restart = {
@@ -168,7 +164,6 @@ local settingsList = {
     event = "RequestReboot",
     title = gettext("Reboot the device"),
     device = true,
-    broadcast = true,
     condition = Device:canReboot(),
   },
   poweroff = {
@@ -176,7 +171,6 @@ local settingsList = {
     event = "RequestPowerOff",
     title = gettext("Power off"),
     device = true,
-    broadcast = true,
     condition = Device:canPowerOff(),
   },
   exit = {
@@ -192,7 +186,6 @@ local settingsList = {
     event = "IgnoreHoldCorners",
     title = gettext("Toggle long-press on corners"),
     device = true,
-    broadcast = true,
     condition = Device:isTouchDevice(),
   },
   touch_input_on = {
@@ -226,7 +219,6 @@ local settingsList = {
     arg = "left",
     title = gettext("Invert left-side page-turn buttons"),
     device = true,
-    broadcast = true,
     condition = Device:hasDPad() and Device:useDPadAsActionKeys(),
   },
   swap_right_page_turn_buttons = {
@@ -235,7 +227,6 @@ local settingsList = {
     arg = "right",
     title = gettext("Invert right-side page-turn buttons"),
     device = true,
-    broadcast = true,
     condition = Device:hasDPad() and Device:useDPadAsActionKeys(),
   },
   swap_page_turn_buttons = {
@@ -243,7 +234,6 @@ local settingsList = {
     event = "SwapPageTurnButtons",
     title = gettext("Invert page-turn buttons"),
     device = true,
-    broadcast = true,
     condition = Device:hasKeys(),
     separator = true,
   },
@@ -253,7 +243,6 @@ local settingsList = {
     event = "ToggleKeyRepeat",
     title = gettext("Toggle key repeat"),
     device = true,
-    broadcast = true,
     condition = Device:hasKeys() and Device:canKeyRepeat(),
     separator = true,
   },
@@ -262,7 +251,6 @@ local settingsList = {
     event = "ToggleGSensor",
     title = gettext("Toggle accelerometer"),
     device = true,
-    broadcast = true,
     condition = Device:hasGSensor(),
   },
   temp_gsensor_on = {
@@ -270,7 +258,6 @@ local settingsList = {
     event = "TempGSensorOn",
     title = gettext("Enable accelerometer for 5 seconds"),
     device = true,
-    broadcast = true,
     condition = Device:hasGSensor(),
   },
   lock_gsensor = {
@@ -278,7 +265,6 @@ local settingsList = {
     event = "LockGSensor",
     title = gettext("Lock auto rotation to current orientation"),
     device = true,
-    broadcast = true,
     condition = Device:hasGSensor(),
   },
   toggle_rotation = {
@@ -286,21 +272,18 @@ local settingsList = {
     event = "SwapRotation",
     title = gettext("Toggle orientation"),
     device = true,
-    broadcast = true,
   },
   invert_rotation = {
     category = "none",
     event = "InvertRotation",
     title = gettext("Invert rotation"),
     device = true,
-    broadcast = true,
   },
   iterate_rotation = {
     category = "none",
     event = "IterateRotation",
     title = gettext("Rotate by 90° CW"),
     device = true,
-    broadcast = true,
   },
   iterate_rotation_ccw = {
     category = "none",
@@ -308,7 +291,6 @@ local settingsList = {
     arg = true,
     title = gettext("Rotate by 90° CCW"),
     device = true,
-    broadcast = true,
     separator = true,
   },
   ----
@@ -317,7 +299,6 @@ local settingsList = {
     event = "InfoWifiOn",
     title = gettext("Turn on Wi-Fi"),
     device = true,
-    broadcast = true,
     condition = Device:hasNetwork() and Device:hasWifiToggle(),
   },
   wifi_off = {
@@ -325,7 +306,6 @@ local settingsList = {
     event = "InfoWifiOff",
     title = gettext("Turn off Wi-Fi"),
     device = true,
-    broadcast = true,
     condition = Device:hasNetwork() and Device:hasWifiToggle(),
   },
   toggle_wifi = {
@@ -333,7 +313,6 @@ local settingsList = {
     event = "ToggleWifi",
     title = gettext("Toggle Wi-Fi"),
     device = true,
-    broadcast = true,
     condition = Device:hasNetwork() and Device:hasWifiToggle(),
   },
   toggle_fullscreen = {
@@ -341,7 +320,6 @@ local settingsList = {
     event = "ToggleFullscreen",
     title = gettext("Toggle Fullscreen"),
     device = true,
-    broadcast = true,
     condition = not Device:isAlwaysFullscreen(),
   },
   show_network_info = {
@@ -349,7 +327,6 @@ local settingsList = {
     event = "ShowNetworkInfo",
     title = gettext("Show network info"),
     device = true,
-    broadcast = true,
     condition = Device:hasNetwork(),
     separator = true,
   },
@@ -361,7 +338,6 @@ local settingsList = {
     event = "ShowFlDialog",
     title = gettext("Show frontlight dialog"),
     screen = true,
-    broadcast = true,
     condition = Device:hasFrontlight(),
   },
   toggle_frontlight = {
@@ -369,7 +345,6 @@ local settingsList = {
     event = "ToggleFrontlight",
     title = gettext("Toggle frontlight"),
     screen = true,
-    broadcast = true,
     condition = Device:hasFrontlight(),
   },
   set_frontlight = {
@@ -379,7 +354,6 @@ local settingsList = {
     max = Device:getPowerDevice().fl_max,
     title = gettext("Set frontlight brightness"),
     screen = true,
-    broadcast = true,
     condition = Device:hasFrontlight(),
   },
   increase_frontlight = {
@@ -389,7 +363,6 @@ local settingsList = {
     max = Device:getPowerDevice().fl_max,
     title = gettext("Increase frontlight brightness"),
     screen = true,
-    broadcast = true,
     condition = Device:hasFrontlight(),
   },
   decrease_frontlight = {
@@ -399,7 +372,6 @@ local settingsList = {
     max = Device:getPowerDevice().fl_max,
     title = gettext("Decrease frontlight brightness"),
     screen = true,
-    broadcast = true,
     condition = Device:hasFrontlight(),
   },
   set_frontlight_warmth = {
@@ -409,7 +381,6 @@ local settingsList = {
     max = 100,
     title = gettext("Set frontlight warmth"),
     screen = true,
-    broadcast = true,
     condition = Device:hasNaturalLight(),
   },
   increase_frontlight_warmth = {
@@ -419,7 +390,6 @@ local settingsList = {
     max = Device:getPowerDevice().fl_warmth_max,
     title = gettext("Increase frontlight warmth"),
     screen = true,
-    broadcast = true,
     condition = Device:hasNaturalLight(),
   },
   decrease_frontlight_warmth = {
@@ -429,7 +399,6 @@ local settingsList = {
     max = Device:getPowerDevice().fl_warmth_max,
     title = gettext("Decrease frontlight warmth"),
     screen = true,
-    broadcast = true,
     condition = Device:hasNaturalLight(),
     separator = true,
   },
@@ -438,14 +407,12 @@ local settingsList = {
     event = "ToggleNightMode",
     title = gettext("Toggle night mode"),
     screen = true,
-    broadcast = true,
   },
   set_night_mode = {
     category = "string",
     event = "ToggleNightMode",
     title = gettext("Set night mode"),
     screen = true,
-    broadcast = true,
     args = { true, false },
     toggle = { gettext("on"), gettext("off") },
     separator = true,
@@ -456,7 +423,6 @@ local settingsList = {
     event = "FullRefresh",
     title = gettext("Full screen refresh"),
     screen = true,
-    broadcast = true,
   },
   set_refresh_rate = {
     category = "absolutenumber",
@@ -465,7 +431,6 @@ local settingsList = {
     max = 200,
     title = gettext("Full refresh rate (always)"),
     screen = true,
-    broadcast = true,
     condition = Device:hasEinkScreen(),
   },
   ----
@@ -1569,6 +1534,12 @@ function Dispatcher:_sortActions(caller, location, settings, menu)
   UIManager:show(sort_widget)
 end
 
+local function clearEmpty(location, settings, allow_empty)
+  if not allow_empty and Dispatcher:_itemsCount(location[settings]) == 0 then
+    location[settings] = nil
+  end
+end
+
 function Dispatcher:_addItem(
   caller,
   menus,
@@ -1587,11 +1558,7 @@ function Dispatcher:_addItem(
     else
       location[settings][k] = nil
       Dispatcher:_removeFromOrder(location, settings, k)
-      if
-        not allow_empty and Dispatcher:_itemsCount(location[settings]) == 0
-      then
-        location[settings] = nil
-      end
+      clearEmpty(location, settings, allow_empty)
     end
     caller.updated = true
     if menu then
@@ -1854,12 +1821,7 @@ function Dispatcher:addSubMenu(caller, menus, location, settings, allow_empty)
               caller.updated = true
             end
           end
-          if
-            not allow_empty
-            and Dispatcher:_itemsCount(location[settings]) == 0
-          then
-            location[settings] = nil
-          end
+          clearEmpty(location, settings, allow_empty)
           if menu then
             menu:updateItems()
           end
@@ -1961,6 +1923,39 @@ function Dispatcher:isActionEnabled(action)
   return not disabled
 end
 
+local broadcast_events = {
+  Screenshot = true,
+  RequestUSBMS = true,
+  RequestSuspend = true,
+  RequestReboot = true,
+  RequestPowerOff = true,
+  IgnoreHoldCorners = true,
+  SwapPageTurnButtons = true,
+  ToggleKeyRepeat = true,
+  ToggleGSensor = true,
+  TempGSensorOn = true,
+  LockGSensor = true,
+  SwapRotation = true,
+  InvertRotation = true,
+  IterateRotation = true,
+  InfoWifiOn = true,
+  InfoWifiOff = true,
+  ToggleWifi = true,
+  ToggleFullscreen = true,
+  ShowNetworkInfo = true,
+  ShowFlDialog = true,
+  ToggleFrontlight = true,
+  SetFlIntensity = true,
+  IncreaseFlIntensity = true,
+  DecreaseFlIntensity = true,
+  SetFlWarmth = true,
+  IncreaseFlWarmth = true,
+  DecreaseFlWarmth = true,
+  ToggleNightMode = true,
+  FullRefresh = true,
+  SetRefreshRate = true,
+}
+
 function Dispatcher:hasOnlyGlobalActions(settings)
   if not settings then
     return false
@@ -1974,10 +1969,8 @@ function Dispatcher:hasOnlyGlobalActions(settings)
     if self:isActionEnabled(action_def) then
       has_action = true
       if
-        not action_def.broadcast
-        and k ~= "touch_input_on"
-        and k ~= "touch_input_off"
-        and k ~= "toggle_touch_input"
+        not broadcast_events[action_def.event]
+        and action_def.event ~= "IgnoreTouchInput"
       then
         return false
       end
@@ -2063,6 +2056,15 @@ arguments are:
                                    { gesture = ges } - a `gestures` object
 --]]
 --
+local function sendEvent(event, ...)
+  local ev = Event:new(event, ...)
+  if broadcast_events[event] then
+    UIManager:broadcastEvent(ev)
+  else
+    UIManager:userInput(ev)
+  end
+end
+
 function Dispatcher:execute(settings, exec_props)
   if
     (
@@ -2104,31 +2106,22 @@ function Dispatcher:execute(settings, exec_props)
         )
       end
 
-      local action_def = settingsList[k]
-      local category = action_def.category
-      local event = action_def.event
-      local action_ev
+      local category = settingsList[k].category
+      local event = settingsList[k].event
       if category == "none" then
-        if action_def.arg ~= nil then
-          action_ev = Event:new(event, action_def.arg, exec_props)
+        if settingsList[k].arg ~= nil then
+          sendEvent(event, settingsList[k].arg, exec_props)
         else
-          action_ev = Event:new(event)
+          sendEvent(event)
         end
       elseif category == "absolutenumber" or category == "string" then
-        action_ev = Event:new(event, v)
+        sendEvent(event, v)
       elseif category == "arg" then
         -- the event can accept a gesture object or an argument
-        action_ev = Event:new(event, gesture or action_def.arg)
+        sendEvent(event, gesture or settingsList[k].arg)
       elseif category == "incrementalnumber" then
         -- the event can accept a gesture object or a number
-        action_ev = Event:new(event, v ~= 0 and v or gesture or 0)
-      end
-      if action_ev then
-        if action_def.broadcast then
-          UIManager:broadcastEvent(action_ev)
-        else
-          UIManager:userInput(action_ev)
-        end
+        sendEvent(event, v ~= 0 and v or gesture or 0)
       end
     end
   end

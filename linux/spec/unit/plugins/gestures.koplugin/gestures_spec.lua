@@ -670,6 +670,21 @@ describe("Gestures plugin", function()
         assert.is_nil(zone_ids.rotate_cw)
         assert.is_nil(zone_ids.multiswipe)
 
+        for _, id in ipairs({
+          "one_finger_swipe_left_edge_down",
+          "short_diagonal_swipe",
+          "long_diagonal_swipe",
+          "two_finger_tap_top_left_corner",
+          "two_finger_tap_diagonal",
+          "two_finger_swipe_east",
+          "spread_gesture",
+          "pinch_gesture",
+          "rotate_cw",
+          "multiswipe",
+        }) do
+          assert.is_truthy(gestures_instance.hijacker._zones[id], id)
+        end
+
         assert.is_truthy(
           gestures_instance
             :gestureTitleFunc("two_finger_tap_diagonal")
@@ -961,88 +976,6 @@ describe("Gestures plugin", function()
           time = nextTime(),
         }))
         assert.are.same({ toggle_touch_input = true }, executed[10])
-      end
-    )
-
-    it(
-      "suppresses re-entrant gestures and resets handling_gesture on action error",
-      function()
-        local Geom = require("ui/geometry")
-        local time = require("ui/time")
-        local w, h = Screen:getWidth(), Screen:getHeight()
-        local ui_widget = InputContainer:new({
-          dimen = Geom:new({ x = 0, y = 0, w = w, h = h }),
-          menu = { registerToMainMenu = function() end },
-          document = nil,
-        })
-        local gestures = GesturesClass:new({
-          ui = ui_widget,
-          path = "plugins/gestures.koplugin",
-        })
-
-        local mode = "reenter"
-        local calls = {}
-        local inner_ui_received = 0
-        ui_widget.onGesture = function()
-          inner_ui_received = inner_ui_received + 1
-          return true
-        end
-        local exec_stub = stub(Dispatcher, "execute", function(_, settings)
-          table.insert(calls, settings)
-          if mode == "reenter" and settings.screenshot then
-            mode = "idle"
-            UIManager:userInput(Event:new("Gesture", {
-              ges = "two_finger_swipe",
-              direction = "east",
-              pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
-              time = time.s(300),
-            }))
-          elseif mode == "boom" then
-            error("boom")
-          end
-        end)
-
-        finally(function()
-          exec_stub:revert()
-          UIManager:closeIfShown(ui_widget)
-          gestures:onClose()
-          UIManager:init()
-        end)
-
-        UIManager:show(ui_widget)
-        gestures.gestures.two_finger_tap_diagonal = { screenshot = true }
-        gestures.gestures.two_finger_swipe_east = { full_refresh = true }
-
-        -- Re-entrant Gesture while handling_gesture is active must bypass hijacker instead of dispatching inner action
-        UIManager:userInput(Event:new("Gesture", {
-          ges = "two_finger_tap",
-          pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
-          time = time.s(200),
-        }))
-        assert.are.equal(1, inner_ui_received)
-        assert.are.same({ { screenshot = true } }, calls)
-
-        -- Action error resets handling_gesture so subsequent gestures still execute
-        mode = "boom"
-        local ok, err = pcall(function()
-          UIManager:userInput(Event:new("Gesture", {
-            ges = "two_finger_swipe",
-            direction = "east",
-            pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
-            time = time.s(310),
-          }))
-        end)
-        assert.is_false(ok)
-        assert.is_truthy(tostring(err):find("boom", 1, true))
-
-        mode = "idle"
-        UIManager:userInput(Event:new("Gesture", {
-          ges = "two_finger_swipe",
-          direction = "east",
-          pos = Geom:new({ x = 50, y = 50, w = 0, h = 0 }),
-          time = time.s(320),
-        }))
-        assert.are.equal(3, #calls)
       end
     )
   end)
