@@ -45,8 +45,7 @@ describe("FileDialogButtonsReady event across FileManager dialogs", function()
 
     ButtonDialog = require("ui/widget/buttondialog")
     FileManager = require("apps/filemanager/filemanager")
-    FileManagerCollection =
-      require("apps/filemanager/filemanagercollection")
+    FileManagerCollection = require("apps/filemanager/filemanagercollection")
     FileManagerHistory = require("apps/filemanager/filemanagerhistory")
     FileSearcher = require("apps/filemanager/filemanagerfilesearcher")
     UIManager = require("ui/uimanager")
@@ -236,10 +235,7 @@ describe("FileDialogButtonsReady event across FileManager dialogs", function()
       assert.are.equal(props, recorded[3].book_props)
       local search_btn = find_button(shown_search_dialog, "Ask AI")
       assert.is_not_nil(search_btn)
-      assert.are.equal(
-        shown_search_dialog,
-        UIManager:getTopmostVisibleWidget()
-      )
+      assert.are.equal(shown_search_dialog, UIManager:getTopmostVisibleWidget())
       search_btn.callback()
       assert.are_not.equal(
         shown_search_dialog,
@@ -277,6 +273,130 @@ describe("FileDialogButtonsReady event across FileManager dialogs", function()
       dialog = fm.file_chooser.file_dialog
       assert.is_table(dialog)
       assert.is_nil(find_button(dialog, gettext("Convert")))
+    end
+  )
+
+  it(
+    "shows Open paired with Execute script in FileManager hold dialog only for executable scripts and omits it for non-scripts",
+    function()
+      local Device = require("device")
+      local DocumentRegistry = require("document/documentregistry")
+      local T = require("ffi/util").template
+      local sh_path = tmp_dir .. "/sample.sh"
+      local orig_can_exec = Device.canExecuteScript
+      local orig_has_provider = DocumentRegistry.hasProvider
+      local fm, dialog
+      finally(function()
+        Device.canExecuteScript = orig_can_exec
+        DocumentRegistry.hasProvider = orig_has_provider
+        if dialog then
+          UIManager:close(dialog)
+        end
+        if fm then
+          UIManager:close(fm)
+        end
+        os.remove(sh_path)
+      end)
+
+      local f = assert(io.open(sh_path, "wb"))
+      f:write("echo hi\n")
+      f:close()
+
+      fm = FileManager:new({
+        dimen = require("device").screen:getSize(),
+        root_path = tmp_dir,
+      })
+
+      local function find_row_index(dlg, label)
+        for idx, row in ipairs(dlg.buttons) do
+          for _, btn in ipairs(row) do
+            if btn.text == label then
+              return idx, btn
+            end
+          end
+        end
+      end
+
+      -- Regular book (.epub): keeps { Open with…, Book information } row with no Open button
+      fm.file_chooser:showFileDialog({ path = book_path, is_file = true })
+      dialog = fm.file_chooser.file_dialog
+      local epub_open_with_row = find_row_index(dialog, gettext("Open with…"))
+      local epub_info_row = find_row_index(dialog, gettext("Book information"))
+      assert.is_nil(find_button(dialog, gettext("Open")))
+      assert.are.equal(epub_open_with_row, epub_info_row)
+      assert.are.equal(2, #dialog.buttons[epub_open_with_row])
+      UIManager:close(dialog)
+      dialog = nil
+
+      -- Executable script (.sh): Open pairs with Execute script in the same 2-button row
+      fm.file_chooser:showFileDialog({ path = sh_path, is_file = true })
+      dialog = fm.file_chooser.file_dialog
+      local exec_row =
+        find_row_index(dialog, T(gettext("Execute %1 script"), "shell"))
+      local open_row, open_btn = find_row_index(dialog, gettext("Open"))
+      assert.is_not_nil(open_btn)
+      assert.is_true(open_btn.enabled)
+      assert.are.equal(exec_row, open_row)
+      assert.are.equal(2, #dialog.buttons[exec_row])
+
+      -- Clicking Open closes file_dialog before calling FileManager:openFile(file)
+      local opened
+      local orig_open_file = fm.openFile
+      fm.openFile = function(self, path)
+        opened = {
+          self = self,
+          path = path,
+          top_before_open = UIManager:getTopmostVisibleWidget(),
+        }
+      end
+      open_btn.callback()
+      dialog = nil
+      fm.openFile = orig_open_file
+      assert.are.same({
+        self = fm,
+        path = sh_path,
+        top_before_open = fm,
+      }, opened)
+
+      -- Open respects DocumentRegistry:hasProvider(file, nil, true) including auxiliary-only providers
+      DocumentRegistry.hasProvider = function(_, _, _, include_aux)
+        return include_aux == true
+      end
+      fm.file_chooser:showFileDialog({ path = sh_path, is_file = true })
+      dialog = fm.file_chooser.file_dialog
+      local aux_open = find_button(dialog, gettext("Open"))
+      assert.is_not_nil(aux_open)
+      assert.is_true(aux_open.enabled)
+      assert.is_nil(find_button(dialog, gettext("Book cover")))
+      UIManager:close(dialog)
+      dialog = nil
+
+      DocumentRegistry.hasProvider = function()
+        return false
+      end
+      fm.file_chooser:showFileDialog({ path = sh_path, is_file = true })
+      dialog = fm.file_chooser.file_dialog
+      local disabled_open = find_button(dialog, gettext("Open"))
+      assert.is_not_nil(disabled_open)
+      assert.is_false(disabled_open.enabled)
+      UIManager:close(dialog)
+      dialog = nil
+      DocumentRegistry.hasProvider = orig_has_provider
+
+      -- When Device:canExecuteScript returns false (e.g., F-Droid Android), Open is omitted
+      Device.canExecuteScript = function()
+        return nil
+      end
+      fm.file_chooser:showFileDialog({ path = sh_path, is_file = true })
+      dialog = fm.file_chooser.file_dialog
+      assert.is_nil(find_button(dialog, gettext("Open")))
+      UIManager:close(dialog)
+      dialog = nil
+
+      -- Folder: no Open button
+      fm.file_chooser:showFileDialog({ path = sub_dir, is_file = false })
+      dialog = fm.file_chooser.file_dialog
+      assert.is_nil(find_button(dialog, gettext("Open")))
     end
   )
 end)
