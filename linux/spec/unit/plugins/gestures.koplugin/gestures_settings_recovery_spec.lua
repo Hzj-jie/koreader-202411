@@ -364,4 +364,23 @@ describe("Gestures settings recovery", function()
       )
     end
   )
+
+  it(
+    "cleans empty gesture and settings-only tables to nil on load and profile deletion",
+    function()
+      writeGesturesFile(
+        "return { gesture_fm = { multiswipe = {}, multiswipe_north_south = {}, tap_top_left_corner = { settings = { always_active = true } }, tap_right_bottom_corner = { profile_exec_gone = true, settings = { show_as_quickmenu = true } } }, custom_multiswipes = {} }\n"
+      )
+
+      local loaded = openGestures(false)
+      assert.is_true(loaded.updated)
+      assert.is_nil(loaded.gestures.multiswipe)
+      assert.is_nil(loaded.gestures.multiswipe_north_south)
+      assert.is_nil(loaded.gestures.tap_top_left_corner)
+      assert.is_table(loaded.gestures.tap_right_bottom_corner)
+
+      loaded:updateProfiles("profile_exec_gone", nil)
+      assert.is_nil(loaded.gestures.tap_right_bottom_corner)
+    end
+  )
 end)

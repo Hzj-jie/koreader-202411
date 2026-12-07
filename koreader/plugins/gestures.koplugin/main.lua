@@ -84,7 +84,6 @@ local gestures_list = {
   pinch_gesture = gettext("Pinch"),
   rotate_cw = gettext("Rotate clockwise ⤸ 90°"),
   rotate_ccw = gettext("Rotate counterclockwise ⤹ 90°"),
-  multiswipe = "", -- otherwise registerGesture() won't pick up on multiswipes
   multiswipe_west_east = "⬅ ➡",
   multiswipe_east_west = "➡ ⬅",
   multiswipe_north_east = "⬆ ➡",
@@ -178,6 +177,16 @@ function Gestures:init()
     or {}
   self.gestures = self.settings_data.data[self.ges_mode]
   self.custom_multiswipes = self.settings_data.data["custom_multiswipes"]
+
+  -- Empty gesture tables ("Nothing") previously migrated/stored are no longer distinct from Pass through (nil).
+  for k, action_list in pairs(self.gestures) do
+    if
+      type(action_list) ~= "table" or Dispatcher:_itemsCount(action_list) == 0
+    then
+      self.gestures[k] = nil
+      self.updated = true
+    end
+  end
 
   -- Some of these defaults need to be reversed in RTL mirrored UI,
   -- and as we set them in the saved gestures, we need to reset them
@@ -303,6 +312,7 @@ function Gestures:genMenu(ges)
   table.insert(sub_items, {
     text = gettext("Pass through"),
     keep_menu_open = true,
+    separator = true,
     checked_func = function()
       return self.gestures[ges] == nil
     end,
@@ -311,7 +321,7 @@ function Gestures:genMenu(ges)
       self.updated = true
     end,
   })
-  Dispatcher:addSubMenu(self, sub_items, self.gestures, ges)
+  Dispatcher:addSubMenu(self, sub_items, self.gestures, ges, false)
   table.insert(sub_items, {
     text = gettext("Anchor QuickMenu to gesture position"),
     checked_func = function()
@@ -1666,7 +1676,7 @@ function Gestures:updateProfiles(action_old_name, action_new_name)
           if action_new_name then
             gesture[action_new_name] = true
           else
-            if next(gesture) == nil then
+            if Dispatcher:_itemsCount(gesture) == 0 then
               self.settings_data.data[section][gesture_name] = nil
             end
           end

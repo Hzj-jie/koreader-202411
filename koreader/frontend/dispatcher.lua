@@ -1569,7 +1569,14 @@ function Dispatcher:_sortActions(caller, location, settings, menu)
   UIManager:show(sort_widget)
 end
 
-function Dispatcher:_addItem(caller, menus, location, settings, section)
+function Dispatcher:_addItem(
+  caller,
+  menus,
+  location,
+  settings,
+  section,
+  allow_empty
+)
   local function setValue(k, value, menu)
     if value ~= nil then
       if location[settings] == nil then
@@ -1580,6 +1587,11 @@ function Dispatcher:_addItem(caller, menus, location, settings, section)
     else
       location[settings][k] = nil
       Dispatcher:_removeFromOrder(location, settings, k)
+      if
+        not allow_empty and Dispatcher:_itemsCount(location[settings]) == 0
+      then
+        location[settings] = nil
+      end
     end
     caller.updated = true
     if menu then
@@ -1761,34 +1773,40 @@ arguments are:
     2) the table representing the submenu (can be empty)
     3) the object (table) in which the settings table is found
     4) the name of the settings table
+    5) optional allow_empty flag (defaults to true); when false, omits "Nothing" and clears empty settings tables to nil
 example usage:
     Dispatcher:addSubMenu(self, sub_items, self.data, "profile1")
 --]]
 --
-function Dispatcher:addSubMenu(caller, menus, location, settings)
+function Dispatcher:addSubMenu(caller, menus, location, settings, allow_empty)
+  if allow_empty == nil then
+    allow_empty = true
+  end
   Dispatcher:init()
   menus.ignored_by_menu_search = true -- all those would be duplicated
-  table.insert(menus, {
-    text = gettext("Nothing"),
-    separator = true,
-    checked_func = function()
-      return location[settings] ~= nil
-        and Dispatcher:_itemsCount(location[settings]) == 0
-    end,
-    callback = function(menu)
-      local name = location[settings]
-        and location[settings].settings
-        and location[settings].settings.name
-      location[settings] = {}
-      if name then
-        location[settings].settings = { name = name }
-      end
-      caller.updated = true
-      if menu then
-        menu:updateItems()
-      end
-    end,
-  })
+  if allow_empty then
+    table.insert(menus, {
+      text = gettext("Nothing"),
+      separator = true,
+      checked_func = function()
+        return location[settings] ~= nil
+          and Dispatcher:_itemsCount(location[settings]) == 0
+      end,
+      callback = function(menu)
+        local name = location[settings]
+          and location[settings].settings
+          and location[settings].settings.name
+        location[settings] = {}
+        if name then
+          location[settings].settings = { name = name }
+        end
+        caller.updated = true
+        if menu then
+          menu:updateItems()
+        end
+      end,
+    })
+  end
   local section_list = {
     { "general", gettext("General") },
     { "device", gettext("Device") },
@@ -1800,7 +1818,14 @@ function Dispatcher:addSubMenu(caller, menus, location, settings)
   }
   for _, section in ipairs(section_list) do
     local submenu = {}
-    Dispatcher:_addItem(caller, submenu, location, settings, section[1])
+    Dispatcher:_addItem(
+      caller,
+      submenu,
+      location,
+      settings,
+      section[1],
+      allow_empty
+    )
     table.insert(menus, {
       text = section[2],
       checked_func = function()
@@ -1828,6 +1853,12 @@ function Dispatcher:addSubMenu(caller, menus, location, settings)
               Dispatcher:_removeFromOrder(location, settings, k)
               caller.updated = true
             end
+          end
+          if
+            not allow_empty
+            and Dispatcher:_itemsCount(location[settings]) == 0
+          then
+            location[settings] = nil
           end
           if menu then
             menu:updateItems()

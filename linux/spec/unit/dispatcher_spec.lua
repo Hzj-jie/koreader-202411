@@ -553,6 +553,58 @@ describe("dispatcher", function()
       assert.is_true(caller.updated)
       assert.are.equal(0, Dispatcher:_itemsCount(location.my_prof))
 
+      -- With allow_empty = false, "Nothing" is omitted and clearing last action resets location[settings] to nil
+      local no_empty_caller = { updated = false }
+      local no_empty_menus = {}
+      local no_empty_loc = {
+        my_ges = {
+          reading_progress = true,
+          font_size = 20,
+          settings = { always_active = true },
+        },
+      }
+      Dispatcher:addSubMenu(
+        no_empty_caller,
+        no_empty_menus,
+        no_empty_loc,
+        "my_ges",
+        false
+      )
+      for _, item in ipairs(no_empty_menus) do
+        assert.are_not.equal(gettext("Nothing"), item.text)
+      end
+      -- Hold-clear General (removes reading_progress) while font_size remains
+      no_empty_menus[1].hold_callback({ updateItems = function() end })
+      assert.is_table(no_empty_loc.my_ges)
+      -- Hold-clear remaining font_size via section hold_callback -> resets my_ges to nil
+      for _, item in ipairs(no_empty_menus) do
+        if item.hold_callback and item.sub_item_table then
+          item.hold_callback({ updateItems = function() end })
+        end
+      end
+      assert.is_nil(no_empty_loc.my_ges)
+
+      -- Also verify toggling/holding single item via _addItem resets to nil
+      no_empty_loc.single = {
+        reading_progress = true,
+        settings = { anchor_quickmenu = true },
+      }
+      local single_menus = {}
+      Dispatcher:addSubMenu(
+        no_empty_caller,
+        single_menus,
+        no_empty_loc,
+        "single",
+        false
+      )
+      for _, sub in ipairs(single_menus[1].sub_item_table) do
+        if sub.text == gettext("Reading progress") then
+          sub.callback({ updateItems = function() end })
+          break
+        end
+      end
+      assert.is_nil(no_empty_loc.single)
+
       -- Trigger section submenu callbacks and checked_func
       local sub_callbacks = 0
       local arrange_opened = false

@@ -221,9 +221,13 @@ describe("Gestures plugin", function()
     it(
       "should generate menu items in genMenu and test pass through and settings toggles",
       function()
+        local gettext = require("gettext")
         local menu = gestures_instance:genMenu("tap_top_left_corner")
         assert.is_table(menu)
         assert.is_true(#menu >= 3)
+        for _, item in ipairs(menu) do
+          assert.are_not.equal(gettext("Nothing"), item.text)
+        end
 
         -- Default action item callback
         local default_item = menu[1]
@@ -234,13 +238,33 @@ describe("Gestures plugin", function()
         gestures_instance.gestures.tap_top_left_corner =
           { action = "toggle_touch_input" }
         local pass_through_item = menu[2]
+        assert.is_true(pass_through_item.separator)
         assert.is_false(pass_through_item.checked_func())
         pass_through_item.callback()
         assert.is_nil(gestures_instance.gestures.tap_top_left_corner)
         assert.is_true(pass_through_item.checked_func())
 
+        -- Clearing the last action via submenu resets gesture entry to nil (Pass through)
+        gestures_instance.gestures.tap_top_left_corner = {
+          reading_progress = true,
+        }
+        local toggled_menu = gestures_instance:genMenu("tap_top_left_corner")
+        for _, sec in ipairs(toggled_menu) do
+          if sec.sub_item_table then
+            for _, sub in ipairs(sec.sub_item_table) do
+              if sub.text == gettext("Reading progress") then
+                sub.callback()
+                break
+              end
+            end
+          end
+        end
+        assert.is_nil(gestures_instance.gestures.tap_top_left_corner)
+
         -- Anchor QuickMenu item callback
-        gestures_instance.gestures.tap_top_left_corner = {}
+        gestures_instance.gestures.tap_top_left_corner = {
+          full_refresh = true,
+        }
         local anchor_item = menu[#menu - 1]
         assert.is_falsy(anchor_item.checked_func())
         anchor_item.callback()
@@ -604,18 +628,16 @@ describe("Gestures plugin", function()
         end
         local defaults = dofile("plugins/gestures.koplugin/defaults.lua")
         for _, mode in ipairs({ "gesture_fm", "gesture_reader" }) do
-          assert.are.same(
-            {},
-            defaults[mode].multiswipe_northwest_southwest_northwest
-          )
-          assert.are.same(
-            {},
-            defaults[mode].multiswipe_southeast_southwest_northwest
-          )
-          assert.are.same(
-            {},
-            defaults[mode].multiswipe_southeast_northeast_northwest
-          )
+          assert.is_nil(defaults[mode].multiswipe)
+          assert.is_nil(defaults[mode].multiswipe_northwest_southwest_northwest)
+          assert.is_nil(defaults[mode].multiswipe_southeast_southwest_northwest)
+          assert.is_nil(defaults[mode].multiswipe_southeast_northeast_northwest)
+          for k, v in pairs(defaults[mode]) do
+            assert.is_true(
+              type(v) == "table" and next(v) ~= nil,
+              mode .. "." .. k
+            )
+          end
         end
       end
     )
