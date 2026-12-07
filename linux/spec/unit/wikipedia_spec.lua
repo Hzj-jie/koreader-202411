@@ -213,7 +213,9 @@ describe("Wikipedia module", function()
         }
       }]]
 
+        local requested_url
         http.request = function(request)
+          requested_url = request.url
           if request.sink then
             request.sink(json_resp)
           end
@@ -225,6 +227,8 @@ describe("Wikipedia module", function()
 
         G_reader_settings:save("wikipedia_show_image", true)
         local pages = Wikipedia:searchAndGetIntros("Lua", "en")
+        assert.is.same("10", requested_url:match("gsrlimit=(%d+)"))
+        assert.is.same("Lua", requested_url:match("gsrsearch=([^&]+)"))
         assert.is.truthy(pages)
         assert.is.truthy(pages["123"])
         assert.is.same("Lua", pages["123"].title)

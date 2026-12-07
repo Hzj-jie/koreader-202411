@@ -1611,10 +1611,9 @@ function DictQuickLookup:showWikiResultsMenu()
     width = max_width,
     shrink_unneeded_width = true,
     buttons = buttons,
-    -- We requested 30 results, so we will probably be scrolling.
-    -- If we do, ensure we use these values (they will all make full pages
-    -- if we get 30 results), depending on what the screen height allows.
-    rows_per_page = { 15, 10, 6 },
+    -- We requested up to 10 results; if they do not all fit on one page,
+    -- fall back to 5 rows per page so results split evenly across pages.
+    rows_per_page = { 10, 5 },
     anchor = function()
       return self.dict_title.left_button.image.dimen, true -- pop down
     end,

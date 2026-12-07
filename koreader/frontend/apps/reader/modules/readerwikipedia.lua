@@ -515,16 +515,18 @@ function ReaderWikipedia:onLookupWikipedia(
         -- in fullpage results)
         local sorted_pages = {}
         local has_indexes = false
-        for pageid, page in pairs(pages) do
+        for _, page in pairs(pages) do
           if page.index ~= nil then
-            sorted_pages[page.index + 1] = page
             has_indexes = true
           end
+          table.insert(sorted_pages, page)
         end
         if has_indexes then
-          pages = sorted_pages
+          table.sort(sorted_pages, function(a, b)
+            return a.index < b.index
+          end)
         end
-        for pageid, page in pairs(pages) do
+        for _, page in ipairs(sorted_pages) do
           local definition = page.extract
             or (page.length and gettext("No introduction."))
             or no_result_text
