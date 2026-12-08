@@ -120,7 +120,6 @@ local function mergeWith(b)
       "gesture_manager",
       "gesture_intervals",
       "----------------------------",
-      "ignore_hold_corners",
       "screen_disable_double_tap",
       "----------------------------",
       "menu_activate",

@@ -181,13 +181,6 @@ local settingsList = {
     separator = true,
   },
   ----
-  toggle_hold_corners = {
-    category = "none",
-    event = "IgnoreHoldCorners",
-    title = gettext("Toggle long-press on corners"),
-    device = true,
-    condition = Device:isTouchDevice(),
-  },
   touch_input_on = {
     category = "none",
     event = "IgnoreTouchInput",
@@ -1031,7 +1024,6 @@ local dispatcher_menu_order = {
   "poweroff",
   "exit",
   ----
-  "toggle_hold_corners",
   "touch_input_on",
   "touch_input_off",
   "toggle_touch_input",
@@ -1929,7 +1921,6 @@ local broadcast_events = {
   RequestSuspend = true,
   RequestReboot = true,
   RequestPowerOff = true,
-  IgnoreHoldCorners = true,
   SwapPageTurnButtons = true,
   ToggleKeyRepeat = true,
   ToggleGSensor = true,

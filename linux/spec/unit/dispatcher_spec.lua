@@ -841,6 +841,31 @@ describe("dispatcher", function()
         )
       end
     )
+
+    it("ignores stale toggle_hold_corners entries cleanly", function()
+      local orig_reader_instance = package.loaded["apps/reader/readerui"]
+      local captured = {}
+      local orig_user_input = UIManager.userInput
+      finally(function()
+        UIManager.userInput = orig_user_input
+        package.loaded["apps/reader/readerui"] = orig_reader_instance
+      end)
+
+      UIManager.userInput = function(_, ev)
+        table.insert(captured, ev)
+      end
+      package.loaded["apps/reader/readerui"] = { instance = { paging = true } }
+
+      local stale = { toggle_hold_corners = true }
+      assert.are.same({}, Dispatcher:getDisplayList(stale))
+      assert.are.equal(
+        gettext("Unknown item"),
+        Dispatcher:getNameFromItem("toggle_hold_corners", stale)
+      )
+      assert.is_false(Dispatcher:isActionEnabled(nil))
+      Dispatcher:execute(stale)
+      assert.are.same({}, captured)
+    end)
   end)
 
   describe("broadcast delivery for global actions", function()
