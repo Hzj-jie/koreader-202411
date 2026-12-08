@@ -164,9 +164,7 @@ describe("devicelistener", function()
       end,
       registerUserInputHijacker = spy.new(function(self, hijacker)
         for _, existing in ipairs(registered_hijackers) do
-          if existing == hijacker then
-            return
-          end
+          assert(existing ~= hijacker, "hijacker already registered")
         end
         table.insert(registered_hijackers, hijacker)
       end),
@@ -177,6 +175,7 @@ describe("devicelistener", function()
             return
           end
         end
+        error("hijacker not registered")
       end),
       scheduleIn = spy.new(function(self, _delay, cb)
         if cb then
@@ -1040,46 +1039,68 @@ describe("devicelistener", function()
           assert.is_falsy(hijacker:handleEvent({
             handler = "onKeyPress",
             args = { non_matching_key },
+            isUserInput = function()
+              return true
+            end,
           }))
           assert.spy(mock_screenshoter.screenshot).was_not.called()
 
           assert.is_true(hijacker:handleEvent({
             handler = "onKeyPress",
             args = { matching_key },
+            isUserInput = function()
+              return true
+            end,
           }))
           assert.spy(mock_screenshoter.screenshot).was.called(1)
         end
       )
 
       it(
-        "keeps key_hijacker registered until the last DeviceListener closes",
+        "registers and unregisters a per-instance hijacker for each DeviceListener",
         function()
           local first = DeviceListener:new({})
           local second = DeviceListener:new({})
-          assert.are.equal(1, #registered_hijackers)
-          local hijacker = registered_hijackers[1]
+          assert.are.equal(2, #registered_hijackers)
+          local first_hijacker = registered_hijackers[1]
+          local second_hijacker = registered_hijackers[2]
+          assert.are_not.equal(first_hijacker, second_hijacker)
 
           local second_onScreenshot = spy.on(second, "onScreenshot")
           local first_onScreenshot = spy.on(first, "onScreenshot")
-          local key = {
-            match = function()
+          local event = {
+            handler = "onKeyPress",
+            args = {
+              {
+                match = function()
+                  return true
+                end,
+              },
+            },
+            isUserInput = function()
               return true
             end,
           }
 
-          hijacker:handleEvent({ handler = "onKeyPress", args = { key } })
+          second_hijacker:handleEvent(event)
           assert.spy(second_onScreenshot).was.called(1)
           assert.spy(first_onScreenshot).was_not.called()
 
+          first_hijacker:handleEvent(event)
+          assert.spy(first_onScreenshot).was.called(1)
+
           second:onClose()
           assert.are.equal(1, #registered_hijackers)
-          hijacker:handleEvent({ handler = "onKeyPress", args = { key } })
-          assert.spy(first_onScreenshot).was.called(1)
+          assert.are.equal(first_hijacker, registered_hijackers[1])
+          assert.spy(mock_uimanager.unregisterUserInputHijacker).was.called(1)
+          assert
+            .spy(mock_uimanager.unregisterUserInputHijacker).was
+            .called_with(mock_uimanager, second_hijacker)
 
           first:onClose()
           assert.are.equal(0, #registered_hijackers)
           first:onClose()
-          assert.spy(mock_uimanager.unregisterUserInputHijacker).was.called(1)
+          assert.spy(mock_uimanager.unregisterUserInputHijacker).was.called(2)
         end
       )
     end)

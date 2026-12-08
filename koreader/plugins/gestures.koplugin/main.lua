@@ -4,6 +4,7 @@ local DataStorage = require("datastorage")
 local Device = require("device")
 local Dispatcher = require("dispatcher")
 local Event = require("ui/event")
+local EventListener = require("ui/widget/eventlistener")
 local FFIUtil = require("ffi/util")
 local Geom = require("ui/geometry")
 local GestureDetector = require("device/gesturedetector")
@@ -38,8 +39,6 @@ local Gestures = WidgetContainer:extend({
 })
 local gestures_path =
   FFIUtil.joinPath(DataStorage:getSettingsDir(), "gestures.lua")
-local active_instance
-local gestures_hijacker = {}
 
 local gestures_list = {
   tap_top_left_corner = gettext("Top left"),
@@ -246,8 +245,12 @@ function Gestures:init()
   self.ui.menu:registerToMainMenu(self)
   Dispatcher:init()
   self:initGesture()
-  active_instance = self
-  UIManager:registerUserInputHijacker(gestures_hijacker)
+  self._user_input_hijacker = EventListener:new({
+    onGesture = function(_, ges)
+      return self:handleHijackedGesture(ges)
+    end,
+  })
+  UIManager:registerUserInputHijacker(self._user_input_hijacker)
   -- Overload InputContainer's stub to allow it to recognize "always active" gestures
   InputContainer.isGestureAlwaysActive = function(
     _this,
@@ -259,9 +262,9 @@ function Gestures:init()
 end
 
 function Gestures:onClose()
-  if active_instance == self then
-    active_instance = nil
-    UIManager:unregisterUserInputHijacker(gestures_hijacker)
+  if self._user_input_hijacker then
+    UIManager:unregisterUserInputHijacker(self._user_input_hijacker)
+    self._user_input_hijacker = nil
     -- Restore the stub implementation on teardown, to avoid pinning a stale instance of ourselves
     InputContainer.isGestureAlwaysActive = InputContainer._isGestureAlwaysActive
   end
@@ -931,18 +934,14 @@ function Gestures:addToMainMenu(menu_items)
   self:addIntervals(menu_items)
 end
 
-function gestures_hijacker:handleEvent(event)
-  if event.handler ~= "onGesture" then
-    return false
-  end
-  local ges = event.args[1]
-  if not active_instance or not ges then
+function Gestures:handleHijackedGesture(ges)
+  if not ges then
     return false
   end
   local touch_locked = UIManager._input_gestures_disabled
   if not touch_locked and ges.ges == "multiswipe" then
     for win in UIManager:topdown_windows_iter() do
-      if win.widget == active_instance.ui then
+      if win.widget == self.ui then
         break
       end
       if win.widget.onMultiswipe then
@@ -953,13 +952,13 @@ function gestures_hijacker:handleEvent(event)
       end
     end
   end
-  local covered = not touch_locked and active_instance:isCoveredByOverlay()
+  local covered = not touch_locked and self:isCoveredByOverlay()
   local zone_lists = touch_locked
       and {
-        active_instance.hijacker._ordered_touch_zones,
-        active_instance.ui._ordered_touch_zones,
+        self.hijacker._ordered_touch_zones,
+        self.ui._ordered_touch_zones,
       }
-    or { active_instance.hijacker._ordered_touch_zones }
+    or { self.hijacker._ordered_touch_zones }
   for _, zones in ipairs(zone_lists) do
     for _, tz in ipairs(zones) do
       local id = tz.def.id
@@ -970,12 +969,11 @@ function gestures_hijacker:handleEvent(event)
       then
         local eligible
         if touch_locked then
-          eligible =
-            active_instance:isGestureAlwaysActive(id, ges.multiswipe_directions)
+          eligible = self:isGestureAlwaysActive(id, ges.multiswipe_directions)
         elseif id == "multiswipe" then
-          if active_instance.multiswipes_enabled then
+          if self.multiswipes_enabled then
             local action_list =
-              active_instance.gestures["multiswipe_" .. active_instance:safeMultiswipeName(
+              self.gestures["multiswipe_" .. self:safeMultiswipeName(
                 ges.multiswipe_directions
               )]
             if action_list ~= nil then
@@ -987,14 +985,13 @@ function gestures_hijacker:handleEvent(event)
               eligible = true
             end
           else
-            eligible = active_instance.multiswipes_enabled == nil
-              and not covered
+            eligible = self.multiswipes_enabled == nil and not covered
           end
         else
-          local action_list = active_instance.gestures[id]
+          local action_list = self.gestures[id]
           if
             action_list ~= nil
-            and not (ges.ges == "hold" and active_instance.ignore_hold_corners)
+            and not (ges.ges == "hold" and self.ignore_hold_corners)
           then
             if covered and not Dispatcher:hasOnlyGlobalActions(action_list) then
               return false

@@ -754,6 +754,7 @@ describe("Gestures plugin", function()
         local Notification = require("ui/widget/notification")
         local time = require("ui/time")
 
+        gestures_instance:onClose()
         local w, h = Screen:getWidth(), Screen:getHeight()
         local ui_widget = InputContainer:new({
           dimen = Geom:new({ x = 0, y = 0, w = w, h = h }),

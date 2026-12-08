@@ -213,7 +213,6 @@ function UIManager:cropping_region(widget)
 end
 
 function UIManager:init()
-  user_input_hijackers = {}
   self.event_handlers = {
     Power = function(input_event)
       Device:handlePowerEvent(input_event)
@@ -864,16 +863,14 @@ which itself will take care of propagating an event to its members.
 ]]
 function UIManager:registerUserInputHijacker(hijacker)
   assert(type(hijacker) == "table" and util.isCallable(hijacker.handleEvent))
-  if not util.arrayContains(user_input_hijackers, hijacker) then
-    table.insert(user_input_hijackers, hijacker)
-  end
+  assert(not util.arrayContains(user_input_hijackers, hijacker))
+  table.insert(user_input_hijackers, hijacker)
 end
 
 function UIManager:unregisterUserInputHijacker(hijacker)
   local idx = util.arrayContains(user_input_hijackers, hijacker)
-  if idx then
-    table.remove(user_input_hijackers, idx)
-  end
+  assert(idx)
+  table.remove(user_input_hijackers, idx)
 end
 
 function UIManager:userInput(event)
@@ -883,14 +880,14 @@ function UIManager:userInput(event)
   event:asUserInput()
 
   if self._window_stack[1] and not Device.screen_saver_mode then
-    if user_input_hijackers[1] then
-      for _, hijacker in ipairs({ unpack(user_input_hijackers) }) do
-        if
-          util.arrayContains(user_input_hijackers, hijacker)
-          and hijacker:handleEvent(event)
-        then
-          return
-        end
+    local snapshot = { unpack(user_input_hijackers) }
+    for i = #snapshot, 1, -1 do
+      local hijacker = snapshot[i]
+      if
+        util.arrayContains(user_input_hijackers, hijacker)
+        and hijacker:handleEvent(event)
+      then
+        return
       end
     end
   end

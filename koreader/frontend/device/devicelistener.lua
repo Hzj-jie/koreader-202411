@@ -9,60 +9,45 @@ local bit = require("bit")
 local gettext = require("gettext")
 local T = require("ffi/util").template
 
-local active_listeners = {}
-local key_hijacker = {
-  key_events = {},
-}
-
-function key_hijacker:handleEvent(event)
-  if event.handler == "onKeyPress" then
-    local seq = self.key_events.KeyPressShoot
-    if seq then
-      local key = event.args[1]
-      for _, oneseq in ipairs(seq) do
-        if key:match(oneseq) then
-          local active = active_listeners[#active_listeners]
-          return active and active:onScreenshot() or false
-        end
-      end
-    end
-  end
-  return false
-end
-
 local DeviceListener = EventListener:extend({})
 
 function DeviceListener:init()
-  table.insert(active_listeners, self)
+  self._hijacker = EventListener:new({
+    key_events = {},
+    onKeyPress = function(hijacker, key)
+      local seq = hijacker.key_events.KeyPressShoot
+      if seq then
+        for _, oneseq in ipairs(seq) do
+          if key:match(oneseq) then
+            return self:onScreenshot()
+          end
+        end
+      end
+    end,
+  })
   self:registerKeyEvents()
-  UIManager:registerUserInputHijacker(key_hijacker)
+  UIManager:registerUserInputHijacker(self._hijacker)
 end
 
 function DeviceListener:onClose()
-  local removed = false
-  for i = #active_listeners, 1, -1 do
-    if active_listeners[i] == self then
-      table.remove(active_listeners, i)
-      removed = true
-    end
-  end
-  if removed and #active_listeners == 0 then
-    UIManager:unregisterUserInputHijacker(key_hijacker)
+  if self._hijacker then
+    UIManager:unregisterUserInputHijacker(self._hijacker)
+    self._hijacker = nil
   end
 end
 
 function DeviceListener:registerKeyEvents()
   if Device:hasKeyboard() then
-    key_hijacker.key_events.KeyPressShoot = {
+    self._hijacker.key_events.KeyPressShoot = {
       { "Alt", "Shift", "G" }, -- same as stock Kindle firmware
     }
   elseif Device:hasScreenKB() then
     -- kindle 4 case: same as stock firmware.
-    key_hijacker.key_events.KeyPressShoot = {
+    self._hijacker.key_events.KeyPressShoot = {
       { "ScreenKB", "Menu" },
     }
   else
-    key_hijacker.key_events.KeyPressShoot = nil
+    self._hijacker.key_events.KeyPressShoot = nil
   end
 end
 

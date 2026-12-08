@@ -1569,7 +1569,7 @@ describe("UIManager spec", function()
 
   describe("user_input_hijackers", function()
     it(
-      "dispatches userInput in registration order when window stack is active and not in screensaver",
+      "dispatches userInput in LIFO registration order when window stack is active and not in screensaver",
       function()
         local Device = require("device")
         local Event = require("ui/event")
@@ -1588,6 +1588,7 @@ describe("UIManager spec", function()
             return ev.args[1] == "consume_h2"
           end,
         }
+        local registered = {}
         local win = InputContainer:extend({
           modal = true,
           dimen = Widget.dimen,
@@ -1601,95 +1602,111 @@ describe("UIManager spec", function()
 
         finally(function()
           Device.screen_saver_mode = orig_ss
-          UIManager:unregisterUserInputHijacker(h1)
-          UIManager:unregisterUserInputHijacker(h2)
+          for h in pairs(registered) do
+            UIManager:unregisterUserInputHijacker(h)
+          end
           UIManager:close(win)
         end)
 
-        -- Idempotent registration
+        assert.has_error(function()
+          UIManager:unregisterUserInputHijacker(h1)
+        end)
         UIManager:registerUserInputHijacker(h1)
-        UIManager:registerUserInputHijacker(h1)
+        registered[h1] = true
+        assert.has_error(function()
+          UIManager:registerUserInputHijacker(h1)
+        end)
         UIManager:registerUserInputHijacker(h2)
+        registered[h2] = true
 
         -- Empty window stack skips hijackers
-        UIManager:userInput(Event:new("TestEvent", "consume_h1"))
+        UIManager:userInput(Event:new("TestEvent", "consume_h2"))
         assert.are.same({}, log)
 
         UIManager:show(win)
         -- Screensaver suppresses hijackers while still delivering to window stack
         Device.screen_saver_mode = true
-        UIManager:userInput(Event:new("TestEvent", "consume_h1"))
+        UIManager:userInput(Event:new("TestEvent", "consume_h2"))
         assert.are.same({ "win:onTestEvent" }, log)
 
         log = {}
         Device.screen_saver_mode = false
-        UIManager:userInput(Event:new("TestEvent", "consume_h1"))
-        assert.are.same({ "h1:onTestEvent" }, log)
-
-        -- Pass-through from h1 reaches h2 before window stack
         UIManager:userInput(Event:new("TestEvent", "consume_h2"))
+        assert.are.same({ "h2:onTestEvent" }, log)
+
+        -- Pass-through from h2 reaches h1 before window stack
+        UIManager:userInput(Event:new("TestEvent", "consume_h1"))
         assert.are.same(
-          { "h1:onTestEvent", "h1:onTestEvent", "h2:onTestEvent" },
+          { "h2:onTestEvent", "h2:onTestEvent", "h1:onTestEvent" },
           log
         )
 
         -- Pass-through from both reaches modal window
         UIManager:userInput(Event:new("TestEvent", "pass"))
         assert.are.same({
-          "h1:onTestEvent",
-          "h1:onTestEvent",
+          "h2:onTestEvent",
           "h2:onTestEvent",
           "h1:onTestEvent",
           "h2:onTestEvent",
+          "h1:onTestEvent",
           "win:onTestEvent",
         }, log)
 
-        UIManager:unregisterUserInputHijacker(h1)
+        UIManager:unregisterUserInputHijacker(h2)
+        registered[h2] = nil
+        assert.has_error(function()
+          UIManager:unregisterUserInputHijacker(h2)
+        end)
         log = {}
-        UIManager:userInput(Event:new("TestEvent", "consume_h2"))
-        assert.are.same({ "h2:onTestEvent" }, log)
+        UIManager:userInput(Event:new("TestEvent", "consume_h1"))
+        assert.are.same({ "h1:onTestEvent" }, log)
       end
     )
 
     it(
-      "snapshots hijackers safely on mid-dispatch unregistration and clears on init",
+      "snapshots hijackers safely on mid-dispatch unregistration and preserves them on init",
       function()
         local Event = require("ui/event")
         local InputContainer = require("ui/widget/container/inputcontainer")
         local log = {}
-        local h2
-        local h1 = {
-          handleEvent = function()
-            table.insert(log, "h1")
-            UIManager:unregisterUserInputHijacker(h2)
-            return false
-          end,
-        }
-        h2 = {
+        local registered = {}
+        local h2 = {
           handleEvent = function()
             table.insert(log, "h2")
             return true
           end,
         }
+        local h1 = {
+          handleEvent = function()
+            table.insert(log, "h1")
+            if registered[h2] then
+              UIManager:unregisterUserInputHijacker(h2)
+              registered[h2] = nil
+            end
+            return false
+          end,
+        }
         local win = InputContainer:new({ modal = true, dimen = Widget.dimen })
 
         finally(function()
-          UIManager:unregisterUserInputHijacker(h1)
-          UIManager:unregisterUserInputHijacker(h2)
+          for h in pairs(registered) do
+            UIManager:unregisterUserInputHijacker(h)
+          end
           UIManager:close(win)
         end)
 
         UIManager:show(win)
-        UIManager:registerUserInputHijacker(h1)
         UIManager:registerUserInputHijacker(h2)
+        registered[h2] = true
+        UIManager:registerUserInputHijacker(h1)
+        registered[h1] = true
         UIManager:userInput(Event:new("TestEvent"))
         assert.are.same({ "h1" }, log)
 
-        UIManager:registerUserInputHijacker(h2)
         UIManager:init()
         log = {}
         UIManager:userInput(Event:new("TestEvent"))
-        assert.are.same({}, log)
+        assert.are.same({ "h1" }, log)
       end
     )
 
@@ -1716,14 +1733,18 @@ describe("UIManager spec", function()
             AnyKeyPressed = { { "X" } },
           },
         }
+        local registered = false
 
         finally(function()
-          UIManager:unregisterUserInputHijacker(hijacker)
+          if registered then
+            UIManager:unregisterUserInputHijacker(hijacker)
+          end
           UIManager:close(modal)
         end)
 
         UIManager:show(modal)
         UIManager:registerUserInputHijacker(hijacker)
+        registered = true
 
         local collected = {}
         for k, v in UIManager:keyEvents() do
@@ -1736,6 +1757,7 @@ describe("UIManager spec", function()
         assert.is_nil(collected.AnyKeyPressed)
 
         UIManager:unregisterUserInputHijacker(hijacker)
+        registered = false
         collected = {}
         for k, v in UIManager:keyEvents() do
           collected[k] = v
