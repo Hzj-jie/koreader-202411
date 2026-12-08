@@ -384,6 +384,20 @@ function ReaderHighlight:setupTouchZones()
         "hold_top_right_corner",
         "hold_bottom_left_corner",
         "hold_bottom_right_corner",
+        "readerhighlight_hold_fallback",
+      },
+      handler = function(ges)
+        return self:onHold(nil, ges, true)
+      end,
+    },
+    {
+      id = "readerhighlight_hold_fallback",
+      ges = "hold",
+      screen_zone = {
+        ratio_x = 0,
+        ratio_y = 0,
+        ratio_w = 1,
+        ratio_h = 1,
       },
       handler = function(ges)
         return self:onHold(nil, ges)
@@ -1768,7 +1782,7 @@ function ReaderHighlight:onPanelZoom(arg, ges)
   return false
 end
 
-function ReaderHighlight:onHold(arg, ges)
+function ReaderHighlight:onHold(arg, ges, strict_content)
   if self.ui.paging and self.panel_zoom_enabled then
     local res = self:onPanelZoom(arg, ges)
     if res or not self.panel_zoom_fallback_to_text_selection then
@@ -1776,22 +1790,22 @@ function ReaderHighlight:onHold(arg, ges)
     end
   end
 
-  self:clear() -- clear previous highlight (delayed clear may not have done it yet)
-  self.hold_pos = self.ui.view:screenToPageTransform(ges.pos)
-  logger.dbg("hold position in page", self.hold_pos)
-  if not self.hold_pos then
+  if not strict_content or self.hold_pos or self.clear_id then
+    self:clear() -- clear previous highlight (delayed clear may not have done it yet)
+  end
+  local hold_pos = self.ui.view:screenToPageTransform(ges.pos)
+  logger.dbg("hold position in page", hold_pos)
+  if not hold_pos then
     logger.dbg("not inside page area")
     return false
   end
-
-  self.allow_hold_pan_corner_scroll = false -- reset this, don't allow that yet
 
   -- check if we were holding on an image
   -- we provide want_frames=true, so we get a list of images for
   -- animated GIFs (supported by ImageViewer)
   -- We provide accept_cre_scalable_image=true to get, if the image is a SVG image,
   -- a function that ImageViewer can use to get a perfect bb at any scale factor.
-  local image = self.ui.document:getImageFromPosition(self.hold_pos, true, true)
+  local image = self.ui.document:getImageFromPosition(hold_pos, true, true)
   if image then
     logger.dbg("hold on image")
     local ImageViewer = require("ui/widget/imageviewer")
@@ -1811,9 +1825,34 @@ function ReaderHighlight:onHold(arg, ges)
   if self.ui.view.highlight.disabled then
     return false
   end -- Long-press action "Do nothing" checked
-  local ok, word =
-    pcall(self.ui.document.getWordFromPosition, self.ui.document, self.hold_pos)
+  local ok, word = pcall(
+    self.ui.document.getWordFromPosition,
+    self.ui.document,
+    hold_pos,
+    strict_content
+  )
+  if strict_content then
+    local boxes = ok and word and (word.sboxes or (word.sbox and { word.sbox }))
+    local hit = false
+    if boxes then
+      for _, box in ipairs(boxes) do
+        if inside_box(hold_pos, box) then
+          hit = true
+          break
+        end
+      end
+    end
+    if not hit then
+      return false
+    end
+  end
+
+  self.hold_pos = hold_pos
+  self.allow_hold_pan_corner_scroll = false -- reset this, don't allow that yet
   if ok and word then
+    if strict_content and self.ui.rolling and word.pos0 and word.pos1 then
+      self.ui.document:getTextFromXPointers(word.pos0, word.pos1, true)
+    end
     logger.dbg("selected word:", word)
     -- Convert "word selection" table to "text selection" table because we
     -- use text selections throughout readerhighlight in order to allow the
