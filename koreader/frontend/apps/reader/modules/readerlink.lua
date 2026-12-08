@@ -77,7 +77,8 @@ function ReaderLink:init()
       {
         id = "tap_link",
         ges = "tap",
-        -- Tap on links has priority over existing highlights, corners, footer, menus, and page turns
+        -- Tap on links has priority over everything (it can
+        -- be disabled with "Tap to follow links" menu item)
         priority = 60,
         screen_zone = {
           ratio_x = 0,

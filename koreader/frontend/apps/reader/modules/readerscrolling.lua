@@ -260,6 +260,7 @@ function ReaderScrolling:setupTouchZones()
     {
       id = "inertial_scrolling_touch",
       ges = "touch",
+      priority = 0,
       screen_zone = {
         ratio_x = 0,
         ratio_y = 0,

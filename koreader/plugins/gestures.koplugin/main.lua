@@ -1057,7 +1057,7 @@ end
 function Gestures:setupGesture(ges)
   local ges_type
   local zone
-  local priority
+  local priority = 0
   local direction
 
   local zone_fullscreen = {
@@ -1330,6 +1330,7 @@ function Gestures:registerGesture(ges, ges_type, zone, priority, direction)
     {
       id = ges,
       ges = ges_type,
+      priority = priority,
       screen_zone = zone,
       direction = direction,
       handler = function(gest)
@@ -1343,7 +1344,6 @@ function Gestures:registerGesture(ges, ges_type, zone, priority, direction)
 
         return self:gestureAction(ges, gest)
       end,
-      priority = priority,
     },
   })
 end

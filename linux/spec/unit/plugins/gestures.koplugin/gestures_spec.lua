@@ -595,14 +595,26 @@ describe("Gestures plugin", function()
           tap_top_left_corner = { action = true },
         }
 
-        -- Find tap_top_left_corner zone
-        local tap_zone
+        local zones_by_id = {}
         for _, z in ipairs(mock_ui.registered_zones) do
-          if z.id == "tap_top_left_corner" then
-            tap_zone = z
-            break
-          end
+          zones_by_id[z.id] = z
         end
+
+        assert.are.same(40, zones_by_id.tap_top_left_corner.priority)
+        assert.are.same(10, zones_by_id.double_tap_top_left_corner.priority)
+        assert.are.same(0, zones_by_id.double_tap_left_side.priority)
+        assert.are.same(0, zones_by_id.hold_top_left_corner.priority)
+        assert.are.same(
+          5,
+          zones_by_id.one_finger_swipe_left_edge_down_pan.priority
+        )
+        assert.are.same(
+          5,
+          zones_by_id.one_finger_swipe_left_edge_down_pan_release.priority
+        )
+
+        -- Find tap_top_left_corner zone
+        local tap_zone = zones_by_id.tap_top_left_corner
         assert.is_not_nil(tap_zone)
         assert.is_function(tap_zone.handler)
 
@@ -617,8 +629,13 @@ describe("Gestures plugin", function()
       "gives reader footer and highlight hold priority over hold corners regardless of registration order and falls through on empty space",
       function()
         local Geom = require("ui/geometry")
+        local ReaderConfig = require("apps/reader/modules/readerconfig")
         local ReaderFooter = require("apps/reader/modules/readerfooter")
         local ReaderHighlight = require("apps/reader/modules/readerhighlight")
+        local ReaderLink = require("apps/reader/modules/readerlink")
+        local ReaderMenu = require("apps/reader/modules/readermenu")
+        local ReaderPaging = require("apps/reader/modules/readerpaging")
+        local ReaderRolling = require("apps/reader/modules/readerrolling")
 
         local orig_fm = require("apps/filemanager/filemanager").instance
         local active_gestures
@@ -647,6 +664,11 @@ describe("Gestures plugin", function()
             dimen = Geom:new({ x = 0, y = 0, w = w, h = h }),
             menu = { registerToMainMenu = function() end },
             document = { configurable = {} },
+            view = {
+              getForwardTapZone = function()
+                return { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 }
+              end,
+            },
           })
           local hold_result = false
           local fallback_result = false
@@ -677,6 +699,30 @@ describe("Gestures plugin", function()
               return footer_result
             end,
           }
+          local link_mock = {
+            ui = ui,
+            document = { file = "" },
+            registerKeyEvents = function() end,
+            onTap = function() end,
+            onSwipe = function() end,
+          }
+          local menu_mock = {
+            ui = ui,
+            onTapShowMenu = function() end,
+            onSwipeShowMenu = function() end,
+          }
+          local config_mock = {
+            ui = ui,
+            onTapShowConfigMenu = function() end,
+            onSwipeShowConfigMenu = function() end,
+          }
+          local paging_mock = {
+            ui = ui,
+            onGotoViewRel = function() end,
+            onSwipe = function() end,
+            onPan = function() end,
+            onPanRelease = function() end,
+          }
 
           if gestures_first then
             active_gestures = GesturesClass:new({
@@ -685,9 +731,19 @@ describe("Gestures plugin", function()
             })
             ReaderHighlight.setupTouchZones(highlight_mock)
             ReaderFooter.setupTouchZones(footer_mock)
+            ReaderLink.init(link_mock)
+            ReaderMenu.initGesListener(menu_mock)
+            ReaderConfig.initGesListener(config_mock)
+            ReaderPaging.setupTouchZones(paging_mock)
+            ReaderRolling.setupTouchZones(paging_mock)
           else
             ReaderHighlight.setupTouchZones(highlight_mock)
             ReaderFooter.setupTouchZones(footer_mock)
+            ReaderLink.init(link_mock)
+            ReaderMenu.initGesListener(menu_mock)
+            ReaderConfig.initGesListener(config_mock)
+            ReaderPaging.setupTouchZones(paging_mock)
+            ReaderRolling.setupTouchZones(paging_mock)
             active_gestures = GesturesClass:new({
               ui = ui,
               path = "plugins/gestures.koplugin",
@@ -719,16 +775,45 @@ describe("Gestures plugin", function()
           assert.are.same(50, ui._zones.readerhighlight_tap.def.priority)
           assert.are.same(40, ui._zones.tap_top_left_corner.def.priority)
           assert.are.same(30, ui._zones.readerfooter_tap.def.priority)
+          assert.are.same(30, ui._zones.swipe_link.def.priority)
+          assert.are.same(20, ui._zones.readermenu_ext_swipe.def.priority)
+          assert.are.same(20, ui._zones.readerconfigmenu_ext_swipe.def.priority)
+          assert.are.same(0, ui._zones.paging_swipe.def.priority)
+          assert.are.same(0, ui._zones.rolling_swipe.def.priority)
+          assert.are.same(0, ui._zones.tap_forward.def.priority)
+          assert.are.same(-10, ui._zones.tap_backward.def.priority)
+          assert.are.same(
+            5,
+            ui._zones.one_finger_swipe_left_edge_down_pan.def.priority
+          )
+          assert.are.same(
+            5,
+            ui._zones.one_finger_swipe_left_edge_down_pan_release.def.priority
+          )
           assert.is_true(
             order_idx.readerhighlight_tap < order_idx.tap_top_left_corner
               and order_idx.tap_top_left_corner < order_idx.readerfooter_tap
           )
           assert.is_true(
+            order_idx.readermenu_tap < order_idx.tap_forward
+              and order_idx.tap_forward < order_idx.tap_backward
+          )
+          assert.is_true(
             order_idx.readerfooter_hold < order_idx.readerhighlight_hold
+          )
+          assert.is_true(
+            order_idx.swipe_link < order_idx.readermenu_ext_swipe
+              and order_idx.readermenu_ext_swipe < order_idx.paging_swipe
+              and order_idx.readermenu_ext_swipe < order_idx.rolling_swipe
+          )
+          assert.is_true(
+            order_idx.one_finger_swipe_left_edge_down_pan < order_idx.paging_pan
+              and order_idx.one_finger_swipe_left_edge_down_pan
+                < order_idx.rolling_pan
           )
           for _, corner_id in ipairs(hold_corner_ids) do
             assert.is_number(order_idx[corner_id])
-            assert.is_nil(ui._zones[corner_id].def.priority)
+            assert.are.same(0, ui._zones[corner_id].def.priority)
             assert.is_true(
               order_idx.readerhighlight_hold < order_idx[corner_id]
             )
@@ -1001,6 +1086,14 @@ describe("Gestures plugin", function()
           assert.are.equal(0, #executed)
           assert.is_nil(readerui.highlight.hold_pos)
           assert.is_true(#UIManager._window_stack >= 2)
+          UIManager:close(UIManager:getTopmostVisibleWidget())
+
+          -- Forward tap advances EPUB page and backward tap turns back
+          readerui.rolling:onGotoPage(5)
+          assert.is_true(readerui:handleEvent(gestureEvent("tap", 500, 400)))
+          assert.are.equal(6, readerui.rolling.current_page)
+          assert.is_true(readerui:handleEvent(gestureEvent("tap", 100, 400)))
+          assert.are.equal(5, readerui.rolling.current_page)
         end
       )
 
@@ -1047,6 +1140,13 @@ describe("Gestures plugin", function()
           assert.are.equal("PAGE", readerui.highlight.selected_text.text)
           readerui.highlight:clear()
           assert.is_nil(readerui.highlight.hold_pos)
+
+          -- Forward tap advances PDF page and backward tap turns back
+          assert.are.equal(2, readerui.paging.current_page)
+          assert.is_true(readerui:handleEvent(gestureEvent("tap", 500, 400)))
+          assert.are.equal(3, readerui.paging.current_page)
+          assert.is_true(readerui:handleEvent(gestureEvent("tap", 100, 400)))
+          assert.are.equal(2, readerui.paging.current_page)
 
           -- Scanned OCR PDF (2col.pdf p1: word.word == nil, non-nil OCR sbox far from corners)
           teardownReaderUI(readerui, pdf_copy, "pdf")
@@ -1126,9 +1226,9 @@ describe("Gestures plugin", function()
         assert.is_true(zone_ids.tap_top_left_corner)
         assert.are.same(40, zones_by_id.tap_top_left_corner.priority)
         assert.is_true(zone_ids.hold_top_left_corner)
-        assert.is_nil(zones_by_id.hold_top_left_corner.priority)
+        assert.are.same(0, zones_by_id.hold_top_left_corner.priority)
         assert.is_true(zone_ids.double_tap_left_side)
-        assert.is_nil(zones_by_id.double_tap_left_side.priority)
+        assert.are.same(0, zones_by_id.double_tap_left_side.priority)
         assert.are.same(10, zones_by_id.double_tap_top_left_corner.priority)
         assert.is_true(zone_ids.one_finger_swipe_left_edge_down_pan)
         assert.are.same(
@@ -1173,7 +1273,8 @@ describe("Gestures plugin", function()
           10,
           gestures_instance.hijacker._zones.long_diagonal_swipe.def.priority
         )
-        assert.is_nil(
+        assert.are.same(
+          0,
           gestures_instance.hijacker._zones.short_diagonal_swipe.def.priority
         )
         assert.is_true(
@@ -1190,7 +1291,8 @@ describe("Gestures plugin", function()
             10,
             gestures_instance.hijacker._zones[corner].def.priority
           )
-          assert.is_nil(
+          assert.are.same(
+            0,
             gestures_instance.hijacker._zones.two_finger_tap_diagonal.def.priority
           )
           assert.is_true(

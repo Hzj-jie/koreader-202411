@@ -336,7 +336,7 @@ function ReaderHighlight:setupTouchZones()
     {
       id = "readerhighlight_tap",
       ges = "tap",
-      -- Tap on existing highlights has priority over corners, footer, menus, and page turns (below links)
+      -- Tap on existing highlights has priority over everything except links
       priority = 50,
       screen_zone = {
         ratio_x = 0,
@@ -380,6 +380,7 @@ function ReaderHighlight:setupTouchZones()
     {
       id = "readerhighlight_hold_release",
       ges = "hold_release",
+      priority = 0,
       screen_zone = {
         ratio_x = 0,
         ratio_y = 0,
@@ -401,6 +402,7 @@ function ReaderHighlight:setupTouchZones()
         ratio_w = 1,
         ratio_h = 1,
       },
+      priority = 0,
       handler = function(ges)
         return self:onHoldPan(nil, ges)
       end,

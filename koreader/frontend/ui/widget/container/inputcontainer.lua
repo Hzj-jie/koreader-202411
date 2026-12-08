@@ -56,15 +56,26 @@ function InputContainer:_init()
   if not self.ges_events then
     self.ges_events = {}
   end
-  self._touch_zone_seq = 0
   self._zones = {}
   self._ordered_touch_zones = {}
+end
+
+local function rebuildOrderedTouchZones(zones)
+  local ordered = {}
+  for _, tzone in pairs(zones) do
+    table.insert(ordered, tzone)
+  end
+  table.sort(ordered, function(a, b)
+    return a.priority > b.priority
+      or (a.priority == b.priority and a.def.id < b.def.id)
+  end)
+  return ordered
 end
 
 --[[--
 
 Register touch zones into this InputContainer, ordered by descending numeric
-`priority` (optional, default `0`) and registration sequence for ties.
+`priority` (required on every zone) and `id` for ties.
 
 See gesturedetector for a list of supported gestures.
 
@@ -93,6 +104,7 @@ test_widget:registerTouchZones({
     {
         id = "foo_swipe",
         ges = "swipe",
+        priority = 0,
         -- This binds the handler to bottom half of the screen
         screen_zone = {
             ratio_x = 0, ratio_y = 0.5, ratio_w = 1, ratio_h = 0.5,
@@ -106,33 +118,14 @@ test_widget:registerTouchZones({
 require("ui/uimanager"):show(test_widget)
 
 ]]
-local function rebuildOrderedTouchZones(zones)
-  local ordered = {}
-  for _, tzone in pairs(zones) do
-    table.insert(ordered, tzone)
-  end
-  table.sort(ordered, function(a, b)
-    return a.priority > b.priority
-      or (a.priority == b.priority and a._seq < b._seq)
-  end)
-  return ordered
-end
-
 function InputContainer:registerTouchZones(zones)
   local screen_width, screen_height = Screen:getWidth(), Screen:getHeight()
   for _, zone in ipairs(zones) do
-    assert(zone.priority == nil or type(zone.priority) == "number")
-    -- Preserve registration sequence when re-registering an existing zone id.
-    local seq = self._zones[zone.id] and self._zones[zone.id]._seq
-    if not seq then
-      self._touch_zone_seq = self._touch_zone_seq + 1
-      seq = self._touch_zone_seq
-    end
+    assert(type(zone.priority) == "number")
     self._zones[zone.id] = {
       def = zone,
       handler = zone.handler,
-      priority = zone.priority or 0,
-      _seq = seq,
+      priority = zone.priority,
       gs_range = GestureRange:new({
         ges = zone.ges,
         rate = zone.rate,

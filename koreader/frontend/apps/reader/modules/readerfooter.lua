@@ -864,7 +864,8 @@ function ReaderFooter:setupTouchZones()
     {
       id = "readerfooter_tap",
       ges = "tap",
-      -- Lower priority than existing highlights or links; higher than menus and page turns
+      -- (Low priority: tap on existing highlights
+      -- or links has priority)
       priority = 30,
       screen_zone = footer_screen_zone,
       handler = function(ges)
@@ -874,7 +875,7 @@ function ReaderFooter:setupTouchZones()
     {
       id = "readerfooter_hold",
       ges = "hold",
-      -- Higher priority than readerhighlight_hold; falls through if held outside visible footer
+      -- (High priority: it's a fallthrough if we held outside the footer)
       priority = 20,
       screen_zone = footer_screen_zone,
       handler = function(ges)

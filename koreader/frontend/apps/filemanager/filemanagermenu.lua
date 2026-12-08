@@ -87,6 +87,7 @@ function FileManagerMenu:initGesListener()
     {
       id = "filemanager_tap",
       ges = "tap",
+      priority = 0,
       screen_zone = {
         ratio_x = DTAP_ZONE_MENU.x,
         ratio_y = DTAP_ZONE_MENU.y,
@@ -114,6 +115,7 @@ function FileManagerMenu:initGesListener()
     {
       id = "filemanager_swipe",
       ges = "swipe",
+      priority = 0,
       screen_zone = {
         ratio_x = DTAP_ZONE_MENU.x,
         ratio_y = DTAP_ZONE_MENU.y,

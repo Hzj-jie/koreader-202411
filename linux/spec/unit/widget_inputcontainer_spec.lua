@@ -14,6 +14,7 @@ describe("InputContainer widget", function()
       {
         id = "foo",
         ges = "swipe",
+        priority = 1,
         screen_zone = {
           ratio_x = 0,
           ratio_y = 0,
@@ -25,6 +26,7 @@ describe("InputContainer widget", function()
       {
         id = "bar",
         ges = "tap",
+        priority = 0,
         screen_zone = {
           ratio_x = 0,
           ratio_y = 0.1,
@@ -57,15 +59,55 @@ describe("InputContainer widget", function()
   end)
 
   it(
-    "should order touch zones by numeric priority with registration order tie-breaker",
+    "should order touch zones by descending priority and id and require numeric priority",
     function()
       local ic = InputContainer:new({})
       local screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 }
       local noop = function() end
+      assert.has_error(function()
+        ic:registerTouchZones({
+          {
+            id = "missing_priority",
+            ges = "tap",
+            screen_zone = screen_zone,
+            handler = noop,
+          },
+        })
+      end)
+      assert.has_error(function()
+        ic:registerTouchZones({
+          {
+            id = "string_priority",
+            ges = "tap",
+            priority = "10",
+            screen_zone = screen_zone,
+            handler = noop,
+          },
+        })
+      end)
+
       ic:registerTouchZones({
-        { id = "foo", ges = "tap", screen_zone = screen_zone, handler = noop },
+        {
+          id = "foo",
+          ges = "tap",
+          priority = 0,
+          screen_zone = screen_zone,
+          handler = noop,
+        },
         {
           id = "bar",
+          ges = "tap",
+          priority = 0,
+          screen_zone = {
+            ratio_x = 0,
+            ratio_y = 0,
+            ratio_w = 0.5,
+            ratio_h = 1,
+          },
+          handler = noop,
+        },
+        {
+          id = "qux",
           ges = "tap",
           priority = -5,
           screen_zone = screen_zone,
@@ -75,153 +117,124 @@ describe("InputContainer widget", function()
           id = "baz",
           ges = "tap",
           priority = 10,
-          screen_zone = screen_zone,
-          handler = noop,
-        },
-        {
-          id = "qux",
-          ges = "tap",
-          priority = 10,
-          screen_zone = screen_zone,
-          handler = noop,
-        },
-        {
-          id = "zero",
-          ges = "tap",
-          priority = 0,
-          screen_zone = screen_zone,
+          screen_zone = {
+            ratio_x = 0,
+            ratio_y = 0,
+            ratio_w = 0.5,
+            ratio_h = 1,
+          },
           handler = noop,
         },
       })
       assert.is.same("baz", ic._ordered_touch_zones[1].def.id)
-      assert.is.same("qux", ic._ordered_touch_zones[2].def.id)
+      assert.is.same("bar", ic._ordered_touch_zones[2].def.id)
       assert.is.same("foo", ic._ordered_touch_zones[3].def.id)
-      assert.is.same("zero", ic._ordered_touch_zones[4].def.id)
-      assert.is.same("bar", ic._ordered_touch_zones[5].def.id)
+      assert.is.same("qux", ic._ordered_touch_zones[4].def.id)
 
-      -- Re-registering an existing id updates priority while preserving its original _seq tie-breaker
+      -- Re-registering an existing zone id updates its priority and ordering
       ic:registerTouchZones({
         {
           id = "foo",
           ges = "tap",
-          priority = 10,
-          screen_zone = screen_zone,
-          handler = noop,
-        },
-        {
-          id = "baz",
-          ges = "tap",
-          priority = -10,
+          priority = 20,
           screen_zone = screen_zone,
           handler = noop,
         },
       })
       assert.is.same("foo", ic._ordered_touch_zones[1].def.id)
-      assert.is.same("qux", ic._ordered_touch_zones[2].def.id)
-      assert.is.same("zero", ic._ordered_touch_zones[3].def.id)
-      assert.is.same("bar", ic._ordered_touch_zones[4].def.id)
-      assert.is.same("baz", ic._ordered_touch_zones[5].def.id)
-
-      assert.has_error(function()
-        ic:registerTouchZones({
-          {
-            id = "invalid",
-            ges = "tap",
-            priority = "high",
-            screen_zone = screen_zone,
-            handler = noop,
-          },
-        })
-      end)
+      assert.is.same("baz", ic._ordered_touch_zones[2].def.id)
+      assert.is.same("bar", ic._ordered_touch_zones[3].def.id)
+      assert.is.same("qux", ic._ordered_touch_zones[4].def.id)
     end
   )
 
-  it(
-    "should order reader tap and hold touch zones across priorities",
-    function()
-      local ic = InputContainer:new({})
-      local screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 }
-      local noop = function() end
-      ic:registerTouchZones({
-        {
-          id = "readerfooter_tap",
-          ges = "tap",
-          priority = 30,
-          screen_zone = screen_zone,
-          handler = noop,
-        },
-        {
-          id = "readerfooter_hold",
-          ges = "hold",
-          priority = 20,
-          screen_zone = screen_zone,
-          handler = noop,
-        },
-        {
-          id = "readerhighlight_tap",
-          ges = "tap",
-          priority = 50,
-          screen_zone = screen_zone,
-          handler = noop,
-        },
-        {
-          id = "readerhighlight_hold",
-          ges = "hold",
-          priority = 10,
-          screen_zone = screen_zone,
-          handler = noop,
-        },
-        {
-          id = "readerhighlight_hold_release",
-          ges = "hold_release",
-          screen_zone = screen_zone,
-          handler = noop,
-        },
-        {
-          id = "readerhighlight_hold_pan",
-          ges = "hold_pan",
-          rate = 2.0,
-          screen_zone = screen_zone,
-          handler = noop,
-        },
-        {
-          id = "tap_forward",
-          ges = "tap",
-          screen_zone = screen_zone,
-          handler = noop,
-        },
-        {
-          id = "tap_backward",
-          ges = "tap",
-          screen_zone = screen_zone,
-          handler = noop,
-        },
-        {
-          id = "readermenu_tap",
-          ges = "tap",
-          priority = 10,
-          screen_zone = screen_zone,
-          handler = noop,
-        },
-      })
+  it("should order touch zones by priority across modules", function()
+    local ic = InputContainer:new({})
+    local screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 }
+    local noop = function() end
+    ic:registerTouchZones({
+      {
+        id = "readerfooter_tap",
+        ges = "tap",
+        priority = 30,
+        screen_zone = screen_zone,
+        handler = noop,
+      },
+      {
+        id = "readerfooter_hold",
+        ges = "hold",
+        priority = 20,
+        screen_zone = screen_zone,
+        handler = noop,
+      },
+      {
+        id = "readerhighlight_tap",
+        ges = "tap",
+        priority = 50,
+        screen_zone = screen_zone,
+        handler = noop,
+      },
+      {
+        id = "readerhighlight_hold",
+        ges = "hold",
+        priority = 10,
+        screen_zone = screen_zone,
+        handler = noop,
+      },
+      {
+        id = "readerhighlight_hold_release",
+        ges = "hold_release",
+        priority = 0,
+        screen_zone = screen_zone,
+        handler = noop,
+      },
+      {
+        id = "readerhighlight_hold_pan",
+        ges = "hold_pan",
+        priority = 0,
+        rate = 2.0,
+        screen_zone = screen_zone,
+        handler = noop,
+      },
+      {
+        id = "tap_forward",
+        ges = "tap",
+        priority = 0,
+        screen_zone = screen_zone,
+        handler = noop,
+      },
+      {
+        id = "tap_backward",
+        ges = "tap",
+        priority = -10,
+        screen_zone = screen_zone,
+        handler = noop,
+      },
+      {
+        id = "readermenu_tap",
+        ges = "tap",
+        priority = 10,
+        screen_zone = screen_zone,
+        handler = noop,
+      },
+    })
 
-      assert.is.same("readerhighlight_tap", ic._ordered_touch_zones[1].def.id)
-      assert.is.same("readerfooter_tap", ic._ordered_touch_zones[2].def.id)
-      assert.is.same("readerfooter_hold", ic._ordered_touch_zones[3].def.id)
-      assert.is.same("readerhighlight_hold", ic._ordered_touch_zones[4].def.id)
-      assert.is.same("readermenu_tap", ic._ordered_touch_zones[5].def.id)
-      assert.is.same(
-        "readerhighlight_hold_release",
-        ic._ordered_touch_zones[6].def.id
-      )
-      assert.is.same(
-        "readerhighlight_hold_pan",
-        ic._ordered_touch_zones[7].def.id
-      )
-      assert.is.same("tap_forward", ic._ordered_touch_zones[8].def.id)
-      assert.is.same("tap_backward", ic._ordered_touch_zones[9].def.id)
-    end
-  )
+    assert.is.same("readerhighlight_tap", ic._ordered_touch_zones[1].def.id)
+    assert.is.same("readerfooter_tap", ic._ordered_touch_zones[2].def.id)
+    assert.is.same("readerfooter_hold", ic._ordered_touch_zones[3].def.id)
+    assert.is.same("readerhighlight_hold", ic._ordered_touch_zones[4].def.id)
+    assert.is.same("readermenu_tap", ic._ordered_touch_zones[5].def.id)
+    assert.is.same(
+      "readerhighlight_hold_pan",
+      ic._ordered_touch_zones[6].def.id
+    )
+    assert.is.same(
+      "readerhighlight_hold_release",
+      ic._ordered_touch_zones[7].def.id
+    )
+    assert.is.same("tap_forward", ic._ordered_touch_zones[8].def.id)
+    assert.is.same("tap_backward", ic._ordered_touch_zones[9].def.id)
+  end)
 
   it("should unregister touch zones and clean up memory", function()
     local ic = InputContainer:new({})
@@ -229,18 +242,21 @@ describe("InputContainer widget", function()
       {
         id = "foo",
         ges = "tap",
+        priority = 10,
         screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 },
         handler = function() end,
       },
       {
         id = "bar",
         ges = "tap",
+        priority = 0,
         screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 0.5, ratio_h = 1 },
         handler = function() end,
       },
     }
     ic:registerTouchZones(zones)
     assert.is.same(#ic._ordered_touch_zones, 2)
+    assert.is.same("foo", ic._ordered_touch_zones[1].def.id)
     assert.is_not_nil(ic._zones["foo"])
     assert.is_not_nil(ic._zones["bar"])
 
