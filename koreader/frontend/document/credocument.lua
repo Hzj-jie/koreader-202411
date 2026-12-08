@@ -718,6 +718,7 @@ function CreDocument:getWordFromPosition(pos, do_not_draw_selection)
       end
       wordbox.sbox = Geom.boundingBox(word_boxes)
       if wordbox.sbox then
+        wordbox.sboxes = word_boxes
         box_found = true
       end
     end

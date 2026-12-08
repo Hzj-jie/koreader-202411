@@ -1948,6 +1948,7 @@ describe("Readerhighlight module", function()
           UIManager:_checkTasks()
         end
 
+        readerui.rolling:onGotoPage(10)
         highlight:onHold(nil, { pos = Geom:new({ x = 400, y = 110 }) })
         highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 170 }) })
         highlight:onHoldRelease()
