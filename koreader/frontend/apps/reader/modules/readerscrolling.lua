@@ -282,22 +282,12 @@ function ReaderScrolling:setupTouchZones()
     {
       id = "inertial_scrolling_tap",
       ges = "tap",
+      priority = 80,
       screen_zone = {
         ratio_x = 0,
         ratio_y = 0,
         ratio_w = 1,
         ratio_h = 1,
-      },
-      overrides = {
-        "tap_forward",
-        "tap_backward",
-        "readermenu_tap",
-        "readermenu_ext_tap",
-        "readerconfigmenu_tap",
-        "readerconfigmenu_ext_tap",
-        "readerfooter_tap",
-        "readerhighlight_tap",
-        "tap_link",
       },
       handler = function()
         -- Ignore tap if cancelled by its initial touch

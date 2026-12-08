@@ -322,19 +322,12 @@ function ReaderHighlight:setupTouchZones()
     {
       id = "readerhighlight_tap_select_mode",
       ges = "tap",
+      priority = 70,
       screen_zone = {
         ratio_x = DTAP_ZONE_TOP_LEFT.x,
         ratio_y = DTAP_ZONE_TOP_LEFT.y,
         ratio_w = DTAP_ZONE_TOP_LEFT.w,
         ratio_h = DTAP_ZONE_TOP_LEFT.h,
-      },
-      overrides = {
-        "readerhighlight_tap",
-        "tap_top_left_corner",
-        "readermenu_ext_tap",
-        "readermenu_tap",
-        "tap_forward",
-        "tap_backward",
       },
       handler = function(_ges)
         return self:onTapSelectModeIcon()
@@ -343,27 +336,13 @@ function ReaderHighlight:setupTouchZones()
     {
       id = "readerhighlight_tap",
       ges = "tap",
+      -- Tap on existing highlights has priority over corners, footer, menus, and page turns (below links)
+      priority = 50,
       screen_zone = {
         ratio_x = 0,
         ratio_y = 0,
         ratio_w = 1,
         ratio_h = 1,
-      },
-      overrides = {
-        -- Tap on existing highlights have priority over
-        -- everything but tap on links (as links can be
-        -- part of some highlighted text)
-        "tap_top_left_corner",
-        "tap_top_right_corner",
-        "tap_left_bottom_corner",
-        "tap_right_bottom_corner",
-        "readerfooter_tap",
-        "readerconfigmenu_ext_tap",
-        "readerconfigmenu_tap",
-        "readermenu_ext_tap",
-        "readermenu_tap",
-        "tap_forward",
-        "tap_backward",
       },
       handler = function(ges)
         return self:onTap(nil, ges)
@@ -372,18 +351,13 @@ function ReaderHighlight:setupTouchZones()
     {
       id = "readerhighlight_hold",
       ges = "hold",
+      -- Hold on visible content (panel, image, word) has priority over corner hold gestures
+      priority = 10,
       screen_zone = {
         ratio_x = 0,
         ratio_y = 0,
         ratio_w = 1,
         ratio_h = 1,
-      },
-      overrides = {
-        -- Hold on visible content (panel, image, word) has priority over corner hold gestures
-        "hold_top_left_corner",
-        "hold_top_right_corner",
-        "hold_bottom_left_corner",
-        "hold_bottom_right_corner",
       },
       handler = function(ges)
         return self:onHold(nil, ges)

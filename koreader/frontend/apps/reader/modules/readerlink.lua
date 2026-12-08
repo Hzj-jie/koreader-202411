@@ -77,27 +77,13 @@ function ReaderLink:init()
       {
         id = "tap_link",
         ges = "tap",
+        -- Tap on links has priority over existing highlights, corners, footer, menus, and page turns
+        priority = 60,
         screen_zone = {
           ratio_x = 0,
           ratio_y = 0,
           ratio_w = 1,
           ratio_h = 1,
-        },
-        overrides = {
-          -- Tap on links have priority over everything (it can
-          -- be disabled with "Tap to follow links" menu item)
-          "readerhighlight_tap",
-          "tap_top_left_corner",
-          "tap_top_right_corner",
-          "tap_left_bottom_corner",
-          "tap_right_bottom_corner",
-          "readerfooter_tap",
-          "readerconfigmenu_ext_tap",
-          "readerconfigmenu_tap",
-          "readermenu_ext_tap",
-          "readermenu_tap",
-          "tap_forward",
-          "tap_backward",
         },
         handler = function(ges)
           return self:onTap(nil, ges)
@@ -106,15 +92,12 @@ function ReaderLink:init()
       {
         id = "swipe_link",
         ges = "swipe",
+        priority = 30,
         screen_zone = {
           ratio_x = 0,
           ratio_y = 0,
           ratio_w = 1,
           ratio_h = 1,
-        },
-        overrides = {
-          "paging_swipe",
-          "rolling_swipe",
         },
         handler = function(ges)
           return self:onSwipe(nil, ges)

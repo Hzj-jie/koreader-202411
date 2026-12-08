@@ -703,16 +703,21 @@ describe("Gestures plugin", function()
           end
           assert.is_number(order_idx.readerfooter_hold)
           assert.is_number(order_idx.readerhighlight_hold)
+          assert.are.same(20, ui._zones.readerfooter_hold.def.priority)
+          assert.are.same(10, ui._zones.readerhighlight_hold.def.priority)
+          assert.are.same(50, ui._zones.readerhighlight_tap.def.priority)
+          assert.are.same(40, ui._zones.tap_top_left_corner.def.priority)
+          assert.are.same(30, ui._zones.readerfooter_tap.def.priority)
+          assert.is_true(
+            order_idx.readerhighlight_tap < order_idx.tap_top_left_corner
+              and order_idx.tap_top_left_corner < order_idx.readerfooter_tap
+          )
           assert.is_true(
             order_idx.readerfooter_hold < order_idx.readerhighlight_hold
           )
-          assert.are.same(
-            hold_corner_ids,
-            ui._zones.readerhighlight_hold.def.overrides
-          )
           for _, corner_id in ipairs(hold_corner_ids) do
             assert.is_number(order_idx[corner_id])
-            assert.is_nil(ui._zones[corner_id].def.overrides)
+            assert.is_nil(ui._zones[corner_id].def.priority)
             assert.is_true(
               order_idx.readerhighlight_hold < order_idx[corner_id]
             )
@@ -808,16 +813,30 @@ describe("Gestures plugin", function()
       function()
         local gettext = require("gettext")
         local zone_ids = {}
+        local zones_by_id = {}
         for _, z in ipairs(mock_ui.registered_zones) do
           zone_ids[z.id] = true
+          zones_by_id[z.id] = z
         end
 
         -- Edge _pan / _pan_release suppression zones stay on self.ui, while swipe/two-finger/multiswipe/spread/pinch/rotate move to hijacker
         assert.is_true(zone_ids.tap_top_left_corner)
+        assert.are.same(40, zones_by_id.tap_top_left_corner.priority)
         assert.is_true(zone_ids.hold_top_left_corner)
+        assert.is_nil(zones_by_id.hold_top_left_corner.priority)
         assert.is_true(zone_ids.double_tap_left_side)
+        assert.is_nil(zones_by_id.double_tap_left_side.priority)
+        assert.are.same(10, zones_by_id.double_tap_top_left_corner.priority)
         assert.is_true(zone_ids.one_finger_swipe_left_edge_down_pan)
+        assert.are.same(
+          5,
+          zones_by_id.one_finger_swipe_left_edge_down_pan.priority
+        )
         assert.is_true(zone_ids.one_finger_swipe_left_edge_down_pan_release)
+        assert.are.same(
+          5,
+          zones_by_id.one_finger_swipe_left_edge_down_pan_release.priority
+        )
         assert.is_nil(zone_ids.one_finger_swipe_left_edge_down)
         assert.is_nil(zone_ids.short_diagonal_swipe)
         assert.is_nil(zone_ids.long_diagonal_swipe)
@@ -848,8 +867,11 @@ describe("Gestures plugin", function()
           hijacked_order[tz.def.id] = i
         end
         assert.are.same(
-          { "short_diagonal_swipe" },
-          gestures_instance.hijacker._zones.long_diagonal_swipe.def.overrides
+          10,
+          gestures_instance.hijacker._zones.long_diagonal_swipe.def.priority
+        )
+        assert.is_nil(
+          gestures_instance.hijacker._zones.short_diagonal_swipe.def.priority
         )
         assert.is_true(
           hijacked_order.long_diagonal_swipe
@@ -862,8 +884,11 @@ describe("Gestures plugin", function()
           "two_finger_tap_bottom_left_corner",
         }) do
           assert.are.same(
-            { "two_finger_tap_diagonal" },
-            gestures_instance.hijacker._zones[corner].def.overrides
+            10,
+            gestures_instance.hijacker._zones[corner].def.priority
+          )
+          assert.is_nil(
+            gestures_instance.hijacker._zones.two_finger_tap_diagonal.def.priority
           )
           assert.is_true(
             hijacked_order[corner] < hijacked_order.two_finger_tap_diagonal,

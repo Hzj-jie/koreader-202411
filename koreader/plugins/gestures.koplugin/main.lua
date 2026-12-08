@@ -1062,7 +1062,7 @@ end
 function Gestures:setupGesture(ges)
   local ges_type
   local zone
-  local overrides
+  local priority
   local direction
   local rate
 
@@ -1148,58 +1148,25 @@ function Gestures:setupGesture(ges)
     ratio_h = ddouble_tap_zone_next_chapter.h,
   }
 
-  local overrides_tap_corner
-  local overrides_double_tap_corner
-  local overrides_pan, overrides_pan_release
-  local overrides_swipe_pan, overrides_swipe_pan_release
-  local overrides_two_finger_tap_corner = { "two_finger_tap_diagonal" }
-  if self.is_docless then
-    overrides_tap_corner = {
-      "filemanager_ext_tap",
-      "filemanager_tap",
-    }
-  else
-    overrides_tap_corner = {
-      "readerfooter_tap",
-      "readerconfigmenu_ext_tap",
-      "readerconfigmenu_tap",
-      "readermenu_ext_tap",
-      "readermenu_tap",
-      "tap_forward",
-      "tap_backward",
-    }
-    overrides_double_tap_corner = {
-      "double_tap_left_side",
-      "double_tap_right_side",
-    }
-    overrides_pan = {
-      "paging_swipe",
-      "rolling_swipe",
-    }
-    overrides_pan_release = {
-      "paging_pan_release",
-    }
-  end
-
   if ges == "multiswipe" then
     ges_type = "multiswipe"
     zone = zone_fullscreen
   elseif ges == "tap_top_left_corner" then
     ges_type = "tap"
     zone = zone_top_left_corner
-    overrides = overrides_tap_corner
+    priority = 40
   elseif ges == "tap_top_right_corner" then
     ges_type = "tap"
     zone = zone_top_right_corner
-    overrides = overrides_tap_corner
+    priority = 40
   elseif ges == "tap_right_bottom_corner" then
     ges_type = "tap"
     zone = zone_bottom_right_corner
-    overrides = overrides_tap_corner
+    priority = 40
   elseif ges == "tap_left_bottom_corner" then
     ges_type = "tap"
     zone = zone_bottom_left_corner
-    overrides = overrides_tap_corner
+    priority = 40
   elseif ges == "double_tap_left_side" then
     ges_type = "double_tap"
     zone = zone_left
@@ -1209,19 +1176,19 @@ function Gestures:setupGesture(ges)
   elseif ges == "double_tap_top_left_corner" then
     ges_type = "double_tap"
     zone = zone_top_left_corner
-    overrides = overrides_double_tap_corner
+    priority = 10
   elseif ges == "double_tap_top_right_corner" then
     ges_type = "double_tap"
     zone = zone_top_right_corner
-    overrides = overrides_double_tap_corner
+    priority = 10
   elseif ges == "double_tap_bottom_right_corner" then
     ges_type = "double_tap"
     zone = zone_bottom_right_corner
-    overrides = overrides_double_tap_corner
+    priority = 10
   elseif ges == "double_tap_bottom_left_corner" then
     ges_type = "double_tap"
     zone = zone_bottom_left_corner
-    overrides = overrides_double_tap_corner
+    priority = 10
   elseif ges == "hold_top_left_corner" then
     ges_type = "hold"
     zone = zone_top_left_corner
@@ -1238,66 +1205,50 @@ function Gestures:setupGesture(ges)
     ges_type = "swipe"
     zone = zone_left_edge
     direction = { south = true }
-    overrides_swipe_pan = overrides_pan
-    overrides_swipe_pan_release = overrides_pan_release
   elseif ges == "one_finger_swipe_left_edge_up" then
     ges_type = "swipe"
     zone = zone_left_edge
     direction = { north = true }
-    overrides_swipe_pan = overrides_pan
-    overrides_swipe_pan_release = overrides_pan_release
   elseif ges == "one_finger_swipe_right_edge_down" then
     ges_type = "swipe"
     zone = zone_right_edge
     direction = { south = true }
-    overrides_swipe_pan = overrides_pan
-    overrides_swipe_pan_release = overrides_pan_release
   elseif ges == "one_finger_swipe_right_edge_up" then
     ges_type = "swipe"
     zone = zone_right_edge
     direction = { north = true }
-    overrides_swipe_pan = overrides_pan
-    overrides_swipe_pan_release = overrides_pan_release
   elseif ges == "one_finger_swipe_top_edge_right" then
     ges_type = "swipe"
     zone = zone_top_edge
     direction = { east = true }
-    overrides_swipe_pan = overrides_pan
-    overrides_swipe_pan_release = overrides_pan_release
   elseif ges == "one_finger_swipe_top_edge_left" then
     ges_type = "swipe"
     zone = zone_top_edge
     direction = { west = true }
-    overrides_swipe_pan = overrides_pan
-    overrides_swipe_pan_release = overrides_pan_release
   elseif ges == "one_finger_swipe_bottom_edge_right" then
     ges_type = "swipe"
     zone = zone_bottom_edge
     direction = { east = true }
-    overrides_swipe_pan = overrides_pan
-    overrides_swipe_pan_release = overrides_pan_release
   elseif ges == "one_finger_swipe_bottom_edge_left" then
     ges_type = "swipe"
     zone = zone_bottom_edge
     direction = { west = true }
-    overrides_swipe_pan = overrides_pan
-    overrides_swipe_pan_release = overrides_pan_release
   elseif ges == "two_finger_tap_top_left_corner" then
     ges_type = "two_finger_tap"
     zone = zone_top_left_corner
-    overrides = overrides_two_finger_tap_corner
+    priority = 10
   elseif ges == "two_finger_tap_top_right_corner" then
     ges_type = "two_finger_tap"
     zone = zone_top_right_corner
-    overrides = overrides_two_finger_tap_corner
+    priority = 10
   elseif ges == "two_finger_tap_bottom_right_corner" then
     ges_type = "two_finger_tap"
     zone = zone_bottom_right_corner
-    overrides = overrides_two_finger_tap_corner
+    priority = 10
   elseif ges == "two_finger_tap_bottom_left_corner" then
     ges_type = "two_finger_tap"
     zone = zone_bottom_left_corner
-    overrides = overrides_two_finger_tap_corner
+    priority = 10
   elseif ges == "two_finger_tap_diagonal" then
     ges_type = "two_finger_tap"
     zone = zone_fullscreen
@@ -1339,7 +1290,7 @@ function Gestures:setupGesture(ges)
     zone = zone_fullscreen
     direction =
       { northeast = true, northwest = true, southeast = true, southwest = true }
-    overrides = { "short_diagonal_swipe" }
+    priority = 10
     rate = 1.0
   elseif ges == "short_diagonal_swipe" then
     ges_type = "swipe"
@@ -1363,25 +1314,19 @@ function Gestures:setupGesture(ges)
   else
     return
   end
-  self:registerGesture(ges, ges_type, zone, overrides, direction, rate)
+  self:registerGesture(ges, ges_type, zone, priority, direction, rate)
   -- make dummy zone to disable panning and panning_release when gesture is swipe
   if
     ges_type == "swipe"
     and ges ~= "short_diagonal_swipe"
     and ges ~= "long_diagonal_swipe"
   then
-    self:registerGesture(
-      ges .. "_pan",
-      "pan",
-      zone,
-      overrides_swipe_pan,
-      direction
-    )
+    self:registerGesture(ges .. "_pan", "pan", zone, 5, direction)
     self:registerGesture(
       ges .. "_pan_release",
       "pan_release",
       zone,
-      overrides_swipe_pan_release,
+      5,
       direction
     )
   end
@@ -1391,7 +1336,7 @@ function Gestures:registerGesture(
   ges,
   ges_type,
   zone,
-  overrides,
+  priority,
   direction,
   rate
 )
@@ -1414,7 +1359,7 @@ function Gestures:registerGesture(
 
         return self:gestureAction(ges, gest)
       end,
-      overrides = overrides,
+      priority = priority,
     },
   })
 end
