@@ -178,7 +178,8 @@ function Gestures:init()
   -- Empty gesture tables ("Nothing") previously migrated/stored are no longer distinct from Pass through (nil).
   for k, action_list in pairs(self.gestures) do
     if
-      type(action_list) ~= "table" or Dispatcher:_itemsCount(action_list) == 0
+      type(action_list) ~= "table"
+      or Dispatcher:itemsCount(action_list) == 0
     then
       self.gestures[k] = nil
       self.updated = true
@@ -297,18 +298,6 @@ function Gestures:genMenu(ges)
       end,
     })
   end
-  table.insert(sub_items, {
-    text = gettext("Pass through"),
-    keep_menu_open = true,
-    separator = true,
-    checked_func = function()
-      return self.gestures[ges] == nil
-    end,
-    callback = function()
-      self.gestures[ges] = nil
-      self.updated = true
-    end,
-  })
   Dispatcher:addSubMenu(self, sub_items, self.gestures, ges, false)
   table.insert(sub_items, {
     text = gettext("Anchor QuickMenu to gesture position"),
@@ -1436,7 +1425,7 @@ function Gestures:updateProfiles(action_old_name, action_new_name)
           if action_new_name then
             gesture[action_new_name] = true
           else
-            if Dispatcher:_itemsCount(gesture) == 0 then
+            if Dispatcher:itemsCount(gesture) == 0 then
               self.settings_data.data[section][gesture_name] = nil
             end
           end

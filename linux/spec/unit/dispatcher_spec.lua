@@ -551,9 +551,9 @@ describe("dispatcher", function()
       assert.are.equal(gettext("Nothing"), nothing_item.text)
       nothing_item.callback({ updateItems = function() end })
       assert.is_true(caller.updated)
-      assert.are.equal(0, Dispatcher:_itemsCount(location.my_prof))
+      assert.are.equal(0, Dispatcher:itemsCount(location.my_prof))
 
-      -- With allow_empty = false, "Nothing" is omitted and clearing last action resets location[settings] to nil
+      -- With allow_empty = false, "Pass through" replaces "Nothing" at menus[1] and clearing last action resets location[settings] to nil
       local no_empty_caller = { updated = false }
       local no_empty_menus = {}
       local no_empty_loc = {
@@ -573,8 +573,13 @@ describe("dispatcher", function()
       for _, item in ipairs(no_empty_menus) do
         assert.are_not.equal(gettext("Nothing"), item.text)
       end
-      -- Hold-clear General (removes reading_progress) while font_size remains
-      no_empty_menus[1].hold_callback({ updateItems = function() end })
+      local pass_through = no_empty_menus[1]
+      assert.are.equal(gettext("Pass through"), pass_through.text)
+      assert.is_true(pass_through.separator)
+      assert.is_false(pass_through.checked_func())
+
+      -- Hold-clear General (no_empty_menus[2]) removes reading_progress while font_size remains
+      no_empty_menus[2].hold_callback({ updateItems = function() end })
       assert.is_table(no_empty_loc.my_ges)
       -- Hold-clear remaining font_size via section hold_callback -> resets my_ges to nil
       for _, item in ipairs(no_empty_menus) do
@@ -583,8 +588,23 @@ describe("dispatcher", function()
         end
       end
       assert.is_nil(no_empty_loc.my_ges)
+      assert.is_true(pass_through.checked_func())
 
-      -- Also verify toggling/holding single item via _addItem resets to nil
+      -- Calling "Pass through" directly clears populated table, sets updated, and calls menu:updateItems()
+      no_empty_loc.my_ges = { reading_progress = true }
+      no_empty_caller.updated = false
+      local updated_count = 0
+      pass_through.callback({
+        updateItems = function()
+          updated_count = updated_count + 1
+        end,
+      })
+      assert.is_nil(no_empty_loc.my_ges)
+      assert.is_true(no_empty_caller.updated)
+      assert.are.equal(1, updated_count)
+      assert.is_true(pass_through.checked_func())
+
+      -- Also verify unchecking single item via _addItem resets to nil
       no_empty_loc.single = {
         reading_progress = true,
         settings = { anchor_quickmenu = true },
@@ -597,7 +617,7 @@ describe("dispatcher", function()
         "single",
         false
       )
-      for _, sub in ipairs(single_menus[1].sub_item_table) do
+      for _, sub in ipairs(single_menus[2].sub_item_table) do
         if sub.text == gettext("Reading progress") then
           sub.callback({ updateItems = function() end })
           break

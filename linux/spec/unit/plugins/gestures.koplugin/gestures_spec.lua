@@ -234,14 +234,23 @@ describe("Gestures plugin", function()
         default_item.callback()
         assert.is_true(gestures_instance.updated)
 
-        -- Pass through item callback
+        -- Pass through item callback (provided by Dispatcher:addSubMenu allow_empty = false at menu[2])
         gestures_instance.gestures.tap_top_left_corner =
           { action = "toggle_touch_input" }
+        gestures_instance.updated = false
         local pass_through_item = menu[2]
+        assert.are.equal(gettext("Pass through"), pass_through_item.text)
         assert.is_true(pass_through_item.separator)
         assert.is_false(pass_through_item.checked_func())
-        pass_through_item.callback()
+        local menu_updates = 0
+        pass_through_item.callback({
+          updateItems = function()
+            menu_updates = menu_updates + 1
+          end,
+        })
         assert.is_nil(gestures_instance.gestures.tap_top_left_corner)
+        assert.is_true(gestures_instance.updated)
+        assert.are.equal(1, menu_updates)
         assert.is_true(pass_through_item.checked_func())
 
         -- Clearing the last action via submenu resets gesture entry to nil (Pass through)

@@ -1348,7 +1348,7 @@ local function iter_func(settings)
 end
 
 -- Returns the number of items present in the settings table
-function Dispatcher:_itemsCount(settings)
+function Dispatcher:itemsCount(settings)
   if settings then
     local count = util.tableSize(settings)
     if count > 0 and settings.settings ~= nil then
@@ -1458,7 +1458,7 @@ end
 -- Get a textual representation of the enabled actions to display in a menu item.
 function Dispatcher:menuTextFunc(settings)
   if settings then
-    local count = Dispatcher:_itemsCount(settings)
+    local count = Dispatcher:itemsCount(settings)
     if count == 0 then
       return gettext("Nothing")
     elseif count == 1 then
@@ -1527,7 +1527,7 @@ function Dispatcher:_sortActions(caller, location, settings, menu)
 end
 
 local function clearEmpty(location, settings, allow_empty)
-  if not allow_empty and Dispatcher:_itemsCount(location[settings]) == 0 then
+  if not allow_empty and Dispatcher:itemsCount(location[settings]) == 0 then
     location[settings] = nil
   end
 end
@@ -1732,7 +1732,7 @@ arguments are:
     2) the table representing the submenu (can be empty)
     3) the object (table) in which the settings table is found
     4) the name of the settings table
-    5) optional allow_empty flag (defaults to true); when false, omits "Nothing" and clears empty settings tables to nil
+    5) optional allow_empty flag (defaults to true); when false, replaces "Nothing" with "Pass through" and clears empty settings tables to nil
 example usage:
     Dispatcher:addSubMenu(self, sub_items, self.data, "profile1")
 --]]
@@ -1749,7 +1749,7 @@ function Dispatcher:addSubMenu(caller, menus, location, settings, allow_empty)
       separator = true,
       checked_func = function()
         return location[settings] ~= nil
-          and Dispatcher:_itemsCount(location[settings]) == 0
+          and Dispatcher:itemsCount(location[settings]) == 0
       end,
       callback = function(menu)
         local name = location[settings]
@@ -1759,6 +1759,21 @@ function Dispatcher:addSubMenu(caller, menus, location, settings, allow_empty)
         if name then
           location[settings].settings = { name = name }
         end
+        caller.updated = true
+        if menu then
+          menu:updateItems()
+        end
+      end,
+    })
+  else
+    table.insert(menus, {
+      text = gettext("Pass through"),
+      separator = true,
+      checked_func = function()
+        return location[settings] == nil
+      end,
+      callback = function(menu)
+        location[settings] = nil
         caller.updated = true
         if menu then
           menu:updateItems()
@@ -2066,7 +2081,7 @@ function Dispatcher:execute(settings, exec_props)
   then
     return Dispatcher:_showAsMenu(settings, exec_props)
   end
-  local has_many = Dispatcher:_itemsCount(settings) > 1
+  local has_many = Dispatcher:itemsCount(settings) > 1
   if has_many then
     UIManager:broadcastEvent(Event:new("BatchedUpdate"))
   end
