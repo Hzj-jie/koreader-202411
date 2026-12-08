@@ -992,6 +992,7 @@ function Gestures:setupGesture(ges)
 
   local overrides_tap_corner
   local overrides_double_tap_corner
+  local overrides_hold_corner
   local overrides_vertical_edge, overrides_horizontal_edge
   local overrides_pan, overrides_pan_release
   local overrides_swipe_pan, overrides_swipe_pan_release
@@ -1017,6 +1018,9 @@ function Gestures:setupGesture(ges)
     overrides_double_tap_corner = {
       "double_tap_left_side",
       "double_tap_right_side",
+    }
+    overrides_hold_corner = {
+      "readerhighlight_hold_fallback",
     }
     overrides_vertical_edge = {
       "readerconfigmenu_ext_swipe",
@@ -1098,15 +1102,19 @@ function Gestures:setupGesture(ges)
   elseif ges == "hold_top_left_corner" then
     ges_type = "hold"
     zone = zone_top_left_corner
+    overrides = overrides_hold_corner
   elseif ges == "hold_top_right_corner" then
     ges_type = "hold"
     zone = zone_top_right_corner
+    overrides = overrides_hold_corner
   elseif ges == "hold_bottom_right_corner" then
     ges_type = "hold"
     zone = zone_bottom_right_corner
+    overrides = overrides_hold_corner
   elseif ges == "hold_bottom_left_corner" then
     ges_type = "hold"
     zone = zone_bottom_left_corner
+    overrides = overrides_hold_corner
   elseif ges == "one_finger_swipe_left_edge_down" then
     ges_type = "swipe"
     zone = zone_left_edge
