@@ -39,6 +39,17 @@ function GestureRange:match(gs)
     end
   end
 
+  if self.scale then
+    local scale = gs.distance or gs.span
+    if not scale or self.scale[1] > scale or self.scale[2] < scale then
+      return false
+    end
+  end
+  if self.direction then
+    if self.direction ~= gs.direction then
+      return false
+    end
+  end
   if self.rate then
     -- This field sets up rate-limiting (in matches per second).
     -- It's mostly useful for e-Ink devices with less powerful CPUs
@@ -47,17 +58,6 @@ function GestureRange:match(gs)
     if gs.time - last_time > time.s(1 / self.rate) then
       self.last_time = gs.time
     else
-      return false
-    end
-  end
-  if self.scale then
-    local scale = gs.distance or gs.span
-    if self.scale[1] > scale or self.scale[2] < scale then
-      return false
-    end
-  end
-  if self.direction then
-    if self.direction ~= gs.direction then
       return false
     end
   end
