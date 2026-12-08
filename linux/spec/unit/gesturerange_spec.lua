@@ -156,7 +156,6 @@ describe("gesturerange module", function()
       }))
     end
   )
-
   it("should support skip_rate without consuming cooldown", function()
     local g = GestureRange:new({
       ges = "swipe",
