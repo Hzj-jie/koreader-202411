@@ -47,15 +47,12 @@ function ReaderConfig:initGesListener()
     {
       id = "readerconfigmenu_tap",
       ges = "tap",
+      priority = 10,
       screen_zone = {
         ratio_x = DTAP_ZONE_CONFIG.x,
         ratio_y = DTAP_ZONE_CONFIG.y,
         ratio_w = DTAP_ZONE_CONFIG.w,
         ratio_h = DTAP_ZONE_CONFIG.h,
-      },
-      overrides = {
-        "tap_forward",
-        "tap_backward",
       },
       handler = function()
         return self:onTapShowConfigMenu()
@@ -64,14 +61,12 @@ function ReaderConfig:initGesListener()
     {
       id = "readerconfigmenu_ext_tap",
       ges = "tap",
+      priority = 20,
       screen_zone = {
         ratio_x = DTAP_ZONE_CONFIG_EXT.x,
         ratio_y = DTAP_ZONE_CONFIG_EXT.y,
         ratio_w = DTAP_ZONE_CONFIG_EXT.w,
         ratio_h = DTAP_ZONE_CONFIG_EXT.h,
-      },
-      overrides = {
-        "readerconfigmenu_tap",
       },
       handler = function()
         return self:onTapShowConfigMenu()
@@ -80,15 +75,12 @@ function ReaderConfig:initGesListener()
     {
       id = "readerconfigmenu_swipe",
       ges = "swipe",
+      priority = 10,
       screen_zone = {
         ratio_x = DTAP_ZONE_CONFIG.x,
         ratio_y = DTAP_ZONE_CONFIG.y,
         ratio_w = DTAP_ZONE_CONFIG.w,
         ratio_h = DTAP_ZONE_CONFIG.h,
-      },
-      overrides = {
-        "rolling_swipe",
-        "paging_swipe",
       },
       handler = function(ges)
         return self:onSwipeShowConfigMenu(ges)
@@ -97,14 +89,12 @@ function ReaderConfig:initGesListener()
     {
       id = "readerconfigmenu_ext_swipe",
       ges = "swipe",
+      priority = 20,
       screen_zone = {
         ratio_x = DTAP_ZONE_CONFIG_EXT.x,
         ratio_y = DTAP_ZONE_CONFIG_EXT.y,
         ratio_w = DTAP_ZONE_CONFIG_EXT.w,
         ratio_h = DTAP_ZONE_CONFIG_EXT.h,
-      },
-      overrides = {
-        "readerconfigmenu_swipe",
       },
       handler = function(ges)
         return self:onSwipeShowConfigMenu(ges)
@@ -113,15 +103,12 @@ function ReaderConfig:initGesListener()
     {
       id = "readerconfigmenu_pan",
       ges = "pan",
+      priority = 10,
       screen_zone = {
         ratio_x = DTAP_ZONE_CONFIG.x,
         ratio_y = DTAP_ZONE_CONFIG.y,
         ratio_w = DTAP_ZONE_CONFIG.w,
         ratio_h = DTAP_ZONE_CONFIG.h,
-      },
-      overrides = {
-        "rolling_pan",
-        "paging_pan",
       },
       handler = function(ges)
         return self:onSwipeShowConfigMenu(ges)
@@ -130,14 +117,12 @@ function ReaderConfig:initGesListener()
     {
       id = "readerconfigmenu_ext_pan",
       ges = "pan",
+      priority = 20,
       screen_zone = {
         ratio_x = DTAP_ZONE_CONFIG_EXT.x,
         ratio_y = DTAP_ZONE_CONFIG_EXT.y,
         ratio_w = DTAP_ZONE_CONFIG_EXT.w,
         ratio_h = DTAP_ZONE_CONFIG_EXT.h,
-      },
-      overrides = {
-        "readerconfigmenu_pan",
       },
       handler = function(ges)
         return self:onSwipeShowConfigMenu(ges)
