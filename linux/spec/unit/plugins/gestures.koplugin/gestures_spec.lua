@@ -625,14 +625,20 @@ describe("Gestures plugin", function()
             document = { configurable = {} },
           })
           local hold_result = false
+          local fallback_result = false
           local footer_result = nil
           local calls = {}
 
           local highlight_mock = {
             ui = ui,
-            onHold = function(_, _, ges)
-              table.insert(calls, "highlight")
-              return hold_result
+            onHold = function(_, _, ges, strict)
+              if strict then
+                table.insert(calls, "highlight")
+                return hold_result
+              else
+                table.insert(calls, "highlight_fallback")
+                return fallback_result
+              end
             end,
             onHoldRelease = function() end,
             onHoldPan = function() end,
@@ -679,20 +685,33 @@ describe("Gestures plugin", function()
           end
           assert.is_number(order_idx.readerfooter_hold)
           assert.is_number(order_idx.readerhighlight_hold)
+          assert.is_number(order_idx.readerhighlight_hold_fallback)
           assert.is_true(
             order_idx.readerfooter_hold < order_idx.readerhighlight_hold
           )
+          local expected_hold_overrides = {}
+          for _, corner_id in ipairs(hold_corner_ids) do
+            table.insert(expected_hold_overrides, corner_id)
+          end
+          table.insert(expected_hold_overrides, "readerhighlight_hold_fallback")
           assert.are.same(
-            hold_corner_ids,
+            expected_hold_overrides,
             ui._zones.readerhighlight_hold.def.overrides
           )
           for _, corner_id in ipairs(hold_corner_ids) do
             assert.is_number(order_idx[corner_id])
-            assert.is_nil(ui._zones[corner_id].def.overrides)
+            assert.are.same(
+              { "readerhighlight_hold_fallback" },
+              ui._zones[corner_id].def.overrides
+            )
             assert.is_true(
               order_idx.readerhighlight_hold < order_idx[corner_id]
             )
+            assert.is_true(
+              order_idx[corner_id] < order_idx.readerhighlight_hold_fallback
+            )
           end
+          assert.is_nil(ui._zones.readerhighlight_hold_fallback.def.overrides)
 
           local top_left_hold = Event:new("Gesture", {
             ges = "hold",
@@ -729,6 +748,16 @@ describe("Gestures plugin", function()
           assert.is_true(ui:handleEvent(top_left_hold))
           assert.are.same({ "highlight", "corner" }, calls)
 
+          -- Unconfigured corner falls through to readerhighlight_hold_fallback
+          local top_right_hold = Event:new("Gesture", {
+            ges = "hold",
+            pos = Geom:new({ x = w - 5, y = 5, w = 0, h = 0 }),
+          })
+          calls = {}
+          fallback_result = true
+          assert.is_true(ui:handleEvent(top_right_hold))
+          assert.are.same({ "highlight", "highlight_fallback" }, calls)
+
           active_stub:revert()
           active_stub = nil
           active_gestures:onClose()
@@ -736,6 +765,285 @@ describe("Gestures plugin", function()
         end
       end
     )
+
+    describe("real ReaderUI hold-corner regressions", function()
+      local copy_seq = 0
+      local function setupReaderUI(src_rel, ext)
+        local DocumentRegistry = require("document/documentregistry")
+        local ReaderUI = require("apps/reader/readerui")
+        local ffiUtil = require("ffi/util")
+        local FileManager = require("apps/filemanager/filemanager")
+        copy_seq = copy_seq + 1
+        local copy_path = DataStorage:getDataDir()
+          .. "/gestures_hold_reg_"
+          .. copy_seq
+          .. "."
+          .. ext
+        os.remove(copy_path)
+        ffiUtil.copyFile(src_rel, copy_path)
+        FileManager.instance = nil
+        local ui = ReaderUI:new({
+          dimen = Screen:getSize(),
+          document = DocumentRegistry:openDocument(copy_path),
+        })
+        return ui, copy_path
+      end
+
+      local function teardownReaderUI(ui, copy_path, ext)
+        while #UIManager._window_stack > 0 do
+          local top = UIManager._window_stack[#UIManager._window_stack]
+          if top and top.widget and top.widget ~= ui then
+            UIManager:close(top.widget)
+          else
+            break
+          end
+        end
+        if ui then
+          ui:onExit()
+          ui:onClose()
+        end
+        UIManager:quit()
+        if copy_path then
+          os.remove(copy_path)
+          os.execute("rm -rf " .. copy_path:gsub("%." .. ext .. "$", ".sdr"))
+        end
+      end
+
+      local event_time_s = 0
+      local function gestureEvent(ges, x, y)
+        local Geom = require("ui/geometry")
+        local time = require("ui/time")
+        event_time_s = event_time_s + 1
+        return Event:new("Gesture", {
+          ges = ges,
+          time = time.s(event_time_s),
+          pos = Geom:new({ x = x, y = y, w = 0, h = 0 }),
+        }):asUserInput()
+      end
+
+      local function renderBytes(ui)
+        local Blitbuffer = require("ffi/blitbuffer")
+        local bb = Blitbuffer.new(
+          Screen:getWidth(),
+          Screen:getHeight(),
+          Screen.bb:getType()
+        )
+        ui:paintTo(bb, 0, 0)
+        local bytes = Blitbuffer.tostring(bb)
+        bb:free()
+        return bytes
+      end
+
+      it(
+        "fires all 4 corner hold gestures on EPUB text pages, prioritizes real words and wrapped segments, and never leaks hold_pos",
+        function()
+          local orig_fm = require("apps/filemanager/filemanager").instance
+          local readerui, epub_copy
+          local exec_stub, clear_spy
+          local executed = {}
+          finally(function()
+            if clear_spy then
+              clear_spy:revert()
+            end
+            if exec_stub then
+              exec_stub:revert()
+            end
+            teardownReaderUI(readerui, epub_copy, "epub")
+            require("apps/filemanager/filemanager").instance = orig_fm
+          end)
+
+          readerui, epub_copy =
+            setupReaderUI("spec/front/unit/data/juliet.epub", "epub")
+          assert.is_not_nil(readerui.gestures)
+          exec_stub = stub(Dispatcher, "execute", function(_, action_list)
+            table.insert(executed, action_list)
+          end)
+          readerui.gestures.gestures = {
+            hold_top_left_corner = { id = "tl" },
+            hold_top_right_corner = { id = "tr" },
+            hold_bottom_left_corner = { id = "bl" },
+            hold_bottom_right_corner = { id = "br" },
+          }
+
+          local w, h = Screen:getWidth(), Screen:getHeight()
+          local baseline_p5
+          for _, pg in ipairs({ 3, 5 }) do
+            readerui.rolling:onGotoPage(pg)
+            executed = {}
+            if pg == 5 then
+              baseline_p5 = renderBytes(readerui)
+              clear_spy = spy.on(readerui.document, "clearSelection")
+            end
+            for _, pt in ipairs({
+              { 3, 3, "tl" },
+              { w - 3, 3, "tr" },
+              { 3, h - 3, "bl" },
+              { w - 3, h - 3, "br" },
+            }) do
+              assert.is_true(
+                readerui:handleEvent(gestureEvent("hold", pt[1], pt[2]))
+              )
+              assert.is_true(
+                readerui:handleEvent(gestureEvent("hold_release", pt[1], pt[2]))
+              )
+              assert.is_nil(readerui.highlight.hold_pos)
+              assert.is_nil(readerui.highlight.selected_text)
+              assert.are.same(pt[3], executed[#executed].id)
+            end
+            assert.are.equal(4, #executed)
+          end
+          assert.spy(clear_spy).was_not_called()
+          clear_spy:revert()
+          clear_spy = nil
+          assert.are.equal(baseline_p5, renderBytes(readerui))
+
+          -- CreDocument:getWordFromPosition exposes per-segment sboxes on wrapped words
+          local wrapped_wd = readerui.document:getWordFromPosition(
+            { x = 545, y = 25, page = 5 },
+            true
+          )
+          assert.is_not_nil(wrapped_wd)
+          assert.is_table(wrapped_wd.sboxes)
+          assert.is_true(#wrapped_wd.sboxes >= 2)
+
+          -- Holding directly on a wrapped word segment inside TR corner prioritizes content and draws selection
+          executed = {}
+          assert.is_true(readerui:handleEvent(gestureEvent("hold", 545, 25)))
+          assert.are.equal(0, #executed)
+          assert.is_not_nil(readerui.highlight.hold_pos)
+          assert.is_not_nil(readerui.highlight.selected_text)
+          assert.are_not.equal(baseline_p5, renderBytes(readerui))
+          assert.is_true(
+            readerui:handleEvent(gestureEvent("hold_release", 545, 25))
+          )
+          assert.is_not_nil(readerui.highlight:saveHighlight())
+          if readerui.dictionary and readerui.dictionary.dict_window then
+            UIManager:close(readerui.dictionary.dict_window)
+          end
+          readerui.highlight:clear()
+          assert.is_nil(readerui.highlight.hold_pos)
+
+          -- Holding in the empty bounding-box void of a line-wrapped word in TL corner still fires TL corner
+          local orig_get_word = readerui.document.getWordFromPosition
+          readerui.document.getWordFromPosition = function()
+            return wrapped_wd
+          end
+          executed = {}
+          assert.is_true(readerui:handleEvent(gestureEvent("hold", 45, 25)))
+          readerui.document.getWordFromPosition = orig_get_word
+          assert.are.equal(1, #executed)
+          assert.are.equal("tl", executed[1].id)
+          assert.is_nil(readerui.highlight.hold_pos)
+
+          -- Subsequent hold_pan after an empty-corner hold selects nothing, and next tap opens saved highlight
+          executed = {}
+          assert.is_true(readerui:handleEvent(gestureEvent("hold", 3, 3)))
+          assert.are.equal("tl", executed[1].id)
+          readerui:handleEvent(gestureEvent("hold_pan", 300, 400))
+          assert.is_true(
+            readerui:handleEvent(gestureEvent("hold_release", 300, 400))
+          )
+          assert.is_nil(readerui.highlight.hold_pos)
+          assert.is_nil(readerui.highlight.selected_text)
+          assert.is_nil(readerui.highlight.highlight_dialog)
+
+          assert.is_true(readerui:handleEvent(gestureEvent("tap", 545, 25)))
+          assert.is_not_nil(readerui.highlight.edit_highlight_dialog)
+          UIManager:close(readerui.highlight.edit_highlight_dialog)
+          readerui.highlight.edit_highlight_dialog = nil
+
+          -- Unconfigured corner falls through to readerhighlight_hold_fallback
+          readerui.gestures.gestures.hold_bottom_left_corner = nil
+          executed = {}
+          assert.is_true(readerui:handleEvent(gestureEvent("hold", 3, h - 3)))
+          assert.are.equal(0, #executed)
+          assert.is_not_nil(readerui.highlight.hold_pos)
+          assert.is_not_nil(readerui.highlight.selected_text)
+          readerui.highlight:clear()
+
+          -- With highlight disabled, corner fires and hold_pos stays nil
+          readerui.view.highlight.disabled = true
+          executed = {}
+          assert.is_true(readerui:handleEvent(gestureEvent("hold", 545, 25)))
+          assert.are.equal(1, #executed)
+          assert.are.equal("tr", executed[1].id)
+          assert.is_nil(readerui.highlight.hold_pos)
+          readerui.view.highlight.disabled = false
+
+          -- Cover image hold opens ImageViewer without leaking hold_pos
+          readerui.rolling:onGotoPage(1)
+          executed = {}
+          assert.is_true(readerui:handleEvent(gestureEvent("hold", 200, 300)))
+          assert.are.equal(0, #executed)
+          assert.is_nil(readerui.highlight.hold_pos)
+          assert.is_true(#UIManager._window_stack >= 2)
+        end
+      )
+
+      it(
+        "fires top corner hold gestures on PDF and scanned-OCR pages while prioritizing actual PDF words",
+        function()
+          local orig_fm = require("apps/filemanager/filemanager").instance
+          local readerui, pdf_copy
+          local exec_stub
+          local executed = {}
+          finally(function()
+            if exec_stub then
+              exec_stub:revert()
+            end
+            teardownReaderUI(readerui, pdf_copy, "pdf")
+            require("apps/filemanager/filemanager").instance = orig_fm
+          end)
+
+          readerui, pdf_copy =
+            setupReaderUI("spec/front/unit/data/sample.pdf", "pdf")
+          exec_stub = stub(Dispatcher, "execute", function(_, action_list)
+            table.insert(executed, action_list)
+          end)
+          readerui.gestures.gestures = {
+            hold_top_left_corner = { id = "tl" },
+            hold_top_right_corner = { id = "tr" },
+          }
+          readerui.paging:onGotoPage(2)
+          local w = Screen:getWidth()
+
+          -- Empty top corners snap far away in KoptInterface, so strict hold must fall through
+          assert.is_true(readerui:handleEvent(gestureEvent("hold", 3, 3)))
+          assert.are.equal("tl", executed[1].id)
+          assert.is_nil(readerui.highlight.hold_pos)
+
+          assert.is_true(readerui:handleEvent(gestureEvent("hold", w - 3, 3)))
+          assert.are.equal("tr", executed[2].id)
+          assert.is_nil(readerui.highlight.hold_pos)
+
+          -- Holding directly on "PAGE" word box inside TR corner prioritizes content over TR corner
+          assert.is_true(readerui:handleEvent(gestureEvent("hold", 568, 85)))
+          assert.are.equal(2, #executed)
+          assert.is_not_nil(readerui.highlight.hold_pos)
+          assert.are.equal("PAGE", readerui.highlight.selected_text.text)
+          readerui.highlight:clear()
+          assert.is_nil(readerui.highlight.hold_pos)
+
+          -- Scanned OCR PDF (2col.pdf p1: word.word == nil, non-nil OCR sbox far from corners)
+          teardownReaderUI(readerui, pdf_copy, "pdf")
+          readerui, pdf_copy = nil, nil
+          readerui, pdf_copy =
+            setupReaderUI("spec/front/unit/data/2col.pdf", "pdf")
+          readerui.gestures.gestures = {
+            hold_top_left_corner = { id = "tl" },
+            hold_top_right_corner = { id = "tr" },
+          }
+          readerui.paging:onGotoPage(1)
+          executed = {}
+          assert.is_true(readerui:handleEvent(gestureEvent("hold", 3, 3)))
+          assert.is_true(readerui:handleEvent(gestureEvent("hold", w - 3, 3)))
+          assert.are.equal(2, #executed)
+          assert.are.equal("tl", executed[1].id)
+          assert.are.equal("tr", executed[2].id)
+          assert.is_nil(readerui.highlight.hold_pos)
+        end
+      )
+    end)
   end)
 
   describe("Defect verifications", function()
