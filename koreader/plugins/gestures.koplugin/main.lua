@@ -151,7 +151,6 @@ function Gestures:init()
   if not lfs.attributes(gestures_path, "mode") then
     FFIUtil.copyFile(defaults_path, gestures_path)
   end
-  self.ignore_hold_corners = G_reader_settings:isTrue("ignore_hold_corners")
   self.multiswipes_enabled = G_reader_settings:isTrue("multiswipes_enabled")
   self.is_docless = self.ui == nil or self.ui.document == nil
   self.ges_mode = self.is_docless and "gesture_fm" or "gesture_reader"
@@ -993,7 +992,6 @@ function Gestures:setupGesture(ges)
 
   local overrides_tap_corner
   local overrides_double_tap_corner
-  local overrides_hold_corner
   local overrides_vertical_edge, overrides_horizontal_edge
   local overrides_pan, overrides_pan_release
   local overrides_swipe_pan, overrides_swipe_pan_release
@@ -1019,13 +1017,6 @@ function Gestures:setupGesture(ges)
     overrides_double_tap_corner = {
       "double_tap_left_side",
       "double_tap_right_side",
-    }
-    overrides_hold_corner = {
-      -- As hold corners are "ignored" by default, and we have
-      -- a "Ignore hold on corners" menu item and gesture, let
-      -- them have priority over word lookup and text selection.
-      "readerhighlight_hold",
-      "readerfooter_hold",
     }
     overrides_vertical_edge = {
       "readerconfigmenu_ext_swipe",
@@ -1107,19 +1098,15 @@ function Gestures:setupGesture(ges)
   elseif ges == "hold_top_left_corner" then
     ges_type = "hold"
     zone = zone_top_left_corner
-    overrides = overrides_hold_corner
   elseif ges == "hold_top_right_corner" then
     ges_type = "hold"
     zone = zone_top_right_corner
-    overrides = overrides_hold_corner
   elseif ges == "hold_bottom_right_corner" then
     ges_type = "hold"
     zone = zone_bottom_right_corner
-    overrides = overrides_hold_corner
   elseif ges == "hold_bottom_left_corner" then
     ges_type = "hold"
     zone = zone_bottom_left_corner
-    overrides = overrides_hold_corner
   elseif ges == "one_finger_swipe_left_edge_down" then
     ges_type = "swipe"
     zone = zone_left_edge
@@ -1316,7 +1303,7 @@ function Gestures:gestureAction(action, ges)
     return true
   end
   local action_list = self.gestures[action]
-  if action_list == nil or (ges.ges == "hold" and self.ignore_hold_corners) then
+  if action_list == nil then
     return
   else
     UIManager:userInput(Event:new("HandledAsSwipe"))
@@ -1355,16 +1342,6 @@ function Gestures:multiswipeAction(multiswipe_directions, ges)
       .. self:safeMultiswipeName(multiswipe_directions)
     return self:gestureAction(multiswipe_gesture_name, ges)
   end
-end
-
-function Gestures:onIgnoreHoldCorners(ignore_hold_corners)
-  if ignore_hold_corners == nil then
-    G_reader_settings:flipNilOrFalse("ignore_hold_corners")
-  else
-    G_reader_settings:save("ignore_hold_corners", ignore_hold_corners)
-  end
-  self.ignore_hold_corners = G_reader_settings:isTrue("ignore_hold_corners")
-  return true
 end
 
 function Gestures:onFlushSettings()
