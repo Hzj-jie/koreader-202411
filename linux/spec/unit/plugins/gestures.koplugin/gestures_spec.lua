@@ -462,25 +462,36 @@ describe("Gestures plugin", function()
     )
 
     it(
-      "should ignore hold gestures when ignore_hold_corners is enabled",
+      "executes hold corner gestures even when stale ignore_hold_corners setting exists",
       function()
-        gestures_instance:onIgnoreHoldCorners(true)
-        assert.is_true(gestures_instance.ignore_hold_corners)
+        local stale_gestures
+        local exec_stub
+        finally(function()
+          if exec_stub then
+            exec_stub:revert()
+          end
+          if stale_gestures then
+            stale_gestures:onClose()
+          end
+          G_reader_settings:delete("ignore_hold_corners")
+        end)
 
-        gestures_instance.gestures = {
+        G_reader_settings:save("ignore_hold_corners", true)
+        stale_gestures = GesturesClass:new({
+          ui = mock_ui,
+          path = "plugins/gestures.koplugin",
+        })
+        assert.is_nil(stale_gestures.ignore_hold_corners)
+        assert.is_nil(stale_gestures.onIgnoreHoldCorners)
+
+        stale_gestures.gestures = {
           hold_top_left_corner = { toggle_night_mode = true },
         }
-        local exec_stub = stub(Dispatcher, "execute")
-        local handled = gestures_instance:gestureAction(
-          "hold_top_left_corner",
-          { ges = "hold" }
-        )
-        assert.is_nil(handled)
-        assert.stub(exec_stub).was.not_called()
-
-        gestures_instance:onIgnoreHoldCorners(nil)
-        assert.is_false(gestures_instance.ignore_hold_corners)
-        exec_stub:revert()
+        exec_stub = stub(Dispatcher, "execute")
+        local handled =
+          stale_gestures:gestureAction("hold_top_left_corner", { ges = "hold" })
+        assert.is_true(handled)
+        assert.stub(exec_stub).was.called(1)
       end
     )
 
@@ -577,6 +588,154 @@ describe("Gestures plugin", function()
         exec_stub:revert()
       end
     )
+
+    it(
+      "gives reader footer and highlight hold priority over hold corners regardless of registration order and falls through on empty space",
+      function()
+        local Geom = require("ui/geometry")
+        local ReaderFooter = require("apps/reader/modules/readerfooter")
+        local ReaderHighlight = require("apps/reader/modules/readerhighlight")
+
+        local orig_fm = require("apps/filemanager/filemanager").instance
+        local active_gestures
+        local active_stub
+        finally(function()
+          if active_stub then
+            active_stub:revert()
+          end
+          if active_gestures then
+            active_gestures:onClose()
+          end
+          require("apps/filemanager/filemanager").instance = orig_fm
+        end)
+        require("apps/filemanager/filemanager").instance = nil
+
+        local hold_corner_ids = {
+          "hold_top_left_corner",
+          "hold_top_right_corner",
+          "hold_bottom_left_corner",
+          "hold_bottom_right_corner",
+        }
+        local w, h = Screen:getWidth(), Screen:getHeight()
+
+        for _, gestures_first in ipairs({ true, false }) do
+          local ui = InputContainer:new({
+            dimen = Geom:new({ x = 0, y = 0, w = w, h = h }),
+            menu = { registerToMainMenu = function() end },
+            document = { configurable = {} },
+          })
+          local hold_result = false
+          local footer_result = nil
+          local calls = {}
+
+          local highlight_mock = {
+            ui = ui,
+            onHold = function(_, _, ges)
+              table.insert(calls, "highlight")
+              return hold_result
+            end,
+            onHoldRelease = function() end,
+            onHoldPan = function() end,
+            onTap = function() end,
+            onTapSelectModeIcon = function() end,
+          }
+          local footer_mock = {
+            ui = ui,
+            TapFooter = function() end,
+            onHoldFooter = function()
+              table.insert(calls, "footer")
+              return footer_result
+            end,
+          }
+
+          if gestures_first then
+            active_gestures = GesturesClass:new({
+              ui = ui,
+              path = "plugins/gestures.koplugin",
+            })
+            ReaderHighlight.setupTouchZones(highlight_mock)
+            ReaderFooter.setupTouchZones(footer_mock)
+          else
+            ReaderHighlight.setupTouchZones(highlight_mock)
+            ReaderFooter.setupTouchZones(footer_mock)
+            active_gestures = GesturesClass:new({
+              ui = ui,
+              path = "plugins/gestures.koplugin",
+            })
+          end
+
+          active_stub = stub(Dispatcher, "execute", function()
+            table.insert(calls, "corner")
+          end)
+
+          active_gestures.gestures = {
+            hold_top_left_corner = { toggle_night_mode = true },
+            hold_bottom_right_corner = { screenshot = true },
+          }
+
+          local order_idx = {}
+          for i, tz in ipairs(ui._ordered_touch_zones) do
+            order_idx[tz.def.id] = i
+          end
+          assert.is_number(order_idx.readerfooter_hold)
+          assert.is_number(order_idx.readerhighlight_hold)
+          assert.is_true(
+            order_idx.readerfooter_hold < order_idx.readerhighlight_hold
+          )
+          assert.are.same(
+            hold_corner_ids,
+            ui._zones.readerhighlight_hold.def.overrides
+          )
+          for _, corner_id in ipairs(hold_corner_ids) do
+            assert.is_number(order_idx[corner_id])
+            assert.is_nil(ui._zones[corner_id].def.overrides)
+            assert.is_true(
+              order_idx.readerhighlight_hold < order_idx[corner_id]
+            )
+          end
+
+          local top_left_hold = Event:new("Gesture", {
+            ges = "hold",
+            pos = Geom:new({ x = 5, y = 5, w = 0, h = 0 }),
+          })
+          local bottom_right_hold = Event:new("Gesture", {
+            ges = "hold",
+            pos = Geom:new({ x = w - 5, y = h - 5, w = 0, h = 0 }),
+          })
+
+          -- Visible footer blocks readerhighlight and corner hold
+          calls = {}
+          footer_result = true
+          hold_result = false
+          assert.is_true(ui:handleEvent(bottom_right_hold))
+          assert.are.same({ "footer" }, calls)
+
+          -- Visible word/image in top-left corner blocks corner hold
+          calls = {}
+          footer_result = nil
+          hold_result = true
+          assert.is_true(ui:handleEvent(top_left_hold))
+          assert.are.same({ "highlight" }, calls)
+
+          -- Empty bottom-right corner falls through footer and highlight to corner action
+          calls = {}
+          footer_result = nil
+          hold_result = false
+          assert.is_true(ui:handleEvent(bottom_right_hold))
+          assert.are.same({ "footer", "highlight", "corner" }, calls)
+
+          -- Empty top-left corner falls through highlight to corner action
+          calls = {}
+          assert.is_true(ui:handleEvent(top_left_hold))
+          assert.are.same({ "highlight", "corner" }, calls)
+
+          active_stub:revert()
+          active_stub = nil
+          active_gestures:onClose()
+          active_gestures = nil
+        end
+      end
+    )
   end)
 
   describe("Defect verifications", function()
@@ -586,26 +745,38 @@ describe("Gestures plugin", function()
       assert.are.equal("➡ ⬅", name)
     end)
 
-    it("omits Wi-Fi multiswipe defaults when Device:hasNetwork() is false", function()
-      local orig_has_network = Device.hasNetwork
-      local orig_has_toggle = Device.hasWifiToggle
-      finally(function()
-        Device.hasNetwork = orig_has_network
-        Device.hasWifiToggle = orig_has_toggle
-      end)
+    it(
+      "omits Wi-Fi multiswipe defaults when Device:hasNetwork() is false",
+      function()
+        local orig_has_network = Device.hasNetwork
+        local orig_has_toggle = Device.hasWifiToggle
+        finally(function()
+          Device.hasNetwork = orig_has_network
+          Device.hasWifiToggle = orig_has_toggle
+        end)
 
-      Device.hasNetwork = function()
-        return false
+        Device.hasNetwork = function()
+          return false
+        end
+        Device.hasWifiToggle = function()
+          return true
+        end
+        local defaults = dofile("plugins/gestures.koplugin/defaults.lua")
+        for _, mode in ipairs({ "gesture_fm", "gesture_reader" }) do
+          assert.are.same(
+            {},
+            defaults[mode].multiswipe_northwest_southwest_northwest
+          )
+          assert.are.same(
+            {},
+            defaults[mode].multiswipe_southeast_southwest_northwest
+          )
+          assert.are.same(
+            {},
+            defaults[mode].multiswipe_southeast_northeast_northwest
+          )
+        end
       end
-      Device.hasWifiToggle = function()
-        return true
-      end
-      local defaults = dofile("plugins/gestures.koplugin/defaults.lua")
-      for _, mode in ipairs({ "gesture_fm", "gesture_reader" }) do
-        assert.are.same({}, defaults[mode].multiswipe_northwest_southwest_northwest)
-        assert.are.same({}, defaults[mode].multiswipe_southeast_southwest_northwest)
-        assert.are.same({}, defaults[mode].multiswipe_southeast_northeast_northwest)
-      end
-    end)
+    )
   end)
 end)
