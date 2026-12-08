@@ -156,28 +156,4 @@ describe("gesturerange module", function()
       }))
     end
   )
-  it("should support skip_rate without consuming cooldown", function()
-    local g = GestureRange:new({
-      ges = "swipe",
-      scale = { 500, 1000 },
-      rate = 1,
-    })
-
-    local gs = {
-      ges = "swipe",
-      distance = 800,
-      time = time.s(2),
-    }
-    assert.is_true(g:match(gs, true))
-    -- skip_rate must not start cooldown; first real match still passes
-    assert.is_true(g:match(gs))
-    -- Cooldown now blocks a second non-skipped match, while skip_rate still inspects geometry/scale
-    local gs_soon = {
-      ges = "swipe",
-      distance = 800,
-      time = time.s(2.5),
-    }
-    assert.is_true(g:match(gs_soon, true))
-    assert.is_false(g:match(gs_soon))
-  end)
 end)

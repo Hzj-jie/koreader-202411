@@ -964,7 +964,7 @@ function Gestures:handleHijackedGesture(ges)
       if
         (id == "multiswipe" or gestures_list[id])
         and (not tz.def.direction or tz.def.direction[ges.direction])
-        and tz.gs_range:match(ges, true)
+        and tz.gs_range:match(ges)
       then
         local eligible
         if touch_locked then
@@ -995,13 +995,8 @@ function Gestures:handleHijackedGesture(ges)
             eligible = true
           end
         end
-        if eligible then
-          if tz.gs_range.rate and not tz.gs_range:match(ges) then
-            return true
-          end
-          if tz.handler(ges) then
-            return true
-          end
+        if eligible and tz.handler(ges) then
+          return true
         end
       end
     end
@@ -1064,7 +1059,6 @@ function Gestures:setupGesture(ges)
   local zone
   local priority
   local direction
-  local rate
 
   local zone_fullscreen = {
     ratio_x = 0,
@@ -1252,7 +1246,6 @@ function Gestures:setupGesture(ges)
   elseif ges == "two_finger_tap_diagonal" then
     ges_type = "two_finger_tap"
     zone = zone_fullscreen
-    rate = 1.0
   elseif ges == "two_finger_swipe_west" then
     ges_type = "two_finger_swipe"
     zone = zone_fullscreen
@@ -1291,7 +1284,6 @@ function Gestures:setupGesture(ges)
     direction =
       { northeast = true, northwest = true, southeast = true, southwest = true }
     priority = 10
-    rate = 1.0
   elseif ges == "short_diagonal_swipe" then
     ges_type = "swipe"
     zone = zone_fullscreen
@@ -1314,7 +1306,7 @@ function Gestures:setupGesture(ges)
   else
     return
   end
-  self:registerGesture(ges, ges_type, zone, priority, direction, rate)
+  self:registerGesture(ges, ges_type, zone, priority, direction)
   -- make dummy zone to disable panning and panning_release when gesture is swipe
   if
     ges_type == "swipe"
@@ -1332,21 +1324,13 @@ function Gestures:setupGesture(ges)
   end
 end
 
-function Gestures:registerGesture(
-  ges,
-  ges_type,
-  zone,
-  priority,
-  direction,
-  rate
-)
+function Gestures:registerGesture(ges, ges_type, zone, priority, direction)
   local target = hijacked_ges_types[ges_type] and self.hijacker or self.ui
   target:registerTouchZones({
     {
       id = ges,
       ges = ges_type,
       screen_zone = zone,
-      rate = rate,
       direction = direction,
       handler = function(gest)
         if direction and not direction[gest.direction] then

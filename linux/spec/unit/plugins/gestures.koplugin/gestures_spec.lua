@@ -1313,25 +1313,14 @@ describe("Gestures plugin", function()
         local diag = math.sqrt(w ^ 2 + h ^ 2)
         gestures.gestures.long_diagonal_swipe = { screenshot = true }
         gestures.gestures.short_diagonal_swipe = { full_refresh = true }
-        local long_t = nextTime()
         UIManager:userInput(Event:new("Gesture", {
           ges = "swipe",
           direction = "northeast",
           distance = diag,
           pos = Geom:new({ x = 10, y = 10, w = 0, h = 0 }),
-          time = long_t,
+          time = nextTime(),
         }))
         assert.are.same({ screenshot = true }, executed[3])
-
-        -- Rate-limited duplicate long_diagonal_swipe is consumed and does not fall through to short_diagonal_swipe or window stack
-        UIManager:userInput(Event:new("Gesture", {
-          ges = "swipe",
-          direction = "northeast",
-          distance = diag,
-          pos = Geom:new({ x = 10, y = 10, w = 0, h = 0 }),
-          time = long_t + time.s(0.5),
-        }))
-        assert.are.equal(3, #executed)
         assert.are.equal(0, ui_received)
 
         -- Shorter diagonal swipe falls through to short_diagonal_swipe
