@@ -48,6 +48,7 @@ function Board:init()
     {
       id = "sokoban_swipe",
       ges = "swipe",
+      priority = 0,
       screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 },
       handler = function(ges)
         return self:onSwipe(ges)

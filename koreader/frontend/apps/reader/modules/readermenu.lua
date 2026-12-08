@@ -97,15 +97,12 @@ function ReaderMenu:initGesListener()
     {
       id = "readermenu_tap",
       ges = "tap",
+      priority = 10,
       screen_zone = {
         ratio_x = DTAP_ZONE_MENU.x,
         ratio_y = DTAP_ZONE_MENU.y,
         ratio_w = DTAP_ZONE_MENU.w,
         ratio_h = DTAP_ZONE_MENU.h,
-      },
-      overrides = {
-        "tap_forward",
-        "tap_backward",
       },
       handler = function(ges)
         return self:onTapShowMenu(ges)
@@ -114,14 +111,12 @@ function ReaderMenu:initGesListener()
     {
       id = "readermenu_ext_tap",
       ges = "tap",
+      priority = 20,
       screen_zone = {
         ratio_x = DTAP_ZONE_MENU_EXT.x,
         ratio_y = DTAP_ZONE_MENU_EXT.y,
         ratio_w = DTAP_ZONE_MENU_EXT.w,
         ratio_h = DTAP_ZONE_MENU_EXT.h,
-      },
-      overrides = {
-        "readermenu_tap",
       },
       handler = function(ges)
         return self:onTapShowMenu(ges)
@@ -130,15 +125,12 @@ function ReaderMenu:initGesListener()
     {
       id = "readermenu_swipe",
       ges = "swipe",
+      priority = 10,
       screen_zone = {
         ratio_x = DTAP_ZONE_MENU.x,
         ratio_y = DTAP_ZONE_MENU.y,
         ratio_w = DTAP_ZONE_MENU.w,
         ratio_h = DTAP_ZONE_MENU.h,
-      },
-      overrides = {
-        "rolling_swipe",
-        "paging_swipe",
       },
       handler = function(ges)
         return self:onSwipeShowMenu(ges)
@@ -147,14 +139,12 @@ function ReaderMenu:initGesListener()
     {
       id = "readermenu_ext_swipe",
       ges = "swipe",
+      priority = 20,
       screen_zone = {
         ratio_x = DTAP_ZONE_MENU_EXT.x,
         ratio_y = DTAP_ZONE_MENU_EXT.y,
         ratio_w = DTAP_ZONE_MENU_EXT.w,
         ratio_h = DTAP_ZONE_MENU_EXT.h,
-      },
-      overrides = {
-        "readermenu_swipe",
       },
       handler = function(ges)
         return self:onSwipeShowMenu(ges)
@@ -163,15 +153,12 @@ function ReaderMenu:initGesListener()
     {
       id = "readermenu_pan",
       ges = "pan",
+      priority = 10,
       screen_zone = {
         ratio_x = DTAP_ZONE_MENU.x,
         ratio_y = DTAP_ZONE_MENU.y,
         ratio_w = DTAP_ZONE_MENU.w,
         ratio_h = DTAP_ZONE_MENU.h,
-      },
-      overrides = {
-        "rolling_pan",
-        "paging_pan",
       },
       handler = function(ges)
         return self:onSwipeShowMenu(ges)
@@ -180,14 +167,12 @@ function ReaderMenu:initGesListener()
     {
       id = "readermenu_ext_pan",
       ges = "pan",
+      priority = 20,
       screen_zone = {
         ratio_x = DTAP_ZONE_MENU_EXT.x,
         ratio_y = DTAP_ZONE_MENU_EXT.y,
         ratio_w = DTAP_ZONE_MENU_EXT.w,
         ratio_h = DTAP_ZONE_MENU_EXT.h,
-      },
-      overrides = {
-        "readermenu_pan",
       },
       handler = function(ges)
         return self:onSwipeShowMenu(ges)

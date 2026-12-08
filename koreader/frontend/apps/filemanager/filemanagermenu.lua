@@ -87,6 +87,7 @@ function FileManagerMenu:initGesListener()
     {
       id = "filemanager_tap",
       ges = "tap",
+      priority = 0,
       screen_zone = {
         ratio_x = DTAP_ZONE_MENU.x,
         ratio_y = DTAP_ZONE_MENU.y,
@@ -100,14 +101,12 @@ function FileManagerMenu:initGesListener()
     {
       id = "filemanager_ext_tap",
       ges = "tap",
+      priority = 10,
       screen_zone = {
         ratio_x = DTAP_ZONE_MENU_EXT.x,
         ratio_y = DTAP_ZONE_MENU_EXT.y,
         ratio_w = DTAP_ZONE_MENU_EXT.w,
         ratio_h = DTAP_ZONE_MENU_EXT.h,
-      },
-      overrides = {
-        "filemanager_tap",
       },
       handler = function(ges)
         return self:onTapShowMenu(ges)
@@ -116,15 +115,12 @@ function FileManagerMenu:initGesListener()
     {
       id = "filemanager_swipe",
       ges = "swipe",
+      priority = 0,
       screen_zone = {
         ratio_x = DTAP_ZONE_MENU.x,
         ratio_y = DTAP_ZONE_MENU.y,
         ratio_w = DTAP_ZONE_MENU.w,
         ratio_h = DTAP_ZONE_MENU.h,
-      },
-      overrides = {
-        "rolling_swipe",
-        "paging_swipe",
       },
       handler = function(ges)
         return self:onSwipeShowMenu(ges)
@@ -133,14 +129,12 @@ function FileManagerMenu:initGesListener()
     {
       id = "filemanager_ext_swipe",
       ges = "swipe",
+      priority = 10,
       screen_zone = {
         ratio_x = DTAP_ZONE_MENU_EXT.x,
         ratio_y = DTAP_ZONE_MENU_EXT.y,
         ratio_w = DTAP_ZONE_MENU_EXT.w,
         ratio_h = DTAP_ZONE_MENU_EXT.h,
-      },
-      overrides = {
-        "filemanager_swipe",
       },
       handler = function(ges)
         return self:onSwipeShowMenu(ges)

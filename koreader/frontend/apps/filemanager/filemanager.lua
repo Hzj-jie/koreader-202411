@@ -89,6 +89,7 @@ function FileManager:initGesListener()
     {
       id = "filemanager_swipe",
       ges = "swipe",
+      priority = 0,
       screen_zone = {
         ratio_x = 0,
         ratio_y = 0,
