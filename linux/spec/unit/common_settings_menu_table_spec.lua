@@ -159,25 +159,16 @@ describe("Common Settings Menu Table Spec", function()
     assert.is_false(reloaded.cover_events.checked_func())
   end)
 
-  it("should handle taps and gestures ignore hold corners", function()
-    assert.is_table(common_settings.ignore_hold_corners)
-    local broadcast_events = {}
-    local orig_broadcast = UIManager.broadcastEvent
-    finally(function()
-      UIManager.broadcastEvent = orig_broadcast
-      G_reader_settings:delete("ignore_hold_corners")
-    end)
-
-    G_reader_settings:save("ignore_hold_corners", false)
-    assert.is_false(common_settings.ignore_hold_corners.checked_func())
-
-    UIManager.broadcastEvent = function(self, ev)
-      table.insert(broadcast_events, ev)
+  it(
+    "omits removed ignore_hold_corners setting and menu order entry",
+    function()
+      local common_menu_order = require("ui/elements/common_menu_order")
+      assert.is_nil(common_settings.ignore_hold_corners)
+      for _, key in ipairs(common_menu_order({}).taps_and_gestures) do
+        assert.are_not.equal("ignore_hold_corners", key)
+      end
     end
-    common_settings.ignore_hold_corners.callback()
-    assert.are.equal(1, #broadcast_events)
-    assert.are.equal("onIgnoreHoldCorners", broadcast_events[1].handler)
-  end)
+  )
 
   it("should handle disable out of order input tap setting", function()
     assert.is_table(common_settings.disable_out_of_order_tap)
