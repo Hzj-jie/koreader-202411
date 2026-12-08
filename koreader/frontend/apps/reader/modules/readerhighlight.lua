@@ -120,19 +120,21 @@ function ReaderHighlight:init()
     end,
     -- then information lookup functions, putting on the left those that
     -- depend on an internet connection.
-    ["05_wikipedia"] = Device:hasNetwork() and function(this)
-      return {
-        text = gettext("Wikipedia"),
-        callback = function()
-          UIManager:scheduleIn(0.1, function()
-            this:lookupWikipedia()
-            -- We don't call this:onExit(), we need the highlight
-            -- to still be there, as we may Highlight it from the
-            -- dict lookup widget.
-          end)
-        end,
-      }
-    end or nil,
+    ["05_wikipedia"] = Device:hasNetwork()
+        and function(this)
+          return {
+            text = gettext("Wikipedia"),
+            callback = function()
+              UIManager:scheduleIn(0.1, function()
+                this:lookupWikipedia()
+                -- We don't call this:onExit(), we need the highlight
+                -- to still be there, as we may Highlight it from the
+                -- dict lookup widget.
+              end)
+            end,
+          }
+        end
+      or nil,
     ["06_dictionary"] = function(this)
       return {
         text = gettext("Dictionary"),
@@ -142,19 +144,21 @@ function ReaderHighlight:init()
         end,
       }
     end,
-    ["07_translate"] = Device:hasNetwork() and function(this, index)
-      return {
-        text = gettext("Translate"),
-        callback = function()
-          this:translate(index)
-          -- We don't call this:onExit(), so one can still see
-          -- the highlighted text when moving the translated
-          -- text window, and also if NetworkMgr:promptWifiOn()
-          -- is needed, so the user can just tap again on this
-          -- button and does not need to select the text again.
-        end,
-      }
-    end or nil,
+    ["07_translate"] = Device:hasNetwork()
+        and function(this, index)
+          return {
+            text = gettext("Translate"),
+            callback = function()
+              this:translate(index)
+              -- We don't call this:onExit(), so one can still see
+              -- the highlighted text when moving the translated
+              -- text window, and also if NetworkMgr:promptWifiOn()
+              -- is needed, so the user can just tap again on this
+              -- button and does not need to select the text again.
+            end,
+          }
+        end
+      or nil,
     -- buttons 08-11 are conditional ones, so the number of buttons can be even or odd
     -- let the Search button be the last, occasionally narrow or wide, less confusing
     ["12_search"] = function(this)
@@ -373,6 +377,13 @@ function ReaderHighlight:setupTouchZones()
         ratio_y = 0,
         ratio_w = 1,
         ratio_h = 1,
+      },
+      overrides = {
+        -- Hold on visible content (panel, image, word) has priority over corner hold gestures
+        "hold_top_left_corner",
+        "hold_top_right_corner",
+        "hold_bottom_left_corner",
+        "hold_bottom_right_corner",
       },
       handler = function(ges)
         return self:onHold(nil, ges)
