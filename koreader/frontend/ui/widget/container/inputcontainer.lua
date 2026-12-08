@@ -34,7 +34,6 @@ and to store that table as a configuration setting.
 
 ]]
 
-local DepGraph = require("depgraph")
 local Device = require("device")
 local Event = require("ui/event")
 local Geom = require("ui/geometry")
@@ -57,14 +56,26 @@ function InputContainer:_init()
   if not self.ges_events then
     self.ges_events = {}
   end
-  self.touch_zone_dg = nil
   self._zones = {}
   self._ordered_touch_zones = {}
 end
 
+local function rebuildOrderedTouchZones(zones)
+  local ordered = {}
+  for _, tzone in pairs(zones) do
+    table.insert(ordered, tzone)
+  end
+  table.sort(ordered, function(a, b)
+    return a.priority > b.priority
+      or (a.priority == b.priority and a.def.id < b.def.id)
+  end)
+  return ordered
+end
+
 --[[--
 
-Register touch zones into this InputContainer.
+Register touch zones into this InputContainer, ordered by descending numeric
+`priority` (required on every zone) and `id` for ties.
 
 See gesturedetector for a list of supported gestures.
 
@@ -80,6 +91,7 @@ test_widget:registerTouchZones({
     {
         id = "foo_tap",
         ges = "tap",
+        priority = 10,
         -- This binds the handler to the full screen
         screen_zone = {
             ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1,
@@ -92,6 +104,7 @@ test_widget:registerTouchZones({
     {
         id = "foo_swipe",
         ges = "swipe",
+        priority = 0,
         -- This binds the handler to bottom half of the screen
         screen_zone = {
             ratio_x = 0, ratio_y = 0.5, ratio_w = 1, ratio_h = 0.5,
@@ -107,17 +120,12 @@ require("ui/uimanager"):show(test_widget)
 ]]
 function InputContainer:registerTouchZones(zones)
   local screen_width, screen_height = Screen:getWidth(), Screen:getHeight()
-  if not self.touch_zone_dg then
-    self.touch_zone_dg = DepGraph:new()
-  end
   for _, zone in ipairs(zones) do
-    -- override touch zone with the same id to support reregistration
-    if self._zones[zone.id] then
-      self.touch_zone_dg:removeNode(zone.id)
-    end
+    assert(type(zone.priority) == "number")
     self._zones[zone.id] = {
       def = zone,
       handler = zone.handler,
+      priority = zone.priority,
       gs_range = GestureRange:new({
         ges = zone.ges,
         rate = zone.rate,
@@ -125,42 +133,20 @@ function InputContainer:registerTouchZones(zones)
           :resize(zone.screen_zone),
       }),
     }
-    self.touch_zone_dg:addNode(zone.id)
-    -- print("added "..zone.id)
-    if zone.overrides then
-      for _, override_zone_id in ipairs(zone.overrides) do
-        -- print("  override "..override_zone_id)
-        self.touch_zone_dg:addNodeDep(override_zone_id, zone.id)
-      end
-    end
   end
-  -- print("ordering:")
-  self._ordered_touch_zones = {}
-  for _, zone_id in ipairs(self.touch_zone_dg:serialize()) do
-    table.insert(self._ordered_touch_zones, self._zones[zone_id])
-    -- print("  "..zone_id)
-  end
+  self._ordered_touch_zones = rebuildOrderedTouchZones(self._zones)
 end
 
 function InputContainer:unRegisterTouchZones(zones)
-  if self.touch_zone_dg then
-    for i, zone in ipairs(zones) do
-      if self._zones[zone.id] then
-        self.touch_zone_dg:removeNode(zone.id)
-        if zone.overrides then
-          for _, override_zone_id in ipairs(zone.overrides) do
-            self.touch_zone_dg:removeNodeDep(override_zone_id, zone.id)
-          end
-        end
-        self._zones[zone.id] = nil
-      end
+  local changed = false
+  for _, zone in ipairs(zones) do
+    if self._zones[zone.id] then
+      self._zones[zone.id] = nil
+      changed = true
     end
-    self._ordered_touch_zones = {}
-    if self.touch_zone_dg then
-      for _, zone_id in ipairs(self.touch_zone_dg:serialize()) do
-        table.insert(self._ordered_touch_zones, self._zones[zone_id])
-      end
-    end
+  end
+  if changed then
+    self._ordered_touch_zones = rebuildOrderedTouchZones(self._zones)
   end
 end
 
