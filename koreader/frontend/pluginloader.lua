@@ -18,6 +18,7 @@ local OBSOLETE_PLUGINS = {
 
 local INVISIBLE_PLUGINS = {
   backgroundrunner = true,
+  gestures = true,
 }
 
 local DEFAULT_DISABLED_PLUGINS = {
