@@ -864,30 +864,23 @@ function ReaderFooter:setupTouchZones()
     {
       id = "readerfooter_tap",
       ges = "tap",
+      -- (Low priority: tap on existing highlights
+      -- or links has priority)
+      priority = 30,
       screen_zone = footer_screen_zone,
       handler = function(ges)
         return self:TapFooter(ges)
       end,
-      overrides = {
-        "readerconfigmenu_ext_tap",
-        "readerconfigmenu_tap",
-        "tap_forward",
-        "tap_backward",
-      },
-      -- (Low priority: tap on existing highlights
-      -- or links have priority)
     },
     {
       id = "readerfooter_hold",
       ges = "hold",
+      -- (High priority: it's a fallthrough if we held outside the footer)
+      priority = 20,
       screen_zone = footer_screen_zone,
       handler = function(ges)
         return self:onHoldFooter(ges)
       end,
-      overrides = {
-        "readerhighlight_hold",
-      },
-      -- (High priority: it's a fallthrough if we held outside the footer)
     },
   })
 end

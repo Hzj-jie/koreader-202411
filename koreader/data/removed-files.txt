@@ -1,4 +1,5 @@
 # Paths removed from koreader/ (or relative sibling extensions/) on update.
+frontend/depgraph.lua
 frontend/device/kindle/mockrtc.lua
 frontend/device/wakeupmgr.lua
 frontend/ui/data/onetime_migration.lua

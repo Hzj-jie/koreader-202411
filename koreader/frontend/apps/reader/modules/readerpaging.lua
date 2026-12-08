@@ -114,6 +114,7 @@ function ReaderPaging:setupTouchZones()
     {
       id = "tap_forward",
       ges = "tap",
+      priority = 0,
       screen_zone = self.ui.view:getForwardTapZone(),
       handler = function()
         if G_reader_settings:nilOrFalse("page_turns_disable_tap") then
@@ -124,6 +125,7 @@ function ReaderPaging:setupTouchZones()
     {
       id = "tap_backward",
       ges = "tap",
+      priority = -10,
       -- Anything else should be backward tap zone.
       screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 },
       handler = function()
@@ -135,6 +137,7 @@ function ReaderPaging:setupTouchZones()
     {
       id = "paging_swipe",
       ges = "swipe",
+      priority = 0,
       screen_zone = {
         ratio_x = 0,
         ratio_y = 0,
@@ -148,6 +151,7 @@ function ReaderPaging:setupTouchZones()
     {
       id = "paging_pan",
       ges = "pan",
+      priority = 0,
       screen_zone = {
         ratio_x = 0,
         ratio_y = 0,
@@ -161,6 +165,7 @@ function ReaderPaging:setupTouchZones()
     {
       id = "paging_pan_release",
       ges = "pan_release",
+      priority = 0,
       screen_zone = {
         ratio_x = 0,
         ratio_y = 0,
