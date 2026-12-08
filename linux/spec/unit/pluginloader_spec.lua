@@ -530,4 +530,95 @@ describe("PluginLoader module", function()
       end
     )
   end)
+
+  describe("invisible plugins", function()
+    it(
+      "keeps backgroundrunner and gestures enabled even if disabled in settings and hides them from Plugin management",
+      function()
+        local prev_dir = lfs.dir
+        local prev_attr = lfs.attributes
+        local prev_req = _G.require
+        local prev_dofile = _G.dofile
+        finally(function()
+          lfs.dir = prev_dir
+          lfs.attributes = prev_attr
+          _G.require = prev_req
+          _G.dofile = prev_dofile
+        end)
+
+        lfs.dir = function(path)
+          if path == "plugins" then
+            local list = {
+              "checkers.koplugin",
+              "backgroundrunner.koplugin",
+              "gestures.koplugin",
+              ".",
+              "..",
+            }
+            local i = 0
+            return function()
+              i = i + 1
+              return list[i]
+            end
+          end
+          return prev_dir(path)
+        end
+
+        lfs.attributes = function(path, request)
+          local path_str = tostring(path)
+          if
+            path_str:find("backgroundrunner.koplugin", 1, true)
+            or path_str:find("gestures.koplugin", 1, true)
+          then
+            if request == "mode" or not request then
+              return path_str:match("%.koplugin$") and "directory" or "file"
+            end
+          end
+          return prev_attr(path, request)
+        end
+
+        _G.require = function(path)
+          local path_str = tostring(path)
+          if path_str:find("backgroundrunner.koplugin", 1, true) then
+            if path_str:find("main", 1, true) then
+              return { name = "backgroundrunner" }
+            elseif path_str:find("_meta", 1, true) then
+              return {
+                name = "backgroundrunner",
+                fullname = "Background runner",
+              }
+            end
+          elseif path_str:find("gestures.koplugin", 1, true) then
+            if path_str:find("main", 1, true) then
+              return { name = "gestures" }
+            end
+          end
+          return prev_req(path)
+        end
+        _G.dofile = _G.require
+
+        mock_disabled_plugins["checkers"] = false
+        mock_disabled_plugins["backgroundrunner"] = true
+        mock_disabled_plugins["gestures"] = true
+
+        local enabled, disabled = PluginLoader:loadPlugins()
+        assert.is_false(mock_disabled_plugins["backgroundrunner"])
+        assert.is_false(mock_disabled_plugins["gestures"])
+        assert.are.equal(3, #enabled)
+        assert.are.equal(0, #disabled)
+
+        local enabled_names = {}
+        for _, p in ipairs(enabled) do
+          enabled_names[p.name] = true
+        end
+        assert.is_true(enabled_names["checkers"])
+        assert.is_true(enabled_names["backgroundrunner"])
+        assert.is_true(enabled_names["gestures"])
+
+        local menu = PluginLoader:genPluginManagerMenu().sub_item_table
+        assert.are.equal(1, #menu)
+        assert.are.equal("Checkers Game", menu[1].text)
+      end
+    )
+  end)
 end)
