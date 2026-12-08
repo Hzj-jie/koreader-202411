@@ -150,15 +150,6 @@ if Device:isTouchDevice() then
   common_settings.taps_and_gestures = {
     text = gettext("Taps and gestures"),
   }
-  common_settings.ignore_hold_corners = {
-    text = gettext("Ignore long-press on corners"),
-    checked_func = function()
-      return G_reader_settings:isTrue("ignore_hold_corners")
-    end,
-    callback = function()
-      UIManager:broadcastEvent(Event:new("IgnoreHoldCorners"))
-    end,
-  }
   common_settings.screen_disable_double_tap =
     require("ui/elements/screen_disable_double_tap_table")
   common_settings.menu_activate = require("ui/elements/menu_activate")
