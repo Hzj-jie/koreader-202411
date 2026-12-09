@@ -284,3 +284,170 @@ describe("ReaderConfig module", function()
     end)
   end)
 end)
+
+describe("ReaderConfig touch-zone priorities", function()
+  local DataStorage, DocSettings, DocumentRegistry, Event, Geom, ReaderUI, Screen, UIManager, time
+
+  setup(function()
+    require("commonrequire")
+    require("document/canvascontext"):init(require("device"))
+    DataStorage = require("datastorage")
+    DocSettings = require("docsettings")
+    DocumentRegistry = require("document/documentregistry")
+    Event = require("ui/event")
+    Geom = require("ui/geometry")
+    ReaderUI = require("apps/reader/readerui")
+    Screen = require("device").screen
+    UIManager = require("ui/uimanager")
+    time = require("ui/time")
+  end)
+
+  local function closeOverlays(rui)
+    while
+      UIManager:getTopmostVisibleWidget()
+      and UIManager:getTopmostVisibleWidget() ~= rui
+    do
+      UIManager:close(UIManager:getTopmostVisibleWidget())
+    end
+  end
+
+  local function openConfigBook(tag)
+    local book = DataStorage:getDataDir()
+      .. "/readerconfig_priority_"
+      .. tag
+      .. ".html"
+    local f = assert(io.open(book, "w"))
+    local filler = {}
+    for i = 1, 200 do
+      table.insert(
+        filler,
+        "<p>Filler paragraph number "
+          .. i
+          .. " with enough text to span multiple pages.</p>"
+      )
+    end
+    f:write(
+      "<html><head><title>Config Priority</title></head><body>"
+        .. table.concat(filler)
+        .. "</body></html>"
+    )
+    f:close()
+    local rui = ReaderUI:new({
+      dimen = Screen:getSize(),
+      document = DocumentRegistry:openDocument(book),
+    })
+    closeOverlays(rui)
+    rui:handleEvent(Event:new("GotoPage", 1))
+    return rui, book
+  end
+
+  local function cleanupConfigBook(rui, book)
+    if rui then
+      if rui.config then
+        rui.config:onCloseConfigMenu()
+      end
+      closeOverlays(rui)
+      if rui.document then
+        rui:onExit(true)
+      else
+        UIManager:close(rui)
+      end
+    end
+    UIManager:quit()
+    UIManager._exit_code = nil
+    if book then
+      DocSettings:open(book):purge()
+      os.remove(DocSettings:getHistoryPath(book))
+      os.remove(book)
+    end
+  end
+
+  local function getPriorityPoints(rui)
+    local zone = G_defaults:read("DTAP_ZONE_CONFIG")
+    local ext = G_defaults:read("DTAP_ZONE_CONFIG_EXT")
+    local w, h = Screen:getWidth(), Screen:getHeight()
+    local base_x = math.floor(w * 0.8)
+    local footer = rui._zones.readerfooter_tap.gs_range.range
+    local base_y
+    for yy = math.floor(h * (zone.y + zone.h)) - 1, math.floor(h * zone.y), -1 do
+      if not footer:contains(Geom:new({ x = base_x, y = yy })) then
+        base_y = yy
+        break
+      end
+    end
+    assert.is_not_nil(base_y)
+    local ext_x = math.floor(w / 2)
+    local ext_y = math.floor(h * (ext.y + zone.y) / 2)
+    return base_x, base_y, ext_x, ext_y
+  end
+
+  local function dispatchGesture(ges, x, y, extra)
+    local payload = {
+      ges = ges,
+      pos = Geom:new({ x = x, y = y }),
+      time = time.monotonic(),
+    }
+    for k, v in pairs(extra or {}) do
+      payload[k] = v
+    end
+    return UIManager:userInput(Event:new("Gesture", payload):asUserInput())
+  end
+
+  it(
+    "prioritizes readerconfigmenu_tap and readerconfigmenu_ext_tap over tap_forward above the footer",
+    function()
+      local rui, book
+      finally(function()
+        cleanupConfigBook(rui, book)
+      end)
+
+      rui, book = openConfigBook("tap")
+      local base_x, base_y, ext_x, ext_y = getPriorityPoints(rui)
+
+      assert.are.equal(1, rui.document:getCurrentPage())
+      dispatchGesture("tap", base_x, base_y)
+      assert.is_not_nil(rui.config.config_dialog)
+      assert.are.equal(1, rui.document:getCurrentPage())
+
+      rui.config:onCloseConfigMenu()
+      closeOverlays(rui)
+      assert.is_nil(rui.config.config_dialog)
+
+      dispatchGesture("tap", ext_x, ext_y)
+      assert.is_not_nil(rui.config.config_dialog)
+      assert.are.equal(1, rui.document:getCurrentPage())
+    end
+  )
+
+  it(
+    "prioritizes readerconfigmenu_pan and readerconfigmenu_ext_pan over rolling_pan on north pan in scroll mode",
+    function()
+      local rui, book
+      finally(function()
+        cleanupConfigBook(rui, book)
+      end)
+
+      rui, book = openConfigBook("pan")
+      rui:handleEvent(Event:new("SetViewMode", "scroll"))
+      local base_x, base_y, ext_x, ext_y = getPriorityPoints(rui)
+      local pos = rui.document:getCurrentPos()
+      local north_pan = {
+        direction = "north",
+        distance = 100,
+        relative = { x = 0, y = -100 },
+      }
+
+      dispatchGesture("pan", base_x, base_y, north_pan)
+      assert.is_not_nil(rui.config.config_dialog)
+      assert.are.equal(pos, rui.document:getCurrentPos())
+
+      rui.config:onCloseConfigMenu()
+      closeOverlays(rui)
+      assert.is_nil(rui.config.config_dialog)
+
+      dispatchGesture("pan", ext_x, ext_y, north_pan)
+      assert.is_not_nil(rui.config.config_dialog)
+      assert.are.equal(pos, rui.document:getCurrentPos())
+    end
+  )
+end)
