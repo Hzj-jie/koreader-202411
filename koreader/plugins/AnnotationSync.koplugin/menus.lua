@@ -1,6 +1,7 @@
 local ConfirmBox = require("ui/widget/confirmbox")
 local Menu = require("ui/widget/menu")
 local UIManager = require("ui/uimanager")
+local Utf8Proc = require("ffi/utf8proc")
 local gettext = require("gettext")
 local logger = require("logger")
 local T_N = gettext.T_N
@@ -58,19 +59,9 @@ function M.show_deleted_annotations(plugin, document)
         full_text = ann.note
       end
       local text = full_text ~= "" and full_text or gettext("Highlight")
-      -- Truncate long text
+      -- Truncate long text without splitting multi-byte UTF-8 characters.
       if #text > 50 then
-        -- Don't cut a multi-byte character: back up while the byte after the
-        -- cut continues one (10xxxxxx).
-        local cut = 47
-        while
-          cut > 0
-          and text:byte(cut + 1) >= 0x80
-          and text:byte(cut + 1) < 0xC0
-        do
-          cut = cut - 1
-        end
-        text = text:sub(1, cut) .. "..."
+        text = Utf8Proc.utf8Prefix(text, 47) .. "..."
       end
       table.insert(items, {
         text = text,

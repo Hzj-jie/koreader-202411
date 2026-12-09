@@ -22,6 +22,7 @@ local Deinflector = require("plugins/japanese.koplugin/deinflector")
 local LanguageSupport = require("languagesupport")
 local ReaderDictionary = require("apps/reader/modules/readerdictionary")
 local UIManager = require("ui/uimanager")
+local Utf8Proc = require("ffi/utf8proc")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local gettext = require("gettext")
 local logger = require("logger")
@@ -63,7 +64,7 @@ function Japanese:onWordLookup(args)
   local text = args.text
 
   -- If there are no CJK characters in the text, there's nothing to do.
-  if not util.hasCJKChar(text) then
+  if not Utf8Proc.hasCJKChar(text) then
     return
   end
 
@@ -92,13 +93,13 @@ function Japanese:onWordLookup(args)
   return candidates
 end
 
--- @todo Switch this to utf8proc_category or something similar.
-local JAPANESE_PUNCTUATION =
-  "「」『』【】〘〙〖〗・･、､,。｡.！!？?　 \n"
-
 local function isPossibleJapaneseWord(str)
-  for c in str:gmatch(util.UTF8_CHAR_PATTERN) do
-    if not util.isCJKChar(c) or JAPANESE_PUNCTUATION:find(c) ~= nil then
+  for _, c in ipairs(Utf8Proc.splitToChars(str)) do
+    if not Utf8Proc.isCJKChar(c) then
+      return false
+    end
+    local cat = Utf8Proc.category(c)
+    if not cat or cat:sub(1, 1):find("[PZC]") then
       return false
     end
   end
@@ -120,7 +121,7 @@ function Japanese:onWordSelection(args)
   -- non-CJK characters (there are non-CJK words in Japanese -- CM, NG, TKG
   -- and their full-width equivalents for instance -- but they are selected
   -- by crengine correctly already and are full words by themselves).
-  if current_text ~= "" and not util.hasCJKChar(current_text) then
+  if current_text ~= "" and not Utf8Proc.hasCJKChar(current_text) then
     return
   end
 

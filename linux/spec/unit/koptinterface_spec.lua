@@ -434,6 +434,23 @@ describe("Koptinterface module", function()
         { x = 15, y = 30 }
       )
       assert.are.equal("helloworld", res.text)
+
+      local cjk_boxes = {
+        {
+          y0 = 10,
+          y1 = 30,
+          x0 = 10,
+          x1 = 60,
+          { word = "你", x0 = 10, y0 = 10, x1 = 30, y1 = 30 },
+          { word = "好", x0 = 35, y0 = 10, x1 = 55, y1 = 30 },
+        },
+      }
+      local cjk_res = Koptinterface:getTextFromBoxes(
+        cjk_boxes,
+        { x = 15, y = 20 },
+        { x = 50, y = 20 }
+      )
+      assert.are.equal("你好", cjk_res.text)
     end
   )
 
