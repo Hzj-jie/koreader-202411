@@ -35,13 +35,21 @@ end)
 
 describe("ReaderScrolling module", function()
   local ReaderScrolling, DocumentRegistry, ReaderUI, Screen
+  local DataStorage, DocSettings, Event, Geom, UIManager, time
 
   setup(function()
     require("commonrequire")
+    require("document/canvascontext"):init(require("device"))
+    DataStorage = require("datastorage")
+    DocSettings = require("docsettings")
+    Event = require("ui/event")
+    Geom = require("ui/geometry")
     ReaderScrolling = require("apps/reader/modules/readerscrolling")
     DocumentRegistry = require("document/documentregistry")
     ReaderUI = require("apps/reader/readerui")
     Screen = require("device").screen
+    UIManager = require("ui/uimanager")
+    time = require("ui/time")
   end)
 
   it("should initialize scrolling module", function()
@@ -238,4 +246,91 @@ describe("ReaderScrolling module", function()
     readerui:onExit()
     readerui:onClose()
   end)
+
+  it(
+    "prioritizes inertial_scrolling_tap over tap_forward when initial touch stops inertial scrolling",
+    function()
+      local book = DataStorage:getDataDir()
+        .. "/readerscrolling_priority_tap.html"
+      local rui
+      local orig_action
+      local function closeOverlays()
+        while
+          UIManager:getTopmostVisibleWidget()
+          and UIManager:getTopmostVisibleWidget() ~= rui
+        do
+          UIManager:close(UIManager:getTopmostVisibleWidget())
+        end
+      end
+
+      finally(function()
+        if rui then
+          if rui.scrolling then
+            rui.scrolling._inertial_scroll_action = orig_action
+          end
+          closeOverlays()
+          if rui.document then
+            rui:onExit(true)
+          else
+            UIManager:close(rui)
+          end
+        end
+        UIManager:quit()
+        UIManager._exit_code = nil
+        DocSettings:open(book):purge()
+        os.remove(DocSettings:getHistoryPath(book))
+        os.remove(book)
+      end)
+
+      local f = assert(io.open(book, "w"))
+      local filler = {}
+      for i = 1, 200 do
+        table.insert(
+          filler,
+          "<p>Filler paragraph number "
+            .. i
+            .. " with enough text for inertial scroll testing.</p>"
+        )
+      end
+      f:write(
+        "<html><head><title>Scrolling Priority</title></head><body>"
+          .. table.concat(filler)
+          .. "</body></html>"
+      )
+      f:close()
+
+      rui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(book),
+      })
+      closeOverlays()
+      rui:handleEvent(Event:new("SetViewMode", "scroll"))
+
+      rui.scrolling._inertial_scroll_enabled = true
+      rui.scrolling:setupTouchZones()
+      orig_action = rui.scrolling._inertial_scroll_action
+      rui.scrolling._inertial_scroll_action = function()
+        return true
+      end
+
+      local x = math.floor(Screen:getWidth() * 0.75)
+      local y = math.floor(Screen:getHeight() / 2)
+      local pos = rui.document:getCurrentPos()
+
+      UIManager:userInput(Event:new("Gesture", {
+        ges = "touch",
+        pos = Geom:new({ x = x, y = y }),
+        time = time.monotonic(),
+      }):asUserInput())
+      assert.is_true(rui.scrolling._cancelled_by_touch)
+
+      UIManager:userInput(Event:new("Gesture", {
+        ges = "tap",
+        pos = Geom:new({ x = x, y = y }),
+        time = time.monotonic(),
+      }):asUserInput())
+      assert.is_false(rui.scrolling._cancelled_by_touch)
+      assert.are.equal(pos, rui.document:getCurrentPos())
+    end
+  )
 end)
