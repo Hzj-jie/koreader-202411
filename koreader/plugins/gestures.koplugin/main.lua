@@ -66,6 +66,8 @@ local gestures_list = {
   two_finger_tap_top_right_corner = gettext("Top right"),
   two_finger_tap_bottom_left_corner = gettext("Bottom left"),
   two_finger_tap_bottom_right_corner = gettext("Bottom right"),
+  two_finger_tap_diagonal = gettext("Diagonal"),
+  long_diagonal_swipe = gettext("Long diagonal swipe"),
   short_diagonal_swipe = gettext("Short diagonal swipe"),
   two_finger_swipe_east = "⇒",
   two_finger_swipe_west = "⇐",
@@ -225,6 +227,19 @@ function Gestures:init()
       )
     end
     G_reader_settings:flipNilOrFalse(ges_dir_setting)
+  end
+
+  local migration_key = "gestures_screenshot_defaults_migrated_"
+    .. self.ges_mode
+  if not G_reader_settings:isTrue(migration_key) then
+    for _, key in ipairs({ "two_finger_tap_diagonal", "long_diagonal_swipe" }) do
+      if self.gestures[key] == nil then
+        assert(self.defaults[key])
+        self.gestures[key] = util.tableDeepCopy(self.defaults[key])
+        self.updated = true
+      end
+    end
+    G_reader_settings:makeTrue(migration_key)
   end
 
   self.ui.menu:registerToMainMenu(self)
@@ -827,6 +842,7 @@ function Gestures:addToMainMenu(menu_items)
       {
         text = gettext("One-finger swipe"),
         sub_item_table = self:genSubItemTable({
+          "long_diagonal_swipe",
           "short_diagonal_swipe",
           "one_finger_swipe_left_edge_down",
           "one_finger_swipe_left_edge_up",
@@ -864,6 +880,7 @@ function Gestures:addToMainMenu(menu_items)
         "two_finger_tap_top_right_corner",
         "two_finger_tap_bottom_left_corner",
         "two_finger_tap_bottom_right_corner",
+        "two_finger_tap_diagonal",
       }),
     })
     table.insert(menu_items.gesture_manager.sub_item_table, {
@@ -902,11 +919,18 @@ function Gestures:initGesture()
   self:setupGesture("multiswipe")
 end
 
+function Gestures:onScreenResize()
+  self:setupGesture("long_diagonal_swipe")
+end
+
+Gestures.onSetDimensions = Gestures.onScreenResize
+
 function Gestures:setupGesture(ges)
   local ges_type
   local zone
   local priority = 0
   local direction
+  local scale
 
   local zone_fullscreen = {
     ratio_x = 0,
@@ -1096,15 +1120,22 @@ function Gestures:setupGesture(ges)
   elseif ges == "two_finger_tap_top_left_corner" then
     ges_type = "two_finger_tap"
     zone = zone_top_left_corner
+    priority = 10
   elseif ges == "two_finger_tap_top_right_corner" then
     ges_type = "two_finger_tap"
     zone = zone_top_right_corner
+    priority = 10
   elseif ges == "two_finger_tap_bottom_right_corner" then
     ges_type = "two_finger_tap"
     zone = zone_bottom_right_corner
+    priority = 10
   elseif ges == "two_finger_tap_bottom_left_corner" then
     ges_type = "two_finger_tap"
     zone = zone_bottom_left_corner
+    priority = 10
+  elseif ges == "two_finger_tap_diagonal" then
+    ges_type = "two_finger_tap"
+    zone = zone_fullscreen
   elseif ges == "two_finger_swipe_west" then
     ges_type = "two_finger_swipe"
     zone = zone_fullscreen
@@ -1137,6 +1168,14 @@ function Gestures:setupGesture(ges)
     ges_type = "two_finger_swipe"
     zone = zone_fullscreen
     direction = { southeast = true }
+  elseif ges == "long_diagonal_swipe" then
+    local diagonal = math.sqrt(Screen:getWidth() ^ 2 + Screen:getHeight() ^ 2)
+    ges_type = "swipe"
+    zone = zone_fullscreen
+    direction =
+      { northeast = true, northwest = true, southeast = true, southwest = true }
+    priority = 10
+    scale = { diagonal - Screen:scaleBySize(200), diagonal }
   elseif ges == "short_diagonal_swipe" then
     ges_type = "swipe"
     zone = {
@@ -1165,9 +1204,13 @@ function Gestures:setupGesture(ges)
   else
     return
   end
-  self:registerGesture(ges, ges_type, zone, priority, direction)
+  self:registerGesture(ges, ges_type, zone, priority, direction, scale)
   -- make dummy zone to disable panning and panning_release when gesture is swipe
-  if ges_type == "swipe" and ges ~= "short_diagonal_swipe" then
+  if
+    ges_type == "swipe"
+    and ges ~= "short_diagonal_swipe"
+    and ges ~= "long_diagonal_swipe"
+  then
     self:registerGesture(ges .. "_pan", "pan", zone, 5, direction)
     self:registerGesture(
       ges .. "_pan_release",
@@ -1179,13 +1222,21 @@ function Gestures:setupGesture(ges)
   end
 end
 
-function Gestures:registerGesture(ges, ges_type, zone, priority, direction)
+function Gestures:registerGesture(
+  ges,
+  ges_type,
+  zone,
+  priority,
+  direction,
+  scale
+)
   self.ui:registerTouchZones({
     {
       id = ges,
       ges = ges_type,
       priority = priority,
       screen_zone = zone,
+      scale = scale,
       handler = function(gest)
         if direction and not direction[gest.direction] then
           return
