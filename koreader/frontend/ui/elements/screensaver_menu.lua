@@ -12,9 +12,17 @@ local function isReaderProgressEnabled()
   return Screensaver.getReaderProgress ~= nil and hasLastFile()
 end
 
-local function genMenuItem(text, setting, value, enabled_func, separator)
+local function genMenuItem(
+  text,
+  setting,
+  value,
+  enabled_func,
+  separator,
+  help_text
+)
   return {
     text = text,
+    help_text = help_text,
     enabled_func = enabled_func,
     checked_func = function()
       return G_reader_settings:readStr(setting) == value
@@ -31,29 +39,33 @@ return {
     text = gettext("Wallpaper"),
     sub_item_table = {
       genMenuItem(
-        gettext("Show book cover on sleep screen"),
+        gettext("Show book cover or fallback to custom images"),
         "screensaver_type",
         "cover",
-        hasLastFile
+        hasLastFile,
+        nil,
+        gettext(
+          "Falls back to the custom image, random image folder, or default KOReader logo if the book has no cover or is excluded."
+        )
       ),
       genMenuItem(
-        gettext("Show custom image or cover on sleep screen"),
+        gettext("Show one custom image"),
         "screensaver_type",
         "document_cover"
       ),
       genMenuItem(
-        gettext("Show random image from folder on sleep screen"),
+        gettext("Show random image from folder"),
         "screensaver_type",
         "random_image"
       ),
       genMenuItem(
-        gettext("Show reading progress on sleep screen"),
+        gettext("Show reading progress"),
         "screensaver_type",
         "readingprogress",
         isReaderProgressEnabled
       ),
       genMenuItem(
-        gettext("Show book status on sleep screen"),
+        gettext("Show book status"),
         "screensaver_type",
         "bookstatus",
         hasLastFile
@@ -153,18 +165,12 @@ return {
       },
       {
         text = gettext("Custom images"),
-        enabled_func = function()
-          local screensaver_type = G_reader_settings:readStr("screensaver_type")
-          return screensaver_type == "random_image"
-            or screensaver_type == "document_cover"
-        end,
         sub_item_table = {
           {
-            text = gettext("Choose image or document cover"),
-            enabled_func = function()
-              return G_reader_settings:readStr("screensaver_type")
-                == "document_cover"
-            end,
+            text = gettext("Choose one custom image"),
+            help_text = gettext(
+              "Also used as the first fallback when other wallpaper modes have no image to show or a book cover is excluded."
+            ),
             keep_menu_open = true,
             callback = function()
               Screensaver:chooseFile()
@@ -172,10 +178,9 @@ return {
           },
           {
             text = gettext("Choose random image folder"),
-            enabled_func = function()
-              return G_reader_settings:readStr("screensaver_type")
-                == "random_image"
-            end,
+            help_text = gettext(
+              "Also used as a fallback when no book cover or custom image is available."
+            ),
             keep_menu_open = true,
             callback = function()
               Screensaver:chooseFolder()
