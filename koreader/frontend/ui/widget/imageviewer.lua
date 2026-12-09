@@ -128,7 +128,6 @@ function ImageViewer:init()
         GestureRange:new({
           ges = "two_finger_tap",
           scale = { diagonal - Screen:scaleBySize(200), diagonal },
-          rate = 1.0,
         }),
       },
       -- Allow closing with any multiswipe

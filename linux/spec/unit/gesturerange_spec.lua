@@ -1,10 +1,9 @@
 describe("gesturerange module", function()
-  local GestureRange, Geom, time
+  local GestureRange, Geom
   setup(function()
     require("commonrequire")
     GestureRange = require("ui/gesturerange")
     Geom = require("ui/geometry")
-    time = require("ui/time")
   end)
 
   it("should match tap event within range", function()
@@ -77,24 +76,6 @@ describe("gesturerange module", function()
     assert.is_false(g:match({ ges = "hold" }))
   end)
 
-  it("should handle rate limiting", function()
-    local g = GestureRange:new({
-      ges = "pan",
-      rate = 2, -- 2 matches per second -> interval 0.5s = 500000us
-    })
-
-    local gs1 = { ges = "pan", time = time.s(1) }
-    assert.is_true(g:match(gs1))
-
-    -- Too soon (0.1s later)
-    local gs2 = { ges = "pan", time = time.s(1.1) }
-    assert.is_false(g:match(gs2))
-
-    -- After interval (0.6s later)
-    local gs3 = { ges = "pan", time = time.s(1.7) }
-    assert.is_true(g:match(gs3))
-  end)
-
   it("should handle scale limits with distance and span", function()
     local g = GestureRange:new({
       ges = "pinch",
@@ -118,42 +99,14 @@ describe("gesturerange module", function()
     assert.is_false(g:match({ ges = "swipe", direction = "west" }))
   end)
 
-  it(
-    "should not consume rate cooldown when scale or direction does not match",
-    function()
-      local g = GestureRange:new({
-        ges = "swipe",
-        scale = { 500, 1000 },
-        direction = "northeast",
-        rate = 1,
-      })
+  it("should not rate-limit even when a rate field is provided", function()
+    local g = GestureRange:new({
+      ges = "pan",
+      rate = 1,
+    })
 
-      -- Non-matching direction (within scale) and short distance at t = 2s must not update last_time
-      assert.is_false(g:match({
-        ges = "swipe",
-        direction = "west",
-        distance = 800,
-        time = time.s(2),
-      }))
-      assert.is_false(g:match({
-        ges = "swipe",
-        direction = "northeast",
-        distance = 100,
-        time = time.s(2.1),
-      }))
-      assert.is_true(g:match({
-        ges = "swipe",
-        direction = "northeast",
-        distance = 800,
-        time = time.s(2.2),
-      }))
-      -- Rate limit applies only after an actual match at t = 2.2s
-      assert.is_false(g:match({
-        ges = "swipe",
-        direction = "northeast",
-        distance = 800,
-        time = time.s(2.5),
-      }))
-    end
-  )
+    assert.is_true(g:match({ ges = "pan" }))
+    assert.is_true(g:match({ ges = "pan" }))
+    assert.is_nil(g.last_time)
+  end)
 end)

@@ -3,12 +3,14 @@ local spy = require("luassert.spy")
 local stub = require("luassert.stub")
 
 describe("HorizontalScrollBar module", function()
-  local HorizontalScrollBar, Screen, BD, Geom
+  local HorizontalScrollBar, Screen, BD, Geom, UIManager, time
   setup(function()
     require("commonrequire")
     Screen = require("device").screen
     BD = require("ui/bidi")
     Geom = require("ui/geometry")
+    UIManager = require("ui/uimanager")
+    time = require("ui/time")
     HorizontalScrollBar = require("ui/widget/horizontalscrollbar")
   end)
 
@@ -123,6 +125,95 @@ describe("HorizontalScrollBar module", function()
       bb.paintRect:clear()
       sb:paintTo(bb, 0, 0)
       assert.spy(bb.paintRect).was_not_called()
+    end
+  )
+
+  it(
+    "throttles pan gestures without dropping trailing or release updates and cleans up on close",
+    function()
+      local now_s = 100.0
+      local ratios = {}
+      local mono_stub = stub(time, "monotonic", function()
+        return time.s(now_s)
+      end)
+      local rate_stub = stub(
+        G_named_settings,
+        "low_pan_rate_or_scroll",
+        function()
+          return 2
+        end
+      )
+      local mirrored_stub = stub(BD, "mirroredUILayout", function()
+        return false
+      end)
+      local sb = HorizontalScrollBar:new({
+        width = 200,
+        scroll_callback = function(r)
+          table.insert(ratios, r)
+        end,
+      })
+      finally(function()
+        sb:onClose()
+        mirrored_stub:revert()
+        rate_stub:revert()
+        mono_stub:revert()
+      end)
+      sb.touch_dimen = Geom:new({ x = 50, y = 0, w = 200, h = 30 })
+
+      if sb.ges_events then
+        assert.is_nil(sb.ges_events.HoldPanScroll[1].rate)
+        assert.is_nil(sb.ges_events.PanScroll[1].rate)
+      end
+
+      -- Leading pan fires immediately and returns true
+      assert.is_true(
+        sb:onPanScroll(nil, { pos = Geom:new({ x = 70, y = 10 }) })
+      )
+      assert.are.same({ 0.1 }, ratios)
+
+      -- Throttled pans still return true and coalesce to latest position
+      now_s = 100.1
+      assert.is_true(
+        sb:onPanScroll(nil, { pos = Geom:new({ x = 90, y = 10 }) })
+      )
+      now_s = 100.2
+      assert.is_true(
+        sb:onHoldPanScroll(nil, { pos = Geom:new({ x = 130, y = 10 }) })
+      )
+      assert.are.same({ 0.1 }, ratios)
+
+      now_s = 100.5
+      UIManager:_checkTasks()
+      assert.are.same({ 0.1, 0.4 }, ratios)
+
+      -- Release cancels pending trailing pan and applies release coordinate immediately
+      now_s = 100.6
+      assert.is_true(
+        sb:onPanScroll(nil, { pos = Geom:new({ x = 150, y = 10 }) })
+      )
+      assert.are.same({ 0.1, 0.4 }, ratios)
+      now_s = 100.65
+      assert.is_true(
+        sb:onHoldReleaseScroll(nil, { pos = Geom:new({ x = 210, y = 10 }) })
+      )
+      assert.are.same({ 0.1, 0.4, 0.8 }, ratios)
+
+      now_s = 102.0
+      UIManager:_checkTasks()
+      assert.are.same({ 0.1, 0.4, 0.8 }, ratios)
+
+      -- onClose cancels pending trailing timer
+      assert.is_true(
+        sb:onPanScroll(nil, { pos = Geom:new({ x = 100, y = 10 }) })
+      )
+      now_s = 102.1
+      assert.is_true(
+        sb:onPanScroll(nil, { pos = Geom:new({ x = 170, y = 10 }) })
+      )
+      sb:onClose()
+      now_s = 103.0
+      UIManager:_checkTasks()
+      assert.are.same({ 0.1, 0.4, 0.8, 0.25 }, ratios)
     end
   )
 end)

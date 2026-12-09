@@ -192,7 +192,6 @@ describe("InputContainer widget", function()
         id = "readerhighlight_hold_pan",
         ges = "hold_pan",
         priority = 0,
-        rate = 2.0,
         screen_zone = screen_zone,
         handler = noop,
       },

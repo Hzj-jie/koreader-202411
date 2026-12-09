@@ -3,12 +3,14 @@ local spy = require("luassert.spy")
 local stub = require("luassert.stub")
 
 describe("VerticalScrollBar module", function()
-  local VerticalScrollBar, Screen, BD, Geom
+  local VerticalScrollBar, Screen, BD, Geom, UIManager, time
   setup(function()
     require("commonrequire")
     Screen = require("device").screen
     BD = require("ui/bidi")
     Geom = require("ui/geometry")
+    UIManager = require("ui/uimanager")
+    time = require("ui/time")
     VerticalScrollBar = require("ui/widget/verticalscrollbar")
   end)
 
@@ -123,6 +125,99 @@ describe("VerticalScrollBar module", function()
       bb.paintRect:clear()
       sb:paintTo(bb, 0, 0)
       assert.spy(bb.paintRect).was_not_called()
+    end
+  )
+
+  it(
+    "throttles pan gestures without dropping trailing or release updates and cleans up on close",
+    function()
+      local now_s = 100.0
+      local ratios = {}
+      local mono_stub = stub(time, "monotonic", function()
+        return time.s(now_s)
+      end)
+      local rate_stub = stub(
+        G_named_settings,
+        "low_pan_rate_or_scroll",
+        function()
+          return 2
+        end
+      )
+      local sb = VerticalScrollBar:new({
+        height = 200,
+        scroll_callback = function(r)
+          table.insert(ratios, r)
+        end,
+      })
+      finally(function()
+        sb:onClose()
+        rate_stub:revert()
+        mono_stub:revert()
+      end)
+      sb.touch_dimen = Geom:new({ x = 0, y = 100, w = 30, h = 200 })
+
+      if sb.ges_events then
+        assert.is_nil(sb.ges_events.HoldPanScroll[1].rate)
+        assert.is_nil(sb.ges_events.PanScroll[1].rate)
+      end
+
+      -- Leading pan fires immediately and returns true
+      assert.is_true(
+        sb:onPanScroll(nil, { pos = Geom:new({ x = 10, y = 120 }) })
+      )
+      assert.are.same({ 0.1 }, ratios)
+
+      -- Throttled pans still return true and coalesce to latest position
+      now_s = 100.1
+      assert.is_true(
+        sb:onPanScroll(nil, { pos = Geom:new({ x = 10, y = 140 }) })
+      )
+      now_s = 100.2
+      assert.is_true(
+        sb:onHoldPanScroll(nil, { pos = Geom:new({ x = 10, y = 180 }) })
+      )
+      assert.are.same({ 0.1 }, ratios)
+
+      -- Trailing timer delivers latest coordinate after 0.5s
+      now_s = 100.5
+      UIManager:_checkTasks()
+      assert.are.same({ 0.1, 0.4 }, ratios)
+
+      -- Release cancels pending trailing pan and applies release coordinate immediately
+      now_s = 100.6
+      assert.is_true(
+        sb:onPanScroll(nil, { pos = Geom:new({ x = 10, y = 200 }) })
+      )
+      assert.are.same({ 0.1, 0.4 }, ratios)
+      now_s = 100.65
+      assert.is_true(
+        sb:onPanScrollRelease(nil, { pos = Geom:new({ x = 10, y = 260 }) })
+      )
+      assert.are.same({ 0.1, 0.4, 0.8 }, ratios)
+
+      now_s = 102.0
+      UIManager:_checkTasks()
+      assert.are.same({ 0.1, 0.4, 0.8 }, ratios)
+
+      -- onClose cancels pending trailing timer
+      assert.is_true(
+        sb:onPanScroll(nil, { pos = Geom:new({ x = 10, y = 150 }) })
+      )
+      now_s = 102.1
+      assert.is_true(
+        sb:onPanScroll(nil, { pos = Geom:new({ x = 10, y = 190 }) })
+      )
+      sb:onClose()
+      now_s = 103.0
+      UIManager:_checkTasks()
+      assert.are.same({ 0.1, 0.4, 0.8, 0.25 }, ratios)
+
+      -- Without scroll_callback, pan does not claim the event
+      local no_cb_sb = VerticalScrollBar:new({ height = 100 })
+      no_cb_sb.touch_dimen = Geom:new({ x = 0, y = 0, w = 30, h = 100 })
+      assert.is_nil(
+        no_cb_sb:onPanScroll(nil, { pos = Geom:new({ x = 10, y = 50 }) })
+      )
     end
   )
 end)

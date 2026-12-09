@@ -1282,7 +1282,8 @@ describe("Readerhighlight module", function()
         local highlight = readerui.highlight
 
         highlight:setupTouchZones()
-        highlight:onUpdateHoldPanRate()
+        assert.is_nil(highlight.onUpdateHoldPanRate)
+        assert.is_nil(highlight.ui._zones.readerhighlight_hold_pan.rate)
         highlight:onReaderReady()
 
         -- Settings read/save
@@ -1303,6 +1304,179 @@ describe("Readerhighlight module", function()
         -- Indicator keys
         highlight:registerKeyEvents()
         highlight:onPhysicalKeyboardConnected()
+      end
+    )
+
+    it(
+      "throttles hold_pan, flushes trailing selection on hold release before resetting long-hold timer, and cleans up timers",
+      function()
+        local highlight = readerui.highlight
+        local time = require("ui/time")
+        local now_s = time.to_s(time.monotonic())
+        local mono_stub = stub(time, "monotonic", function()
+          return time.s(now_s)
+        end)
+        local orig_rate = G_reader_settings:readFloat("hold_pan_rate")
+        local orig_default_action =
+          G_reader_settings:readStr("default_highlight_action")
+        local orig_single_word =
+          G_reader_settings:isTrue("highlight_action_on_single_word")
+
+        local function close_dialogs()
+          if highlight.highlight_dialog then
+            UIManager:close(highlight.highlight_dialog)
+            highlight.highlight_dialog = nil
+          end
+          if readerui.dictionary and readerui.dictionary.dict_window then
+            UIManager:close(readerui.dictionary.dict_window)
+          end
+        end
+
+        local function has_task(action)
+          for _, task in ipairs(UIManager._task_queue) do
+            if task.action == action then
+              return true
+            end
+          end
+          return false
+        end
+
+        finally(function()
+          close_dialogs()
+          highlight:clear()
+          readerui.annotation.annotations = {}
+          if orig_rate ~= nil then
+            G_reader_settings:save("hold_pan_rate", orig_rate)
+          else
+            G_reader_settings:delete("hold_pan_rate")
+          end
+          if orig_default_action ~= nil then
+            G_reader_settings:save(
+              "default_highlight_action",
+              orig_default_action
+            )
+          else
+            G_reader_settings:delete("default_highlight_action")
+          end
+          if orig_single_word then
+            G_reader_settings:makeTrue("highlight_action_on_single_word")
+          else
+            G_reader_settings:delete("highlight_action_on_single_word")
+          end
+          mono_stub:revert()
+        end)
+
+        readerui.rolling:onGotoPage(10)
+        G_reader_settings:save("hold_pan_rate", 2)
+
+        -- Leading edge updates immediately; throttled edge still returns true and coalesces
+        highlight:onHold(nil, { pos = Geom:new({ x = 400, y = 110 }) })
+        assert.is_true(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 140 }) })
+        )
+        local leading_text = highlight.selected_text.text
+
+        now_s = now_s + 0.05
+        assert.is_true(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 160 }) })
+        )
+        now_s = now_s + 0.05
+        assert.is_true(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 210 }) })
+        )
+        assert.are.equal(leading_text, highlight.selected_text.text)
+        assert.is_true(has_task(highlight._holdpan_throttle._flush_cb))
+
+        -- Trailing timer delivers the latest position (y = 210)
+        now_s = now_s + 0.45
+        UIManager:_checkTasks()
+        local trailing_text = highlight.selected_text.text
+        assert.is_true(#trailing_text > #leading_text)
+        assert.is_false(has_task(highlight._holdpan_throttle._flush_cb))
+
+        -- Dynamic hold_pan_rate setting change takes effect without UpdateHoldPanRate
+        G_reader_settings:save("hold_pan_rate", 20)
+        now_s = now_s + 0.06
+        assert.is_true(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 240 }) })
+        )
+        assert.is_true(#highlight.selected_text.text > #trailing_text)
+        highlight:clear()
+
+        -- Hold release synchronously flushes pending hold_pan, preserves long_final_hold, and leaves no stray timers
+        G_reader_settings:save("hold_pan_rate", 1)
+        G_reader_settings:save("default_highlight_action", "highlight")
+        highlight:onHold(nil, { pos = Geom:new({ x = 400, y = 110 }) })
+        assert.is_true(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 140 }) })
+        )
+        local pre_release_text = highlight.selected_text.text
+        highlight.long_hold_reached = true
+
+        now_s = now_s + 0.1
+        assert.is_true(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 210 }) })
+        )
+        highlight:onHoldRelease()
+
+        assert.is_true(#highlight.selected_text.text > #pre_release_text)
+        assert.is_not_nil(highlight.highlight_dialog)
+        assert.is_false(has_task(highlight._holdpan_throttle._flush_cb))
+        assert.is_false(has_task(highlight.long_hold_reached_action))
+        close_dialogs()
+        highlight:clear()
+
+        -- Lifecycle cleanup methods cancel pending throttle timer
+        for _, cleanup_fn in ipairs({
+          function()
+            highlight:clear()
+          end,
+          function()
+            highlight:onExit()
+          end,
+          function()
+            highlight:onClose()
+          end,
+          function()
+            highlight:onHold(nil, { pos = Geom:new({ x = 500, y = 500 }) })
+          end,
+        }) do
+          highlight:onHold(nil, { pos = Geom:new({ x = 400, y = 110 }) })
+          assert.is_true(
+            highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 140 }) })
+          )
+          now_s = now_s + 0.05
+          assert.is_true(
+            highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 210 }) })
+          )
+          assert.is_true(has_task(highlight._holdpan_throttle._flush_cb))
+          cleanup_fn()
+          assert.is_false(has_task(highlight._holdpan_throttle._flush_cb))
+          highlight:clear()
+        end
+
+        -- Disabled highlight returns false from onHoldPan
+        highlight.ui.view.highlight.disabled = true
+        assert.is_false(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 140 }) })
+        )
+        highlight.ui.view.highlight.disabled = nil
+
+        -- onMoveHighlightIndicator bypasses throttling immediately
+        G_reader_settings:save("hold_pan_rate", 1)
+        highlight:onHold(nil, { pos = Geom:new({ x = 400, y = 110 }) })
+        assert.is_true(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 140 }) })
+        )
+        local before_indicator_text = highlight.selected_text.text
+        highlight._current_indicator_pos =
+          Geom:new({ x = 395, y = 205, w = 10, h = 10 })
+        highlight._start_indicator_highlight = true
+        now_s = now_s + 0.05
+        assert.is_true(highlight:onMoveHighlightIndicator({ 0, 1 }))
+        assert.is_true(#highlight.selected_text.text > #before_indicator_text)
+        highlight._start_indicator_highlight = false
+        highlight._current_indicator_pos = nil
       end
     )
 

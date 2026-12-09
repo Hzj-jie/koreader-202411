@@ -1,12 +1,8 @@
-local time = require("ui/time")
-
 local GestureRange = {
   -- gesture matching type
   ges = nil,
   -- spatial range, limits the gesture emitting position
   range = nil,
-  -- temporal range, limits the gesture emitting rate
-  rate = nil,
   -- scale limits of this gesture
   scale = nil,
 }
@@ -47,17 +43,6 @@ function GestureRange:match(gs)
   end
   if self.direction then
     if self.direction ~= gs.direction then
-      return false
-    end
-  end
-  if self.rate then
-    -- This field sets up rate-limiting (in matches per second).
-    -- It's mostly useful for e-Ink devices with less powerful CPUs
-    -- and screens that cannot handle the amount of gesture events that would otherwise be generated.
-    local last_time = self.last_time or 0
-    if gs.time - last_time > time.s(1 / self.rate) then
-      self.last_time = gs.time
-    else
       return false
     end
   end

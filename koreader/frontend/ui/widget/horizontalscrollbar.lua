@@ -4,6 +4,7 @@ local Device = require("device")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
+local PanThrottle = require("ui/panthrottle")
 local Size = require("ui/size")
 
 local HorizontalScrollBar = InputContainer:extend({
@@ -23,8 +24,12 @@ local HorizontalScrollBar = InputContainer:extend({
 })
 
 function HorizontalScrollBar:init()
+  self._pan_throttle = PanThrottle:new(function()
+    return G_named_settings.low_pan_rate_or_scroll()
+  end, function(ges)
+    self:_applyScroll(ges)
+  end)
   if Device:isTouchDevice() then
-    local pan_rate = G_named_settings.low_pan_rate_or_scroll()
     self.ges_events = {
       TapScroll = {
         GestureRange:new({
@@ -45,7 +50,6 @@ function HorizontalScrollBar:init()
       HoldPanScroll = {
         GestureRange:new({
           ges = "hold_pan",
-          rate = pan_rate,
           range = function()
             return self.touch_dimen
           end,
@@ -62,7 +66,6 @@ function HorizontalScrollBar:init()
       PanScroll = {
         GestureRange:new({
           ges = "pan",
-          rate = pan_rate,
           range = function()
             return self.touch_dimen
           end,
@@ -80,21 +83,36 @@ function HorizontalScrollBar:init()
   end
 end
 
+function HorizontalScrollBar:_applyScroll(ges)
+  local ratio = (ges.pos.x - self.touch_dimen.x) / self.width
+  if BD.mirroredUILayout() then
+    ratio = 1 - ratio
+  end
+  self.scroll_callback(ratio)
+end
+
 function HorizontalScrollBar:onTapScroll(arg, ges)
   if self.scroll_callback then
-    local ratio = (ges.pos.x - self.touch_dimen.x) / self.width
-    if BD.mirroredUILayout() then
-      ratio = 1 - ratio
-    end
-    self.scroll_callback(ratio)
+    self._pan_throttle:reset()
+    self:_applyScroll(ges)
     return true
   end
 end
 HorizontalScrollBar.onHoldScroll = HorizontalScrollBar.onTapScroll
-HorizontalScrollBar.onHoldPanScroll = HorizontalScrollBar.onTapScroll
 HorizontalScrollBar.onHoldReleaseScroll = HorizontalScrollBar.onTapScroll
-HorizontalScrollBar.onPanScroll = HorizontalScrollBar.onTapScroll
 HorizontalScrollBar.onPanScrollRelease = HorizontalScrollBar.onTapScroll
+
+function HorizontalScrollBar:onPanScroll(arg, ges)
+  if self.scroll_callback then
+    self._pan_throttle:trigger(ges)
+    return true
+  end
+end
+HorizontalScrollBar.onHoldPanScroll = HorizontalScrollBar.onPanScroll
+
+function HorizontalScrollBar:onClose()
+  self._pan_throttle:reset()
+end
 
 function HorizontalScrollBar:set(low, high)
   self.low = low > 0 and low or 0
