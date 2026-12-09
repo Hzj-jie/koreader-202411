@@ -12,7 +12,7 @@ local tap_zones = {
 }
 
 if
-  tap_zones[(G_reader_settings:read("page_turns_tap_zones") or "left_right")]
+  tap_zones[(G_reader_settings:readStr("page_turns_tap_zones") or "left_right")]
   == nil
 then
   -- Legacy configuration
@@ -23,8 +23,9 @@ local function genTapZonesMenu(tap_zones_type)
   table.insert(page_turns_tap_zones_sub_items, {
     text = tap_zones[tap_zones_type],
     checked_func = function()
-      return (G_reader_settings:read("page_turns_tap_zones") or "left_right")
-        == tap_zones_type
+      return (
+        G_reader_settings:readStr("page_turns_tap_zones") or "left_right"
+      ) == tap_zones_type
     end,
     callback = function()
       G_reader_settings:save(
@@ -43,8 +44,10 @@ genTapZonesMenu("bottom_top")
 -- Returns percentage rather than decimal.
 local function getForwardTapZone()
   return math.floor(
-    (G_reader_settings:read("page_turns_tap_zone_forward_size_ratio") or 0.6)
-      * 100
+    (
+      G_reader_settings:readFloat("page_turns_tap_zone_forward_size_ratio")
+      or 0.6
+    ) * 100
   )
 end
 
@@ -61,7 +64,7 @@ table.insert(page_turns_tap_zones_sub_items, {
   end,
   keep_menu_open = true,
   callback = function(menu)
-    local is_left_right = G_reader_settings:read("page_turns_tap_zones")
+    local is_left_right = G_reader_settings:readStr("page_turns_tap_zones")
       == "left_right"
     local forward_zone = getForwardTapZone()
     UIManager:show(require("ui/widget/spinwidget"):new({
@@ -118,7 +121,7 @@ local PageTurns = {
     },
     {
       text_func = function()
-        local tap_zones_type = G_reader_settings:read("page_turns_tap_zones")
+        local tap_zones_type = G_reader_settings:readStr("page_turns_tap_zones")
           or "left_right"
         return T(gettext("Tap zones: %1"), tap_zones[tap_zones_type]:lower())
       end,

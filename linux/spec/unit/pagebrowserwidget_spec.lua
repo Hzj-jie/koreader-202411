@@ -73,6 +73,9 @@ describe("PageBrowserWidget widget", function()
         read = function(self, _key)
           return nil
         end,
+        readInt = function(self, _key, default)
+          return default
+        end,
         isTrue = function(self, _key)
           return false
         end,

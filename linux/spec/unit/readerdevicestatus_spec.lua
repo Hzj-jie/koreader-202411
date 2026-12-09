@@ -3,10 +3,12 @@ describe("ReaderDeviceStatus", function()
   local UIManager
   local mock_device
   local mock_powerd
+  local orig_reader_settings
   local can_restart = false
 
   setup(function()
     require("commonrequire")
+    orig_reader_settings = _G.G_reader_settings
 
     -- Mock Device and powerd
     mock_powerd = {
@@ -71,33 +73,13 @@ describe("ReaderDeviceStatus", function()
     package.loaded["device"] = mock_device
 
     -- Mock G_reader_settings
-    _G.G_reader_settings = {
-      read = function(self, key)
-        if key == "device_status_battery_threshold" then
-          return 20
-        end
-        if key == "device_status_battery_threshold_high" then
-          return 95
-        end
-      end,
-      isTrue = function(self, key)
-        if key == "device_status_battery_alarm" then
-          return true
-        end
-      end,
-      nilOrTrue = function(self, _key)
-        return true
-      end,
-      has = function(self, key)
-        if
-          key == "device_status_battery_threshold"
-          or key == "device_status_battery_threshold_high"
-        then
-          return true
-        end
-        return false
-      end,
-    }
+    _G.G_reader_settings = require("luasettings"):extend({
+      data = {
+        device_status_battery_threshold = 20,
+        device_status_battery_threshold_high = 95,
+        device_status_battery_alarm = true,
+      },
+    })
 
     local last_shown_widget
     local scheduled_funcs = {}
@@ -162,7 +144,7 @@ describe("ReaderDeviceStatus", function()
   teardown(function()
     package.loaded["device"] = nil
     package.loaded["ui/uimanager"] = nil
-    _G.G_reader_settings = nil
+    _G.G_reader_settings = orig_reader_settings
   end)
 
   it(

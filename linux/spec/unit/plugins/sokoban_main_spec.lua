@@ -27,17 +27,10 @@ describe("Sokoban main plugin module", function()
       ui = mock_ui,
       path = "plugins/sokoban.koplugin",
     })
-    plugin.settings = {
+    plugin.settings = require("luasettings"):extend({
       data = {},
-      read = function(self, key)
-        return self.data[key]
-      end,
-      readTableRef = LuaSettings.readTableRef,
-      save = function(self, key, val)
-        self.data[key] = val
-      end,
       flush = function() end,
-    }
+    })
     return plugin
   end
 

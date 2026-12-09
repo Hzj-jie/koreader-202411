@@ -71,13 +71,9 @@ describe("KOSync plugin tests", function()
           return "/xpointer(1)"
         end,
       },
-      doc_settings = {
-        read = function(_, key)
-          if key == "partial_md5_checksum" then
-            return "dummy_md5_checksum"
-          end
-        end,
-      },
+      doc_settings = require("luasettings"):extend({
+        data = { partial_md5_checksum = "dummy_md5_checksum" },
+      }),
       view = {
         document = {
           file = "/path/to/test.epub",

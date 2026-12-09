@@ -57,8 +57,8 @@ function Sokoban:_loadSettings()
     best_pushes = {},
     furthest_reached = {},
   })
-  self.current_set = self.settings:read("current_set")
-  self.current_level = self.settings:read("current_level")
+  self.current_set = self.settings:readStr("current_set") or LEVEL_SETS[1].name
+  self.current_level = self.settings:readInt("current_level") or 1
   self.last_played_levels = self.settings:readTableRef("last_played_levels")
   self.best_moves = self.settings:readTableRef("best_moves")
   self.best_pushes = self.settings:readTableRef("best_pushes")

@@ -3,6 +3,23 @@ local util = require("util")
 
 local Configurable = {}
 
+local function readOptionValue(settings, settings_key, fallback)
+  local value_type = type(fallback)
+  if not settings:has(settings_key) then
+    if value_type == "table" then
+      return util.tableDeepCopy(fallback)
+    end
+    return fallback
+  end
+  if value_type == "number" then
+    return settings:readFloat(settings_key, fallback)
+  elseif value_type == "string" then
+    return settings:readStr(settings_key, fallback)
+  elseif value_type == "table" then
+    return settings:readTableRefAndCheck(settings_key, fallback)
+  end
+  assert(false)
+end
 function Configurable:new(o)
   o = o or {}
   setmetatable(o, self)
@@ -29,25 +46,8 @@ function Configurable:loadDefaults(config_options)
       if default_value ~= nil then
         -- This is dedicated for font_fine_tune, it shouldn't be saved at all,
         -- thus no default value.
-        local settings_key = prefix .. key
-        if G_reader_settings:has(settings_key) then
-          if
-            type(default_value) == "number" or type(default_value) == "string"
-          then
-            self[key] = G_reader_settings:read(settings_key)
-          elseif type(default_value) == "table" then
-            self[key] = G_reader_settings:readTableRefAndCheck(
-              settings_key,
-              default_value
-            )
-          else
-            assert(false)
-          end
-        elseif type(default_value) == "table" then
-          self[key] = util.tableDeepCopy(default_value)
-        else
-          self[key] = default_value
-        end
+        self[key] =
+          readOptionValue(G_reader_settings, prefix .. key, default_value)
         assert(self[key] ~= nil)
       end
     end
@@ -59,18 +59,10 @@ end
 
 function Configurable:load(settings, prefix)
   for key, value in pairs(self) do
-    local settings_key = prefix .. key
-    if settings:has(settings_key) then
-      local value_type = type(value)
-      if value_type == "number" or value_type == "string" then
-        self[key] = settings:read(settings_key)
-      elseif value_type == "table" then
-        self[key] = settings:readTableRefAndCheck(settings_key, value)
-      else
-        assert(false)
-      end
+    if key ~= "defaults" then
+      self[key] = readOptionValue(settings, prefix .. key, value)
+      assert(self[key] ~= nil)
     end
-    assert(self[key] ~= nil)
   end
 end
 

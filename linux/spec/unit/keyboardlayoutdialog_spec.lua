@@ -11,14 +11,18 @@ describe("KeyboardLayoutDialog UI component", function()
   end)
 
   before_each(function()
-    _G.G_reader_settings = {
+    _G.G_reader_settings = require("luasettings"):extend({
+      data = {},
       readTableRef = function(self, _key)
         return { "en_US" }
       end,
       read = function(self, _key)
         return "en_US"
       end,
-    }
+      readStr = function(self, _key)
+        return "en_US"
+      end,
+    })
   end)
 
   it(

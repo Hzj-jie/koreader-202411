@@ -81,12 +81,9 @@ function TextEditor:loadSettings()
   --
   -- Allow users to set their preferred font manually in text_editor.lua
   -- (sadly, not via TextEditor itself, as they would be overridden on close)
-  if type(self.settings.data.normal_font) == "string" then
-    self.normal_font = self.settings:read("normal_font")
-  end
-  if type(self.settings.data.monospace_font) == "string" then
-    self.monospace_font = self.settings:read("monospace_font")
-  end
+  self.normal_font = self.settings:readStr("normal_font") or self.normal_font
+  self.monospace_font = self.settings:readStr("monospace_font")
+    or self.monospace_font
   LuaSettings.checkSchema(self.settings.data, {
     history = {},
     last_view_pos = {},
@@ -102,14 +99,16 @@ function TextEditor:loadSettings()
   -- NOTE: addToHistory assigns a new object
   self.history = self.settings:readTableRef("history")
   self.last_view_pos = self.settings:readTableRef("last_view_pos")
-  self.last_path = self.settings:read("last_path")
-  self.font_face = self.settings:read("font_face")
-  self.font_size = self.settings:read("font_size")
-  self.auto_para_direction = self.settings:read("auto_para_direction")
+  self.last_path = self.settings:readStr("last_path")
+    or ffiutil.realpath(DataStorage:getDataDir())
+  self.font_face = self.settings:readStr("font_face") or self.normal_font
+  self.font_size = self.settings:readInt("font_size") or self.default_font_size
+  self.auto_para_direction = self.settings:nilOrTrue("auto_para_direction")
   self.force_ltr_para_direction =
-    self.settings:read("force_ltr_para_direction")
-  self.qr_code_export = self.settings:read("qr_code_export")
-  self.show_keyboard_on_start = self.settings:read("show_keyboard_on_start")
+    self.settings:isTrue("force_ltr_para_direction")
+  self.qr_code_export = self.settings:nilOrTrue("qr_code_export")
+  self.show_keyboard_on_start =
+    self.settings:nilOrTrue("show_keyboard_on_start")
 end
 
 function TextEditor:onFlushSettings()

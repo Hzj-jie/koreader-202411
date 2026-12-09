@@ -4,7 +4,7 @@ local lfs = require("libs/libkoreader-lfs")
 local T = require("ffi/util").template
 
 local function hasLastFile()
-  local last_file = G_reader_settings:read("lastfile")
+  local last_file = G_reader_settings:readStr("lastfile")
   return last_file and lfs.attributes(last_file, "mode") == "file"
 end
 
@@ -17,7 +17,7 @@ local function genMenuItem(text, setting, value, enabled_func, separator)
     text = text,
     enabled_func = enabled_func,
     checked_func = function()
-      return G_reader_settings:read(setting) == value
+      return G_reader_settings:readStr(setting) == value
     end,
     callback = function()
       G_reader_settings:save(setting, value)
@@ -69,9 +69,10 @@ return {
       {
         text = gettext("Border fill, rotation, and fit"),
         enabled_func = function()
-          return G_reader_settings:read("screensaver_type") == "cover"
-            or G_reader_settings:read("screensaver_type") == "document_cover"
-            or G_reader_settings:read("screensaver_type") == "random_image"
+          local screensaver_type = G_reader_settings:readStr("screensaver_type")
+          return screensaver_type == "cover"
+            or screensaver_type == "document_cover"
+            or screensaver_type == "random_image"
         end,
         sub_item_table = {
           genMenuItem(
@@ -94,8 +95,9 @@ return {
           -- separator
           {
             text_func = function()
-              local percentage =
-                G_reader_settings:read("screensaver_stretch_limit_percentage")
+              local percentage = G_reader_settings:readInt(
+                "screensaver_stretch_limit_percentage"
+              )
               if
                 G_reader_settings:isTrue("screensaver_stretch_images")
                 and percentage
@@ -152,14 +154,15 @@ return {
       {
         text = gettext("Custom images"),
         enabled_func = function()
-          return G_reader_settings:read("screensaver_type") == "random_image"
-            or G_reader_settings:read("screensaver_type") == "document_cover"
+          local screensaver_type = G_reader_settings:readStr("screensaver_type")
+          return screensaver_type == "random_image"
+            or screensaver_type == "document_cover"
         end,
         sub_item_table = {
           {
             text = gettext("Choose image or document cover"),
             enabled_func = function()
-              return G_reader_settings:read("screensaver_type")
+              return G_reader_settings:readStr("screensaver_type")
                 == "document_cover"
             end,
             keep_menu_open = true,
@@ -170,7 +173,7 @@ return {
           {
             text = gettext("Choose random image folder"),
             enabled_func = function()
-              return G_reader_settings:read("screensaver_type")
+              return G_reader_settings:readStr("screensaver_type")
                 == "random_image"
             end,
             keep_menu_open = true,
@@ -211,7 +214,7 @@ return {
           "This option will only become available, if you have selected 'Leave screen as-is' as wallpaper and have 'Sleep screen message' on."
         ),
         enabled_func = function()
-          return G_reader_settings:read("screensaver_type") == "disable"
+          return G_reader_settings:readStr("screensaver_type") == "disable"
             and G_reader_settings:isTrue("screensaver_show_message")
         end,
         sub_item_table = {

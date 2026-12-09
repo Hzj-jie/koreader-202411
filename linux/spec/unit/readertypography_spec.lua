@@ -234,54 +234,37 @@ describe("ReaderTypography module", function()
       local typo = readerui.typography
 
       -- Test hyph_alg migrations
-      local dummy_config = {
-        _data = {
+      local LuaSettings = require("luasettings")
+      local dummy_config = LuaSettings:extend({
+        data = {
           hyph_alg = "@none",
         },
-        has = function(self, k)
-          return self._data[k] ~= nil
-        end,
-        hasNot = function(self, k)
-          return self._data[k] == nil
-        end,
-        read = function(self, k)
-          return self._data[k]
-        end,
-        save = function(self, k, v)
-          self._data[k] = v
-        end,
-        makeFalse = function(self, k)
-          self._data[k] = false
-        end,
-        makeTrue = function(self, k)
-          self._data[k] = true
-        end,
-        isTrue = function(self, k)
-          return self._data[k] == true
-        end,
-        nilOrTrue = function(self, k)
-          return self._data[k] ~= false
-        end,
-      }
+      })
       typo:onReadSettings(dummy_config)
       assert.are.equal("en", dummy_config:read("text_lang"))
 
-      dummy_config._data = { hyph_alg = "@softhyphens" }
+      dummy_config.data = { hyph_alg = "@softhyphens" }
       typo:onReadSettings(dummy_config)
       assert.is_true(dummy_config:read("hyph_soft_hyphens_only"))
 
-      dummy_config._data = { hyph_alg = "@algorithm" }
+      dummy_config.data = { hyph_alg = "@algorithm" }
       typo:onReadSettings(dummy_config)
       assert.is_true(dummy_config:read("hyph_force_algorithmic"))
 
       -- Test text_lang_default and text_lang_fallback
-      dummy_config._data = {}
+      dummy_config.data = {}
       G_reader_settings:save("text_lang_default", "fr")
       typo:onReadSettings(dummy_config)
       assert.are.equal("fr", typo.text_lang_tag)
       G_reader_settings:delete("text_lang_default")
 
-      dummy_config._data = {}
+      dummy_config.data = { text_lang = 123 }
+      G_reader_settings:save("text_lang_default", "fr")
+      typo:onReadSettings(dummy_config)
+      assert.are.equal("fr", typo.text_lang_tag)
+      G_reader_settings:delete("text_lang_default")
+
+      dummy_config.data = {}
       G_reader_settings:save("text_lang_fallback", "de")
       typo:onReadSettings(dummy_config)
       assert.are.equal("de", typo.text_lang_tag)

@@ -272,7 +272,7 @@ function Device:init()
   end
 
   -- DPI
-  local dpi_override = G_reader_settings:read("screen_dpi")
+  local dpi_override = G_reader_settings:readInt("screen_dpi")
   if dpi_override ~= nil then
     self:setScreenDPI(dpi_override)
   end
@@ -284,7 +284,7 @@ function Device:init()
   -- Ensure the proper rotation on startup.
   -- We default to the rotation KOReader closed with.
   -- If the rotation is not locked it will be overridden by a book or the FM when opened.
-  local rotation_mode = G_reader_settings:read("closed_rotation_mode")
+  local rotation_mode = G_reader_settings:readInt("closed_rotation_mode")
   if rotation_mode and rotation_mode ~= self.screen:getRotationMode() then
     self.screen:setRotationMode(rotation_mode)
   end

@@ -44,20 +44,7 @@ describe("ReaderStyleTweak module", function()
             setStyleTweaks = function() end,
           },
           menu = { registerToMainMenu = function() end },
-          doc_settings = {
-            readTableRef = function()
-              return {}
-            end,
-            readTable = function()
-              return {}
-            end,
-            read = function() end,
-            nilOrTrue = function()
-              return true
-            end,
-            save = function() end,
-            delete = function() end,
-          },
+          doc_settings = require("luasettings"):extend({ data = {} }),
         }
         local tweak = ReaderStyleTweak:new({ ui = mock_ui })
         tweak:onReadSettings(mock_ui.doc_settings)
@@ -83,20 +70,7 @@ describe("ReaderStyleTweak module", function()
           setStyleTweaks = function() end,
         },
         menu = { registerToMainMenu = function() end },
-        doc_settings = {
-          readTableRef = function()
-            return {}
-          end,
-          readTable = function()
-            return {}
-          end,
-          read = function() end,
-          nilOrTrue = function()
-            return true
-          end,
-          save = function() end,
-          delete = function() end,
-        },
+        doc_settings = require("luasettings"):extend({ data = {} }),
       }
       local tweak = ReaderStyleTweak:new({ ui = mock_ui })
       tweak:onReadSettings(mock_ui.doc_settings)
@@ -110,20 +84,7 @@ describe("ReaderStyleTweak module", function()
           setStyleTweaks = function() end,
         },
         menu = { registerToMainMenu = function() end },
-        doc_settings = {
-          readTableRef = function()
-            return {}
-          end,
-          readTable = function()
-            return {}
-          end,
-          read = function() end,
-          nilOrTrue = function()
-            return true
-          end,
-          save = function() end,
-          delete = function() end,
-        },
+        doc_settings = require("luasettings"):extend({ data = {} }),
       }
       local tweak = ReaderStyleTweak:new({ ui = mock_ui })
       tweak:onReadSettings(mock_ui.doc_settings)
@@ -148,20 +109,7 @@ describe("ReaderStyleTweak module", function()
             setStyleTweaks = function() end,
           },
           menu = { registerToMainMenu = function() end },
-          doc_settings = {
-            readTableRef = function()
-              return {}
-            end,
-            readTable = function()
-              return {}
-            end,
-            read = function() end,
-            nilOrTrue = function()
-              return true
-            end,
-            save = function() end,
-            delete = function() end,
-          },
+          doc_settings = require("luasettings"):extend({ data = {} }),
         }
         local tweak = ReaderStyleTweak:new({ ui = mock_ui })
         tweak:onReadSettings(mock_ui.doc_settings)
@@ -209,20 +157,7 @@ describe("ReaderStyleTweak module", function()
             setStyleTweaks = function() end,
           },
           menu = { registerToMainMenu = function() end },
-          doc_settings = {
-            readTableRef = function()
-              return {}
-            end,
-            readTable = function()
-              return {}
-            end,
-            read = function() end,
-            nilOrTrue = function()
-              return true
-            end,
-            save = function() end,
-            delete = function() end,
-          },
+          doc_settings = require("luasettings"):extend({ data = {} }),
         }
         local tweak = ReaderStyleTweak:new({ ui = mock_ui })
         tweak:onReadSettings(mock_ui.doc_settings)
@@ -255,20 +190,7 @@ describe("ReaderStyleTweak module", function()
             setStyleTweaks = function() end,
           },
           menu = { registerToMainMenu = function() end },
-          doc_settings = {
-            readTableRef = function()
-              return {}
-            end,
-            readTable = function()
-              return {}
-            end,
-            read = function() end,
-            nilOrTrue = function()
-              return true
-            end,
-            save = function() end,
-            delete = function() end,
-          },
+          doc_settings = require("luasettings"):extend({ data = {} }),
         }
         local tweak = ReaderStyleTweak:new({ ui = mock_ui })
         tweak:onReadSettings(mock_ui.doc_settings)
@@ -336,20 +258,7 @@ describe("ReaderStyleTweak module", function()
           setStyleTweaks = function() end,
         },
         menu = { registerToMainMenu = function() end },
-        doc_settings = {
-          readTableRef = function()
-            return {}
-          end,
-          readTable = function()
-            return {}
-          end,
-          read = function() end,
-          nilOrTrue = function()
-            return true
-          end,
-          save = function() end,
-          delete = function() end,
-        },
+        doc_settings = require("luasettings"):extend({ data = {} }),
       }
       local tweak = ReaderStyleTweak:new({
         ui = mock_ui,
@@ -372,20 +281,7 @@ describe("ReaderStyleTweak module", function()
           setStyleTweaks = function() end,
         },
         menu = { registerToMainMenu = function() end },
-        doc_settings = {
-          readTableRef = function()
-            return {}
-          end,
-          readTable = function()
-            return {}
-          end,
-          read = function() end,
-          nilOrTrue = function()
-            return true
-          end,
-          save = function() end,
-          delete = function() end,
-        },
+        doc_settings = require("luasettings"):extend({ data = {} }),
       }
       local tweak = ReaderStyleTweak:new({
         ui = mock_ui,
@@ -431,20 +327,7 @@ describe("ReaderStyleTweak module", function()
           setStyleTweaks = function() end,
         },
         menu = { registerToMainMenu = function() end },
-        doc_settings = {
-          readTableRef = function()
-            return {}
-          end,
-          readTable = function()
-            return {}
-          end,
-          read = function() end,
-          nilOrTrue = function()
-            return true
-          end,
-          save = function() end,
-          delete = function() end,
-        },
+        doc_settings = require("luasettings"):extend({ data = {} }),
       }
       local tweak = ReaderStyleTweak:new({ ui = mock_ui })
       tweak:onReadSettings(mock_ui.doc_settings)
@@ -487,20 +370,7 @@ describe("ReaderStyleTweak module", function()
           setStyleTweaks = function() end,
         },
         menu = { registerToMainMenu = function() end },
-        doc_settings = {
-          readTableRef = function()
-            return {}
-          end,
-          readTable = function()
-            return {}
-          end,
-          read = function() end,
-          nilOrTrue = function()
-            return true
-          end,
-          save = function() end,
-          delete = function() end,
-        },
+        doc_settings = require("luasettings"):extend({ data = {} }),
       }
       local tweak = ReaderStyleTweak:new({ ui = mock_ui })
       tweak:onReadSettings(mock_ui.doc_settings)
@@ -698,20 +568,7 @@ describe("ReaderStyleTweak module", function()
           setStyleTweaks = function() end,
         },
         menu = { registerToMainMenu = function() end },
-        doc_settings = {
-          readTableRef = function()
-            return {}
-          end,
-          readTable = function()
-            return {}
-          end,
-          read = function() end,
-          nilOrTrue = function()
-            return true
-          end,
-          save = function() end,
-          delete = function() end,
-        },
+        doc_settings = require("luasettings"):extend({ data = {} }),
       }
       local tweak = ReaderStyleTweak:new({ ui = mock_ui })
       tweak:onReadSettings(mock_ui.doc_settings)

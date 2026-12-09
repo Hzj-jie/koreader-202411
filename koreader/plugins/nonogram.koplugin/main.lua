@@ -1328,7 +1328,7 @@ end
 function Nonogram:getBoard()
   if not self.board then
     self.board = NonogramBoard:new()
-    local state = self.settings:read("state")
+    local state = self.settings:readTable("state")
     if not self.board:load(state) then
       self.board:generateRandomPuzzle()
     else
