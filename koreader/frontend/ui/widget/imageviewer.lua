@@ -7,7 +7,6 @@ local Blitbuffer = require("ffi/blitbuffer")
 local ButtonTable = require("ui/widget/buttontable")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
-local Event = require("ui/event")
 local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
@@ -851,11 +850,11 @@ function ImageViewer:onSaveImageView()
     self:update()
     UIManager:forceRepaint()
   end
-  local screenshot_dir = Screenshoter:getScreenshotDir()
-  local screenshot_name =
-    os.date(screenshot_dir .. "/ImageViewer_%Y-%m-%d_%H%M%S.png")
-  UIManager:broadcastEvent(
-    Event:new("Screenshot", screenshot_name, restore_settings_func)
+  Screenshoter:screenshot(
+    os.date(
+      Screenshoter:getScreenshotDir() .. "/ImageViewer_%Y-%m-%d_%H%M%S.png"
+    ),
+    restore_settings_func
   )
   return true
 end
