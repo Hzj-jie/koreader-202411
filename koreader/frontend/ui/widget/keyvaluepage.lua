@@ -68,7 +68,7 @@ local KeyValueItem = InputContainer:extend({
 })
 
 function KeyValueItem:init()
-  self.dimen = Geom:new({ x = 0, y = 0, w = self.width, h = self.height })
+  self.dimen = Geom:new({ w = self.width, h = self.height })
 
   -- self.value may contain some control characters (\n \t...) that would
   -- be rendered as a square. Replace them with a shorter and nicer '|'.
@@ -320,8 +320,6 @@ function KeyValuePage:init()
     end
   end
   self.dimen = Geom:new({
-    x = 0,
-    y = 0,
     w = self.width or Screen:getWidth(),
     h = self.height or Screen:getHeight(),
   })
@@ -514,7 +512,7 @@ function KeyValuePage:init()
     - 2 * Size.line.thick
   -- account for possibly 2 separator lines added
 
-  self.items_per_page = G_reader_settings:read("keyvalues_per_page")
+  self.items_per_page = G_reader_settings:readInt("keyvalues_per_page")
     or self.getDefaultItemsPerPage()
   self.item_height = math.floor(available_height / self.items_per_page)
   -- Put half of the pixels lost by floor'ing between title and content

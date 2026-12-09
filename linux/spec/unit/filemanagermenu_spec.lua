@@ -87,6 +87,26 @@ describe("filemanagermenu", function()
       read = spy.new(function(self, key)
         return reader_settings_data[key]
       end),
+      readInt = spy.new(function(self, key, default)
+        return (
+          require("luasettings").validateTyped(
+            "int",
+            key,
+            reader_settings_data[key],
+            default
+          )
+        )
+      end),
+      readStr = spy.new(function(self, key, default)
+        return (
+          require("luasettings").validateTyped(
+            "str",
+            key,
+            reader_settings_data[key],
+            default
+          )
+        )
+      end),
       save = spy.new(function(self, key, val)
         reader_settings_data[key] = val
       end),
@@ -141,24 +161,17 @@ describe("filemanagermenu", function()
     }
     _G.G_named_settings = mock_named_settings
 
-    mock_defaults = {
-      read = spy.new(function(self, key)
-        if key == "DTAP_ZONE_MENU" then
-          return { x = 0, y = 0, w = 1, h = 0.1 }
-        elseif key == "DTAP_ZONE_MENU_EXT" then
-          return { x = 0, y = 0, w = 1, h = 0.2 }
-        elseif key == "DGLOBAL_CACHE_FREE_PROPORTION" then
-          return 0.2
-        elseif key == "DGLOBAL_CACHE_SIZE_MINIMUM" then
-          return 8 * 1024 * 1024
-        elseif key == "DGLOBAL_CACHE_SIZE_MAXIMUM" then
-          return 64 * 1024 * 1024
-        elseif key == "DHINTCOUNT" then
-          return 10
-        end
-        return 0
-      end),
-    }
+    mock_defaults = require("luadefaults"):extend({
+      ro = {
+        DTAP_ZONE_MENU = { x = 0, y = 0, w = 1, h = 0.1 },
+        DTAP_ZONE_MENU_EXT = { x = 0, y = 0, w = 1, h = 0.2 },
+        DGLOBAL_CACHE_FREE_PROPORTION = 0.2,
+        DGLOBAL_CACHE_SIZE_MINIMUM = 8 * 1024 * 1024,
+        DGLOBAL_CACHE_SIZE_MAXIMUM = 64 * 1024 * 1024,
+        DHINTCOUNT = 10,
+      },
+      rw = {},
+    })
     _G.G_defaults = mock_defaults
 
     package.loaded["ui/bidi"] = setmetatable({
@@ -840,6 +853,21 @@ describe("filemanagermenu", function()
         exited = true
       end)
       assert.is_true(exited)
+    end)
+
+    it("falls back safely on corrupted tab_index and lastfile settings", function()
+      local gettext = require("gettext")
+      G_reader_settings:save("filemanagermenu_tab_index", "bad")
+      G_reader_settings:save("open_last_menu_show_filename", true)
+      G_reader_settings:save("lastfile", 123)
+      local menu = FileManagerMenu:new({ ui = mock_ui })
+      menu:setUpdateItemTable()
+
+      assert.are.equal(1, menu:_getTabIndexFromLocation())
+      assert.are.equal(
+        gettext("Open last document"),
+        menu.menu_items.open_previous_document.text_func()
+      )
     end)
 
     it("omits cloud_storage menu entry when Device:hasNetwork() is false", function()

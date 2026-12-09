@@ -39,7 +39,7 @@ end
 function ReaderStatus:onEndOfBook()
   Device:performHapticFeedback("CONTEXT_CLICK")
   local QuickStart = require("ui/quickstart")
-  local last_file = G_reader_settings:read("lastfile")
+  local last_file = G_reader_settings:readStr("lastfile")
   if last_file == QuickStart.quickstart_filename then
     -- Like onOpenNextDocumentInFolder, delay this so as not to break instance lifecycle
     UIManager:nextTick(function()
@@ -55,7 +55,7 @@ function ReaderStatus:onEndOfBook()
 
   local collate = G_named_settings.collate()
   local next_file_enabled = collate ~= "access" and collate ~= "date"
-  local settings = G_reader_settings:read("end_document_action") or "pop-up"
+  local settings = G_reader_settings:readStr("end_document_action") or "pop-up"
   local top_widget = UIManager:getTopmostVisibleWidget() or {}
   if settings == "pop-up" and top_widget.name ~= "end_document" then
     local button_dialog

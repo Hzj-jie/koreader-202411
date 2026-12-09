@@ -130,16 +130,18 @@ local Font = {
   faces = {},
 }
 
-if G_reader_settings and G_reader_settings:has("font_ui_fallbacks") then
-  local additional_fallbacks = G_reader_settings:read("font_ui_fallbacks")
-  for i = #additional_fallbacks, 1, -1 do
-    table.insert(
-      Font.fallbacks,
-      Font.additional_fallback_insert_indice,
-      additional_fallbacks[i]
-    )
+if G_reader_settings then
+  local additional_fallbacks = G_reader_settings:readTable("font_ui_fallbacks")
+  if additional_fallbacks then
+    for i = #additional_fallbacks, 1, -1 do
+      table.insert(
+        Font.fallbacks,
+        Font.additional_fallback_insert_indice,
+        additional_fallbacks[i]
+      )
+    end
+    logger.dbg("updated Font.fallbacks:", Font.fallbacks)
   end
-  logger.dbg("updated Font.fallbacks:", Font.fallbacks)
 end
 
 -- We don't ship a bold variant for some of our fallback fonts.

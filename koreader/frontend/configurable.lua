@@ -1,53 +1,25 @@
 local ffiUtil = require("ffi/util")
-local logger = require("logger")
 local util = require("util")
 
 local Configurable = {}
 
-local function validateTable(dest, sample)
-  if type(dest) ~= "table" then
-    if dest ~= nil then
-      logger.warn("Configurable: unexpected table value type", type(dest))
+local function readOptionValue(settings, settings_key, fallback)
+  local value_type = type(fallback)
+  if not settings:has(settings_key) then
+    if value_type == "table" then
+      return util.tableDeepCopy(fallback)
     end
-    dest = {}
+    return fallback
   end
-  for k, sv in pairs(sample) do
-    local sv_type = type(sv)
-    if sv_type == "table" then
-      dest[k] = validateTable(dest[k], sv)
-    else
-      local dv = dest[k]
-      local dv_type = type(dv)
-      if
-        dv_type ~= sv_type
-        or (
-          sv_type == "number"
-          and (dv ~= dv or dv == math.huge or dv == -math.huge)
-        )
-      then
-        if dv ~= nil then
-          logger.warn(
-            "Configurable: unexpected value type for key",
-            k,
-            dv_type,
-            "expected",
-            sv_type
-          )
-        end
-        dest[k] = sv
-      end
-    end
+  if value_type == "number" then
+    return settings:readFloat(settings_key, fallback)
+  elseif value_type == "string" then
+    return settings:readStr(settings_key, fallback)
+  elseif value_type == "table" then
+    return settings:readTableRefAndCheck(settings_key, fallback)
   end
-  return dest
+  assert(false)
 end
-
-local function readValidatedTable(settings, settings_key, fallback)
-  return validateTable(
-    settings:readTableRef(settings_key, util.tableDeepCopy(fallback)),
-    fallback
-  )
-end
-
 function Configurable:new(o)
   o = o or {}
   setmetatable(o, self)
@@ -74,26 +46,8 @@ function Configurable:loadDefaults(config_options)
       if default_value ~= nil then
         -- This is dedicated for font_fine_tune, it shouldn't be saved at all,
         -- thus no default value.
-        local settings_key = prefix .. key
-        if G_reader_settings:has(settings_key) then
-          if
-            type(default_value) == "number" or type(default_value) == "string"
-          then
-            self[key] = G_reader_settings:read(settings_key)
-          elseif type(default_value) == "table" then
-            self[key] = readValidatedTable(
-              G_reader_settings,
-              settings_key,
-              default_value
-            )
-          else
-            assert(false)
-          end
-        elseif type(default_value) == "table" then
-          self[key] = util.tableDeepCopy(default_value)
-        else
-          self[key] = default_value
-        end
+        self[key] =
+          readOptionValue(G_reader_settings, prefix .. key, default_value)
         assert(self[key] ~= nil)
       end
     end
@@ -105,18 +59,10 @@ end
 
 function Configurable:load(settings, prefix)
   for key, value in pairs(self) do
-    local settings_key = prefix .. key
-    if settings:has(settings_key) then
-      local value_type = type(value)
-      if value_type == "number" or value_type == "string" then
-        self[key] = settings:read(settings_key)
-      elseif value_type == "table" then
-        self[key] = readValidatedTable(settings, settings_key, value)
-      else
-        assert(false)
-      end
+    if key ~= "defaults" then
+      self[key] = readOptionValue(settings, prefix .. key, value)
+      assert(self[key] ~= nil)
     end
-    assert(self[key] ~= nil)
   end
 end
 

@@ -37,6 +37,9 @@ describe("LineWidget", function()
     }
 
     line:paintTo(mock_bb, 10, 20)
+    assert.is_false(line:unpainted())
+    assert.are.equal(10, rawget(line.dimen, "x"))
+    assert.are.equal(20, rawget(line.dimen, "y"))
     assert.are.equal(1, #painted)
     assert.are.same(
       { x = 10, y = 20, w = 100, h = 4, color = Blitbuffer.COLOR_GRAY },

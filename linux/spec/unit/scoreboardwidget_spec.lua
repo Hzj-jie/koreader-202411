@@ -52,13 +52,19 @@ describe("ScoreBoardWidget widget", function()
       local bb = Blitbuffer.new(size.w + 20, size.h + 20)
 
       assert.is_nil(widget.dimen)
+      assert.is_true(widget:unpainted())
       widget:paintTo(bb, 10, 10)
 
+      assert.is_false(widget:unpainted())
       assert.is_not_nil(widget.dimen)
       assert.are.equal(10, widget.dimen.x)
       assert.are.equal(10, widget.dimen.y)
       assert.are.equal(size.w, widget.dimen.w)
       assert.are.equal(size.h, widget.dimen.h)
+
+      widget:paintTo(bb, 25, 35)
+      assert.are.equal(25, widget.dimen.x)
+      assert.are.equal(35, widget.dimen.y)
     end)
 
     it(

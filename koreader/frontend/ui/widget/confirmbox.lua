@@ -241,9 +241,6 @@ function ConfirmBox:getAddedWidgetAvailableWidth()
 end
 
 function ConfirmBox:onShow()
-  UIManager:setDirty(self, function()
-    return "ui", self.movable:getMovedDimen()
-  end)
   if self.timeout then
     self._timeout_func = function()
       self._timeout_func = nil
@@ -258,9 +255,6 @@ function ConfirmBox:onClose()
     UIManager:unschedule(self._timeout_func)
     self._timeout_func = nil
   end
-  UIManager:setDirty(nil, function()
-    return "ui", self.movable:getMovedDimen()
-  end)
 end
 
 function ConfirmBox:onExit()

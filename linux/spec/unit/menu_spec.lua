@@ -1,11 +1,12 @@
 describe("Menu widget", function()
-  local Menu, Blitbuffer, Geom
+  local Menu, Blitbuffer, Geom, UIManager
 
   setup(function()
     require("commonrequire")
     Menu = require("ui/widget/menu")
     Blitbuffer = require("ffi/blitbuffer")
     Geom = require("ui/geometry")
+    UIManager = require("ui/uimanager")
   end)
 
   describe("Static helper functions", function()
@@ -640,6 +641,25 @@ describe("Menu widget", function()
       end
 
       local item_widget = m.item_group[1]
+      local orig_invert = UIManager.invertWidget
+      local invert_calls = 0
+      UIManager.invertWidget = function()
+        invert_calls = invert_calls + 1
+      end
+      finally(function()
+        UIManager.invertWidget = orig_invert
+      end)
+
+      item_widget[1]:getSize()
+      assert.is_true(item_widget[1]:unpainted())
+      assert.is_nil(
+        item_widget:onTapSelect(nil, { pos = Geom:new({ x = 10, y = 10 }) })
+      )
+      assert.is_nil(
+        item_widget:onHoldSelect(nil, { pos = Geom:new({ x = 10, y = 10 }) })
+      )
+      assert.are.equal(0, invert_calls)
+
       item_widget[1].dimen = Geom:new({ x = 0, y = 0, w = 100, h = 30 })
 
       item_widget:onTapSelect(nil, { pos = Geom:new({ x = 10, y = 10 }) })
@@ -788,6 +808,57 @@ describe("Menu widget", function()
         assert.has_no.errors(function()
           m:_sendGestureEventToFocusedWidget("Press")
         end)
+      end
+    )
+
+    it(
+      "leaves menu, items, underline container, page return container, and shortcut icon unpainted until paintTo",
+      function()
+        local m = Menu:new({
+          title = "Unpainted Menu",
+          item_table = {
+            { text = "Item 1" },
+          },
+        })
+        local item = m.item_group[1]
+        local page_return_box = m[1][1][2][1]
+        assert.is_true(m:unpainted())
+        assert.is_true(item:unpainted())
+        assert.is_true(item._underline_container:unpainted())
+        assert.is_true(page_return_box:unpainted())
+
+        local Device = require("device")
+        local Screen = Device.screen
+        local orig_hasKeyboard = Device.hasKeyboard
+        local orig_menu_pkg = package.loaded["ui/widget/menu"]
+        local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
+        finally(function()
+          Device.hasKeyboard = orig_hasKeyboard
+          package.loaded["ui/widget/menu"] = orig_menu_pkg
+          bb:free()
+        end)
+        m:paintTo(bb, 10, 20)
+        assert.is_false(m:unpainted())
+        assert.is_false(item:unpainted())
+        assert.is_false(item._underline_container:unpainted())
+        assert.is_false(page_return_box:unpainted())
+
+        Device.hasKeyboard = function()
+          return true
+        end
+        package.loaded["ui/widget/menu"] = nil
+        local KbdMenu = require("ui/widget/menu")
+        local km = KbdMenu:new({
+          title = "Kbd Menu",
+          item_table = { { text = "Shortcut Item" } },
+        })
+        local kitem = km.item_group[1]
+        local shortcut_icon = kitem[1][1][2]
+        assert.is_true(kitem:unpainted())
+        assert.is_true(shortcut_icon:unpainted())
+        km:paintTo(bb, 5, 10)
+        assert.is_false(kitem:unpainted())
+        assert.is_false(shortcut_icon:unpainted())
       end
     )
   end)

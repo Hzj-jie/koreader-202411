@@ -106,7 +106,7 @@ local Terminal = WidgetContainer:extend({
   name = "terminal",
   history = "",
   is_shell_open = false,
-  buffer_size = 1024 * (G_reader_settings:read("terminal_buffer_size") or 16), -- size in kB
+  buffer_size = 1024 * (G_reader_settings:readInt("terminal_buffer_size") or 16), -- size in kB
   refresh_time = 0.2,
   terminal_data = ".",
 })
@@ -243,7 +243,7 @@ function Terminal:spawnShell(cols, rows)
   end
   local profile_file = "./plugins/terminal.koplugin/profile"
   local rlw = get_readline_wrapper()
-  local shell = G_reader_settings:read("terminal_shell")
+  local shell = G_reader_settings:readStr("terminal_shell")
     or self:getDefaultShellExecutable()
   local args = {}
   if shell:find("bash") then
@@ -612,7 +612,7 @@ function Terminal:onTerminalStart(menu)
 
   self.input_face = Font:getFace(
     "smallinfont",
-    G_reader_settings:read("terminal_font_size") or 14
+    G_reader_settings:readInt("terminal_font_size") or 14
   )
   self.ctrl = false
   self.input_dialog = self:generateInputDialog()
@@ -723,11 +723,11 @@ Aliases (shortcuts) to frequently used commands can be placed in:
         text_func = function()
           return T(
             gettext("Font size: %1"),
-            G_reader_settings:read("terminal_font_size") or 14
+            G_reader_settings:readInt("terminal_font_size") or 14
           )
         end,
         callback = function(menu)
-          local cur_size = G_reader_settings:read("terminal_font_size") or 14
+          local cur_size = G_reader_settings:readInt("terminal_font_size") or 14
           local size_spin = SpinWidget:new({
             value = cur_size,
             value_min = 8,
@@ -750,11 +750,11 @@ Aliases (shortcuts) to frequently used commands can be placed in:
         text_func = function()
           return T(
             gettext("Buffer size: %1 kB"),
-            G_reader_settings:read("terminal_buffer_size") or 16
+            G_reader_settings:readInt("terminal_buffer_size") or 16
           )
         end,
         callback = function(menu)
-          local cur_buffer = G_reader_settings:read("terminal_buffer_size")
+          local cur_buffer = G_reader_settings:readInt("terminal_buffer_size")
           local buffer_spin = SpinWidget:new({
             value = cur_buffer,
             value_min = 10,
@@ -778,7 +778,7 @@ Aliases (shortcuts) to frequently used commands can be placed in:
         text_func = function()
           return T(
             gettext("Shell executable: %1"),
-            G_reader_settings:read("terminal_shell")
+            G_reader_settings:readStr("terminal_shell")
               or self:getDefaultShellExecutable()
           )
         end,
@@ -789,7 +789,7 @@ Aliases (shortcuts) to frequently used commands can be placed in:
               gettext("Here you can select the startup shell.\nDefault: %1"),
               self:getDefaultShellExecutable()
             ),
-            input = G_reader_settings:read("terminal_shell")
+            input = G_reader_settings:readStr("terminal_shell")
               or self:getDefaultShellExecutable(),
             buttons = {
               {

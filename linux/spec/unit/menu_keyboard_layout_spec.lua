@@ -316,4 +316,39 @@ describe("Menu Keyboard Layout element", function()
       UIManager.close = old_close
     end
   )
+
+  it(
+    "preserves fractional keyboard_key_font_size in appearance dialog",
+    function()
+      local gettext = require("gettext")
+      local appearance_item
+      for _, item in ipairs(menu_keyboard_layout) do
+        if
+          item.text
+          and item.text:find(gettext("Keyboard appearance settings"), 1, true)
+        then
+          appearance_item = item
+          break
+        end
+      end
+      assert.is_not_nil(appearance_item)
+
+      local shown_dialog
+      local old_show = UIManager.show
+      UIManager.show = function(_, widget)
+        shown_dialog = widget
+      end
+      finally(function()
+        if shown_dialog then
+          UIManager:close(shown_dialog)
+        end
+        UIManager.show = old_show
+      end)
+
+      G_reader_settings:save("keyboard_key_font_size", 20.5)
+      appearance_item.callback()
+      assert.is_not_nil(shown_dialog)
+      assert.are.equal("20.5", shown_dialog:getInputText())
+    end
+  )
 end)

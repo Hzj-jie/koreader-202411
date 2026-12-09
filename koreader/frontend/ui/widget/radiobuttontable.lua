@@ -163,13 +163,44 @@ function RadioButtonTable:addHorizontalSep(
   end
 end
 
+function RadioButtonTable:getStepScrollGrid()
+  if not self.step_scroll_grid then
+    local container_size = self.container:getSize()
+    local offsets = self.container._offsets
+    local first_row_idx = self.zero_sep and 3 or 2
+    local row_cnt = #self.radio_buttons
+    local step_rows = {}
+    for i = 1, row_cnt do
+      local idx = first_row_idx + i - 1
+      local row_y = offsets[idx].y
+      local next_y = offsets[idx + 1] and offsets[idx + 1].y
+        or container_size.h
+      table.insert(step_rows, {
+        row_num = i,
+        top = i == 1 and 0 or row_y,
+        content_top = row_y,
+        content_bottom = next_y - 1,
+        bottom = i == row_cnt and container_size.h - 1 or next_y - 1,
+      })
+    end
+    self.step_scroll_grid = step_rows
+  end
+  return self.step_scroll_grid
+end
+
 function RadioButtonTable:_checkButton(button)
   -- nothing to do
   if button.checked then
     return
   end
 
-  self.checked_button:toggleCheck()
+  local skip_old_dirty = false
+  if self.scroll_container and not self.scroll_container:unpainted() then
+    local crop_region = self.scroll_container:getCropRegion()
+    skip_old_dirty = self.checked_button:unpainted()
+      or not crop_region:contains(self.checked_button:getSize())
+  end
+  self.checked_button:toggleCheck(skip_old_dirty)
   button:toggleCheck()
   self.checked_button = button
 end

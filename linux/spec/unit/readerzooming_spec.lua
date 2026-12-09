@@ -174,4 +174,33 @@ describe("ReaderZooming module", function()
       readerui:onClose()
     end
   )
+
+  it(
+    "preserves configurable zoom_factor when legacy zoom_factor is corrupted",
+    function()
+      local LuaSettings = require("luasettings")
+      local sample_pdf = "spec/front/unit/data/sample.pdf"
+      local readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(sample_pdf),
+      })
+      finally(function()
+        readerui:onExit()
+        readerui:onClose()
+      end)
+
+      local zooming = readerui.zooming
+      readerui.document.configurable.zoom_factor = 1.25
+      local conf = LuaSettings:extend({
+        data = { zoom_factor = "bad" },
+        flush = function() end,
+      })
+
+      zooming:onReadSettings(conf)
+
+      assert.are.equal(1.25, readerui.document.configurable.zoom_factor)
+      assert.is_nil(conf.data["kopt_zoom_factor"])
+      assert.is_nil(conf.data["zoom_factor"])
+    end
+  )
 end)

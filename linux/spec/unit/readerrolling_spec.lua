@@ -652,7 +652,7 @@ describe("Readerrolling module", function()
 
       it("should handle DOM version upgrade checks and proposal", function()
         local orig_isBuiltDomStale = readerui.document.isBuiltDomStale
-        local orig_read = readerui.doc_settings.read
+        local orig_dom_ver = readerui.doc_settings.data.cre_dom_version
         local orig_dom = readerui.document.dom_version
         local orig_show = rolling.showWidget
         finally(function()
@@ -665,7 +665,7 @@ describe("Readerrolling module", function()
             end
           end
           readerui.document.isBuiltDomStale = orig_isBuiltDomStale
-          readerui.doc_settings.read = orig_read
+          readerui.doc_settings.data.cre_dom_version = orig_dom_ver
           readerui.document.dom_version = orig_dom
           rolling.showWidget = orig_show
         end)
@@ -675,12 +675,7 @@ describe("Readerrolling module", function()
           stale_checked = stale_checked + 1
           return false
         end
-        readerui.doc_settings.read = function(self, key)
-          if key == "cre_dom_version" then
-            return 1
-          end
-          return orig_read(self, key)
-        end
+        readerui.doc_settings.data.cre_dom_version = 1
         readerui.document.dom_version = 2
         local shown_confirmbox
         rolling.showWidget = function(self, w)
@@ -971,11 +966,13 @@ describe("Readerrolling module", function()
         "should exercise setupXpointer in page and scroll view modes",
         function()
           local orig_view_mode = readerui.view.view_mode
-          local orig_read = readerui.doc_settings.read
+          local orig_xp = readerui.doc_settings.data.last_xpointer
+          local orig_pct = readerui.doc_settings.data.last_percent
           local orig_page = rolling.current_page
           local orig_setup = rolling.setupXpointer
           finally(function()
-            readerui.doc_settings.read = orig_read
+            readerui.doc_settings.data.last_xpointer = orig_xp
+            readerui.doc_settings.data.last_percent = orig_pct
             readerui.view.view_mode = orig_view_mode
             rolling.setupXpointer = orig_setup
             rolling:onGotoPage(orig_page)
@@ -987,14 +984,8 @@ describe("Readerrolling module", function()
           assert.is_string(rolling.xpointer)
 
           -- Test with last_percent setting branch in onReadSettings
-          readerui.doc_settings.read = function(self, key)
-            if key == "last_percent" then
-              return 0.5
-            elseif key == "last_xpointer" then
-              return nil
-            end
-            return orig_read(self, key)
-          end
+          readerui.doc_settings.data.last_percent = 0.5
+          readerui.doc_settings.data.last_xpointer = nil
           rolling:onReadSettings(readerui.doc_settings)
           rolling.ui.view.view_mode = "page"
           rolling.setupXpointer()
@@ -1018,7 +1009,7 @@ describe("Readerrolling module", function()
           local orig_warn = logger.warn
           local orig_scheduleIn = UIManager.scheduleIn
           local orig_filepath = readerui.doc_settings.filepath
-          local orig_read = readerui.doc_settings.read
+          local orig_dom_ver = readerui.doc_settings.data.cre_dom_version
           local orig_dom = readerui.document.dom_version
           local orig_show = rolling.showWidget
           local orig_reload = readerui.reloadDocument
@@ -1029,7 +1020,7 @@ describe("Readerrolling module", function()
             rolling.showWidget = orig_show
             readerui.reloadDocument = orig_reload
             readerui.doc_settings.filepath = orig_filepath
-            readerui.doc_settings.read = orig_read
+            readerui.doc_settings.data.cre_dom_version = orig_dom_ver
             readerui.document.dom_version = orig_dom
           end)
 
@@ -1052,12 +1043,7 @@ describe("Readerrolling module", function()
           end
 
           readerui.doc_settings.filepath = "/tmp/test_backup_metadata.lua"
-          readerui.doc_settings.read = function(self, key)
-            if key == "cre_dom_version" then
-              return 1
-            end
-            return orig_read(self, key)
-          end
+          readerui.doc_settings.data.cre_dom_version = 1
           readerui.document.dom_version = 2
 
           local shown_confirmbox = nil
@@ -1081,6 +1067,23 @@ describe("Readerrolling module", function()
           assert.is_true(warned)
         end
       )
+
+      it("handles corrupted cre_dom_version safely on onReadSettings", function()
+        local orig_dom_ver = readerui.doc_settings.data.cre_dom_version
+        local orig_setup = rolling.setupXpointer
+        local orig_page = rolling.current_page
+        finally(function()
+          readerui.doc_settings.data.cre_dom_version = orig_dom_ver
+          rolling.setupXpointer = orig_setup
+          rolling:onGotoPage(orig_page)
+        end)
+
+        readerui.doc_settings.data.cre_dom_version = "bad"
+        assert.has_no.errors(function()
+          rolling:onReadSettings(readerui.doc_settings)
+        end)
+        assert.is_number(readerui.doc_settings:read("cre_dom_version"))
+      end)
     end
   )
 end)

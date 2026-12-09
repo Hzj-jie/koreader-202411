@@ -30,7 +30,7 @@ local ReaderPaging = InputContainer:extend({
   number_of_pages = 0,
   visible_area = nil,
   page_area = nil,
-  overlap = Screen:scaleBySize(G_defaults:read("DOVERLAPPIXELS")),
+  overlap = Screen:scaleBySize(G_defaults:readInt("DOVERLAPPIXELS")),
 
   page_flipping_mode = false,
   bookmark_flipping_mode = false,
@@ -181,8 +181,8 @@ end
 
 function ReaderPaging:onReadSettings(config)
   self.page_positions = config:readTableRef("page_positions")
-  self:_gotoPage(config:read("last_page") or 1)
-  self.flipping_zoom_mode = config:read("flipping_zoom_mode") or "page"
+  self:_gotoPage(config:readInt("last_page") or 1)
+  self.flipping_zoom_mode = config:readStr("flipping_zoom_mode") or "page"
   self.flipping_scroll_mode = config:isTrue("flipping_scroll_mode")
 end
 

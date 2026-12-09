@@ -1,5 +1,5 @@
 describe("CoverMenu plugin base module", function()
-  local CoverMenu, DocSettings, UIManager, BookInfoManager
+  local CoverMenu, DocSettings, UIManager, BookInfoManager, LuaSettings
 
   setup(function()
     require("commonrequire")
@@ -7,6 +7,7 @@ describe("CoverMenu plugin base module", function()
     require("document/canvascontext"):init(require("device"))
 
     DocSettings = require("docsettings")
+    LuaSettings = require("luasettings")
     UIManager = require("ui/uimanager")
     BookInfoManager = require("plugins/coverbrowser.koplugin/bookinfomanager")
     CoverMenu = require("plugins/coverbrowser.koplugin/covermenu")
@@ -22,28 +23,16 @@ describe("CoverMenu plugin base module", function()
 
         -- Stub DocSettings:open
         local old_open = DocSettings.open
-        local mock_doc_settings = {
-          read = function(self, key)
-            if key == "doc_pages" then
-              return 250
-            elseif key == "percent_finished" then
-              return 0.5
-            end
-          end,
-          readTable = function(self, key)
-            return { pages = 100 }
-          end,
-          readTableRef = function(self, key)
-            if key == "summary" then
-              return { status = "reading" }
-            elseif key == "annotations" then
-              return { { text = "note" } }
-            elseif key == "highlight" then
-              return {}
-            end
-            return {}
-          end,
-        }
+        local mock_doc_settings = LuaSettings:extend({
+          data = {
+            doc_pages = 250,
+            percent_finished = 0.5,
+            stats = { pages = 100 },
+            summary = { status = "reading" },
+            annotations = { { text = "note" } },
+            highlight = {},
+          },
+        })
         DocSettings.open = function()
           return mock_doc_settings
         end
@@ -57,11 +46,8 @@ describe("CoverMenu plugin base module", function()
         assert.is_true(obj.cover_info_cache["test.epub"][4])
 
         -- 2. Fallback to stats.pages when doc_pages is nil
-        mock_doc_settings.read = function(self, key)
-          if key == "percent_finished" then
-            return 0.2
-          end
-        end
+        mock_doc_settings.data.doc_pages = nil
+        mock_doc_settings.data.percent_finished = 0.2
         CoverMenu.updateCache(obj, "test_stats.epub", nil, true)
         assert.are.equal(100, obj.cover_info_cache["test_stats.epub"][1])
 

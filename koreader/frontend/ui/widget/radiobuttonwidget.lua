@@ -233,8 +233,6 @@ function RadioButtonWidget:update()
   self[1] = WidgetContainer:new({
     align = "center",
     dimen = Geom:new({
-      x = 0,
-      y = 0,
       w = self.screen_width,
       h = self.screen_height,
     }),
@@ -248,9 +246,8 @@ function RadioButtonWidget:update()
     self.colorful = false
   end
 
-  self:setDirty(function()
-    return self.colorful and "full" or "ui", self.widget_frame.dimen
-  end)
+  self._refresh_mode = self.colorful and "full" or nil
+  self:scheduleRepaint()
 end
 
 function RadioButtonWidget:getButtonIndex(provider)
@@ -269,20 +266,11 @@ function RadioButtonWidget:hasMoved()
 end
 
 function RadioButtonWidget:onClose()
-  UIManager:setDirty(nil, function()
-    return "ui", self.widget_frame.dimen
-  end)
-end
-
-function RadioButtonWidget:onShow()
-  UIManager:setDirty(self, function()
-    return self.colorful and "full" or "ui", self.widget_frame.dimen
-  end)
-  return true
+  self._refresh_mode = nil
 end
 
 function RadioButtonWidget:onTapClose(arg, ges_ev)
-  if ges_ev.pos:notIntersectWith(self.widget_frame.dimen) then
+  if ges_ev.pos:notIntersectWith(self.movable:getMovedDimen()) then
     self:onExit()
   end
   return true

@@ -130,6 +130,76 @@ describe("TextEditor plugin unit tests", function()
       assert.is_false(settings_copy:read("show_keyboard_on_start"))
       assert.are.equal("/tmp", settings_copy:read("last_path"))
     end)
+
+    it(
+      "validates and repairs corrupted settings via LuaSettings.checkSchema",
+      function()
+        local util = require("util")
+        local ffiutil = require("ffi/util")
+        local DataStorage = require("datastorage")
+
+        util.writeToFile(
+          [[return {
+  ["history"] = "bad",
+  ["last_view_pos"] = 123,
+  ["last_path"] = {},
+  ["font_face"] = 99,
+  ["font_size"] = 0/0,
+  ["normal_font"] = "custom_normal",
+  ["monospace_font"] = "custom_mono",
+  ["auto_para_direction"] = "bad",
+  ["force_ltr_para_direction"] = "bad",
+  ["qr_code_export"] = "bad",
+  ["show_keyboard_on_start"] = "bad",
+  ["extra_key"] = "keep",
+}
+]],
+          temp_settings_path
+        )
+
+        local ed1 = TextEditor:new({
+          ui = mock_ui,
+          settings_file = temp_settings_path,
+        })
+        ed1:loadSettings()
+
+        assert.are.same({}, ed1.history)
+        assert.are.same({}, ed1.last_view_pos)
+        assert.are.equal(
+          ffiutil.realpath(DataStorage:getDataDir()) or DataStorage:getDataDir(),
+          ed1.last_path
+        )
+        assert.are.equal("custom_normal", ed1.normal_font)
+        assert.are.equal("custom_mono", ed1.monospace_font)
+        assert.are.equal("custom_normal", ed1.font_face)
+        assert.are.equal(ed1.default_font_size, ed1.font_size)
+        assert.is_true(ed1.auto_para_direction)
+        assert.is_false(ed1.force_ltr_para_direction)
+        assert.is_true(ed1.qr_code_export)
+        assert.is_true(ed1.show_keyboard_on_start)
+        assert.are.equal("keep", ed1.settings:read("extra_key"))
+
+        util.writeToFile(
+          [[return {
+  ["font_face"] = {},
+  ["normal_font"] = 123,
+  ["monospace_font"] = false,
+}
+]],
+          temp_settings_path
+        )
+
+        local ed2 = TextEditor:new({
+          ui = mock_ui,
+          settings_file = temp_settings_path,
+        })
+        ed2:loadSettings()
+
+        assert.are.equal(TextEditor.normal_font, ed2.normal_font)
+        assert.are.equal(TextEditor.monospace_font, ed2.monospace_font)
+        assert.are.equal(TextEditor.normal_font, ed2.font_face)
+      end
+    )
   end)
 
   describe("History management", function()
