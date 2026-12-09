@@ -16,9 +16,9 @@ local InputContainer = require("ui/widget/container/inputcontainer")
 local Size = require("ui/size")
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
+local Utf8Proc = require("ffi/utf8proc")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
-local util = require("util")
 local T = require("ffi/util").template
 
 local BoardWidget = require("plugins/slidepuzzle.koplugin/slidepuzzle_board")
@@ -414,24 +414,8 @@ function Screen:switchSize(size)
   self:startTicker()
 end
 
--- Compute the visual width of a UTF-8 string in monospace cells. CJK
--- glyphs are full-width in monospace fonts; everything else is one
--- cell. This is enough to keep the columns of the Stats dialog aligned
--- across all the languages we ship.
-local function monoWidth(str)
-  local w = 0
-  for c in str:gmatch(util.UTF8_CHAR_PATTERN) do
-    if util.isCJKChar(c) then
-      w = w + 2
-    else
-      w = w + 1
-    end
-  end
-  return w
-end
-
 local function padRight(str, width)
-  local cur = monoWidth(str)
+  local cur = Utf8Proc.charwidth(str)
   if cur < width then
     return str .. string.rep(" ", width - cur)
   end
@@ -439,7 +423,7 @@ local function padRight(str, width)
 end
 
 local function padLeft(str, width)
-  local cur = monoWidth(str)
+  local cur = Utf8Proc.charwidth(str)
   if cur < width then
     return string.rep(" ", width - cur) .. str
   end
@@ -473,15 +457,15 @@ function Screen:showStats()
     }
   end
 
-  local size_w = monoWidth(size_h)
-  local time_w = monoWidth(time_h)
-  local moves_w = monoWidth(moves_h)
-  local plays_w = monoWidth(plays_h)
+  local size_w = Utf8Proc.charwidth(size_h)
+  local time_w = Utf8Proc.charwidth(time_h)
+  local moves_w = Utf8Proc.charwidth(moves_h)
+  local plays_w = Utf8Proc.charwidth(plays_h)
   for _, r in ipairs(rows) do
-    size_w = math.max(size_w, monoWidth(r.size))
-    time_w = math.max(time_w, monoWidth(r.time))
-    moves_w = math.max(moves_w, monoWidth(r.moves))
-    plays_w = math.max(plays_w, monoWidth(r.plays))
+    size_w = math.max(size_w, Utf8Proc.charwidth(r.size))
+    time_w = math.max(time_w, Utf8Proc.charwidth(r.time))
+    moves_w = math.max(moves_w, Utf8Proc.charwidth(r.moves))
+    plays_w = math.max(plays_w, Utf8Proc.charwidth(r.plays))
   end
   -- A bit of breathing room between columns.
   local GAP = 2
@@ -497,7 +481,7 @@ function Screen:showStats()
   end
 
   local header = makeLine(size_h, time_h, moves_h, plays_h)
-  local rule = string.rep("-", monoWidth(header))
+  local rule = string.rep("-", Utf8Proc.charwidth(header))
   local lines = { I18n.t("Records:"), "", header, rule }
   for _, r in ipairs(rows) do
     lines[#lines + 1] = makeLine(r.size, r.time, r.moves, r.plays)

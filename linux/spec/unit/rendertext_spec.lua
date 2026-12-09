@@ -148,6 +148,77 @@ describe("RenderText", function()
     assert.truthy(inv_size)
   end)
 
+  it(
+    "emits valid U+FFFD bytes and codepoints for malformed UTF-8, overlongs, surrogates, and embedded NUL",
+    function()
+      local face = Font:getFace("infofont", 14)
+
+      assert.are.equal("", RenderText:getSubTextByWidth(nil, face, 500, false, false))
+      assert.are.equal("", RenderText:getSubTextByWidth("你好", face, 0, false, false))
+      local cjk_sub = RenderText:getSubTextByWidth("你好世界", face, 20, false, false)
+      assert.is_true(#cjk_sub < #"你好世界")
+      assert.are.equal(
+        "a\xEF\xBF\xBDb",
+        RenderText:getSubTextByWidth("a\x80b", face, 500, false, false)
+      )
+      assert.are.equal(
+        "\xEF\xBF\xBD\xEF\xBF\xBD",
+        RenderText:getSubTextByWidth("\xC0\xAF\xED\xA0\x80", face, 500, false, false)
+      )
+
+      local orig_getGlyph = RenderText.getGlyph
+      local bb
+      finally(function()
+        RenderText.getGlyph = orig_getGlyph
+        if bb then
+          bb:free()
+        end
+      end)
+
+      local seen_size = {}
+      RenderText.getGlyph = function(self, f, charcode, bold)
+        table.insert(seen_size, charcode)
+        return orig_getGlyph(self, f, charcode, bold)
+      end
+
+      RenderText:sizeUtf8Text(0, 500, face, "a\xC0\xAF\xED\xA0\x80\0b", false, false)
+      assert.are.same({ 0x61, 0xFFFD, 0xFFFD, 0, 0x62 }, seen_size)
+
+      RenderText.getGlyph = orig_getGlyph
+      bb = Blitbuffer.new(300, 50)
+      local w_no_pads = RenderText:renderUtf8Text(
+        bb,
+        0,
+        25,
+        face,
+        "a\x80\0b",
+        false,
+        false,
+        Blitbuffer.COLOR_BLACK,
+        300
+      )
+      local seen_render = {}
+      RenderText.getGlyph = function(self, f, charcode, bold)
+        table.insert(seen_render, charcode)
+        return orig_getGlyph(self, f, charcode, bold)
+      end
+      local w_with_pads = RenderText:renderUtf8Text(
+        bb,
+        0,
+        25,
+        face,
+        "a\x80\0b",
+        false,
+        false,
+        Blitbuffer.COLOR_BLACK,
+        300,
+        { 1, 2, 1, 1 }
+      )
+      assert.are.equal(5, w_with_pads - w_no_pads)
+      assert.are.same({ 0x61, 0xFFFD, 0, 0x62 }, seen_render)
+    end
+  )
+
   it("should get glyph by index with bold and bolder strengths", function()
     local face = Font:getFace("infofont", 14)
     local glyph = RenderText:getGlyphByIndex(face, 10, false, false)
