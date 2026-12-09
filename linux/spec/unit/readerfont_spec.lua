@@ -57,21 +57,7 @@ describe("ReaderFont module", function()
         end,
         setFontFamilyFontFaces = function() end,
       },
-      doc_settings = {
-        read = function() end,
-        readTable = function() end,
-        readTableRef = function()
-          return {}
-        end,
-        save = function() end,
-        delete = function() end,
-        isTrue = function()
-          return false
-        end,
-        nilOrTrue = function()
-          return true
-        end,
-      },
+      doc_settings = require("luasettings"):extend({ data = {} }),
     }
   end
 

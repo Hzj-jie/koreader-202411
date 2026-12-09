@@ -407,8 +407,6 @@ function FrontLightWidget:layout()
   self[1] = WidgetContainer:new({
     align = "center",
     dimen = Geom:new({
-      x = 0,
-      y = 0,
       w = self.screen_width,
       h = self.screen_height,
     }),

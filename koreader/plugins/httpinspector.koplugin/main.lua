@@ -29,7 +29,7 @@ local HELP_TEXT = require("plugins/httpinspector.koplugin/_meta").description
 local HttpInspector = {}
 
 function HttpInspector:init()
-  self.port = G_reader_settings:read("httpinspector_port") or DEFAULT_PORT
+  self.port = G_reader_settings:readInt("httpinspector_port") or DEFAULT_PORT
   if should_run then
     -- Delay this until after all plugins are loaded
     UIManager:nextTick(function()

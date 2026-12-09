@@ -45,7 +45,7 @@ function CoverMenu:updateCache(file, status, do_create, pages)
     end
     local doc_settings = DocSettings:open(file)
     -- We can get nb of page in the new 'doc_pages' setting, or from the old 'stats.page'
-    local doc_pages = doc_settings:read("doc_pages")
+    local doc_pages = doc_settings:readInt("doc_pages")
     if doc_pages then
       pages = doc_pages
     else
@@ -54,7 +54,7 @@ function CoverMenu:updateCache(file, status, do_create, pages)
         pages = stats.pages
       end
     end
-    local percent_finished = doc_settings:read("percent_finished")
+    local percent_finished = doc_settings:readFloat("percent_finished")
     status = doc_settings:readTableRef("summary").status
     local has_highlight = (
       next(doc_settings:readTableRef("annotations")) and true

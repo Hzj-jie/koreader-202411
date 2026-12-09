@@ -300,17 +300,15 @@ describe("Calculator main plugin module", function()
   it(
     "should read file paths from settings on init without overwriting them",
     function()
-      local old_read = G_reader_settings.read
       local save_called = false
       local old_save = G_reader_settings.save
-      G_reader_settings.read = function(self_s, key)
-        if key == "calculator_output_path" then
-          return "/custom/output.calc"
-        elseif key == "calculator_input_path" then
-          return "/custom/input.calc"
-        end
-        return nil
-      end
+      finally(function()
+        G_reader_settings.save = old_save
+        G_reader_settings:delete("calculator_output_path")
+        G_reader_settings:delete("calculator_input_path")
+      end)
+      G_reader_settings:save("calculator_output_path", "/custom/output.calc")
+      G_reader_settings:save("calculator_input_path", "/custom/input.calc")
       G_reader_settings.save = function(self_s, key, val)
         save_called = true
       end
@@ -321,9 +319,6 @@ describe("Calculator main plugin module", function()
       assert.are.equal("/custom/output.calc", calc.calculator_output_path)
       assert.are.equal("/custom/input.calc", calc.calculator_input_path)
       assert.is_false(save_called)
-
-      G_reader_settings.read = old_read
-      G_reader_settings.save = old_save
     end
   )
 

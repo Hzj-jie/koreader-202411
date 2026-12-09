@@ -8,8 +8,8 @@ local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local BottomContainer = WidgetContainer:extend({})
 
 function BottomContainer:paintTo(bb, x, y)
-  self:mergePosition(x, y)
   self:getSize()
+  self:mergePosition(x, y)
   local contentSize = self[1]:getSize()
   --- @fixme
   -- if contentSize.w > self:getSize().w or contentSize.h > self:getSize().h then

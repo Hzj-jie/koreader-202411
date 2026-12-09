@@ -48,6 +48,36 @@ function LuaDefaults:read(key, default)
   end
 end
 
+function LuaDefaults:_readTyped(kind, key, default)
+  if self:hasBeenCustomized(key) then
+    local val, ok = LuaSettings.validateTyped(kind, key, self.rw[key], default)
+    if ok then
+      return val
+    end
+  end
+  return (LuaSettings.validateTyped(kind, key, self.ro[key], default))
+end
+
+--- Reads a customized or default integer setting without mutating `rw`.
+function LuaDefaults:readInt(key, default)
+  return self:_readTyped("int", key, default)
+end
+
+--- Reads a customized or default finite number setting without mutating `rw`.
+function LuaDefaults:readFloat(key, default)
+  return self:_readTyped("float", key, default)
+end
+
+--- Reads a customized or default string setting without mutating `rw`.
+function LuaDefaults:readStr(key, default)
+  return self:_readTyped("str", key, default)
+end
+
+--- Reads a customized or default table setting without mutating `rw`.
+function LuaDefaults:readTable(key, default)
+  return self:_readTyped("table", key, default)
+end
+
 --- Saves a setting.
 function LuaDefaults:save(key, value)
   if util.tableEquals(self.ro[key], value, true) then

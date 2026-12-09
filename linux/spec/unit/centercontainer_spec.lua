@@ -109,11 +109,34 @@ describe("CenterContainer", function()
 
   it("should delegate dirtyRegion to child", function()
     local child = Widget:new({
-      dirty_dimen = Geom:new({ x = 5, y = 5, w = 50, h = 50 }),
+      dimen = Geom:new({ x = 0, y = 0, w = 100, h = 100 }),
+      dirtyRegion = function()
+        return Geom:new({ x = 5, y = 5, w = 50, h = 50 })
+      end,
     })
     local cc = CenterContainer:new({ child })
     local region = cc:dirtyRegion()
     assert.are.equal(50, region.w)
     assert.are.equal(50, region.h)
+  end)
+
+  it("computes size and aligns child when painted without prior getSize", function()
+    local painted_x, painted_y
+    local inner_widget = Widget:new({
+      dimen = Geom:new({ w = 50, h = 20 }),
+      paintTo = function(self, bb, x, y)
+        painted_x = x
+        painted_y = y
+        self:mergePosition(x, y)
+      end,
+    })
+    local cc = CenterContainer:new({ inner_widget })
+    assert.is_true(cc:unpainted())
+    cc:paintTo(nil, 10, 20)
+    assert.is_false(cc:unpainted())
+    assert.are.equal(50, cc.dimen.w)
+    assert.are.equal(20, cc.dimen.h)
+    assert.are.equal(10, painted_x)
+    assert.are.equal(20, painted_y)
   end)
 end)

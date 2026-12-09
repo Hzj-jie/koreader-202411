@@ -26,17 +26,18 @@ function ReaderCoptListener:onReadSettings(_config)
   -- ReaderView is the holder of the view_mode state
   self.ui.view.view_mode = view_mode_name
 
-  self.title = G_reader_settings:read("cre_header_title") or 1
-  self.author = G_reader_settings:read("cre_header_author") or 1
-  self.clock = G_reader_settings:read("cre_header_clock") or 1
-  self.page_number = G_reader_settings:read("cre_header_page_number") or 1
-  self.page_count = G_reader_settings:read("cre_header_page_count") or 1
-  self.reading_percent = G_reader_settings:read("cre_header_reading_percent")
+  self.title = G_reader_settings:readInt("cre_header_title") or 1
+  self.author = G_reader_settings:readInt("cre_header_author") or 1
+  self.clock = G_reader_settings:readInt("cre_header_clock") or 1
+  self.page_number = G_reader_settings:readInt("cre_header_page_number") or 1
+  self.page_count = G_reader_settings:readInt("cre_header_page_count") or 1
+  self.reading_percent = G_reader_settings:readInt("cre_header_reading_percent")
     or 0
-  self.battery = G_reader_settings:read("cre_header_battery") or 1
-  self.battery_percent = G_reader_settings:read("cre_header_battery_percent")
+  self.battery = G_reader_settings:readInt("cre_header_battery") or 1
+  self.battery_percent = G_reader_settings:readInt("cre_header_battery_percent")
     or 0
-  self.chapter_marks = G_reader_settings:read("cre_header_chapter_marks") or 1
+  self.chapter_marks = G_reader_settings:readInt("cre_header_chapter_marks")
+    or 1
 
   self.document._document:setIntProperty("window.status.title", self.title)
   self.document._document:setIntProperty("window.status.author", self.author)
@@ -288,7 +289,7 @@ end
 -- ReaderCoptListener.onSetViewMode, so we'll get the updated value
 function ReaderCoptListener:onResume()
   -- Don't repaint the header until OutOfScreenSaver if screensaver_delay is enabled...
-  local screensaver_delay = G_reader_settings:read("screensaver_delay")
+  local screensaver_delay = G_reader_settings:readStr("screensaver_delay")
   if screensaver_delay and screensaver_delay ~= "disable" then
     self._delayed_screensaver = true
     return
@@ -550,13 +551,13 @@ function ReaderCoptListener:getAltStatusBarMenu()
         text_func = function()
           return T(
             gettext("Font size: %1"),
-            G_reader_settings:read("cre_header_status_font_size")
+            G_reader_settings:readInt("cre_header_status_font_size")
               or CRE_HEADER_DEFAULT_SIZE
           )
         end,
         callback = function()
           local SpinWidget = require("ui/widget/spinwidget")
-          local start_size = G_reader_settings:read(
+          local start_size = G_reader_settings:readInt(
             "cre_header_status_font_size"
           ) or CRE_HEADER_DEFAULT_SIZE
           local size_spinner = SpinWidget:new({

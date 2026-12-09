@@ -1290,7 +1290,7 @@ describe("UIManager spec", function()
     )
 
     describe(
-      "_decideRefreshMode, cropping_region, and forceRepaintIfFastRefreshEnabled",
+      "_decideRefreshMode, _repaintDirtyWidgets, repaintWidget, invertWidget, and forceRepaintIfFastRefreshEnabled",
       function()
         it(
           "decides refresh mode based on a2, duringForceFastRefresh, full promotion, and avoid_flashing_ui",
@@ -1411,46 +1411,114 @@ describe("UIManager spec", function()
         )
 
         it(
-          "calculates cropping_region and intersects with parent cropping_widget",
+          "removes cropping_region and repaints or inverts using unpainted(), getSize(), and dirtyRegion()",
           function()
+            assert.is_nil(UIManager.cropping_region)
             local Geom = require("ui/geometry")
-            -- Nil width or height returns nil
-            local bad_widget = Widget:new({
-              dimen = Geom:new({ x = 0, y = 0, w = 0, h = 0 }),
-            })
-            bad_widget.getSize = function()
-              return { x = 0, y = 0, w = nil, h = nil }
+            local Screen = require("device").screen
+            local Blitbuffer = require("ffi/blitbuffer")
+            local orig_bb = Screen.bb
+            local bb = Blitbuffer.new(300, 300)
+            bb:fill(Blitbuffer.COLOR_WHITE)
+            Screen.bb = bb
+
+            local scheduled = {}
+            local orig_schedule = UIManager.scheduleRefresh
+            UIManager.scheduleRefresh = function(_, mode, region, dithered)
+              table.insert(scheduled, {
+                mode = mode,
+                region = region,
+                dithered = dithered,
+              })
             end
-            assert.is_nil(UIManager:cropping_region(bad_widget))
-
-            -- Intersects with parent.cropping_widget
-            local crop_box = Geom:new({ x = 10, y = 10, w = 50, h = 50 })
-            local child_widget = Widget:new({
-              dimen = Geom:new({ x = 0, y = 0, w = 100, h = 100 }),
-            })
-            local crop_container = Widget:new({
-              child_widget,
-              getCropRegion = function()
-                return crop_box
-              end,
-            })
-            local parent_window_widget = Widget:new({
-              crop_container,
-              dimen = Geom:new({ x = 0, y = 0, w = 200, h = 200 }),
-              cropping_widget = crop_container,
-            })
-
-            UIManager:show(parent_window_widget)
+            local unpainted_root, positioned_root
             finally(function()
-              UIManager:close(parent_window_widget)
+              if positioned_root then
+                UIManager:close(positioned_root)
+              end
+              if unpainted_root then
+                UIManager:close(unpainted_root)
+              end
+              UIManager.scheduleRefresh = orig_schedule
+              Screen.bb = orig_bb
+              bb:free()
+              UIManager._dirty = {}
             end)
 
-            local region = UIManager:cropping_region(child_widget)
-            assert.is_not_nil(region)
-            assert.are.equal(10, region.x)
-            assert.are.equal(10, region.y)
-            assert.are.equal(50, region.w)
-            assert.are.equal(50, region.h)
+            -- Unpainted root window paints at (window.x, window.y).
+            local root_painted = {}
+            unpainted_root = Widget:new({
+              dimen = Geom:new({ w = 50, h = 20 }),
+              paintTo = function(self, _, x, y)
+                table.insert(root_painted, { x = x, y = y })
+                self:mergePosition(x, y)
+              end,
+            })
+            UIManager:show(unpainted_root)
+            UIManager:_repaintDirtyWidgets()
+            assert.are.same({ { x = 0, y = 0 } }, root_painted)
+            assert.is_false(unpainted_root:unpainted())
+
+            -- Pre-positioned root widget (e.g. VirtualKeyPopup) paints at its x, y.
+            local positioned_painted = {}
+            positioned_root = Widget:new({
+              dimen = Geom:new({ x = 35, y = 45, w = 80, h = 40 }),
+              paintTo = function(self, _, x, y)
+                table.insert(positioned_painted, { x = x, y = y })
+              end,
+            })
+            UIManager:show(positioned_root)
+            UIManager:_repaintDirtyWidgets()
+            assert.are.same({ { x = 35, y = 45 } }, positioned_painted)
+
+            -- repaintWidget skips unpainted widgets and uses getSize/dirtyRegion on painted ones.
+            scheduled = {}
+            local paint_calls = {}
+            local target = Widget:new({
+              dimen = Geom:new({ w = 40, h = 25 }),
+              paintTo = function(self, target_bb, x, y)
+                table.insert(paint_calls, { x = x, y = y })
+                target_bb:paintRect(x, y, 40, 25, Blitbuffer.COLOR_BLACK)
+              end,
+              dirtyRegion = function(self)
+                return self:getSize():copy():offsetBy(5, 6)
+              end,
+            })
+            UIManager:repaintWidget(target)
+            assert.are.equal(0, #paint_calls)
+            assert.are.equal(0, #scheduled)
+
+            target:mergePosition(20, 30)
+            UIManager:repaintWidget(target)
+            assert.are.same({ { x = 20, y = 30 } }, paint_calls)
+            assert.are.equal(1, #scheduled)
+            assert.are.equal("fast", scheduled[1].mode)
+            assert.are.same(
+              Geom:new({ x = 25, y = 36, w = 40, h = 25 }),
+              scheduled[1].region
+            )
+
+            -- invertWidget skips unpainted widgets and inverts dirtyRegion on painted ones.
+            scheduled = {}
+            local inv_target = Widget:new({
+              dimen = Geom:new({ w = 30, h = 20 }),
+              dirtyRegion = function(self)
+                return self:getSize():copy():offsetBy(4, 5)
+              end,
+            })
+            UIManager:invertWidget(inv_target)
+            assert.are.equal(0, #scheduled)
+            assert.are.equal(Blitbuffer.COLOR_WHITE, bb:getPixel(16, 26))
+
+            inv_target:mergePosition(10, 20)
+            UIManager:invertWidget(inv_target)
+            assert.are.equal(1, #scheduled)
+            assert.are.equal("fast", scheduled[1].mode)
+            assert.are.same(
+              Geom:new({ x = 14, y = 25, w = 30, h = 20 }),
+              scheduled[1].region
+            )
+            assert.are.equal(Blitbuffer.COLOR_BLACK, bb:getPixel(16, 26))
           end
         )
 

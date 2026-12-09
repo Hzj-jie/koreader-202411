@@ -268,11 +268,11 @@ function Device:init()
   -- But as implementations come from base, they just return a Geom-like table...
   self.screen.getSize = function()
     local rect = self.screen.getRawSize(self.screen)
-    return Geom:new({ x = rect.x or 0, y = rect.y or 0, w = rect.w, h = rect.h })
+    return Geom:new({ x = rect.x, y = rect.y, w = rect.w, h = rect.h })
   end
 
   -- DPI
-  local dpi_override = G_reader_settings:read("screen_dpi")
+  local dpi_override = G_reader_settings:readInt("screen_dpi")
   if dpi_override ~= nil then
     self:setScreenDPI(dpi_override)
   end
@@ -284,7 +284,7 @@ function Device:init()
   -- Ensure the proper rotation on startup.
   -- We default to the rotation KOReader closed with.
   -- If the rotation is not locked it will be overridden by a book or the FM when opened.
-  local rotation_mode = G_reader_settings:read("closed_rotation_mode")
+  local rotation_mode = G_reader_settings:readInt("closed_rotation_mode")
   if rotation_mode and rotation_mode ~= self.screen:getRotationMode() then
     self.screen:setRotationMode(rotation_mode)
   end

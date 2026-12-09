@@ -31,7 +31,7 @@ local UIManager = require("ui/uimanager")
 local Screen = Device.screen
 local logger = require("logger")
 
-local DGENERIC_ICON_SIZE = G_defaults:read("DGENERIC_ICON_SIZE")
+local DGENERIC_ICON_SIZE = G_defaults:readInt("DGENERIC_ICON_SIZE")
 
 local Button = InputContainer:extend({
   text = nil, -- mandatory (unless icon is provided)
@@ -496,7 +496,7 @@ function Button:refresh()
   -- thanks to the frame's geometry.
   -- e.g., right after a setText or setIcon is a no-go, as those kill the frame.
   --       (Although, setText, if called with the current width, will conserve the frame).
-  if not self[1].dimen then
+  if self[1]:unpainted() then
     logger.dbg(
       "Button:",
       tostring(self),
