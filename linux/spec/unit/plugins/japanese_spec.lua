@@ -325,6 +325,54 @@ describe("Japanese plugin & Deinflector", function()
       end
     )
 
+    it(
+      "stops expansion at Unicode CJK punctuation categories such as fullwidth parentheses",
+      function()
+        local jp = Japanese:new()
+        local queried = {}
+        jp.dictionary = {
+          rawSdcv = function(_self, words)
+            local results = {}
+            for i, w in ipairs(words) do
+              table.insert(queried, w)
+              results[i] = (w == "猫") and { { definition = "cat" } } or {}
+            end
+            return false, results
+          end,
+        }
+
+        local text_sequence = {
+          [0] = "猫",
+          [1] = "（",
+          [2] = "ね",
+        }
+        local args = {
+          pos0 = 0,
+          text = "猫",
+          callbacks = {
+            get_next_char_pos = function(p)
+              return p < 2 and (p + 1) or nil
+            end,
+            get_text_in_range = function(_p0, p1)
+              local s = ""
+              for i = 0, (p1 or 0) - 1 do
+                s = s .. (text_sequence[i] or "")
+              end
+              return s
+            end,
+          },
+        }
+
+        local sel = jp:onWordSelection(args)
+        assert.is_table(sel)
+        assert.are.equal(0, sel[1])
+        assert.are.equal(1, sel[2])
+        for _, w in ipairs(queried) do
+          assert.is_nil(w:find("（", 1, true))
+        end
+      end
+    )
+
     it("should generate plugin menu item with scan length options", function()
       local jp = Japanese:new()
       local menu = jp:genMenuItem()

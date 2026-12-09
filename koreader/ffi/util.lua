@@ -7,10 +7,10 @@ Module for various utility functions.
 local bit = require("bit")
 local ffi = require("ffi")
 local C = ffi.C
+local Utf8Proc = require("ffi/utf8proc")
 local lfs = require("libs/libkoreader-lfs")
 
 local lshift = bit.lshift
-local band = bit.band
 local bor = bit.bor
 
 -- win32 utility
@@ -720,24 +720,7 @@ end
 
 --- Gets UTF-8 charcode.
 -- See unicodeCodepointToUtf8 in frontend/util for an encoder.
-function util.utf8charcode(charstring)
-  local ptr = ffi.cast("uint8_t *", charstring)
-  local len = #charstring
-  if len == 1 then
-    return band(ptr[0], 0x7F)
-  elseif len == 2 then
-    return lshift(band(ptr[0], 0x1F), 6) + band(ptr[1], 0x3F)
-  elseif len == 3 then
-    return lshift(band(ptr[0], 0x0F), 12)
-      + lshift(band(ptr[1], 0x3F), 6)
-      + band(ptr[2], 0x3F)
-  elseif len == 4 then
-    return lshift(band(ptr[0], 0x07), 18)
-      + lshift(band(ptr[1], 0x3F), 12)
-      + lshift(band(ptr[2], 0x3F), 6)
-      + band(ptr[3], 0x3F)
-  end
-end
+util.utf8charcode = Utf8Proc.decode
 
 local CP_UTF8 = 65001
 --- Converts multibyte string to utf-8 encoded string on Windows.

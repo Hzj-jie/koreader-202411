@@ -280,6 +280,12 @@ local resolvers = {
     end,
   },
   {
+    "^libkoreader%-utf8proc%.so$",
+    function()
+      return require("libs/libkoreader-utf8proc")._VERSION
+    end,
+  },
+  {
     "^libleptonica%.so",
     function(path)
       local lib = ffi.load(path)
