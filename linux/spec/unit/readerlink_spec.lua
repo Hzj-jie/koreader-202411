@@ -1,15 +1,21 @@
 describe("ReaderLink module", function()
   local DocumentRegistry, ReaderUI, UIManager, sample_epub, sample_pdf, Event, Screen
+  local DataStorage, DocSettings, Geom, gettext, time
 
   setup(function()
     require("commonrequire")
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
+    DataStorage = require("datastorage")
+    DocSettings = require("docsettings")
     DocumentRegistry = require("document/documentregistry")
     Event = require("ui/event")
+    Geom = require("ui/geometry")
     ReaderUI = require("apps/reader/readerui")
     UIManager = require("ui/uimanager")
     Screen = require("device").screen
+    gettext = require("gettext")
+    time = require("ui/time")
     sample_epub = "spec/front/unit/data/leaves.epub"
     sample_pdf = "spec/front/unit/data/paper.pdf"
   end)
@@ -939,6 +945,172 @@ describe("ReaderLink module", function()
         for _, call in ipairs(warn_spy.calls) do
           assert.is_nil(tostring(call.vals[1]):match("FixMe"))
         end
+      end
+    )
+  end)
+
+  describe("touch-zone priorities", function()
+    local function closeOverlays(rui)
+      while
+        UIManager:getTopmostVisibleWidget()
+        and UIManager:getTopmostVisibleWidget() ~= rui
+      do
+        UIManager:close(UIManager:getTopmostVisibleWidget())
+      end
+    end
+
+    local function openLinkBook(tag)
+      local book = DataStorage:getDataDir()
+        .. "/readerlink_priority_"
+        .. tag
+        .. ".html"
+      local f = assert(io.open(book, "w"))
+      local filler = {}
+      for i = 1, 200 do
+        table.insert(
+          filler,
+          "<p>Filler paragraph number "
+            .. i
+            .. " with enough words to push the target onto a later page.</p>"
+        )
+      end
+      f:write(
+        "<html><head><title>Link Priority</title></head><body>"
+          .. '<p><a href="#target">LINKLINKLINKLINKLINKLINK</a> first paragraph text.</p>'
+          .. table.concat(filler)
+          .. '<p id="target">Target paragraph.</p></body></html>'
+      )
+      f:close()
+      local rui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(book),
+      })
+      closeOverlays(rui)
+      rui:handleEvent(Event:new("GotoPage", 1))
+      return rui, book
+    end
+
+    local function cleanupLinkBook(rui, book)
+      if rui then
+        if rui.highlight then
+          rui.highlight.select_mode = false
+        end
+        closeOverlays(rui)
+        if rui.document then
+          rui:onExit(true)
+        else
+          UIManager:close(rui)
+        end
+      end
+      UIManager:quit()
+      UIManager._exit_code = nil
+      if book then
+        DocSettings:open(book):purge()
+        os.remove(DocSettings:getHistoryPath(book))
+        os.remove(book)
+      end
+    end
+
+    local function findLinkInTopLeft(rui)
+      local zone = G_defaults:read("DTAP_ZONE_TOP_LEFT")
+      local max_x = math.floor(Screen:getWidth() * zone.w) - 1
+      local max_y = math.floor(Screen:getHeight() * zone.h) - 1
+      for y = 1, max_y, 2 do
+        for x = 1, max_x, 2 do
+          if rui.link:getLinkFromGes({ pos = Geom:new({ x = x, y = y }) }) then
+            return x, y
+          end
+        end
+      end
+    end
+
+    local function dispatchTap(x, y)
+      return UIManager:userInput(Event:new("Gesture", {
+        ges = "tap",
+        pos = Geom:new({ x = x, y = y }),
+        time = time.monotonic(),
+      }):asUserInput())
+    end
+
+    it(
+      "prioritizes tap_link over readerhighlight_tap when tapping a link inside a saved highlight",
+      function()
+        local rui, book
+        finally(function()
+          cleanupLinkBook(rui, book)
+        end)
+
+        rui, book = openLinkBook("highlight")
+        local lx, ly = findLinkInTopLeft(rui)
+        assert.is_not_nil(lx)
+
+        rui.highlight:onHold(nil, { pos = Geom:new({ x = lx, y = ly }) })
+        rui.highlight:onHoldPan(
+          nil,
+          { pos = Geom:new({ x = lx + 60, y = ly }) }
+        )
+        rui.highlight:onHoldRelease()
+        rui.highlight:saveHighlight()
+        rui.highlight:onExit()
+        closeOverlays(rui)
+
+        assert.are.equal(1, #rui.annotation.annotations)
+        assert.are.equal(1, rui.document:getCurrentPage())
+        assert.is_truthy(
+          rui.link:getLinkFromGes({ pos = Geom:new({ x = lx + 20, y = ly }) })
+        )
+
+        dispatchTap(lx + 20, ly)
+
+        assert.is_nil(rui.highlight.edit_highlight_dialog)
+        assert.is_true(rui.document:getCurrentPage() > 1)
+      end
+    )
+
+    it(
+      "prioritizes readerhighlight_tap_select_mode over tap_link in DTAP_ZONE_TOP_LEFT when select_mode is active",
+      function()
+        local rui, book
+        finally(function()
+          cleanupLinkBook(rui, book)
+        end)
+
+        rui, book = openLinkBook("select_on")
+        local lx, ly = findLinkInTopLeft(rui)
+        assert.is_not_nil(lx)
+
+        rui.highlight.select_mode = true
+        dispatchTap(lx, ly)
+
+        assert.are.equal(1, rui.document:getCurrentPage())
+        local top = UIManager:getTopmostVisibleWidget()
+        assert.are_not.equal(rui, top)
+        assert.are.equal(
+          gettext(
+            "You are currently in SELECT mode.\nTo finish highlighting, long press where the highlight should end and press the HIGHLIGHT button.\nYou can also exit select mode by tapping on the start of the highlight."
+          ),
+          top.text
+        )
+      end
+    )
+
+    it(
+      "follows tap_link in DTAP_ZONE_TOP_LEFT when select_mode is inactive",
+      function()
+        local rui, book
+        finally(function()
+          cleanupLinkBook(rui, book)
+        end)
+
+        rui, book = openLinkBook("select_off")
+        local lx, ly = findLinkInTopLeft(rui)
+        assert.is_not_nil(lx)
+        assert.is_falsy(rui.highlight.select_mode)
+
+        dispatchTap(lx, ly)
+
+        assert.is_true(rui.document:getCurrentPage() > 1)
+        assert.are.equal(rui, UIManager:getTopmostVisibleWidget())
       end
     )
   end)
