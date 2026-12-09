@@ -89,7 +89,7 @@ end
 
 function AutoSuspend:init()
   logger.dbg("AutoSuspend: init")
-  self.auto_suspend_timeout_seconds = G_reader_settings:read(
+  self.auto_suspend_timeout_seconds = G_reader_settings:readInt(
     "auto_suspend_timeout_seconds",
     default_auto_suspend_timeout_seconds
   )

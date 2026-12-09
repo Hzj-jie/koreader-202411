@@ -126,7 +126,7 @@ end
 function SolitaireUI:loadSettings()
   local ok, settings = pcall(LuaSettings.open, LuaSettings, self.settings_path)
   if ok and settings then
-    self.draw_mode_pref = settings:read("draw_mode") or 1
+    self.draw_mode_pref = settings:readInt("draw_mode") or 1
   else
     self.draw_mode_pref = 1
   end

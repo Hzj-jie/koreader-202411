@@ -189,4 +189,73 @@ describe("TextViewer", function()
     tv:reinit()
     assert.are.equal(row_count, #tv.buttons_table)
   end)
+
+  it("uses _refresh_mode partial without onShow or onClose setDirty overrides", function()
+    local Geom = require("ui/geometry")
+    local orig_schedule = UIManager.scheduleRefresh
+    local set_dirty_spy = spy.on(UIManager, "setDirty")
+    local scheduled = {}
+    UIManager.scheduleRefresh = function(self_uim, mode, region, dither)
+      table.insert(scheduled, { mode = mode, region = region and region:copy() })
+      return orig_schedule(self_uim, mode, region, dither)
+    end
+
+    local tv = TextViewer:new({
+      text = "Partial refresh test",
+      title = "Viewer",
+      width = 300,
+      height = 200,
+    })
+    finally(function()
+      set_dirty_spy:revert()
+      UIManager.scheduleRefresh = orig_schedule
+      if UIManager:isWindowWidget(tv) then
+        UIManager:close(tv)
+      end
+      UIManager:clearRenderStack()
+    end)
+
+    assert.are.equal("partial", tv:refreshMode())
+    assert.is_nil(TextViewer.onShow)
+    assert.is_nil(TextViewer.onClose)
+
+    UIManager:clearRenderStack()
+    tv.movable:setMovedOffset(Geom:new({ x = 0, y = -50 }))
+    UIManager:show(tv)
+    UIManager:forceRepaint()
+    assert.spy(set_dirty_spy).was_not_called()
+    assert.are.same("partial", scheduled[#scheduled].mode)
+    assert.are.same(tv:dirtyRegion(), scheduled[#scheduled].region)
+
+    scheduled = {}
+    UIManager:close(tv)
+    UIManager:_refreshScreen()
+    assert.spy(set_dirty_spy).was_not_called()
+    assert.are.same("partial", scheduled[#scheduled].mode)
+    assert.are.same(tv:dirtyRegion(), scheduled[#scheduled].region)
+  end)
+
+  it("ignores corrupted non-table textviewer_text_types setting", function()
+    local logger = require("logger")
+    local warn_stub = stub(logger, "warn")
+    local tv
+    finally(function()
+      if tv then
+        UIManager:close(tv)
+      end
+      warn_stub:revert()
+      G_reader_settings:delete("textviewer_text_types")
+    end)
+
+    G_reader_settings:save("textviewer_text_types", 123)
+    assert.has_no.errors(function()
+      tv = TextViewer:new({
+        text = "Sample text",
+        title = "Corrupt text types",
+      })
+    end)
+    assert.is_false(tv.monospace_font)
+    assert.are.equal(20, tv.text_font_size)
+    assert.stub(warn_stub).was_called(1)
+  end)
 end)

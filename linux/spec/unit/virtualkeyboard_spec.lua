@@ -1,5 +1,6 @@
 describe("VirtualKeyboard component", function()
-  local Device, VirtualKeyboard, UIManager
+  local Device, LuaSettings, VirtualKeyboard, UIManager
+  local orig_reader_settings
   local settings_store
 
   setup(function()
@@ -9,8 +10,14 @@ describe("VirtualKeyboard component", function()
     require("document/canvascontext"):init(device)
 
     Device = require("device")
+    LuaSettings = require("luasettings")
     VirtualKeyboard = require("ui/widget/virtualkeyboard")
     UIManager = require("ui/uimanager")
+    orig_reader_settings = _G.G_reader_settings
+  end)
+
+  teardown(function()
+    _G.G_reader_settings = orig_reader_settings
   end)
 
   before_each(function()
@@ -19,29 +26,9 @@ describe("VirtualKeyboard component", function()
       keyboard_layouts = { "en", "es" },
       keyboard_layout = "en",
     }
-    _G.G_reader_settings = {
-      read = function(self, key)
-        return settings_store[key]
-      end,
-      save = function(self, key, val)
-        settings_store[key] = val
-      end,
-      has = function(self, key)
-        return settings_store[key] ~= nil
-      end,
-      nilOrTrue = function(self, key)
-        return settings_store[key] ~= false
-      end,
-      isTrue = function(self, key)
-        return settings_store[key] == true
-      end,
-      isFalse = function(self, key)
-        return settings_store[key] == false
-      end,
-      readTableRef = function(self, key)
-        return settings_store[key] or { "en" }
-      end,
-    }
+    _G.G_reader_settings = LuaSettings:extend({
+      data = settings_store,
+    })
     Device.performHapticFeedback = function() end
   end)
 
@@ -700,5 +687,18 @@ describe("VirtualKeyboard component", function()
     UIManager._dirty[vk] = nil
     vk:setKeyboardLayout("en")
     assert.is_true(UIManager._dirty[vk])
+  end)
+
+  it("uses fractional keyboard_key_font_size for VirtualKey face", function()
+    local mock_inputbox = createMockInputbox()
+    settings_store.keyboard_key_font_size = 20.5
+    local vk = VirtualKeyboard:new({
+      inputbox = mock_inputbox,
+      width = 600,
+      height = 300,
+    })
+    local key_a = findKey(vk, "a")
+    assert.is_not_nil(key_a)
+    assert.are.equal(20.5, key_a.face.orig_size)
   end)
 end)

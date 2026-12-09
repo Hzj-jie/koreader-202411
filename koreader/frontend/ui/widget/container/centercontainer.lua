@@ -7,8 +7,8 @@ local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local CenterContainer = WidgetContainer:extend({})
 
 function CenterContainer:paintTo(bb, x, y)
-  self:mergePosition(x, y)
   self:getSize()
+  self:mergePosition(x, y)
   local content_size = self[1]:getSize()
 
   local ignore = self.ignore

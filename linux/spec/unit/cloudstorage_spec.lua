@@ -48,6 +48,15 @@ describe("CloudStorage", function()
         end
         return nil
       end,
+      readStr = function(self, key, default)
+        if key == "download_dir" then
+          if type(self.download_dir) == "string" then
+            return self.download_dir
+          end
+          return default
+        end
+        return default
+      end,
       save = function(self, key, val)
         if key == "cs_servers" then
           self.cs_servers = val

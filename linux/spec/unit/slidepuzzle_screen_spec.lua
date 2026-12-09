@@ -17,11 +17,9 @@ describe("SlidePuzzleScreen module", function()
         getStats = function()
           return {}
         end,
-        settings = {
-          read = function()
-            return {}
-          end,
-        },
+        settings = require("luasettings"):extend({
+          data = {},
+        }),
       },
     })
     assert.is_table(screen)
@@ -44,11 +42,9 @@ describe("SlidePuzzleScreen module", function()
         getStats = function()
           return {}
         end,
-        settings = {
-          read = function()
-            return {}
-          end,
-        },
+        settings = require("luasettings"):extend({
+          data = {},
+        }),
       },
     })
     local save_spy = spy.on(screen.plugin, "saveCurrentState")

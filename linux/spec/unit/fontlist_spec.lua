@@ -228,16 +228,16 @@ describe("FontList", function()
   end)
 
   describe("Localized Font Name (getLocalizedFontName)", function()
-    local original_reader_settings_read
+    local original_reader_settings_readStr
     local mock_lang
 
     before_each(function()
-      original_reader_settings_read = G_reader_settings.read
-      G_reader_settings.read = function(self, key)
+      original_reader_settings_readStr = G_reader_settings.readStr
+      G_reader_settings.readStr = function(self, key, default)
         if key == "language" then
           return mock_lang
         end
-        return original_reader_settings_read(self, key)
+        return original_reader_settings_readStr(self, key, default)
       end
 
       assert.is_not_nil(HB.HB_OT_NAME_ID_FULL_NAME)
@@ -245,7 +245,7 @@ describe("FontList", function()
     end)
 
     after_each(function()
-      G_reader_settings.read = original_reader_settings_read
+      G_reader_settings.readStr = original_reader_settings_readStr
     end)
 
     it("returns nil if language setting is missing", function()
@@ -335,18 +335,18 @@ describe("FontList", function()
   end)
 
   describe("Font Argument Function (getFontArgFunc)", function()
-    local original_reader_settings_read
+    local original_reader_settings_readStr
     local mock_lang
 
     before_each(table.clear)
 
     before_each(function()
-      original_reader_settings_read = G_reader_settings.read
-      G_reader_settings.read = function(self, key)
+      original_reader_settings_readStr = G_reader_settings.readStr
+      G_reader_settings.readStr = function(self, key, default)
         if key == "language" then
           return mock_lang
         end
-        return original_reader_settings_read(self, key)
+        return original_reader_settings_readStr(self, key, default)
       end
 
       -- Mock document/credocument
@@ -369,7 +369,7 @@ describe("FontList", function()
     end)
 
     after_each(function()
-      G_reader_settings.read = original_reader_settings_read
+      G_reader_settings.readStr = original_reader_settings_readStr
       package.loaded["document/credocument"] = nil
     end)
 

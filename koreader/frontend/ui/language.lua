@@ -77,7 +77,7 @@ local Language = {
 }
 
 function Language:getCurrentLanguage()
-  local lang = G_reader_settings:read("language")
+  local lang = G_reader_settings:readStr("language")
   if not lang or lang == "C" then
     return "en"
   end
