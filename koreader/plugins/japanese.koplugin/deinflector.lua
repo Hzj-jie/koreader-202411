@@ -438,7 +438,7 @@ local function kana_mapper(map)
   return function(text)
     local new_text = {}
     local last_char
-    for c in text:gmatch(util.UTF8_CHAR_PATTERN) do
+    for _, c in ipairs(Utf8Proc.splitToChars(text)) do
       if last_char and (c == "ﾞ" or c == "ﾟ") then
         -- Replace the last character with the correct mapping for the
         -- combined character and mark. This is needed specifically for
@@ -467,7 +467,7 @@ local EMPHATIC_SYMBOLS = {
 local function collapse_emphatic(text)
   local complete_collapse, partial_collapse = {}, {}
   local last_char
-  for c in text:gmatch(util.UTF8_CHAR_PATTERN) do
+  for _, c in ipairs(Utf8Proc.splitToChars(text)) do
     if not EMPHATIC_SYMBOLS[c] then
       table.insert(partial_collapse, c)
       table.insert(complete_collapse, c)
