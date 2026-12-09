@@ -441,6 +441,17 @@ function filemanagerutil.showChooseDialog(
         end,
       },
     })
+  else
+    table.insert(buttons, {
+      {
+        text = gettext("Clear"),
+        enabled = current_path ~= nil,
+        callback = function()
+          UIManager:close(dialog)
+          caller_callback(nil)
+        end,
+      },
+    })
   end
   local title_value = path
       and (is_file and BD.filepath(path) or BD.dirpath(path))
