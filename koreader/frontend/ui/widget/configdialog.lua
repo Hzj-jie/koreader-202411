@@ -34,7 +34,7 @@ local active_instances = 0
 local Screen = Device.screen
 local T = require("ffi/util").template
 
-local DGENERIC_ICON_SIZE = G_defaults:read("DGENERIC_ICON_SIZE")
+local DGENERIC_ICON_SIZE = G_defaults:readInt("DGENERIC_ICON_SIZE")
 
 local OptionTextItem = InputContainer:extend({})
 
@@ -1651,14 +1651,14 @@ function ConfigDialog:onTapCloseMenu(arg, ges_ev)
 end
 
 function ConfigDialog:onSwipeCloseMenu(arg, ges_ev)
-  local DTAP_ZONE_CONFIG = G_defaults:read("DTAP_ZONE_CONFIG")
+  local DTAP_ZONE_CONFIG = G_defaults:readTable("DTAP_ZONE_CONFIG")
   local range = Geom:new({
     x = DTAP_ZONE_CONFIG.x * Screen:getWidth(),
     y = DTAP_ZONE_CONFIG.y * Screen:getHeight(),
     w = DTAP_ZONE_CONFIG.w * Screen:getWidth(),
     h = DTAP_ZONE_CONFIG.h * Screen:getHeight(),
   })
-  local DTAP_ZONE_CONFIG_EXT = G_defaults:read("DTAP_ZONE_CONFIG_EXT")
+  local DTAP_ZONE_CONFIG_EXT = G_defaults:readTable("DTAP_ZONE_CONFIG_EXT")
   local range_ext = Geom:new({
     x = DTAP_ZONE_CONFIG_EXT.x * Screen:getWidth(),
     y = DTAP_ZONE_CONFIG_EXT.y * Screen:getHeight(),

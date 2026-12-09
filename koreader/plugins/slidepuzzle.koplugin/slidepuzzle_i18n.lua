@@ -452,7 +452,7 @@ M.active = "en"
 function M.detectAuto()
   local lang
   if rawget(_G, "G_reader_settings") then
-    lang = G_reader_settings:read("language")
+    lang = G_reader_settings:readStr("language")
   end
   if type(lang) ~= "string" or lang == "" then
     return "en"

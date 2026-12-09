@@ -39,8 +39,14 @@ describe("BookMapWidget callbacks", function()
         isTrue = function()
           return false
         end,
+        isTrueOr = function()
+          return nil
+        end,
         read = function()
           return nil
+        end,
+        readInt = function(_self, _key, default)
+          return default
         end,
       },
       handmade = {
@@ -328,8 +334,24 @@ describe("BookMapWidget widget", function()
         read = function(self, key)
           return self._settings[key]
         end,
+        readInt = function(self, key, default)
+          return (
+            require("luasettings").validateTyped(
+              "int",
+              key,
+              self._settings[key],
+              default
+            )
+          )
+        end,
         isTrue = function(self, key)
           return self._settings[key] == true
+        end,
+        isTrueOr = function(self, key, default)
+          if self._settings[key] ~= nil then
+            return self._settings[key] == true
+          end
+          return default
         end,
         nilOrFalse = function(self, key)
           return not self._settings[key]

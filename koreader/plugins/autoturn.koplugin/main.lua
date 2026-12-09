@@ -28,8 +28,8 @@ function AutoTurn:new(o)
 end
 
 function AutoTurn:_init()
-  self.autoturn_sec = self.settings:read("autoturn_timeout_seconds") or 0
-  self.autoturn_distance = self.settings:read("autoturn_distance") or 1
+  self.autoturn_sec = self.settings:readInt("autoturn_timeout_seconds") or 0
+  self.autoturn_distance = self.settings:readFloat("autoturn_distance") or 1
   BackgroundTaskPlugin._init(self)
 end
 
@@ -148,8 +148,8 @@ function AutoTurn:addToMainMenu(menu_items)
     end,
     callback = function(menu)
       local DateTimeWidget = require("ui/widget/datetimewidget")
-      local autoturn_seconds = self.settings:read("autoturn_timeout_seconds")
-        or 30
+      local autoturn_seconds =
+        self.settings:readInt("autoturn_timeout_seconds") or 30
       local autoturn_minutes = math.floor(autoturn_seconds * (1 / 60))
       autoturn_seconds = autoturn_seconds % 60
       local autoturn_spin = DateTimeWidget:new({
@@ -183,7 +183,7 @@ function AutoTurn:addToMainMenu(menu_items)
     end,
     hold_callback = function(menu)
       local SpinWidget = require("ui/widget/spinwidget")
-      local curr_items = self.settings:read("autoturn_distance") or 1
+      local curr_items = self.settings:readFloat("autoturn_distance") or 1
       local autoturn_spin = SpinWidget:new({
         value = curr_items,
         value_min = -20,

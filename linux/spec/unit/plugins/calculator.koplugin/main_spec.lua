@@ -1,5 +1,6 @@
 describe("Calculator plugin main module", function()
   local Calculator, DataStorage, UIManager
+  local orig_reader_settings
 
   setup(function()
     require("commonrequire")
@@ -7,32 +8,15 @@ describe("Calculator plugin main module", function()
     require("document/canvascontext"):init(require("device"))
     DataStorage = require("datastorage")
     UIManager = require("ui/uimanager")
+    orig_reader_settings = _G.G_reader_settings
 
-    _G.G_reader_settings = {
-      read = function(self, key)
-        return nil
-      end,
-      readTableRef = function(self, key, default)
-        return default or {}
-      end,
-      readSetting = function(self, key, default)
-        return default
-      end,
-      has = function(self, key)
-        return false
-      end,
-      nilOrTrue = function(self, key)
-        return true
-      end,
-      isTrue = function(self, key)
-        return false
-      end,
-      save = function() end,
-      saveSetting = function() end,
-      flush = function() end,
-    }
+    _G.G_reader_settings = require("luasettings"):extend({ data = {} })
 
     Calculator = require("plugins/calculator.koplugin/main")
+  end)
+
+  teardown(function()
+    _G.G_reader_settings = orig_reader_settings
   end)
 
   describe("Initialization & Properties", function()

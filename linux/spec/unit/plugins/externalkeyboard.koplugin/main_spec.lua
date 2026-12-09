@@ -1,5 +1,6 @@
 describe("ExternalKeyboard plugin main module", function()
   local Device, UIManager, lfs, util
+  local orig_reader_settings
 
   setup(function()
     require("commonrequire")
@@ -9,44 +10,13 @@ describe("ExternalKeyboard plugin main module", function()
     UIManager = require("ui/uimanager")
     lfs = require("libs/libkoreader-lfs")
     util = require("util")
+    orig_reader_settings = _G.G_reader_settings
 
-    _G.G_reader_settings = {
-      data = {},
-      read = function(self, key)
-        return self.data[key]
-      end,
-      readTableRef = function(self, key, default)
-        return self.data[key] or default or {}
-      end,
-      readSetting = function(self, key, default)
-        if self.data[key] ~= nil then
-          return self.data[key]
-        end
-        return default
-      end,
-      has = function(self, key)
-        return self.data[key] ~= nil
-      end,
-      nilOrTrue = function(self, key)
-        if self.data[key] == nil then
-          return true
-        end
-        return not not self.data[key]
-      end,
-      isTrue = function(self, key)
-        return not not self.data[key]
-      end,
-      flipNilOrFalse = function(self, key)
-        self.data[key] = not self.data[key]
-      end,
-      save = function(self, key, val)
-        self.data[key] = val
-      end,
-      saveSetting = function(self, key, val)
-        self.data[key] = val
-      end,
-      flush = function() end,
-    }
+    _G.G_reader_settings = require("luasettings"):extend({ data = {} })
+  end)
+
+  teardown(function()
+    _G.G_reader_settings = orig_reader_settings
   end)
 
   describe("Disabled Guard Paths", function()

@@ -45,7 +45,7 @@ function SkimToWidget:init()
   end
 
   -- nil for default center full mode; "top" and "bottom" for compact mode
-  local skim_dialog_position = G_reader_settings:read("skim_dialog_position")
+  local skim_dialog_position = G_reader_settings:readStr("skim_dialog_position")
   local full_mode = not skim_dialog_position
 
   local frame_border_size = Size.border.window
@@ -341,8 +341,6 @@ function SkimToWidget:init()
   self[1] = WidgetContainer:new({
     align = skim_dialog_position or "center",
     dimen = Geom:new({
-      x = 0,
-      y = 0,
       w = screen_width,
       h = screen_height,
     }),
@@ -431,17 +429,7 @@ function SkimToWidget:onClose()
   if self.ui.paging then
     self.ui.paging:exitSkimMode()
   end
-  UIManager:setDirty(nil, function()
-    return "ui", self.skimto_frame.dimen
-  end)
   self:free()
-end
-
-function SkimToWidget:onShow()
-  UIManager:setDirty(self, function()
-    return "ui", self.skimto_frame.dimen
-  end)
-  return true
 end
 
 function SkimToWidget:goToOrigPage()
@@ -480,7 +468,7 @@ function SkimToWidget:onTapProgress(arg, ges_ev)
       local page = Math.round(percent * self.page_count)
       self:goToPage(page)
     end
-  elseif not ges_ev.pos:intersectWith(self.skimto_frame.dimen) then
+  elseif not ges_ev.pos:intersectWith(self.movable:getMovedDimen()) then
     -- close if tap outside
     self:onExit()
   end

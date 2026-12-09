@@ -93,20 +93,66 @@ describe("WidgetContainer widget", function()
   end)
 
   describe("dirtyRegion", function()
-    it("should return own dirty_dimen if set", function()
+    it("should ignore legacy dirty_dimen field and return getSize", function()
       local container = WidgetContainer:new({
+        dimen = Geom:new({ x = 1, y = 2, w = 60, h = 40 }),
         dirty_dimen = Geom:new({ x = 5, y = 5, w = 20, h = 20 }),
       })
-      assert.are.equal(20, container:dirtyRegion().w)
+      assert.are.equal(60, container:dirtyRegion().w)
+      assert.are.equal(40, container:dirtyRegion().h)
     end)
 
     it("should delegate dirtyRegion to first child", function()
       local child = Widget:new({
-        dirty_dimen = Geom:new({ x = 10, y = 10, w = 30, h = 30 }),
+        dimen = Geom:new({ x = 0, y = 0, w = 100, h = 100 }),
+        dirtyRegion = function()
+          return Geom:new({ x = 10, y = 10, w = 30, h = 30 })
+        end,
       })
       local container = WidgetContainer:new({ child })
       assert.are.equal(30, container:dirtyRegion().w)
     end)
+
+    it(
+      "should delegate dirtyRegion recursively through single-child plain containers",
+      function()
+        local leaf = Widget:new({
+          dimen = Geom:new({ x = 0, y = 0, w = 100, h = 100 }),
+          dirtyRegion = function()
+            return Geom:new({ x = 15, y = 25, w = 35, h = 45 })
+          end,
+        })
+        local inner = WidgetContainer:new({ leaf })
+        local outer = WidgetContainer:new({ inner })
+        assert.are.equal(35, outer:dirtyRegion().w)
+        assert.are.equal(15, outer:dirtyRegion().x)
+      end
+    )
+
+    it(
+      "should not delegate dirtyRegion when container overrides paintTo or holds multiple children",
+      function()
+        local child = Widget:new({
+          dimen = Geom:new({ x = 0, y = 0, w = 100, h = 50 }),
+          dirtyRegion = function()
+            return Geom:new({ x = 10, y = 10, w = 30, h = 30 })
+          end,
+        })
+        local custom_paint = WidgetContainer:new({
+          dimen = Geom:new({ x = 0, y = 0, w = 100, h = 50 }),
+          paintTo = function() end,
+          child,
+        })
+        assert.are.equal(100, custom_paint:dirtyRegion().w)
+
+        local multi = WidgetContainer:new({
+          dimen = Geom:new({ x = 0, y = 0, w = 120, h = 60 }),
+          child,
+          Widget:new({ dimen = Geom:new({ w = 20, h = 20 }) }),
+        })
+        assert.are.equal(120, multi:dirtyRegion().w)
+      end
+    )
   end)
 
   describe("paintTo alignments", function()

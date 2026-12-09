@@ -1,13 +1,13 @@
 -- luacheck: ignore 122
 describe("Exporter Clip plugin module", function()
-  local MyClipping, DocSettings, FileManagerBookInfo, util
+  local MyClipping, DocSettings, FileManagerBookInfo, LuaSettings
 
   setup(function()
     require("commonrequire")
     MyClipping = require("plugins/exporter.koplugin/clip")
     DocSettings = require("docsettings")
     FileManagerBookInfo = require("apps/filemanager/filemanagerbookinfo")
-    util = require("util")
+    LuaSettings = require("luasettings")
   end)
 
   describe("Clipping parsing and normalization", function()
@@ -95,23 +95,12 @@ describe("Exporter Clip plugin module", function()
       local orig_extend = FileManagerBookInfo.extendProps
 
       DocSettings.open = function()
-        return {
-          readTableRef = function(_, key)
-            if key == "doc_props" then
-              return { title = "Test Book Title", authors = "Author Name" }
-            end
-            return {}
-          end,
-          read = function(_, key)
-            if key == "doc_pages" then
-              return 350
-            end
-            return nil
-          end,
-          has = function()
-            return false
-          end,
-        }
+        return LuaSettings:extend({
+          data = {
+            doc_props = { title = "Test Book Title", authors = "Author Name" },
+            doc_pages = 350,
+          },
+        })
       end
 
       FileManagerBookInfo.extendProps = function(props)

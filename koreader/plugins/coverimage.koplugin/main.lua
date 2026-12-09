@@ -85,26 +85,28 @@ local default_cache_path = DataStorage:getCacheDir() .. "/cover_image.cache/"
 local default_fallback_path = DataStorage:getDataDir() .. "/"
 
 function CoverImage:init()
-  self.cover_image_path = G_reader_settings:read("cover_image_path")
+  self.cover_image_path = G_reader_settings:readStr("cover_image_path")
     or Device:getDefaultCoverPath()
-  self.cover_image_format = G_reader_settings:read("cover_image_format")
+  self.cover_image_format = G_reader_settings:readStr("cover_image_format")
     or "auto"
-  self.cover_image_quality = G_reader_settings:read("cover_image_quality") or 75
+  self.cover_image_quality = G_reader_settings:readInt("cover_image_quality")
+    or 75
   self.cover_image_grayscale = G_reader_settings:isTrue("cover_image_grayscale")
-  self.cover_image_stretch_limit = G_reader_settings:read(
+  self.cover_image_stretch_limit = G_reader_settings:readInt(
     "cover_image_stretch_limit"
   ) or 8
-  self.cover_image_background = G_reader_settings:read("cover_image_background")
-    or "black"
-  self.cover_image_fallback_path = G_reader_settings:read(
+  self.cover_image_background =
+    G_reader_settings:readStr("cover_image_background") or "black"
+  self.cover_image_fallback_path = G_reader_settings:readStr(
     "cover_image_fallback_path"
   ) or default_fallback_path
-  self.cover_image_cache_path = G_reader_settings:read("cover_image_cache_path")
-    or default_cache_path
-  self.cover_image_cache_maxfiles = G_reader_settings:read(
+  self.cover_image_cache_path = G_reader_settings:readStr(
+    "cover_image_cache_path"
+  ) or default_cache_path
+  self.cover_image_cache_maxfiles = G_reader_settings:readInt(
     "cover_image_cache_maxfiles"
   ) or 36
-  self.cover_image_cache_maxsize = G_reader_settings:read(
+  self.cover_image_cache_maxsize = G_reader_settings:readInt(
     "cover_image_cache_maxsize"
   ) or 5 -- MB
   self.cover_image_cache_prefix = "cover_"
@@ -116,7 +118,7 @@ function CoverImage:init()
   self.ui.menu:registerToMainMenu(self)
 
   if
-    self.ui.doc_settings and self.ui.doc_settings:read("partial_md5_checksum")
+    self.ui.doc_settings and self.ui.doc_settings:readStr("partial_md5_checksum")
   then
     self:createCoverImage(self.ui.doc_settings)
   end

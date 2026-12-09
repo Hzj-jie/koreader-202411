@@ -112,6 +112,16 @@ function Widget:mergePosition(x, y)
 end
 
 --[[--
+Return whether this widget has not yet been painted.
+@treturn boolean
+--]]
+function Widget:unpainted()
+  return self.dimen == nil
+    or rawget(self.dimen, "x") == nil
+    or rawget(self.dimen, "y") == nil
+end
+
+--[[--
 Paint widget to a BlitBuffer.
 
 @tparam BlitBuffer bb BlitBuffer to paint to.
@@ -125,10 +135,10 @@ function Widget:refreshMode()
   return self._refresh_mode or "ui"
 end
 
--- Similar to the :getSize(), most of the implementations should set
--- self.dirty_dimen instead of overriding.
+-- Region covering the painted widget on screen; containers or moving widgets
+-- may override this when their painted bounds differ from getSize().
 function Widget:dirtyRegion()
-  return self.dirty_dimen or self:getSize()
+  return self:getSize()
 end
 
 function Widget:scheduleRepaint() -- final

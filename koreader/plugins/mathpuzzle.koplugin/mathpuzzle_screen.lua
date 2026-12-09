@@ -32,8 +32,6 @@ function MathPuzzleScreen:init()
   assert(self.plugin, "MathPuzzleScreen requires a plugin instance")
 
   self.dimen = Geom:new({
-    x = 0,
-    y = 0,
     w = Screen:getWidth(),
     h = Screen:getHeight(),
   })

@@ -11,20 +11,12 @@ describe("Statistics plugin", function()
         getCurrentPage = function()
           return opts.curr_page or 1
         end,
-        doc_settings = opts.doc_settings or {
-          readTableRef = function(_, key, default)
-            if key == "summary" then
-              return opts.summary or { status = "complete" }
-            end
-            return default
-          end,
-          read = function(_, key)
-            if key == "partial_md5_checksum" then
-              return opts.doc_md5 or "dummy_md5"
-            end
-            return nil
-          end,
-        },
+        doc_settings = opts.doc_settings or require("luasettings"):extend({
+          data = {
+            summary = opts.summary or { status = "complete" },
+            partial_md5_checksum = opts.doc_md5 or "dummy_md5",
+          },
+        }),
         doc_props = opts.doc_props or {
           display_title = "Test Book",
           authors = "Test Author",

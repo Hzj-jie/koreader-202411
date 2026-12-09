@@ -740,6 +740,8 @@ function SudokuBoardWidget:paintTo(bb, x, y)
   if not self.board then
     return
   end
+  self:getSize()
+  self:mergePosition(x, y)
   self.paint_rect =
     Geom:new({ x = x, y = y, w = self.dimen.w, h = self.dimen.h })
   local cell = self.dimen.w / 9
@@ -922,7 +924,7 @@ local SudokuScreen = InputContainer:extend({})
 
 function SudokuScreen:init()
   self.dimen =
-    Geom:new({ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() })
+    Geom:new({ w = Screen:getWidth(), h = Screen:getHeight() })
   self.vertical_align = "center"
   self.note_mode = false
   self.undo_button = nil
@@ -943,8 +945,8 @@ function SudokuScreen:init()
 end
 
 function SudokuScreen:paintTo(bb, x, y)
-  self.dimen.x = x
-  self.dimen.y = y
+  self:getSize()
+  self:mergePosition(x, y)
   bb:paintRect(x, y, self.dimen.w, self.dimen.h, Blitbuffer.COLOR_WHITE)
   local content_size = self.layout:getSize()
   local offset_x = x + math.floor((self.dimen.w - content_size.w) / 2)
@@ -1316,7 +1318,7 @@ function Sudoku:getBoard()
   if not self.board then
     self:ensureSettings()
     self.board = SudokuBoard:new()
-    local state = self.settings:read("state")
+    local state = self.settings:readTable("state")
     if not self.board:load(state) then
       self.board:generate(DEFAULT_DIFFICULTY)
     end

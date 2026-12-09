@@ -320,18 +320,6 @@ function CalculatorSettingsDialog:init()
   })
 end
 
-function CalculatorSettingsDialog:onShow()
-  UIManager:setDirty(self, function()
-    return "ui", self.dialog_frame.dimen
-  end)
-end
-
-function CalculatorSettingsDialog:onClose()
-  UIManager:setDirty(nil, function()
-    return "ui", self.movable:getMovedDimen()
-  end)
-end
-
 --[[--
 chooses a path or (an existing) file (borrowed from coverimage)
 
