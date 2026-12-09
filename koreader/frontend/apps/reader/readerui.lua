@@ -59,7 +59,6 @@ local ReaderUserHyph = require("apps/reader/modules/readeruserhyph")
 local ReaderView = require("apps/reader/modules/readerview")
 local ReaderWikipedia = require("apps/reader/modules/readerwikipedia")
 local ReaderZooming = require("apps/reader/modules/readerzooming")
-local Screenshoter = require("ui/widget/screenshoter")
 local UIManager = require("ui/uimanager")
 local ffiUtil = require("ffi/util")
 local filemanagerutil = require("apps/filemanager/filemanagerutil")
@@ -127,16 +126,6 @@ function ReaderUI:init()
       dimen = self.dimen,
       ui = self,
       document = self.document,
-    })
-  )
-
-  -- screenshot controller, it has the highest priority to receive the user
-  -- input, e.g. swipe or two-finger-tap
-  self:registerModule(
-    "screenshot",
-    Screenshoter:new({
-      prefix = "Reader",
-      ui = self,
     })
   )
 

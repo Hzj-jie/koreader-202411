@@ -1,14 +1,38 @@
 local Device = require("device")
 local Event = require("ui/event")
-local EventListener = require("ui/widget/eventlistener")
+local InputContainer = require("ui/widget/container/inputcontainer")
 local Notification = require("ui/widget/notification")
 local Screen = Device.screen
+local Screenshoter = require("ui/widget/screenshoter")
 local UIManager = require("ui/uimanager")
 local bit = require("bit")
 local gettext = require("gettext")
 local T = require("ffi/util").template
 
-local DeviceListener = EventListener:extend({})
+local DeviceListener = InputContainer:extend({})
+
+function DeviceListener:init()
+  self:registerKeyEvents()
+end
+
+function DeviceListener:registerKeyEvents()
+  if Device:hasKeyboard() then
+    self.key_events.Screenshot = {
+      { "Alt", "Shift", "G" }, -- same as stock Kindle firmware
+    }
+  elseif Device:hasScreenKB() then
+    -- kindle 4 case: same as stock firmware.
+    self.key_events.Screenshot = {
+      { "ScreenKB", "Menu" },
+    }
+  end
+end
+
+DeviceListener.onPhysicalKeyboardConnected = DeviceListener.registerKeyEvents
+
+function DeviceListener:onScreenshot()
+  return Screenshoter:screenshot()
+end
 
 function DeviceListener:onToggleNightMode(night_mode)
   if night_mode == nil then

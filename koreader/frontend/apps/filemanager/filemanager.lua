@@ -30,7 +30,6 @@ local ReadHistory = require("readhistory")
 local ReaderDeviceStatus = require("apps/reader/modules/readerdevicestatus")
 local ReaderDictionary = require("apps/reader/modules/readerdictionary")
 local ReaderWikipedia = require("apps/reader/modules/readerwikipedia")
-local Screenshoter = require("ui/widget/screenshoter")
 local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
 local ffiUtil = require("ffi/util")
@@ -454,16 +453,6 @@ function FileManager:init()
   -- in the following calls can be received by FileManager modules.
   UIManager:show(self)
   self:setupLayout()
-
-  -- screenshot controller, it has the highest priority to receive the user
-  -- input, e.g. swipe or two-finger-tap
-  self:registerModule(
-    "screenshot",
-    Screenshoter:new({
-      prefix = "FileManager",
-      ui = self,
-    })
-  )
 
   self:registerModule("menu", self.menu)
   self:registerModule("history", FileManagerHistory:new({ ui = self }))
