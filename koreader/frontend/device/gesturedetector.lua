@@ -834,16 +834,17 @@ function Contact:panState(keep_contact)
   local is_lift = (tev.id == -1)
   if not is_lift then
     local screen = gesture_detector.screen
-    if screen then
-      if
-        tev.x <= 1
-        or tev.x >= screen:getWidth() - 2
-        or tev.y <= 1
-        or tev.y >= screen:getHeight() - 2
-      then
-        logger.dbg("Contact:panState: Swiped to edge, treating as lift")
-        is_lift = true
-      end
+    local mode = screen:getTouchRotation()
+    local w, h = screen:getWidth(), screen:getHeight()
+    if
+      mode == screen.DEVICE_ROTATED_CLOCKWISE
+      or mode == screen.DEVICE_ROTATED_COUNTER_CLOCKWISE
+    then
+      w, h = h, w
+    end
+    if tev.x <= 1 or tev.x >= w - 2 or tev.y <= 1 or tev.y >= h - 2 then
+      logger.dbg("Contact:panState: Swiped to edge, treating as lift")
+      is_lift = true
     end
   end
 

@@ -14,6 +14,9 @@ describe("gesturedetector module", function()
       return 0
     end,
     DEVICE_ROTATED_UPRIGHT = 0,
+    DEVICE_ROTATED_CLOCKWISE = 1,
+    DEVICE_ROTATED_UPSIDE_DOWN = 2,
+    DEVICE_ROTATED_COUNTER_CLOCKWISE = 3,
   }
   local mock_input = {
     main_finger_slot = 0,
@@ -183,6 +186,161 @@ describe("gesturedetector module", function()
       assert.are.equal("east", gestures[1].direction)
 
       -- Contact should have been dropped
+      assert.is_nil(gd:getContact(0))
+    end
+  )
+
+  it(
+    "should use raw panel dimensions for edge-lift under rotated screen modes",
+    function()
+      local cases = {
+        {
+          label = "90° CW landscape",
+          mode = mock_screen.DEVICE_ROTATED_CLOCKWISE,
+          width = 800,
+          height = 600,
+        },
+        {
+          label = "270° CCW landscape",
+          mode = mock_screen.DEVICE_ROTATED_COUNTER_CLOCKWISE,
+          width = 800,
+          height = 600,
+        },
+        {
+          label = "180° UD portrait",
+          mode = mock_screen.DEVICE_ROTATED_UPSIDE_DOWN,
+          width = 600,
+          height = 800,
+        },
+      }
+
+      for _, case in ipairs(cases) do
+        local rotated_screen = setmetatable({
+          getWidth = function()
+            return case.width
+          end,
+          getHeight = function()
+            return case.height
+          end,
+          getTouchRotation = function()
+            return case.mode
+          end,
+        }, { __index = mock_screen })
+
+        local function newGD()
+          return GestureDetector:new({
+            screen = rotated_screen,
+            input = mock_input,
+            active_contacts = {},
+            contact_count = 0,
+          })
+        end
+
+        -- Vertical pan along raw Y (panel height = 800): must not falsely lift at >= 598
+        local gd_y = newGD()
+        local ev_y = { slot = 0, timev = 1000, x = 100, y = 100, id = 1 }
+        assert.are.equal("touch", gd_y:feedEvent({ ev_y })[1].ges, case.label)
+
+        ev_y.timev = 1010
+        ev_y.y = 200
+        assert.are.equal("pan", gd_y:feedEvent({ ev_y })[1].ges, case.label)
+
+        ev_y.timev = 1020
+        ev_y.y = 650
+        assert.are.equal("pan", gd_y:feedEvent({ ev_y })[1].ges, case.label)
+        assert.is_not_nil(gd_y:getContact(0), case.label)
+
+        ev_y.timev = 1030
+        ev_y.y = 797
+        assert.are.equal("pan", gd_y:feedEvent({ ev_y })[1].ges, case.label)
+        assert.is_not_nil(gd_y:getContact(0), case.label)
+
+        ev_y.timev = 1040
+        ev_y.y = 798
+        local g_lift_y = gd_y:feedEvent({ ev_y })
+        assert.are.equal("swipe", g_lift_y[1].ges, case.label)
+        assert.are.equal("south", g_lift_y[1].direction, case.label)
+        assert.is_nil(gd_y:getContact(0), case.label)
+
+        -- Horizontal pan along raw X (panel width = 600): must lift at x = 598
+        local gd_x = newGD()
+        local ev_x = { slot = 0, timev = 1000, x = 100, y = 100, id = 2 }
+        assert.are.equal("touch", gd_x:feedEvent({ ev_x })[1].ges, case.label)
+
+        ev_x.timev = 1010
+        ev_x.x = 200
+        assert.are.equal("pan", gd_x:feedEvent({ ev_x })[1].ges, case.label)
+
+        ev_x.timev = 1020
+        ev_x.x = 597
+        assert.are.equal("pan", gd_x:feedEvent({ ev_x })[1].ges, case.label)
+        assert.is_not_nil(gd_x:getContact(0), case.label)
+
+        ev_x.timev = 1030
+        ev_x.x = 598
+        local g_lift_x = gd_x:feedEvent({ ev_x })
+        assert.are.equal("swipe", g_lift_x[1].ges, case.label)
+        assert.are.equal("east", g_lift_x[1].direction, case.label)
+        assert.is_nil(gd_x:getContact(0), case.label)
+      end
+    end
+  )
+
+  it(
+    "should keep real Screen rotation and raw edge-lift bounds consistent",
+    function()
+      local screen = require("device").screen
+      local orig_rotation = screen:getRotationMode()
+      finally(function()
+        screen:setRotationMode(orig_rotation)
+      end)
+
+      screen:setRotationMode(screen.DEVICE_ROTATED_UPRIGHT)
+      local raw_w, raw_h = screen:getWidth(), screen:getHeight()
+      assert.is_true(raw_h > raw_w)
+
+      screen:setRotationMode(screen.DEVICE_ROTATED_CLOCKWISE)
+      assert.are.equal(
+        screen.DEVICE_ROTATED_CLOCKWISE,
+        screen:getTouchRotation()
+      )
+      assert.are.equal(raw_h, screen:getWidth())
+      assert.are.equal(raw_w, screen:getHeight())
+
+      local gd = GestureDetector:new({
+        screen = screen,
+        input = mock_input,
+        active_contacts = {},
+        contact_count = 0,
+      })
+
+      local ev = { slot = 0, timev = 1000, x = 100, y = 100, id = 1 }
+      assert.are.equal("touch", gd:feedEvent({ ev })[1].ges)
+
+      ev.timev = 1010
+      ev.y = 200
+      assert.are.equal("pan", gd:feedEvent({ ev })[1].ges)
+
+      ev.timev = 1020
+      ev.y = raw_w
+      assert.are.equal("pan", gd:feedEvent({ ev })[1].ges)
+      assert.is_not_nil(gd:getContact(0))
+
+      ev.timev = 1030
+      ev.y = raw_h - 2
+      assert.are.equal("swipe", gd:feedEvent({ ev })[1].ges)
+      assert.is_nil(gd:getContact(0))
+
+      local ev_x = { slot = 0, timev = 2000, x = 100, y = 100, id = 2 }
+      assert.are.equal("touch", gd:feedEvent({ ev_x })[1].ges)
+
+      ev_x.timev = 2010
+      ev_x.x = 200
+      assert.are.equal("pan", gd:feedEvent({ ev_x })[1].ges)
+
+      ev_x.timev = 2020
+      ev_x.x = raw_w - 2
+      assert.are.equal("swipe", gd:feedEvent({ ev_x })[1].ges)
       assert.is_nil(gd:getContact(0))
     end
   )
