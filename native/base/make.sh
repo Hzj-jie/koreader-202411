@@ -5,20 +5,25 @@ readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 readonly KOX_DIR="${KOX_DIR:-$HOME/x-tools}"
 
-TARGETS=("$@")
-if [ ${#TARGETS[@]} -eq 0 ]; then
-    TARGETS=("linux" "pw2" "kobo" "legacy")
-fi
-
-for TARGET in "${TARGETS[@]}"; do
-    case "$TARGET" in
-        linux|pw2|kobo|legacy) ;;
+UTF8PROC_LUA_ONLY=0
+TARGETS=()
+for arg in "$@"; do
+    case "$arg" in
+        --utf8proc-lua-only)
+            UTF8PROC_LUA_ONLY=1
+            ;;
+        linux|pw2|kobo|legacy)
+            TARGETS+=("$arg")
+            ;;
         *)
-            echo "Error: Unknown target '$TARGET' (expected: linux, pw2, kobo, legacy)" >&2
+            echo "Error: Unknown target '$arg' (expected: linux, pw2, kobo, legacy)" >&2
             exit 1
             ;;
     esac
 done
+if [ ${#TARGETS[@]} -eq 0 ]; then
+    TARGETS=("linux" "pw2" "kobo" "legacy")
+fi
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -187,6 +192,13 @@ readonly NATIVE_CACHE_DIR="${NATIVE_CACHE_DIR:-$HOME/.cache/koreader-native}"
 readonly SRC_CACHE_DIR="$NATIVE_CACHE_DIR/src"
 readonly JAMMY_ROOTFS_DIR="${JAMMY_ROOTFS_DIR:-$NATIVE_CACHE_DIR/jammy-rootfs}"
 
+readonly LUAJIT_ARCHIVE="LuaJIT-a4c064539.tar.gz"
+readonly LUAJIT_URL="https://github.com/LuaJIT/LuaJIT/archive/a4c064539ea931274d407e1249b4bb575424a0f4.tar.gz"
+readonly LUAJIT_SHA256="15625df3ebfbd1f76371005bffae39b84c65e718e57acc9a9c57863c7c101541"
+readonly UTF8PROC_ARCHIVE="utf8proc-2.12.0.tar.gz"
+readonly UTF8PROC_URL="https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v2.12.0.tar.gz"
+readonly UTF8PROC_SHA256="f564011d38b2888d583d510b08e69ffa15aa117155db1b9b49ef1dfe1fa25111"
+
 fetch_archive() {
     local fname="$1"
     local url="$2"
@@ -241,9 +253,7 @@ stage_3p_headers() {
     rm -rf "$stage_dir" "$extract_dir"
     mkdir -p "$stage_dir" "$extract_dir"
 
-    fetch_archive "LuaJIT-a4c064539.tar.gz" \
-        "https://github.com/LuaJIT/LuaJIT/archive/a4c064539ea931274d407e1249b4bb575424a0f4.tar.gz" \
-        "15625df3ebfbd1f76371005bffae39b84c65e718e57acc9a9c57863c7c101541"
+    fetch_archive "$LUAJIT_ARCHIVE" "$LUAJIT_URL" "$LUAJIT_SHA256"
     fetch_archive "freetype-2.15.0.tar.gz" \
         "https://github.com/freetype/freetype/archive/refs/tags/VER-2-15-0.tar.gz" \
         "87c7f1f8699b91e89f773f7dcfa505b044e1dae67f62a55d4e29c3afdcac4fb8"
@@ -262,9 +272,7 @@ stage_3p_headers() {
     fetch_archive "libwebp-1.6.0.tar.gz" \
         "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz" \
         "e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564"
-    fetch_archive "utf8proc-2.12.0.tar.gz" \
-        "https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v2.12.0.tar.gz" \
-        "f564011d38b2888d583d510b08e69ffa15aa117155db1b9b49ef1dfe1fa25111"
+    fetch_archive "$UTF8PROC_ARCHIVE" "$UTF8PROC_URL" "$UTF8PROC_SHA256"
     fetch_archive "zlib-1.3.2.tar.xz" \
         "https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.xz" \
         "d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3"
@@ -824,6 +832,112 @@ build_stage2_target() {
     echo "Target $target Stage 2 libraries built and verified successfully."
 }
 
+prepare_utf8proc_lua_headers() {
+    local inc_dir="$1"
+    local extract_dir="$TMP_DIR/utf8proc_hdr_extract"
+    rm -rf "$inc_dir" "$extract_dir"
+    mkdir -p "$inc_dir" "$extract_dir"
+
+    fetch_archive "$LUAJIT_ARCHIVE" "$LUAJIT_URL" "$LUAJIT_SHA256"
+    fetch_archive "$UTF8PROC_ARCHIVE" "$UTF8PROC_URL" "$UTF8PROC_SHA256"
+
+    tar -xzf "$SRC_CACHE_DIR/$LUAJIT_ARCHIVE" -C "$extract_dir"
+    cp "$extract_dir"/LuaJIT-a4c064539ea931274d407e1249b4bb575424a0f4/src/{lua.h,lauxlib.h,lualib.h,luaconf.h} \
+        "$inc_dir/"
+    tar -xzf "$SRC_CACHE_DIR/$UTF8PROC_ARCHIVE" -C "$extract_dir"
+    cp "$extract_dir/utf8proc-2.12.0/utf8proc.h" "$inc_dir/"
+    rm -rf "$extract_dir"
+}
+
+build_utf8proc_lua() {
+    local target="$1"
+    local inc_dir="$2"
+    local cc strip_bin max_glibc
+    local target_cflags=()
+    local target_ldflags=()
+
+    case "$target" in
+        linux)
+            cc="gcc"
+            strip_bin="strip"
+            target_cflags=(-mtune=generic -march=x86-64)
+            max_glibc="2.35"
+            ;;
+        pw2)
+            local tuple="arm-kindlepw2-linux-gnueabi"
+            cc="$KOX_DIR/$tuple/bin/$tuple-gcc"
+            strip_bin="$KOX_DIR/$tuple/bin/$tuple-strip"
+            target_cflags=(-march=armv7-a -mtune=cortex-a9 -mfpu=neon -mthumb -mfloat-abi=softfp)
+            target_ldflags=(-Wl,--fix-cortex-a8)
+            max_glibc="2.4"
+            ;;
+        kobo)
+            local tuple="arm-kobo-linux-gnueabihf"
+            cc="$KOX_DIR/$tuple/bin/$tuple-gcc"
+            strip_bin="$KOX_DIR/$tuple/bin/$tuple-strip"
+            target_cflags=(-march=armv7-a -mtune=cortex-a8 -mfpu=neon -mthumb -mfloat-abi=hard)
+            target_ldflags=(-Wl,--fix-cortex-a8)
+            max_glibc="2.4"
+            ;;
+        legacy)
+            local tuple="arm-kindle-linux-gnueabi"
+            cc="$KOX_DIR/$tuple/bin/$tuple-gcc"
+            strip_bin="$KOX_DIR/$tuple/bin/$tuple-strip"
+            target_cflags=(-march=armv6j -mtune=arm1136jf-s -mfpu=vfp -marm -mfloat-abi=softfp -fno-stack-protector -U_FORTIFY_SOURCE -D_GNU_SOURCE -mno-unaligned-access)
+            max_glibc="2.4"
+            ;;
+    esac
+
+    if ! command -v "$cc" >/dev/null 2>&1 || ! command -v "$strip_bin" >/dev/null 2>&1; then
+        echo "Error: Toolchain '$cc' not found. Run native/set-env.sh (or set KOX_DIR) first." >&2
+        exit 1
+    fi
+
+    echo "========================================="
+    echo "Building libkoreader-utf8proc.so for target: $target"
+    echo "========================================="
+
+    local dep_dir="$TMP_DIR/utf8proc_deps_${target}"
+    mkdir -p "$dep_dir"
+    cp "$REPO_ROOT/$target/libs/libutf8proc.so.3" "$dep_dir/libutf8proc.so.3"
+
+    local tmp_so="$TMP_DIR/libkoreader-utf8proc_${target}.so"
+    "$cc" -O3 -pipe -fomit-frame-pointer -DNDEBUG -fPIC -fvisibility=hidden -Wall -Wextra \
+        "${target_cflags[@]}" \
+        "-fmacro-prefix-map=${SCRIPT_DIR}=origin/base" \
+        -I"$inc_dir" \
+        "$SCRIPT_DIR/utf8proc_lua.c" \
+        "$dep_dir/libutf8proc.so.3" \
+        -shared -Wl,-soname,libkoreader-utf8proc.so -Wl,-O1 -Wl,--as-needed \
+        -Wl,--disable-new-dtags '-Wl,-rpath,$ORIGIN' '-Wl,-rpath,$ORIGIN/libs' \
+        -Wl,--build-id=none "${target_ldflags[@]}" \
+        -o "$tmp_so"
+    "$strip_bin" --strip-unneeded "$tmp_so"
+
+    verify_stage2_lib "$target" "$tmp_so" "libkoreader-utf8proc.so" \
+        "$max_glibc" "" "" luaopen_utf8proc
+
+    local needed expected_needed
+    needed="$(readelf -d "$tmp_so" | grep -F '(NEEDED)' | sed -E 's/.*\[(.*)\]/\1/' | sort)"
+    expected_needed="$(printf '%s\n' "libc.so.6" "libutf8proc.so.3")"
+    if [ "$needed" != "$expected_needed" ]; then
+        echo "Error: Unexpected NEEDED libraries in $tmp_so: $needed" >&2
+        exit 1
+    fi
+
+    install -m 755 "$tmp_so" "$REPO_ROOT/$target/libs/libkoreader-utf8proc.so"
+    echo "Target $target libkoreader-utf8proc.so built and verified successfully."
+}
+
+UTF8PROC_INC="$TMP_DIR/utf8proc_inc"
+prepare_utf8proc_lua_headers "$UTF8PROC_INC"
+if [ "$UTF8PROC_LUA_ONLY" -eq 1 ]; then
+    for TARGET in "${TARGETS[@]}"; do
+        build_utf8proc_lua "$TARGET" "$UTF8PROC_INC"
+    done
+    exit 0
+fi
+
 STAGE2_WORK="$TMP_DIR/stage2"
 prepare_stage2_sources "$STAGE2_WORK"
 write_stage2_compile_script "$STAGE2_WORK/compile_stage2.sh"
@@ -833,4 +947,5 @@ cp "$BB_WORK/blitbuffer.h" "$STAGE2_WORK/src/blitbuffer.h"
 for TARGET in "${TARGETS[@]}"; do
     build_blitbuffer "$TARGET" "$BB_WORK"
     build_stage2_target "$TARGET" "$STAGE2_WORK"
+    build_utf8proc_lua "$TARGET" "$UTF8PROC_INC"
 done
