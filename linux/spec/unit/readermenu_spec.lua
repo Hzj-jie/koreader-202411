@@ -1,5 +1,5 @@
 describe("ReaderMenu integration", function()
-  local DocumentRegistry, ReaderUI, DocSettings, UIManager, Screen, purgeDir
+  local DataStorage, DocumentRegistry, ReaderUI, DocSettings, Event, Geom, UIManager, Screen, purgeDir, time
 
   setup(function()
     require("commonrequire")
@@ -12,12 +12,16 @@ describe("ReaderMenu integration", function()
       return 0
     end
     require("document/canvascontext"):init(Device)
+    DataStorage = require("datastorage")
     DocumentRegistry = require("document/documentregistry")
     DocSettings = require("docsettings")
+    Event = require("ui/event")
+    Geom = require("ui/geometry")
     ReaderUI = require("apps/reader/readerui")
     UIManager = require("ui/uimanager")
     Screen = require("device").screen
     purgeDir = require("ffi/util").purgeDir
+    time = require("ui/time")
   end)
 
   before_each(function()
@@ -959,4 +963,87 @@ describe("ReaderMenu integration", function()
     readerui.menu:setUpdateItemTable()
     assert.is_nil(readerui.menu.menu_items.cloud_storage)
   end)
+
+  it(
+    "prioritizes readermenu_pan and readermenu_ext_pan over rolling_pan on south pan in scroll mode",
+    function()
+      local book = DataStorage:getDataDir() .. "/readermenu_priority_pan.html"
+      local rui
+      local function closeOverlays()
+        while
+          UIManager:getTopmostVisibleWidget()
+          and UIManager:getTopmostVisibleWidget() ~= rui
+        do
+          UIManager:close(UIManager:getTopmostVisibleWidget())
+        end
+      end
+
+      finally(function()
+        if rui then
+          if rui.menu then
+            rui.menu:onCloseReaderMenu()
+          end
+          closeOverlays()
+          if rui.document then
+            rui:onExit(true)
+          else
+            UIManager:close(rui)
+          end
+        end
+        DocSettings:open(book):purge()
+        os.remove(DocSettings:getHistoryPath(book))
+        os.remove(book)
+      end)
+
+      local f = assert(io.open(book, "w"))
+      local filler = {}
+      for i = 1, 200 do
+        table.insert(
+          filler,
+          "<p>Filler paragraph number "
+            .. i
+            .. " for scroll-mode pan priority testing.</p>"
+        )
+      end
+      f:write(
+        "<html><head><title>Menu Priority</title></head><body>"
+          .. table.concat(filler)
+          .. "</body></html>"
+      )
+      f:close()
+
+      rui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(book),
+      })
+      closeOverlays()
+      rui:handleEvent(Event:new("SetViewMode", "scroll"))
+
+      local zone = G_defaults:read("DTAP_ZONE_MENU")
+      local ext = G_defaults:read("DTAP_ZONE_MENU_EXT")
+      local w, h = Screen:getWidth(), Screen:getHeight()
+      local south_pan = function(x, y)
+        return UIManager:userInput(Event:new("Gesture", {
+          ges = "pan",
+          direction = "south",
+          distance = 100,
+          relative = { x = 0, y = 100 },
+          pos = Geom:new({ x = x, y = y }),
+          time = time.monotonic(),
+        }):asUserInput())
+      end
+
+      -- Non-overlapping DTAP_ZONE_MENU region (outside EXT and top-right corner)
+      south_pan(math.floor(w * 0.8), 10)
+      assert.is_not_nil(rui.menu.menu_container)
+
+      rui.menu:onCloseReaderMenu()
+      closeOverlays()
+      assert.is_nil(rui.menu.menu_container)
+
+      -- Non-overlapping DTAP_ZONE_MENU_EXT region (below DTAP_ZONE_MENU)
+      south_pan(math.floor(w / 2), math.floor(h * (zone.h + ext.h) / 2))
+      assert.is_not_nil(rui.menu.menu_container)
+    end
+  )
 end)
