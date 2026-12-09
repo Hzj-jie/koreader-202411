@@ -85,9 +85,16 @@ describe("Checkers Board module", function()
       width = 400,
       height = 400,
     })
+    assert.is_true(board:unpainted())
+    local sz = board:getSize()
+    assert.are.equal(board.dimen, sz)
+    assert.is_true(board:unpainted())
 
-    local bb = Blitbuffer.new(400, 400)
-    board:paintTo(bb, 0, 0)
+    local bb = Blitbuffer.new(420, 420)
+    board:paintTo(bb, 10, 20)
+    assert.is_false(board:unpainted())
+    assert.are.equal(10, rawget(board.dimen, "x"))
+    assert.are.equal(20, rawget(board.dimen, "y"))
     bb:free()
   end)
 end)

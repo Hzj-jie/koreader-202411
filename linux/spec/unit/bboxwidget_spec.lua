@@ -43,6 +43,7 @@ describe("BBoxWidget widget module", function()
 
   it("should initialize BBoxWidget instance", function()
     local mock_document, mock_view = createMockViewAndDoc()
+    assert.is_nil(rawget(BBoxWidget, "dimen"))
     local widget = BBoxWidget:new({
       document = mock_document,
       view = mock_view,
@@ -50,7 +51,12 @@ describe("BBoxWidget widget module", function()
     assert.is_table(widget)
     assert.is_table(widget.page_bbox)
     assert.are.same({ x0 = 10, y0 = 20, x1 = 100, y1 = 200 }, widget.page_bbox)
-    assert.is_table(widget.dimen)
+    assert.is_nil(widget.dimen)
+    assert.is_true(widget:unpainted())
+    local size = widget:getSize()
+    assert.is_table(size)
+    assert.are.same(size, widget.dimen)
+    assert.is_true(widget:unpainted())
   end)
 
   it(

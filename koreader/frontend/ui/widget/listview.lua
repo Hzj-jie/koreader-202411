@@ -60,7 +60,7 @@ function ListView:init()
   end
 
   self.show_page = 1
-  self.dimen = Geom:new({ x = 0, y = 0, w = self.width, h = self.height })
+  self.dimen = Geom:new({ w = self.width, h = self.height })
 
   if Device:isTouchDevice() then
     self.ges_events.Swipe = {

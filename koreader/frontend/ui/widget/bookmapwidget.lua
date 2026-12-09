@@ -125,7 +125,7 @@ end
 
 function BookMapRow:init()
   local _mirroredUI = BD.mirroredUILayout()
-  self.dimen = Geom:new({ x = 0, y = 0, w = self.width, h = self.height })
+  self.dimen = Geom:new({ w = self.width, h = self.height })
 
   -- Keep one span_height under baseline (frame bottom border) for indicators (current page, bookmarks)
   self.pages_frame_height = self.height - self.span_height
@@ -712,8 +712,6 @@ function BookMapWidget:init()
 
   -- Compute non-settings-dependant sizes and options
   self.dimen = Geom:new({
-    x = 0,
-    y = 0,
     w = Screen:getWidth(),
     h = Screen:getHeight(),
   })
@@ -851,11 +849,7 @@ function BookMapWidget:init()
     return false
   end
 
-  -- Our scrollable container needs to be known as widget.cropping_widget in
-  -- the widget that is passed to UIManager:show() for UIManager to ensure
-  -- proper interception of inner widget self repainting/invert (mostly used
-  -- when flashing for UI feedback that we want to limit to the cropped area).
-  self.cropping_widget = ScrollableContainer:new({
+  self.scroll_container = ScrollableContainer:new({
     dimen = Geom:new({
       w = self:getSize().w,
       h = self.crop_height,
@@ -874,7 +868,7 @@ function BookMapWidget:init()
     VerticalGroup:new({
       align = "center",
       self.title_bar,
-      self.cropping_widget,
+      self.scroll_container,
     }),
   })
 
@@ -941,7 +935,7 @@ function BookMapWidget:update()
     -- focusing on this one. Otherwise, use the start_page of the BookMapRow
     -- at the middle of screen as the new focus page.
     if
-      self.initial_scroll_offset_y ~= self.cropping_widget._scroll_offset_y
+      self.initial_scroll_offset_y ~= self.scroll_container._scroll_offset_y
     then
       local h = math.min(self.vgroup:getSize().h, self.crop_height)
       local row = self:getBookMapRowNearY(h / 2)
@@ -953,7 +947,7 @@ function BookMapWidget:update()
 
   -- Reset main widgets
   self.vgroup:clear()
-  self.cropping_widget:reset()
+  self.scroll_container:reset()
 
   self.alt_theme = G_reader_settings:isTrue("book_map_alt_theme")
 
@@ -1322,13 +1316,13 @@ function BookMapWidget:update()
       end
     end
     if top_y > 0 then
-      self.cropping_widget:initState() -- anticipate this (otherwise delayed and done at :paintTo() time)
-      if self.cropping_widget._is_scrollable then
-        self.cropping_widget:_scrollBy(0, top_y)
+      self.scroll_container:initState() -- anticipate this (otherwise delayed and done at :paintTo() time)
+      if self.scroll_container._is_scrollable then
+        self.scroll_container:scrollBy(0, top_y)
       end
     end
   end
-  self.initial_scroll_offset_y = self.cropping_widget._scroll_offset_y
+  self.initial_scroll_offset_y = self.scroll_container._scroll_offset_y
 
   self:scheduleRepaint()
 end
@@ -1654,7 +1648,7 @@ end
 function BookMapWidget:getVGroupRowAtY(y)
   -- y is expected relative to the ScrollableContainer crop top
   -- (if y is from a screen coordinate, subtract 'self.title_bar_h' before calling this)
-  y = y + self.cropping_widget._scroll_offset_y
+  y = y + self.scroll_container._scroll_offset_y
   return self:getMatchingVGroupRow(function(_, r_y, r_h)
     return y >= r_y and y < r_y + r_h
   end)
@@ -1663,7 +1657,7 @@ end
 function BookMapWidget:getBookMapRowNearY(y)
   -- y is expected relative to the ScrollableContainer crop top
   -- (if y is from a screen coordinate, subtract 'self.title_bar_h' before calling this)
-  y = y + self.cropping_widget._scroll_offset_y
+  y = y + self.scroll_container._scroll_offset_y
   -- Return the BookMapRow at y, or if the vgroup element is a ToC
   -- title (in flat_map mode), return the follow up BookMapRow
   return self:getMatchingVGroupRow(function(r, r_y, r_h)
@@ -1673,42 +1667,42 @@ end
 
 function BookMapWidget:onScrollPageUp()
   -- Show previous content, ensuring any truncated widget at top is now full at bottom
-  local scroll_offset_y = self.cropping_widget._scroll_offset_y
+  local scroll_offset_y = self.scroll_container._scroll_offset_y
   local row, __, row_y, row_h = self:getVGroupRowAtY(-1)
   local to_keep = 0
   if row then
     to_keep = row_h - (scroll_offset_y - row_y)
   end
-  self.cropping_widget:_scrollBy(0, -(self.crop_height - to_keep))
+  self.scroll_container:scrollBy(0, -(self.crop_height - to_keep))
   return true
 end
 
 function BookMapWidget:onScrollPageDown()
   -- Show next content, ensuring any truncated widget at bottom is now full at top
-  local scroll_offset_y = self.cropping_widget._scroll_offset_y
+  local scroll_offset_y = self.scroll_container._scroll_offset_y
   local row, __, row_y = self:getVGroupRowAtY(self.crop_height)
   if row then
-    self.cropping_widget:_scrollBy(0, row_y - scroll_offset_y)
+    self.scroll_container:scrollBy(0, row_y - scroll_offset_y)
   else
-    self.cropping_widget:_scrollBy(0, self.crop_height)
+    self.scroll_container:scrollBy(0, self.crop_height)
   end
   return true
 end
 
 function BookMapWidget:onScrollRowUp()
-  local scroll_offset_y = self.cropping_widget._scroll_offset_y
+  local scroll_offset_y = self.scroll_container._scroll_offset_y
   local row, __, row_y = self:getVGroupRowAtY(-1)
   if row then
-    self.cropping_widget:_scrollBy(0, row_y - scroll_offset_y)
+    self.scroll_container:scrollBy(0, row_y - scroll_offset_y)
   end
   return true
 end
 
 function BookMapWidget:onScrollRowDown()
-  local scroll_offset_y = self.cropping_widget._scroll_offset_y
+  local scroll_offset_y = self.scroll_container._scroll_offset_y
   local row, __, row_y, row_h = self:getVGroupRowAtY(0)
   if row then
-    self.cropping_widget:_scrollBy(0, row_y + row_h - scroll_offset_y)
+    self.scroll_container:scrollBy(0, row_y + row_h - scroll_offset_y)
   end
   return true
 end
@@ -1872,7 +1866,7 @@ function BookMapWidget:onSwipe(arg, ges)
   end
   if
     self.overview_mode
-    and not self.cropping_widget._is_scrollable
+    and not self.scroll_container._is_scrollable
     and direction == "south"
   then
     -- Swipe south won't have any effect in overview mode as we fit on the page (except on
@@ -1882,7 +1876,7 @@ function BookMapWidget:onSwipe(arg, ges)
     return true
   end
   -- Let our MovableContainer handle other swipes:
-  -- return self.cropping_widget:onScrollableSwipe(arg, ges)
+  -- return self.scroll_container:onScrollableSwipe(arg, ges)
   -- No, we prefer not to, and have swipe north/south do full prev/next page
   -- rather than based on the swipe distance
   if direction == "north" then
@@ -1994,7 +1988,7 @@ function BookMapWidget:onMultiSwipe(arg)
 end
 
 function BookMapWidget:onTap(arg, ges)
-  if ges.pos:notIntersectWith(self.cropping_widget.dimen) then
+  if ges.pos:notIntersectWith(self.scroll_container.dimen) then
     return true
   end
   local x, y = ges.pos.x, ges.pos.y

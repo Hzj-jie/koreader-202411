@@ -283,6 +283,8 @@ end
 
 function PerceptionExpander:paintTo(bb, x, y)
   if self.is_enabled and self[1] then
+    self:mergeSize(self[1]:getSize())
+    self:mergePosition(x, y)
     self[1]:paintTo(bb, x, y)
   end
 end

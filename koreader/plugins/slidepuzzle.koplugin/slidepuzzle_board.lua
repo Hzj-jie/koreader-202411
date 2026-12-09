@@ -152,6 +152,8 @@ end
 -- Painting ---------------------------------------------------------------
 
 function BoardWidget:paintTo(bb, x, y)
+  self:getSize()
+  self:mergePosition(x, y)
   self.paint_rect =
     Geom:new({ x = x, y = y, w = self.board_size, h = self.board_size })
   local n = self.game:getSize()

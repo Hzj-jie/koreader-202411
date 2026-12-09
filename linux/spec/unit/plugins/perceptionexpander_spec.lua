@@ -76,7 +76,11 @@ describe("PerceptionExpander plugin module", function()
 
     -- Test paintTo
     local bb = Blitbuffer.new(600, 800)
-    inst:paintTo(bb, 0, 0)
+    assert.is_true(inst:unpainted())
+    inst:paintTo(bb, 10, 20)
+    assert.is_false(inst:unpainted())
+    assert.are.equal(10, rawget(inst.dimen, "x"))
+    assert.are.equal(20, rawget(inst.dimen, "y"))
 
     -- Test resetLayout
     inst:resetLayout()

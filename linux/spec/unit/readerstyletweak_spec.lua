@@ -198,6 +198,9 @@ describe("ReaderStyleTweak module", function()
         local shown_widget
         local UIManager = require("ui/uimanager")
         local orig_show = UIManager.show
+        finally(function()
+          UIManager.show = orig_show
+        end)
         UIManager.show = function(self, w)
           shown_widget = w
         end
@@ -226,7 +229,8 @@ describe("ReaderStyleTweak module", function()
         local bb = Blitbuffer.new(800, 600)
         info_widget:paintTo(bb, 0, 0)
         info_widget:registerKeyEvents()
-        info_widget:onClose()
+        assert.is_nil(info_widget.onShow)
+        assert.is_nil(info_widget.onClose)
 
         -- Tap inside CSS box
         local Geom = require("ui/geometry")
@@ -244,8 +248,6 @@ describe("ReaderStyleTweak module", function()
         })
         local handled_out = info_widget:onTap(nil, { pos = outside_pos })
         assert.is_true(handled_out)
-
-        UIManager.show = orig_show
       end
     )
   end)

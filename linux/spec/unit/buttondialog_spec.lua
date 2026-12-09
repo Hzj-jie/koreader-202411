@@ -119,8 +119,10 @@ describe("ButtonDialog", function()
 
       assert.are.equal("Info Title", dialog.title)
       assert.truthy(dialog:getButtonById("btn1"))
-      dialog:getSize()
-      assert.truthy(dialog:getContentSize())
+      assert.are.same(dialog[1]:getSize(), dialog:getSize())
+      assert.are.same(dialog.movable:getSize(), dialog:dirtyRegion())
+      assert.is_nil(dialog.movable:getMovedDimen())
+      assert.is_nil(dialog.getContentSize)
     end)
 
     it("should instantiate with title and bold title style", function()
@@ -153,7 +155,7 @@ describe("ButtonDialog", function()
           buttons = many_rows,
         })
 
-        assert.truthy(dialog.cropping_widget)
+        assert.truthy(dialog.scroll_container)
         assert.truthy(dialog:getScrolledOffset())
 
         -- Test setScrolledOffset
@@ -177,7 +179,7 @@ describe("ButtonDialog", function()
         buttons = many_rows,
       })
 
-      assert.truthy(dialog.cropping_widget)
+      assert.truthy(dialog.scroll_container)
     end)
 
     it("should update title with setTitle", function()
@@ -262,30 +264,48 @@ describe("ButtonDialog", function()
     it(
       "should handle onTapClose dismissing when tapped outside and ignoring inside",
       function()
+        local Blitbuffer = require("ffi/blitbuffer")
         local Geom = require("ui/geometry")
+        local bb = Blitbuffer.new(600, 800)
         local closed = false
         UIManager.close = function(_, widget)
           closed = true
         end
+        finally(function()
+          bb:free()
+        end)
 
         local dialog = ButtonDialog:new({
           buttons = { { { text = "Btn", id = "btn" } } },
         })
-        dialog.movable.dimen = Geom:new({ x = 100, y = 100, w = 200, h = 200 })
+        dialog:paintTo(bb, 0, 0)
+        local moved = dialog.movable:getMovedDimen()
+        assert.are.same(dialog[1]:getSize(), dialog:getSize())
+        assert.are.same(moved, dialog:dirtyRegion())
+        assert.is_true(moved.x > 0)
+        assert.is_true(moved.y > 0)
 
         -- Tap inside
-        local inside_ev = { pos = Geom:new({ x = 150, y = 150, w = 1, h = 1 }) }
+        local inside_ev = {
+          pos = Geom:new({
+            x = moved.x + math.floor(moved.w / 2),
+            y = moved.y + math.floor(moved.h / 2),
+            w = 1,
+            h = 1,
+          }),
+        }
         assert.is_true(dialog:onTapClose(nil, inside_ev))
         assert.is_false(closed)
 
         -- Tap outside
-        local outside_ev = { pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }) }
+        local outside_ev = { pos = Geom:new({ x = 0, y = 0, w = 1, h = 1 }) }
+        assert.is_true(outside_ev.pos:notIntersectWith(moved))
         assert.is_true(dialog:onTapClose(nil, outside_ev))
         assert.is_true(closed)
       end
     )
 
-    it("should handle onFocusMove with and without cropping_widget", function()
+    it("should handle onFocusMove with and without scroll_container", function()
       local Blitbuffer = require("ffi/blitbuffer")
       local orig_has_dpad = mock_device.hasDPad
       local orig_set_dirty = UIManager.setDirty
@@ -307,7 +327,7 @@ describe("ButtonDialog", function()
           { { text = "Btn 2", id = "btn2" } },
         },
       })
-      assert.is_nil(dialog_plain.cropping_widget)
+      assert.is_nil(dialog_plain.scroll_container)
       assert.are.same({ x = 1, y = 1 }, dialog_plain.selected)
       assert.is_true(dialog_plain:onFocusMove({ 0, 1 }))
       assert.are.same({ x = 1, y = 2 }, dialog_plain.selected)
@@ -321,9 +341,10 @@ describe("ButtonDialog", function()
       local dialog_scroll = ButtonDialog:new({
         buttons = many_rows,
       })
-      assert.is_not_nil(dialog_scroll.cropping_widget)
+      assert.is_not_nil(dialog_scroll.scroll_container)
+      assert.is_true(dialog_scroll.scroll_container.hide_truncated_grid_items)
       dialog_scroll:paintTo(bb, 0, 0)
-      local scroll_spy = spy.on(dialog_scroll.cropping_widget, "_scrollBy")
+      local scroll_spy = spy.on(dialog_scroll.scroll_container, "scrollBy")
       assert.are.same({ x = 1, y = 1 }, dialog_scroll.selected)
       assert.are.equal(0, dialog_scroll:getScrolledOffset().y)
 
@@ -333,6 +354,26 @@ describe("ButtonDialog", function()
       assert.are.same({ x = 1, y = 21 }, dialog_scroll.selected)
       assert.spy(scroll_spy).was_called()
       assert.is_true(dialog_scroll:getScrolledOffset().y > 0)
+
+      -- Moving dialog vertically keeps onFocusMove relative to movable:getMovedDimen().y.
+      local Geom = require("ui/geometry")
+      local dialog_moved = ButtonDialog:new({
+        buttons = many_rows,
+      })
+      dialog_moved.movable:setMovedOffset(Geom:new({ x = 0, y = 200 }))
+      dialog_moved:paintTo(bb, 0, 0)
+      local moved_spy = spy.on(dialog_moved.scroll_container, "scrollBy")
+      assert.is_true(dialog_moved:onFocusMove({ 0, 1 }))
+      local focus = dialog_moved:getFocusItem()
+      local expected_offset = focus:getSize().y
+        - dialog_moved.movable:getMovedDimen().y
+        - dialog_moved.top_to_content_offset
+      assert.spy(moved_spy).was_called_with(
+        match.is_ref(dialog_moved.scroll_container),
+        0,
+        expected_offset,
+        true
+      )
     end)
   end)
 end)

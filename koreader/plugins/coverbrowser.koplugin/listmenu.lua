@@ -77,8 +77,6 @@ function ListMenuItem:init()
   if self.shortcut then
     local icon_width = math.floor(self:getSize().h * 2 / 5)
     local shortcut_icon_dimen = Geom:new({
-      x = 0,
-      y = 0,
       w = icon_width,
       h = icon_width,
     })
@@ -969,8 +967,6 @@ function ListMenu:_recalculateDimen()
     - Size.line.thin
   self.item_width = self.inner_dimen.w
   self.item_dimen = Geom:new({
-    x = 0,
-    y = 0,
     w = self.item_width,
     h = self.item_height,
   })

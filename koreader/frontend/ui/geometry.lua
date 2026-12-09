@@ -37,8 +37,6 @@ local Geom = {
 function Geom:new(o)
   if not o then
     o = {
-      x = 0,
-      y = 0,
       w = 0,
       h = 0,
     }
@@ -53,12 +51,12 @@ Makes a deep copy of itself.
 @treturn Geom
 ]]
 function Geom:copy()
-  local n = Geom:new()
-  n.x = self.x
-  n.y = self.y
-  n.w = self.w
-  n.h = self.h
-  return n
+  return Geom:new({
+    x = rawget(self, "x"),
+    y = rawget(self, "y"),
+    w = rawget(self, "w"),
+    h = rawget(self, "h"),
+  })
 end
 
 function Geom:__tostring()

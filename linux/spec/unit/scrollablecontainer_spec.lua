@@ -224,8 +224,8 @@ describe("ScrollableContainer module", function()
     })
     container:initState()
 
-    -- Test _scrollBy and setScrolledOffset
-    container:_scrollBy(50, 50)
+    -- Test scrollBy and setScrolledOffset
+    container:scrollBy(50, 50)
     assert.is_table(container:getScrolledOffset())
     container:setScrolledOffset({ x = 10, y = 10 })
     assert.are.equal(10, container._scroll_offset_x)
@@ -467,18 +467,18 @@ describe("ScrollableContainer module", function()
       assert.is_not_nil(container.step_scroll_grid)
 
       -- Scroll down with step grid
-      container:_scrollBy(0, 150, true)
+      container:scrollBy(0, 150, true)
       -- Scroll up with step grid
-      container:_scrollBy(0, -150, true)
+      container:scrollBy(0, -150, true)
 
       -- Overflow top repeatedly
       container._scroll_offset_y = 0
-      container:_scrollBy(0, -50, true)
+      container:scrollBy(0, -50, true)
       assert.are.equal(0, container._scroll_offset_y)
 
       -- Overflow bottom repeatedly
       container._scroll_offset_y = container._max_scroll_offset_y
-      container:_scrollBy(0, 50, true)
+      container:scrollBy(0, 50, true)
       assert.are.equal(
         container._max_scroll_offset_y,
         container._scroll_offset_y
@@ -489,14 +489,14 @@ describe("ScrollableContainer module", function()
         return true
       end)
       local old_x = container._scroll_offset_x
-      container:_scrollBy(10, 0)
+      container:scrollBy(10, 0)
       mirrored_stub:revert()
     end
   )
 
   describe("Defect verifications", function()
     it(
-      "should ensure _scrollBy does not crash on first_row.bottom when first row starts at top > 0",
+      "should ensure scrollBy does not crash on first_row.bottom when first row starts at top > 0",
       function()
         local content = createContent(200, 300)
         local step_grid = {
@@ -514,10 +514,152 @@ describe("ScrollableContainer module", function()
         container:initState()
         container._scroll_offset_y = 50
         assert.has_no.errors(function()
-          container:_scrollBy(0, -100, true)
+          container:scrollBy(0, -100, true)
         end)
       end
     )
+
+    it(
+      "snaps scrollToRatio, hold/pan release, and bottom clamp to step_scroll_grid and clears/blocks truncated rows",
+      function()
+        local propagated_count = 0
+        local content = createContent(150, 450)
+        content.paintTo = function(self, bb, x, y)
+          bb:paintRect(x, y, 150, 450, Blitbuffer.COLOR_BLACK)
+        end
+        content.onGesture = function()
+          propagated_count = propagated_count + 1
+          return true
+        end
+        local step_grid = {}
+        for i = 1, 9 do
+          table.insert(step_grid, {
+            row_num = i,
+            top = (i - 1) * 50,
+            bottom = i * 50 - 1,
+            content_top = (i - 1) * 50,
+            content_bottom = i * 50 - 1,
+          })
+        end
+        -- Viewport h = 170 => 3 full rows = 150px, bottom row 4 (150..199) truncated.
+        local container = ScrollableContainer:new({
+          width = 200,
+          height = 170,
+          hide_truncated_grid_items = true,
+          step_scroll_grid_func = function()
+            return step_grid
+          end,
+          [1] = content,
+        })
+        -- Before initState, getCropRegion still returns valid geometry.
+        assert.are.same(Geom:new({ w = 200, h = 170 }), container:getCropRegion())
+
+        local target_bb = Blitbuffer.new(200, 170)
+        finally(function()
+          target_bb:free()
+          container:onClose()
+        end)
+        container:paintTo(target_bb, 0, 0)
+        assert.are.equal(150, container._crop_h_limited)
+        assert.are.equal(150, container:getCropRegion().h)
+
+        -- Paint non-white pixels into the truncated bottom band [150, 170) on target_bb,
+        -- then verify repainting clears stale pixels in that band back to white.
+        target_bb:paintRect(0, 150, 10, 20, Blitbuffer.COLOR_BLACK)
+        container:paintTo(target_bb, 0, 0)
+        assert.are.equal(
+          Blitbuffer.COLOR_WHITE,
+          target_bb:getPixel(5, 160)
+        )
+
+        -- Taps inside visible area (y = 100) reach child, but taps inside the
+        -- hidden truncated strip (y = 160) or scrollbar gutter are rejected.
+        local Event = require("ui/event")
+        assert.is_true(container:propagateEvent(
+          Event:new("Gesture", { pos = Geom:new({ x = 50, y = 100 }) })
+            :asUserInput()
+        ))
+        assert.are.equal(1, propagated_count)
+        assert.is_false(container:propagateEvent(
+          Event:new("Gesture", { pos = Geom:new({ x = 50, y = 160 }) })
+            :asUserInput()
+        ))
+        assert.is_false(container:propagateEvent(
+          Event:new("Gesture", { pos = Geom:new({ x = 195, y = 50 }) })
+            :asUserInput()
+        ))
+        assert.are.equal(1, propagated_count)
+
+        -- scrollToRatio must snap to an exact row.top (including bottom clamp).
+        container:scrollToRatio(nil, 0.35)
+        assert.are.equal(0, container._scroll_offset_y % 50)
+        container:scrollToRatio(nil, 1.0)
+        assert.are.equal(0, container._scroll_offset_y % 50)
+        -- Last row (400..449) must be completely visible at bottom (offset 300 => [300..469]).
+        assert.are.equal(300, container._scroll_offset_y)
+
+        -- PanRelease and HoldRelease also snap to row boundaries.
+        container:scrollBy(0, -300, true)
+        container:onScrollablePan(
+          nil,
+          { pos = Geom:new({ x = 50, y = 50 }), relative = { x = 0, y = -62 } }
+        )
+        container:onScrollablePanRelease(nil, {})
+        assert.are.equal(50, container._scroll_offset_y)
+
+        container._scrolling = true
+        container._scroll_relative_x = 0
+        container._scroll_relative_y = 64
+        container:onScrollableHoldRelease(
+          nil,
+          { pos = Geom:new({ x = 0, y = 0 }) }
+        )
+        assert.are.equal(100, container._scroll_offset_y)
+
+        -- A single tall row exceeding _crop_h must not collapse _crop_h_limited to <= 0.
+        local tall_content = createContent(150, 400)
+        local tall = ScrollableContainer:new({
+          width = 200,
+          height = 100,
+          hide_truncated_grid_items = true,
+          step_scroll_grid = {
+            {
+              row_num = 1,
+              top = 0,
+              bottom = 399,
+              content_top = 0,
+              content_bottom = 399,
+            },
+          },
+          [1] = tall_content,
+        })
+        tall:initState()
+        assert.is_nil(tall._crop_h_limited)
+        assert.are.equal(100, tall:getCropRegion().h)
+      end
+    )
+
+    it("preserves horizontal scrollToRatio offset under mirrored RTL layout", function()
+      local BD = require("ui/bidi")
+      local orig_mirrored = BD.mirroredUILayout
+      BD.mirroredUILayout = function()
+        return true
+      end
+      finally(function()
+        BD.mirroredUILayout = orig_mirrored
+      end)
+
+      local container = ScrollableContainer:new({
+        width = 200,
+        height = 120,
+        [1] = createContent(500, 300),
+      })
+      container:initState()
+
+      container:scrollToRatio(0.8, nil)
+      assert.is_true(container._scroll_offset_x > 0)
+      assert.are.equal(311, container._scroll_offset_x)
+    end)
   end)
 
   it("matches VerticalScrollBar width so vertical scroll does not spawn horizontal scrollbar", function()

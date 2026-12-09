@@ -252,12 +252,18 @@ describe("SkimToWidget widget", function()
   end)
 
   it("should handle tap gestures on progress bar and outside frame", function()
+    local Blitbuffer = require("ffi/blitbuffer")
+    local bb = Blitbuffer.new(600, 800)
+    finally(function()
+      bb:free()
+    end)
+
     local widget = SkimToWidget:new({
       ui = mock_ui,
     })
-
-    widget.progress_bar.dimen = Geom:new({ x = 10, y = 10, w = 100, h = 20 })
-    widget.skimto_frame.dimen = Geom:new({ x = 0, y = 0, w = 200, h = 200 })
+    widget:paintTo(bb, 0, 0)
+    assert.are.same(widget[1]:getSize(), widget:getSize())
+    assert.are.same(widget.movable:getMovedDimen(), widget:dirtyRegion())
 
     widget.progress_bar.getPercentageFromPosition = function(_, pos)
       if pos:intersectWith(widget.progress_bar.dimen) then
@@ -267,7 +273,13 @@ describe("SkimToWidget widget", function()
     end
 
     -- Tap inside progress bar
-    local ges_ev_bar = { pos = Geom:new({ x = 50, y = 15 }) }
+    local bar_dimen = widget.progress_bar.dimen
+    local ges_ev_bar = {
+      pos = Geom:new({
+        x = bar_dimen.x + math.floor(bar_dimen.w / 2),
+        y = bar_dimen.y + math.floor(bar_dimen.h / 2),
+      }),
+    }
     local res1 = widget:onTapProgress(nil, ges_ev_bar)
     assert.is_true(res1)
     assert.are.equal(60, widget.curr_page)
@@ -278,7 +290,10 @@ describe("SkimToWidget widget", function()
       closed = true
       return true
     end
-    local ges_ev_outside = { pos = Geom:new({ x = 300, y = 300 }) }
+    local ges_ev_outside = { pos = Geom:new({ x = 0, y = 0 }) }
+    assert.is_true(
+      ges_ev_outside.pos:notIntersectWith(widget.movable:getMovedDimen())
+    )
     local res2 = widget:onTapProgress(nil, ges_ev_outside)
     assert.is_true(res2)
     assert.is_true(closed)
@@ -373,15 +388,25 @@ describe("SkimToWidget widget", function()
     assert.are.equal(5, widget.curr_page)
   end)
 
-  it("should handle show, close, and exit lifecycle methods", function()
+  it("should handle close and exit lifecycle methods without redundant setDirty", function()
+    local set_dirty_calls = 0
+    local orig_setDirty = UIManager.setDirty
+    UIManager.setDirty = function()
+      set_dirty_calls = set_dirty_calls + 1
+    end
+    finally(function()
+      UIManager.setDirty = orig_setDirty
+    end)
+
     local widget = SkimToWidget:new({
       ui = mock_ui,
     })
 
-    assert.is_true(widget:onShow())
+    assert.is_nil(SkimToWidget.onShow)
 
     widget:onClose()
     assert.is_true(mock_ui._state.get_exited_skim())
+    assert.are.equal(0, set_dirty_calls)
 
     local exit_result = widget:onExit()
     assert.is_true(exit_result)
