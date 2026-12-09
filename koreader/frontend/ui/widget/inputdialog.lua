@@ -556,7 +556,12 @@ function InputDialog:onTap(arg, ges)
       self:closeKeyboard()
     end
   else
-    if ges.pos:notIntersectWith(self.dialog_frame.dimen) then
+    -- Explicit branch avoids falling back via and/or when getMovedDimen() returns nil.
+    local region = self.dialog_frame.dimen
+    if self.movable then
+      region = self.movable:getMovedDimen()
+    end
+    if ges.pos:notIntersectWith(region) then
       self:onCloseDialog()
     end
   end

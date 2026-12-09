@@ -91,7 +91,7 @@ describe("InputDialog widget", function()
     UIManager:show(dialog)
     UIManager:forceRepaint()
 
-    local old_width = dialog:getSize().w
+    local old_width = dialog[1]:getSize().w
 
     -- Simulate screen rotation (change screen size)
     local old_screen_w = Screen:getWidth()
@@ -116,7 +116,7 @@ describe("InputDialog widget", function()
     UIManager:forceRepaint()
 
     -- Check if dialog container width changed to match new screen width
-    local new_width = dialog:getSize().w
+    local new_width = dialog[1]:getSize().w
     assert.is_not.same(old_width, new_width)
     assert.is.same(old_screen_h, new_width) -- new screen width is old screen height
 
@@ -126,6 +126,83 @@ describe("InputDialog widget", function()
 
     UIManager:close(dialog)
   end)
+
+  it(
+    "returns outer container bounds from getSize, moved bounds from dirtyRegion, and closes unpainted movable onTap",
+    function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local Geom = require("ui/geometry")
+      local MultiInputDialog = require("ui/widget/multiinputdialog")
+      local bb = Blitbuffer.new(600, 800)
+      local closed = false
+      local dlg
+      dlg = InputDialog:new({
+        title = "Movable Size",
+        input = "abc",
+        buttons = {
+          {
+            {
+              text = "Cancel",
+              id = "close",
+              callback = function()
+                closed = true
+              end,
+            },
+          },
+        },
+      })
+      local fixed_dlg = InputDialog:new({
+        title = "Fixed Size",
+        input = "abc",
+        is_movable = false,
+      })
+      local multi_dlg = MultiInputDialog:new({
+        title = "Multi",
+        fields = { { text = "a" } },
+      })
+      finally(function()
+        dlg._input_widget:onClose()
+        fixed_dlg._input_widget:onClose()
+        for _, f in ipairs(multi_dlg.input_fields) do
+          f:onClose()
+        end
+        bb:free()
+      end)
+
+      -- Pre-paint tap on movable InputDialog must dismiss instead of falling back to dialog_frame.dimen.
+      dlg.isKeyboardVisible = function()
+        return false
+      end
+      dlg:getSize()
+      assert.is_nil(dlg.movable:getMovedDimen())
+      local frame = dlg.dialog_frame:getSize()
+      dlg:onTap(nil, {
+        pos = Geom:new({
+          x = frame.x + math.floor(frame.w / 2),
+          y = frame.y + math.floor(frame.h / 2),
+          w = 1,
+          h = 1,
+        }),
+      })
+      assert.is_true(closed)
+
+      dlg:paintTo(bb, 0, 0)
+      assert.are.same(dlg[1]:getSize(), dlg:getSize())
+      assert.are.same(dlg.movable:getMovedDimen(), dlg:dirtyRegion())
+      assert.is_true(dlg:dirtyRegion().x > 0)
+
+      fixed_dlg:paintTo(bb, 0, 0)
+      assert.are.same(fixed_dlg[1]:getSize(), fixed_dlg:getSize())
+      assert.are.same(fixed_dlg.dialog_frame.dimen, fixed_dlg:dirtyRegion())
+      assert.is_true(fixed_dlg:dirtyRegion().x > 0)
+
+      multi_dlg:paintTo(bb, 0, 0)
+      assert.is_not_nil(multi_dlg.movable)
+      assert.are.same(multi_dlg[1]:getSize(), multi_dlg:getSize())
+      assert.are.same(multi_dlg.movable:getMovedDimen(), multi_dlg:dirtyRegion())
+      assert.is_true(multi_dlg:dirtyRegion().x > 0)
+    end
+  )
 
   describe("disable_auto_keyboard configuration", function()
     it(

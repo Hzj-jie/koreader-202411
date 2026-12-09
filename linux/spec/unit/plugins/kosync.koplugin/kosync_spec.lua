@@ -71,13 +71,9 @@ describe("KOSync plugin tests", function()
           return "/xpointer(1)"
         end,
       },
-      doc_settings = {
-        read = function(_, key)
-          if key == "partial_md5_checksum" then
-            return "dummy_md5_checksum"
-          end
-        end,
-      },
+      doc_settings = require("luasettings"):extend({
+        data = { partial_md5_checksum = "dummy_md5_checksum" },
+      }),
       view = {
         document = {
           file = "/path/to/test.epub",
@@ -1875,6 +1871,41 @@ describe("KOSync plugin tests", function()
         }
       )
     end)
+
+    it(
+      "validates and repairs corrupted kosync settings via LuaSettings.checkSchema",
+      function()
+        G_reader_settings:save("kosync", "corrupt")
+        kosync:init()
+        assert.is_false(kosync.settings.auto_sync)
+        assert.are.equal(1, kosync.settings.sync_forward)
+        assert.are.equal(3, kosync.settings.sync_backward)
+        assert.are.equal(0, kosync.settings.checksum_method)
+
+        G_reader_settings:save("kosync", {
+          custom_server = "https://sync.example.com",
+          username = "alice",
+          userkey = "secret",
+          auto_sync = "bad",
+          sync_forward = "bad",
+          sync_backward = 0 / 0,
+          checksum_method = true,
+          extra_key = "keep",
+        })
+        kosync:init()
+        assert.are.equal(
+          "https://sync.example.com",
+          kosync.settings.custom_server
+        )
+        assert.are.equal("alice", kosync.settings.username)
+        assert.are.equal("secret", kosync.settings.userkey)
+        assert.is_false(kosync.settings.auto_sync)
+        assert.are.equal(1, kosync.settings.sync_forward)
+        assert.are.equal(3, kosync.settings.sync_backward)
+        assert.are.equal(0, kosync.settings.checksum_method)
+        assert.are.equal("keep", kosync.settings.extra_key)
+      end
+    )
 
     it(
       "returns disabled table and skips saving device_id when Device:hasNetwork() is false",

@@ -166,7 +166,7 @@ function UIBenchmark.bootstrapEnvironment(start_clock)
   end
 
   local lang_locale = os.getenv("KO_RTL") and "ar"
-    or G_reader_settings:read("language")
+    or G_reader_settings:readStr("language")
   if lang_locale then
     require("gettext").changeLang(lang_locale)
   end

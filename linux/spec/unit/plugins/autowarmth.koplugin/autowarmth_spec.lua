@@ -805,6 +805,45 @@ describe("AutoWarmth plugin tests", function()
         "toggleFrontlight should not crash when ss is nil: " .. tostring(err)
       )
     end)
+
+    it(
+      "validates and repairs autowarmth_warmth via LuaSettings.checkSchema",
+      function()
+        finally(function()
+          G_reader_settings:delete("autowarmth_warmth")
+        end)
+
+        G_reader_settings:save("autowarmth_warmth", "corrupt")
+        AutoWarmth:init()
+        assert.are.same(
+          { 90, 90, 80, 60, 20, 20, 20, 60, 80, 90, 90 },
+          AutoWarmth.warmth
+        )
+
+        G_reader_settings:save("autowarmth_warmth", {
+          "bad",
+          95,
+          [4] = 0 / 0,
+          [5] = math.huge,
+          [12] = "keep",
+        })
+        AutoWarmth:init()
+        assert.are.same({
+          90,
+          95,
+          80,
+          60,
+          20,
+          20,
+          20,
+          60,
+          80,
+          90,
+          90,
+          [12] = "keep",
+        }, AutoWarmth.warmth)
+      end
+    )
   end)
 
   describe("Scheduler time validation", function()

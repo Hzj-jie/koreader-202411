@@ -39,7 +39,7 @@ local T = ffiUtil.template
 local Input = Device.input
 local Screen = Device.screen
 
-local DGENERIC_ICON_SIZE = G_defaults:read("DGENERIC_ICON_SIZE")
+local DGENERIC_ICON_SIZE = G_defaults:readInt("DGENERIC_ICON_SIZE")
 
 --[[
 TouchMenuItem widget
@@ -209,7 +209,7 @@ function TouchMenuItem:_tapEventHandler(f)
   end -- don't propagate
 
   -- If the menu hasn't actually been drawn yet, don't do anything (as it's confusing, and the coordinates may be wrong).
-  if not self.item_frame.dimen then
+  if self.item_frame:unpainted() then
     return true
   end
 
@@ -1412,7 +1412,7 @@ function TouchMenu:onShowMenuSearch()
     description = gettext(
       "Search for a menu entry containing the following text (case insensitive)."
     ),
-    input = G_reader_settings:read("menu_search_string") or gettext("Help"),
+    input = G_reader_settings:readStr("menu_search_string") or gettext("Help"),
     buttons = {
       {
         {

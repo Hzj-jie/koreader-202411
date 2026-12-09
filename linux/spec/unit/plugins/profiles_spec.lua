@@ -84,6 +84,61 @@ describe("Profiles plugin", function()
       assert.is_false(profiles_instance.updated)
       profiles_instance.profiles.flush:revert()
     end)
+
+    it(
+      "validates and repairs corrupted profiles via LuaSettings.checkSchema",
+      function()
+        util.writeToFile(
+          [[return {
+  [1] = { settings = { name = "NumKey" } },
+  ["CorruptValue"] = "bad",
+  ["BadSettings"] = { settings = "bad", toggle_night_mode = true },
+  ["BadName"] = {
+    settings = { name = 123, registered = true },
+    toggle_night_mode = true,
+  },
+  ["Valid"] = { settings = { name = "Valid", registered = true } },
+}
+]],
+          test_profiles_file
+        )
+
+        profiles_instance.profiles = nil
+        profiles_instance:loadProfiles()
+
+        assert.is_nil(profiles_instance.data[1])
+        assert.is_nil(profiles_instance.data["CorruptValue"])
+        assert.are.same({
+          settings = { name = "BadSettings" },
+          toggle_night_mode = true,
+        }, profiles_instance.data["BadSettings"])
+        assert.are.same({
+          settings = { name = "BadName", registered = true },
+          toggle_night_mode = true,
+        }, profiles_instance.data["BadName"])
+        assert.are.same({
+          settings = { name = "Valid", registered = true },
+        }, profiles_instance.data["Valid"])
+        assert.is_false(profiles_instance.updated)
+
+        local reloaded = LuaSettings:open(test_profiles_file)
+        assert.is_nil(reloaded.data[1])
+        assert.is_nil(reloaded.data["CorruptValue"])
+        assert.are.equal(
+          "BadName",
+          reloaded.data["BadName"].settings.name
+        )
+
+        local flush_spy = spy.on(LuaSettings, "flush")
+        finally(function()
+          flush_spy:revert()
+        end)
+        profiles_instance.profiles = nil
+        profiles_instance:loadProfiles()
+        assert.spy(flush_spy).was_not_called()
+        assert.is_false(profiles_instance.updated)
+      end
+    )
   end)
 
   describe("Dispatcher Registration", function()

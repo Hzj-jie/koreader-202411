@@ -279,16 +279,4 @@ function CalculatorConvertDialog:init()
   })
 end
 
-function CalculatorConvertDialog:onShow()
-  UIManager:setDirty(self, function()
-    return "ui", self.dimen
-  end)
-end
-
-function CalculatorConvertDialog:onExit()
-  UIManager:setDirty(nil, function()
-    return "ui", self[1][1].dimen
-  end)
-end
-
 return CalculatorConvertDialog

@@ -37,7 +37,7 @@ end
 
 local function getDownloadDir(dir)
   return dir
-    or G_reader_settings:read("download_dir")
+    or G_reader_settings:readStr("download_dir")
     or G_named_settings.lastdir()
 end
 

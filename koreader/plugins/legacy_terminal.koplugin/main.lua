@@ -51,7 +51,7 @@ end
 function Terminal:init()
   self:onDispatcherRegisterActions()
   self.ui.menu:registerToMainMenu(self)
-  self.items_per_page = G_reader_settings:read("items_per_page") or 16
+  self.items_per_page = G_reader_settings:readInt("items_per_page") or 16
   self.shortcuts = self.settings:readTableRef("shortcuts", {})
 end
 

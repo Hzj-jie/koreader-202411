@@ -133,32 +133,73 @@ describe("RadioButtonWidget", function()
   end)
 
   describe("lifecycle and tap close", function()
-    it("should handle onShow, onClose, and onTapClose", function()
-      local dirty_called = false
+    it("uses _refresh_mode and onClose reset instead of onShow setDirty", function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local Device = require("device")
+      local Screen = Device.screen
+      local bb = Blitbuffer.new(600, 800)
+      local set_dirty_calls = 0
       UIManager.setDirty = function()
-        dirty_called = true
+        set_dirty_calls = set_dirty_calls + 1
       end
+      local closed = false
+      UIManager.close = function()
+        closed = true
+      end
+      local orig_is_color = Screen.isColorEnabled
+      local orig_kaleido = Device.hasKaleidoWfm
+      finally(function()
+        Screen.isColorEnabled = orig_is_color
+        Device.hasKaleidoWfm = orig_kaleido
+        UIManager._window_stack = {}
+        bb:free()
+      end)
+
+      assert.is_nil(RadioButtonWidget.onShow)
 
       local buttons = { { { text = "Choice", provider = "c" } } }
       local widget = RadioButtonWidget:new({
         title_text = "Lifecycle Test",
         radio_buttons = buttons,
       })
+      assert.are.equal(0, set_dirty_calls)
+      assert.are.equal("ui", widget:refreshMode())
 
-      assert.is_true(widget:onShow())
-      assert.is_true(dirty_called)
+      Screen.isColorEnabled = function()
+        return true
+      end
+      Device.hasKaleidoWfm = function()
+        return true
+      end
+      local color_widget = RadioButtonWidget:new({
+        title_text = "Color Test",
+        radio_buttons = buttons,
+        colorful = true,
+      })
+      assert.are.equal("full", color_widget:refreshMode())
+      color_widget:onClose()
+      assert.are.equal("ui", color_widget:refreshMode())
 
-      widget:onClose()
+      widget:paintTo(bb, 0, 0)
+      local moved = widget.movable:getMovedDimen()
+      assert.are.same(widget[1]:getSize(), widget:getSize())
+      assert.are.same(moved, widget:dirtyRegion())
 
-      -- Tap inside vs outside
-      widget.widget_frame.dimen =
-        Geom:new({ x = 100, y = 100, w = 200, h = 200 })
-
-      local inside_ev = { pos = Geom:new({ x = 150, y = 150, w = 1, h = 1 }) }
+      local inside_ev = {
+        pos = Geom:new({
+          x = moved.x + math.floor(moved.w / 2),
+          y = moved.y + math.floor(moved.h / 2),
+          w = 1,
+          h = 1,
+        }),
+      }
       assert.is_true(widget:onTapClose(nil, inside_ev))
+      assert.is_false(closed)
 
-      local outside_ev = { pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }) }
+      local outside_ev = { pos = Geom:new({ x = 0, y = 0, w = 1, h = 1 }) }
+      assert.is_true(outside_ev.pos:notIntersectWith(moved))
       assert.is_true(widget:onTapClose(nil, outside_ev))
+      assert.is_true(closed)
     end)
   end)
 end)

@@ -42,6 +42,8 @@ describe("WpaSupplicant network module", function()
   it(
     "should handle scanning results with saved networks and decoded SSIDs",
     function()
+      local LuaSettings = require("luasettings")
+      local logger = require("logger")
       local mock_nw = {
         ssid = "\\x54\\x65\\x73\\x74", -- "Test"
         bssid = "00:11:22:33:44:55",
@@ -49,36 +51,62 @@ describe("WpaSupplicant network module", function()
           return 80
         end,
       }
+      local missing_nw = {
+        ssid = "Missing",
+        bssid = "00:11:22:33:44:66",
+        getSignalQuality = function()
+          return 60
+        end,
+      }
+      local corrupt_nw = {
+        ssid = "Corrupt",
+        bssid = "00:11:22:33:44:77",
+        getSignalQuality = function()
+          return 40
+        end,
+      }
 
       local mock_cli = {
         scanThenGetResults = function()
-          return { mock_nw }
+          return { mock_nw, missing_nw, corrupt_nw }
         end,
         close = function() end,
       }
 
+      local saved_store = LuaSettings:extend({
+        data = {
+          Test = { password = "pass", psk = "123456" },
+          Corrupt = "not-a-table",
+        },
+      })
+
+      local warn_stub = stub(logger, "warn")
       stub(mock_wpaclient, "new", function()
         return mock_cli
       end)
       stub(WpaSupplicant, "getAllSavedNetworks", function()
-        return {
-          read = function()
-            return { password = "pass", psk = "123456" }
-          end,
-        }
+        return saved_store
       end)
       stub(WpaSupplicant, "getCurrentNetwork", function()
         return { ssid = "Test", bssid = "00:11:22:33:44:55", id = 1 }
+      end)
+      finally(function()
+        WpaSupplicant.getCurrentNetwork:revert()
+        WpaSupplicant.getAllSavedNetworks:revert()
+        mock_wpaclient.new:revert()
+        warn_stub:revert()
       end)
 
       local list = WpaSupplicant:getNetworkList()
       assert.is_table(list)
       assert.are.equal("Test", list[1].ssid)
+      assert.are.equal("pass", list[1].password)
+      assert.are.equal("123456", list[1].psk)
       assert.is_true(list[1].connected)
-
-      WpaSupplicant.getCurrentNetwork:revert()
-      WpaSupplicant.getAllSavedNetworks:revert()
-      mock_wpaclient.new:revert()
+      assert.is_nil(list[2].password)
+      assert.is_nil(saved_store.data.Missing)
+      assert.is_nil(list[3].password)
+      assert.stub(warn_stub).was_called(1)
     end
   )
 

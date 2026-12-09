@@ -1,7 +1,6 @@
 describe("Clock plugin tests", function()
   local Device, UIManager, PluginShare, Clock, Dispatcher
   local mock_clockwidget
-  local G_reader_settings_read_stubbed = false
 
   setup(function()
     require("commonrequire")
@@ -51,11 +50,6 @@ describe("Clock plugin tests", function()
     UIManager.scheduleIn:revert()
     UIManager.setDirty:revert()
     Dispatcher.registerAction:revert()
-
-    if G_reader_settings_read_stubbed then
-      G_reader_settings.read:revert()
-      G_reader_settings_read_stubbed = false
-    end
 
     package.loaded["clockwidget"] = nil
     package.loaded["plugins/clock.koplugin/clockwidget"] = nil
@@ -162,10 +156,10 @@ describe("Clock plugin tests", function()
     Clock.ui = { menu = { registerToMainMenu = function() end } }
     Clock:init()
 
-    -- Mock G_reader_settings
-    stub(G_reader_settings, "read")
-    G_reader_settings_read_stubbed = true
-    G_reader_settings.read.returns(true) -- clock_on_suspend = true
+    finally(function()
+      G_reader_settings:delete("clock_on_suspend")
+    end)
+    G_reader_settings:makeTrue("clock_on_suspend")
 
     -- Suspend
     Clock:onSuspend()

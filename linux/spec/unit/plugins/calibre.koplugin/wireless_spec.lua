@@ -27,40 +27,9 @@ describe("Calibre Wireless module", function()
 
   before_each(function()
     local settings_store = {}
-    G_reader_settings = {
-      read = function(_, key)
-        return settings_store[key]
-      end,
-      save = function(_, key, val)
-        settings_store[key] = val
-      end,
-      delete = function(_, key)
-        settings_store[key] = nil
-      end,
-      has = function(_, key)
-        return settings_store[key] ~= nil
-      end,
-      hasNot = function(_, key)
-        return settings_store[key] == nil
-      end,
-      isTrue = function(_, key)
-        return settings_store[key] == true
-      end,
-      isFalse = function(_, key)
-        return settings_store[key] == false
-      end,
-      nilOrTrue = function(_, key)
-        local val = settings_store[key]
-        return val == nil or val == true
-      end,
-      nilOrFalse = function(_, key)
-        return settings_store[key] == false
-      end,
-      readTableRef = function(_, key)
-        return settings_store[key] or {}
-      end,
-      flush = function() end,
-    }
+    G_reader_settings = require("luasettings"):extend({
+      data = settings_store,
+    })
     _G.G_reader_settings = G_reader_settings
 
     wireless_inst = CalibreWireless:new()
@@ -268,6 +237,42 @@ describe("Calibre Wireless module", function()
         wireless_inst.checkCalibreServer:revert()
         CalibreMetadata.init:revert()
         wireless_inst.initCalibreMQ:revert()
+      end
+    )
+
+    it(
+      "should fall back to auto-discovery when calibre_wireless_url is corrupted",
+      function()
+        G_reader_settings:save("calibre_wireless_url", 123)
+
+        local net_stub = stub(NetworkMgr, "runWhenConnected", function(_, cb)
+          cb()
+        end)
+        local find_stub = stub(wireless_inst, "find_calibre_server").returns(
+          "192.168.1.100",
+          8134
+        )
+        local check_stub = stub(wireless_inst, "checkCalibreServer").returns(
+          true
+        )
+        local meta_stub = stub(CalibreMetadata, "init")
+        local mq_stub = stub(wireless_inst, "initCalibreMQ")
+        finally(function()
+          net_stub:revert()
+          find_stub:revert()
+          check_stub:revert()
+          meta_stub:revert()
+          mq_stub:revert()
+        end)
+
+        assert.has_no.errors(function()
+          wireless_inst:connect()
+        end)
+
+        assert.spy(wireless_inst.find_calibre_server).was_called(1)
+        assert
+          .spy(wireless_inst.checkCalibreServer)
+          .was_called_with(wireless_inst, "192.168.1.100", 8134)
       end
     )
 

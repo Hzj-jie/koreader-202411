@@ -257,6 +257,12 @@ describe("BookInfo", function()
         read = function(self, _key)
           return nil
         end,
+        readInt = function(self, _key, default)
+          return default
+        end,
+        readStr = function(self, _key, default)
+          return default
+        end,
         readTable = function(self, _key)
           return nil
         end,
@@ -272,6 +278,12 @@ describe("BookInfo", function()
       return {
         read = function(self, _key)
           return nil
+        end,
+        readInt = function(self, _key, default)
+          return default
+        end,
+        readStr = function(self, _key, default)
+          return default
         end,
         readTable = function(self, _key)
           return nil
@@ -683,6 +695,12 @@ describe("BookInfo", function()
                 return 320
               end
             end,
+            readInt = function(_, key, default)
+              if key == "doc_pages" then
+                return 320
+              end
+              return default
+            end,
             readTable = function(_, key)
               if key == "doc_props" then
                 return {
@@ -711,6 +729,12 @@ describe("BookInfo", function()
             if key == "doc_pages" then
               return 250
             end
+          end,
+          readInt = function(_, key, default)
+            if key == "doc_pages" then
+              return 250
+            end
+            return default
           end,
           readTable = function(_, key)
             if key == "stats" then
@@ -1660,6 +1684,12 @@ describe("BookInfo", function()
                 return "/books/book1.epub"
               end
             end,
+            readStr = function(_, key, default)
+              if key == "doc_path" then
+                return "/books/book1.epub"
+              end
+              return default
+            end,
             readTable = function(_, key)
               if key == "doc_props" then
                 return { title = "Orig Title 1", authors = "Author 1" }
@@ -1681,6 +1711,12 @@ describe("BookInfo", function()
                 return "/books/book2.epub"
               end
             end,
+            readStr = function(_, key, default)
+              if key == "doc_path" then
+                return "/books/book2.epub"
+              end
+              return default
+            end,
             readTable = function(_, key)
               if key == "doc_props" then
                 return { title = "Orig Title 2", authors = "Author 2" }
@@ -1690,6 +1726,7 @@ describe("BookInfo", function()
         end
         return {
           read = function() end,
+          readStr = function() end,
           readTable = function() end,
         }
       end)
@@ -1775,6 +1812,7 @@ describe("BookInfo", function()
           end
           return {
             read = function() end,
+            readStr = function() end,
             readTable = function() end,
           }
         end)
