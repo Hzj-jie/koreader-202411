@@ -363,7 +363,9 @@ describe("AutoDim widget tests", function()
       return false
     end
     package.loaded["plugins/autodim.koplugin/main"] = nil
-    local mod = require("plugins/autodim.koplugin/main")
-    assert.are.same({ disabled = true }, mod)
+    assert.are.same(
+      { disabled = true },
+      require("plugins/autodim.koplugin/main")
+    )
   end)
 end)
