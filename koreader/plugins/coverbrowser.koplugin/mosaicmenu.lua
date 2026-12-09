@@ -343,8 +343,6 @@ function MosaicMenuItem:init()
   if self.shortcut then
     local icon_width = math.floor(self:getSize().h * 1 / 5)
     local shortcut_icon_dimen = Geom:new({
-      x = 0,
-      y = 0,
       w = icon_width,
       h = icon_width,
     })
@@ -388,8 +386,6 @@ function MosaicMenuItem:init()
     vertical_align = "top",
     padding = underline_padding,
     dimen = Geom:new({
-      x = 0,
-      y = 0,
       w = self.width,
       h = self.height + underline_h + underline_padding,
     }),
@@ -936,8 +932,6 @@ function MosaicMenu:_recalculateDimen()
     (self.inner_dimen.w - (1 + self.nb_cols) * self.item_margin) / self.nb_cols
   )
   self.item_dimen = Geom:new({
-    x = 0,
-    y = 0,
     w = self.item_width,
     h = self.item_height,
   })

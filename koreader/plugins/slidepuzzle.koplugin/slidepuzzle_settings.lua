@@ -119,14 +119,14 @@ end
 
 -- Return the configured font descriptor (entry from Settings.FONTS).
 function Settings.getFont(plugin)
-  local id = plugin.settings:read("font_id") or Settings.FONTS[1].id
+  local id = plugin.settings:readStr("font_id") or Settings.FONTS[1].id
   return findFontById(id)
 end
 
 -- Return either the explicit font size or AUTO_FONT_SIZE (0) when the
 -- caller should compute one from the cell size automatically.
 function Settings.getFontSize(plugin)
-  local size = tonumber(plugin.settings:read("font_size"))
+  local size = plugin.settings:readInt("font_size")
     or Settings.AUTO_FONT_SIZE
   if size < 0 then
     size = Settings.AUTO_FONT_SIZE

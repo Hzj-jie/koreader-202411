@@ -78,7 +78,7 @@ function BookInfo:extract(doc_settings_or_file, book_props)
 
   -- File section
   local has_sidecar = type(doc_settings_or_file) == "table"
-  local file = has_sidecar and doc_settings_or_file:read("doc_path")
+  local file = has_sidecar and doc_settings_or_file:readStr("doc_path")
     or doc_settings_or_file
   local folder, filename = util.splitFilePathName(file)
   local __, filetype = filemanagerutil.splitFileNameType(filename)
@@ -306,7 +306,7 @@ function BookInfo.getDocProps(file, book_props, no_open_document)
       end
     end
     -- Files opened after 20170701 have an accurate "doc_pages" setting.
-    local doc_pages = doc_settings:read("doc_pages")
+    local doc_pages = doc_settings:readInt("doc_pages")
     if doc_pages and book_props then
       book_props.pages = doc_pages
     end
@@ -376,7 +376,7 @@ end
 -- Shows book information for currently opened document.
 function BookInfo:onShowBookInfo()
   if self.document then
-    self.ui.doc_props.pages = self.ui.doc_settings:read("doc_pages")
+    self.ui.doc_props.pages = self.ui.doc_settings:readInt("doc_pages")
     self:show(self.ui.doc_settings, self.ui.doc_props)
   end
 end
@@ -862,7 +862,7 @@ function BookInfo.showBooksWithHashBasedMetadata()
           and DocSettings.openSettingsFile(sdr.custom_metadata)
             :readTable("custom_props")
         or {}
-      doc_path = doc_settings:read("doc_path")
+      doc_path = doc_settings:readStr("doc_path")
       title = custom_props.title
         or doc_props.title
         or (doc_path and filemanagerutil.splitFileNameType(doc_path))

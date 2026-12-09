@@ -17,7 +17,6 @@ local BBoxWidget = InputContainer:extend({
   screen_bbox = nil,
   linesize = Size.line.thick,
   fine_factor = 10,
-  dimen = Geom:new(),
 })
 
 function BBoxWidget:init()

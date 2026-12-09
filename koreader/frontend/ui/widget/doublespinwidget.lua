@@ -323,8 +323,6 @@ function DoubleSpinWidget:update(
   self[1] = WidgetContainer:new({
     align = "center",
     dimen = Geom:new({
-      x = 0,
-      y = 0,
       w = self.screen_width,
       h = self.screen_height,
     }),
@@ -334,9 +332,7 @@ function DoubleSpinWidget:update(
     self.movable:setMovedOffset(prev_movable_offset)
   end
   self:refocusWidget()
-  self:setDirty(function()
-    return "ui", self.widget_frame.dimen
-  end)
+  self:scheduleRepaint()
 end
 
 function DoubleSpinWidget:hasMoved()
@@ -344,21 +340,8 @@ function DoubleSpinWidget:hasMoved()
   return offset.x ~= 0 or offset.y ~= 0
 end
 
-function DoubleSpinWidget:onClose()
-  UIManager:setDirty(nil, function()
-    return "ui", self.widget_frame.dimen
-  end)
-end
-
-function DoubleSpinWidget:onShow()
-  UIManager:setDirty(self, function()
-    return "ui", self.widget_frame.dimen
-  end)
-  return true
-end
-
 function DoubleSpinWidget:onTapClose(arg, ges_ev)
-  if ges_ev.pos:notIntersectWith(self.widget_frame.dimen) then
+  if ges_ev.pos:notIntersectWith(self.movable:getMovedDimen()) then
     self:onExit()
   end
   return true

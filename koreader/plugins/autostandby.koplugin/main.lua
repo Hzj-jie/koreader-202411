@@ -30,17 +30,35 @@ local AutoStandby = WidgetContainer:extend({
 
 function AutoStandby:init()
   logger.dbg("AutoStandby:init() instance=", tostring(self))
-  if not self.settings:has("filter") then
+  local defaults = {
+    forbidden = false, -- If forbidden, standby is never allowed to occur
+    filter = 1, -- Consider input only further than this many seconds apart
+    min = 1, -- Initial delay period during which we won't standby
+    mul = 1.5, -- Multiply the delay with each subsequent input that happens, scales up to max
+    max = 30, -- Input that happens further than 30 seconds since last input one reset delay back to 'min'
+    win = 5, -- Additional time window to consider input contributing to standby delay
+    bat = 60, -- If battery is below this percent, make auto-standby aggressive again (disables scaling by mul)
+  }
+  local needs_flush = not self.settings:has("filter")
+  local prev
+  if needs_flush then
     logger.dbg("AutoStandby: No settings found, initializing defaults")
-    self.settings.data = {
-      forbidden = false, -- If forbidden, standby is never allowed to occur
-      filter = 1, -- Consider input only further than this many seconds apart
-      min = 1, -- Initial delay period during which we won't standby
-      mul = 1.5, -- Multiply the delay with each subsequent input that happens, scales up to max
-      max = 30, -- Input that happens further than 30 seconds since last input one reset delay back to 'min'
-      win = 5, -- Additional time window to consider input contributing to standby delay
-      bat = 60, -- If battery is below this percent, make auto-standby aggressive again (disables scaling by mul)
-    }
+  else
+    prev = {}
+    for k in pairs(defaults) do
+      prev[k] = self.settings.data[k]
+    end
+  end
+  self.settings.data = LuaSettings.checkSchema(self.settings.data, defaults)
+  if not needs_flush then
+    for k in pairs(defaults) do
+      if self.settings.data[k] ~= prev[k] then
+        needs_flush = true
+        break
+      end
+    end
+  end
+  if needs_flush then
     self.settings:flush()
   end
 
@@ -70,7 +88,7 @@ function AutoStandby:addToMainMenu(menu_items)
       self:genSpinMenuItem(gettext("Min input idle seconds"), "min", function()
         return 0
       end, function()
-        return self.settings:read("max")
+        return self.settings:readInt("max")
       end),
       self:genSpinMenuItem(gettext("Max input idle seconds"), "max", function()
         return 0
@@ -78,7 +96,7 @@ function AutoStandby:addToMainMenu(menu_items)
       self:genSpinMenuItem(gettext("Input window seconds"), "win", function()
         return 0
       end, function()
-        return self.settings:read("max")
+        return self.settings:readInt("max")
       end),
       self:genSpinMenuItem(
         gettext("Always standby if battery below"),
@@ -177,7 +195,7 @@ function AutoStandby:genSpinMenuItem(text, cfg, min, max)
     end,
     callback = function()
       local spin = SpinWidget:new({
-        value = self.settings:read(cfg),
+        value = self.settings:readInt(cfg),
         value_min = min and min() or 0,
         value_max = max and max() or 9999,
         value_hold_step = 10,

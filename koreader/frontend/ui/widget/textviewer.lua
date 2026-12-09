@@ -38,6 +38,7 @@ local Screen = Device.screen
 
 local TextViewer = InputContainer:extend({
   modal = true,
+  _refresh_mode = "partial",
   title = nil,
   text = nil,
   charlist = nil, -- internal
@@ -98,7 +99,7 @@ function TextViewer:init(reinit)
   self.height = self.height or screen_h - Screen:scaleBySize(30)
 
   if not reinit then
-    local text_types = G_reader_settings:read("textviewer_text_types")
+    local text_types = G_reader_settings:readTable("textviewer_text_types")
     local text_settings = text_types and text_types[self.text_type]
       or self.text_types[self.text_type]
     self.monospace_font = text_settings.monospace_font
@@ -371,21 +372,8 @@ function TextViewer:init(reinit)
   })
 end
 
-function TextViewer:onClose()
-  UIManager:setDirty(nil, function()
-    return "partial", self.frame.dimen
-  end)
-end
-
-function TextViewer:onShow()
-  UIManager:setDirty(self, function()
-    return "partial", self.frame.dimen
-  end)
-  return true
-end
-
 function TextViewer:onTapClose(arg, ges_ev)
-  if ges_ev.pos:notIntersectWith(self.frame.dimen) then
+  if ges_ev.pos:notIntersectWith(self.movable:getMovedDimen()) then
     self:onExit()
   end
   return true

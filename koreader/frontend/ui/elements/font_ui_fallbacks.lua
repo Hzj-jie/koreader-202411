@@ -83,23 +83,25 @@ local getSubMenuItems = function()
     checked_names[name] = true
     enabled_names[name] = false
   end
-  if G_reader_settings:has("font_ui_fallbacks") then
-    local additional_fallbacks = G_reader_settings:read("font_ui_fallbacks")
-    for i = #additional_fallbacks, 1, -1 do
-      local path = additional_fallbacks[i]
-      local name = fallback_candidates_path_to_name[path]
-      if not name or seen_names[name] then
-        -- No longer found, or made hardcoded: remove it
-        table.remove(additional_fallbacks, i)
-      else
-        table.insert(ordered_names, additional_fallback_insert_indice, name)
-        seen_names[name] = true
-        checked_names[name] = true
-        enabled_names[name] = true
+  do
+    local additional_fallbacks = G_reader_settings:readTable("font_ui_fallbacks")
+    if additional_fallbacks then
+      for i = #additional_fallbacks, 1, -1 do
+        local path = additional_fallbacks[i]
+        local name = fallback_candidates_path_to_name[path]
+        if not name or seen_names[name] then
+          -- No longer found, or made hardcoded: remove it
+          table.remove(additional_fallbacks, i)
+        else
+          table.insert(ordered_names, additional_fallback_insert_indice, name)
+          seen_names[name] = true
+          checked_names[name] = true
+          enabled_names[name] = true
+        end
       end
-    end
-    if #additional_fallbacks == 0 then -- all removed
-      G_reader_settings:delete("font_ui_fallbacks")
+      if #additional_fallbacks == 0 then -- all removed
+        G_reader_settings:delete("font_ui_fallbacks")
+      end
     end
   end
   local add_separator_idx = #ordered_names

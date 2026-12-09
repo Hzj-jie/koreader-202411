@@ -725,4 +725,52 @@ describe("TouchMenu", function()
       assert.is_true(rawget(menu, "_shown_widgets")[shown[2]])
     end
   )
+
+  it(
+    "skips TouchMenuItem highlight when item_frame is sized but still unpainted",
+    function()
+      local tapped = 0
+      local menu = TouchMenu:new({
+        width = 400,
+        tab_item_table = {
+          {
+            text = "Tab 1",
+            icon = "dummy",
+            {
+              text = "Enabled Item",
+              callback = function()
+                tapped = tapped + 1
+              end,
+            },
+          },
+        },
+      })
+      local item_widget
+      for _, w in ipairs(menu.item_group) do
+        if w._tapEventHandler then
+          item_widget = w
+          break
+        end
+      end
+      assert.is_table(item_widget)
+      item_widget.item_frame:getSize()
+      assert.is_not_nil(item_widget.item_frame.dimen)
+      assert.is_true(item_widget.item_frame:unpainted())
+
+      local orig_invert = UIManager.invertWidget
+      local invert_calls = 0
+      UIManager.invertWidget = function()
+        invert_calls = invert_calls + 1
+      end
+      finally(function()
+        UIManager.invertWidget = orig_invert
+      end)
+
+      assert.is_true(item_widget:_tapEventHandler(function()
+        tapped = tapped + 1
+      end))
+      assert.are.equal(0, invert_calls)
+      assert.are.equal(0, tapped)
+    end
+  )
 end)

@@ -164,6 +164,63 @@ describe("SlidePuzzle main plugin module", function()
     assert.are.same({}, unknown_warnings)
   end)
 
+  it(
+    "validates and repairs corrupted slidepuzzle settings via LuaSettings.checkSchema",
+    function()
+      local DataStorage = require("datastorage")
+      local util = require("util")
+      local settings_path = DataStorage:getSettingsDir() .. "/slidepuzzle.lua"
+      os.remove(settings_path)
+      finally(function()
+        os.remove(settings_path)
+      end)
+
+      util.writeToFile(
+        [[return {
+  ["active_size"] = 0/0,
+  ["states"] = "bad",
+  ["stats"] = 123,
+  ["language"] = 99,
+  ["font_size"] = 24,
+  ["extra_key"] = "keep",
+}
+]],
+        settings_path
+      )
+
+      local plugin = SlidePuzzle:new({
+        ui = {
+          menu = {
+            registerToMainMenu = function() end,
+          },
+        },
+      })
+
+      assert.are.equal(Game.getMinSize(), plugin.active_size)
+      assert.are.same({}, plugin.states)
+      assert.are.same({}, plugin.stats)
+      assert.are.equal("default", plugin.settings:read("language"))
+      assert.are.equal(24, plugin.settings:read("font_size"))
+      assert.are.equal("keep", plugin.settings:read("extra_key"))
+
+      util.writeToFile(
+        [[return {
+  ["active_size"] = 999,
+}
+]],
+        settings_path
+      )
+      local plugin2 = SlidePuzzle:new({
+        ui = {
+          menu = {
+            registerToMainMenu = function() end,
+          },
+        },
+      })
+      assert.are.equal(Game.getMinSize(), plugin2.active_size)
+    end
+  )
+
   it("returns disabled table when Device:isTouchDevice() is false", function()
     local Device = require("device")
     local orig_is_touch = Device.isTouchDevice

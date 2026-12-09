@@ -232,4 +232,46 @@ describe("Solitaire Stats module", function()
     s3:load()
     assert.are.equal(0, s3.games_played)
   end)
+
+  it(
+    "validates corrupted stats fields via LuaSettings.checkSchema and preserves max_leaderboard and methods",
+    function()
+      local LuaSettings = require("luasettings")
+      local util = require("util")
+      util.writeToFile(
+        [[return {
+  ["stats"] = {
+    ["games_played"] = "bad",
+    ["games_won"] = 7,
+    ["best_time"] = 0/0,
+    ["leaderboard"] = "corrupt",
+    ["max_leaderboard"] = 999,
+    ["save"] = "not_a_function",
+  },
+}
+]],
+        tmp_stats_path
+      )
+
+      local s = Stats:new()
+      s.stats_path = tmp_stats_path
+      s:load()
+      assert.are.equal(0, s.games_played)
+      assert.are.equal(7, s.games_won)
+      assert.are.equal(0, s.best_time)
+      assert.are.same({}, s.leaderboard)
+      assert.are.equal(10, s.max_leaderboard)
+      assert.is_function(s.save)
+
+      local raw = LuaSettings:open(tmp_stats_path)
+      raw:save("stats", "corrupt")
+      raw:flush()
+      local s2 = Stats:new()
+      s2.stats_path = tmp_stats_path
+      s2:load()
+      assert.are.equal(0, s2.games_played)
+      assert.are.same({}, s2.leaderboard)
+      assert.are.equal(10, s2.max_leaderboard)
+    end
+  )
 end)

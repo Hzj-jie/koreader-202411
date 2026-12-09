@@ -199,11 +199,22 @@ describe("DoubleSpinWidget", function()
       assert.are.equal(25, offset.y)
     end)
 
-    it("should handle onShow, onClose, and onTapClose", function()
-      local dirty_called = false
+    it("should update via scheduleRepaint and handle onTapClose", function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local bb = Blitbuffer.new(600, 800)
+      local set_dirty_calls = 0
       UIManager.setDirty = function()
-        dirty_called = true
+        set_dirty_calls = set_dirty_calls + 1
       end
+      local closed = false
+      UIManager.close = function()
+        closed = true
+      end
+      finally(function()
+        UIManager._window_stack = {}
+        UIManager._dirty = {}
+        bb:free()
+      end)
 
       local dspin = DoubleSpinWidget:new({
         title_text = "Lifecycle",
@@ -211,20 +222,37 @@ describe("DoubleSpinWidget", function()
         right_value = 2,
       })
 
-      assert.is_true(dspin:onShow())
-      assert.is_true(dirty_called)
+      assert.is_nil(DoubleSpinWidget.onShow)
+      assert.is_nil(DoubleSpinWidget.onClose)
 
-      dspin:onClose()
+      table.insert(UIManager._window_stack, { x = 0, y = 0, widget = dspin })
+      UIManager._dirty = {}
+      dspin:update(3, 4)
+      assert.are.equal(0, set_dirty_calls)
+      assert.is_true(UIManager._dirty[dspin])
+      UIManager._dirty = {}
+      UIManager._window_stack = {}
 
-      -- Tap inside vs outside
-      dspin.widget_frame.dimen =
-        Geom:new({ x = 100, y = 100, w = 200, h = 200 })
+      dspin:paintTo(bb, 0, 0)
+      local moved = dspin.movable:getMovedDimen()
+      assert.are.same(dspin[1]:getSize(), dspin:getSize())
+      assert.are.same(moved, dspin:dirtyRegion())
 
-      local inside_ev = { pos = Geom:new({ x = 150, y = 150, w = 1, h = 1 }) }
+      local inside_ev = {
+        pos = Geom:new({
+          x = moved.x + math.floor(moved.w / 2),
+          y = moved.y + math.floor(moved.h / 2),
+          w = 1,
+          h = 1,
+        }),
+      }
       assert.is_true(dspin:onTapClose(nil, inside_ev))
+      assert.is_false(closed)
 
-      local outside_ev = { pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }) }
+      local outside_ev = { pos = Geom:new({ x = 0, y = 0, w = 1, h = 1 }) }
+      assert.is_true(outside_ev.pos:notIntersectWith(moved))
       assert.is_true(dspin:onTapClose(nil, outside_ev))
+      assert.is_true(closed)
     end)
   end)
 end)

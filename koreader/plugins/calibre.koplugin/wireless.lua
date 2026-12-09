@@ -248,7 +248,10 @@ function CalibreWireless:connect()
   NetworkMgr:runWhenConnected(function()
     self.connect_message = false
     local address_type, host, port, ok, err
-    if G_reader_settings:hasNot("calibre_wireless_url") then
+    local calibre_url = G_reader_settings:readTable("calibre_wireless_url")
+    if
+      not (calibre_url and calibre_url["address"] and calibre_url["port"])
+    then
       host, port = self:find_calibre_server()
       if host and port then
         address_type = "discovered"
@@ -259,7 +262,6 @@ function CalibreWireless:connect()
         address_type = "unavailable"
       end
     else
-      local calibre_url = G_reader_settings:read("calibre_wireless_url")
       host, port = calibre_url["address"], calibre_url["port"]
       address_type = "specified"
     end
@@ -289,7 +291,7 @@ function CalibreWireless:connect()
         ),
       }))
     else
-      local inbox_dir = G_reader_settings:read("inbox_dir")
+      local inbox_dir = G_reader_settings:readStr("inbox_dir")
       if inbox_dir then
         CalibreMetadata:init(inbox_dir)
         self:initCalibreMQ(host, port)
@@ -406,7 +408,7 @@ function CalibreWireless:getInitInfo(arg)
   self.calibre.version = arg.calibre_version
   self.calibre.version_string = s
   local getPasswordHash = function()
-    local password = G_reader_settings:read("calibre_wireless_password")
+    local password = G_reader_settings:readStr("calibre_wireless_password")
     local challenge = arg.passwordChallenge
     if password and challenge then
       return sha.sha1(password .. challenge)
@@ -450,7 +452,7 @@ function CalibreWireless:setPassword()
   local password_dialog
   password_dialog = InputDialog:new({
     title = gettext("Set a password for calibre wireless server"),
-    input = G_reader_settings:read("calibre_wireless_password") or "",
+    input = G_reader_settings:readStr("calibre_wireless_password") or "",
     buttons = {
       {
         {
@@ -500,7 +502,7 @@ end
 function CalibreWireless:getFreeSpace(arg)
   logger.dbg("FREE_SPACE", arg)
   local free_space = {
-    free_space_on_device = getFreeSpace(G_reader_settings:read("inbox_dir")),
+    free_space_on_device = getFreeSpace(G_reader_settings:readStr("inbox_dir")),
   }
   self:sendJsonData("OK", free_space)
 end
@@ -563,7 +565,7 @@ end
 
 function CalibreWireless:sendBook(arg)
   logger.dbg("SEND_BOOK", arg)
-  local inbox_dir = G_reader_settings:read("inbox_dir")
+  local inbox_dir = G_reader_settings:readStr("inbox_dir")
   local filename = inbox_dir .. "/" .. arg.lpath
   local fits = getFreeSpace(inbox_dir) >= (arg.length + 128 * 1024)
   local to_write_bytes = arg.length
@@ -668,7 +670,7 @@ end
 function CalibreWireless:deleteBook(arg)
   logger.dbg("DELETE_BOOK", arg)
   self:sendJsonData("OK", {})
-  local inbox_dir = G_reader_settings:read("inbox_dir")
+  local inbox_dir = G_reader_settings:readStr("inbox_dir")
   if not inbox_dir then
     return
   end
@@ -720,7 +722,7 @@ end
 
 function CalibreWireless:sendToCalibre(arg)
   logger.dbg("GET_BOOK_FILE_SEGMENT", arg)
-  local inbox_dir = G_reader_settings:read("inbox_dir")
+  local inbox_dir = G_reader_settings:readStr("inbox_dir")
   local path = inbox_dir .. "/" .. arg.lpath
 
   local file_size = lfs.attributes(path, "size")

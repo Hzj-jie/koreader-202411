@@ -77,9 +77,14 @@ local Checkers = FrameContainer:extend({
 function Checkers:loadSettings()
   local path = DataStorage:getSettingsDir() .. "/checkers.lua"
   self.settings = LuaSettings:open(path)
+  LuaSettings.checkSchema(self.settings.data, {
+    human_black = true,
+    human_white = false,
+    ai_depth = 5,
+  })
   self.human[1] = self.settings:isTrueOr("human_black", true)
   self.human[2] = self.settings:isTrueOr("human_white", false)
-  self.ai_depth = self.settings:read("ai_depth") or 5
+  self.ai_depth = self.settings:readInt("ai_depth") or 5
 end
 
 function Checkers:saveSettings()

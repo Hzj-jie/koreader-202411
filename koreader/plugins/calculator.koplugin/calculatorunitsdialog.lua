@@ -219,16 +219,4 @@ function CalculatorUnitsDialog:init()
   })
 end
 
-function CalculatorUnitsDialog:onShow()
-  UIManager:setDirty(self, function()
-    return "ui", self.dialog_frame.dimen
-  end)
-end
-
-function CalculatorUnitsDialog:onClose()
-  UIManager:setDirty(nil, function()
-    return "ui", self.movable:getMovedDimen()
-  end)
-end
-
 return CalculatorUnitsDialog

@@ -10,6 +10,7 @@ local LeftContainer = WidgetContainer:extend({
 })
 
 function LeftContainer:paintTo(bb, x, y)
+  self:getSize()
   self:mergePosition(x, y)
   local contentSize = self[1]:getSize()
   --- @fixme
