@@ -204,6 +204,12 @@ function Conversation:renderHtml(pending)
           .. escapeParagraphs(T(gettext("Error: %1"), pending.error))
           .. "</p></div>"
       )
+      if type(pending.hint) == "string" and pending.hint ~= "" then
+        table.insert(
+          chunks,
+          '<p class="hint">' .. escapeParagraphs(pending.hint) .. "</p>"
+        )
+      end
     end
   end
 
