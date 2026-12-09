@@ -331,4 +331,61 @@ describe("MultiInputDialog widget", function()
       assert.are.same({ "First", "Second" }, dialog:getFields())
     end
   )
+
+  it(
+    "uses scheduleRepaint on reinit and moved dirtyRegion onSwitchFocus without setDirty closures",
+    function()
+      local Geom = require("ui/geometry")
+      local dialog = MultiInputDialog:new({
+        title = "Switch Focus Refresh",
+        fields = {
+          { text = "First" },
+          { text = "Second" },
+        },
+      })
+      local set_dirty_calls = {}
+      local orig_set_dirty = UIManager.setDirty
+      finally(function()
+        UIManager.setDirty = orig_set_dirty
+        UIManager:closeIfShown(dialog)
+        UIManager:clearRenderStack()
+      end)
+
+      UIManager:clearRenderStack()
+      dialog.movable:setMovedOffset(Geom:new({ x = 0, y = -80 }))
+      UIManager:show(dialog)
+      UIManager:forceRepaint()
+
+      local moved = dialog.movable:getMovedDimen()
+      assert.are_not.same(dialog.movable:getSize(), moved)
+
+      UIManager.setDirty = function(self_uim, widget, mode, region)
+        table.insert(
+          set_dirty_calls,
+          { widget = widget, mode = mode, region = region }
+        )
+        return orig_set_dirty(self_uim, widget, mode, region)
+      end
+
+      dialog:onSwitchFocus(dialog.input_fields[2])
+      local found_switch = false
+      for _, call in ipairs(set_dirty_calls) do
+        if call.widget == nil and call.mode == "ui" then
+          assert.are.same(moved, call.region)
+          found_switch = true
+        end
+      end
+      assert.is_true(found_switch)
+
+      set_dirty_calls = {}
+      dialog:onKeyboardHeightChanged()
+      local init_closure_calls = 0
+      for _, call in ipairs(set_dirty_calls) do
+        if call.widget == dialog and type(call.mode) == "function" then
+          init_closure_calls = init_closure_calls + 1
+        end
+      end
+      assert.are.equal(0, init_closure_calls)
+    end
+  )
 end)

@@ -182,9 +182,12 @@ describe("AnnotationSync Settings Persistence", function()
   end)
 
   it(
-    "sanitizes corrupted selected_settings, sync_server, and device_name on init",
+    "sanitizes corrupted plugin settings against default_settings schema on init",
     function()
       G_reader_settings:save(sync_instance.plugin_id, {
+        last_sync = 123,
+        use_filename = "true",
+        network_auto_sync = 1,
         selected_settings = "not-a-table",
         sync_server = 123,
         device_name = { "corrupted" },
@@ -192,9 +195,20 @@ describe("AnnotationSync Settings Persistence", function()
 
       sync_instance:init()
 
+      assert.are.equal("Never", sync_instance.settings.last_sync)
+      assert.is_false(sync_instance.settings.use_filename)
+      assert.is_false(sync_instance.settings.network_auto_sync)
       assert.are.same({}, sync_instance.settings.selected_settings)
       assert.is_nil(sync_instance.settings.sync_server)
-      assert.is_nil(sync_instance.settings.device_name)
+      assert.are.equal("", sync_instance.settings.device_name)
+      assert.are_not.equal(
+        sync_instance.default_settings.selected_settings,
+        sync_instance.settings.selected_settings
+      )
+
+      -- Reconciled settings equal default_settings so saveSettings() prunes the entry.
+      sync_instance:saveSettings()
+      assert.is_true(G_reader_settings:hasNot(sync_instance.plugin_id))
 
       local Device = require("device")
       assert.are.equal(

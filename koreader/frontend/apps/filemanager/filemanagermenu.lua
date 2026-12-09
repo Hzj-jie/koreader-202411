@@ -81,8 +81,8 @@ function FileManagerMenu:initGesListener()
     return
   end
 
-  local DTAP_ZONE_MENU = G_defaults:read("DTAP_ZONE_MENU")
-  local DTAP_ZONE_MENU_EXT = G_defaults:read("DTAP_ZONE_MENU_EXT")
+  local DTAP_ZONE_MENU = G_defaults:readTable("DTAP_ZONE_MENU")
+  local DTAP_ZONE_MENU_EXT = G_defaults:readTable("DTAP_ZONE_MENU_EXT")
   self:registerTouchZones({
     {
       id = "filemanager_tap",
@@ -144,7 +144,7 @@ function FileManagerMenu:initGesListener()
 end
 
 function FileManagerMenu:onOpenLastDoc()
-  local last_file = G_reader_settings:read("lastfile")
+  local last_file = G_reader_settings:readStr("lastfile")
   if not last_file or lfs.attributes(last_file, "mode") ~= "file" then
     local InfoMessage = require("ui/widget/infomessage")
     self:showWidget(InfoMessage:new({
@@ -207,8 +207,10 @@ function FileManagerMenu:setUpdateItemTable()
             text_func = function()
               return T(
                 gettext("Items per page: %1"),
-                G_reader_settings:read("items_per_page")
-                  or FileChooser.items_per_page_default
+                G_reader_settings:readInt(
+                  "items_per_page",
+                  FileChooser.items_per_page_default
+                )
               )
             end,
             help_text = gettext([[This sets the number of items per page in:
@@ -218,8 +220,10 @@ function FileManagerMenu:setUpdateItemTable()
 - Calibre and OPDS browsers/search results]]),
             callback = function(menu)
               local default_value = FileChooser.items_per_page_default
-              local current_value = G_reader_settings:read("items_per_page")
-                or default_value
+              local current_value = G_reader_settings:readInt(
+                "items_per_page",
+                default_value
+              )
               local widget = SpinWidget:new({
                 title_text = gettext("Items per page"),
                 value = current_value,
@@ -247,8 +251,10 @@ function FileManagerMenu:setUpdateItemTable()
             callback = function(menu)
               local current_value = FileChooser.font_size
               local default_value = FileChooser.getItemFontSize(
-                G_reader_settings:read("items_per_page")
-                  or FileChooser.items_per_page_default
+                G_reader_settings:readInt(
+                  "items_per_page",
+                  FileChooser.items_per_page_default
+                )
               )
               local widget = SpinWidget:new({
                 title_text = gettext("Item font size"),
@@ -390,7 +396,7 @@ function FileManagerMenu:setUpdateItemTable()
                   G_reader_settings:save("home_dir", path)
                   self.ui:updateTitleBarPath()
                 end,
-                G_reader_settings:read("home_dir"),
+                G_reader_settings:readStr("home_dir"),
                 require("util").backup_dir()
               )
             end,
@@ -433,8 +439,10 @@ To:
       {
         text_func = function()
           local default_value = KeyValuePage.getDefaultItemsPerPage()
-          local current_value = G_reader_settings:read("keyvalues_per_page")
-            or default_value
+          local current_value = G_reader_settings:readInt(
+            "keyvalues_per_page",
+            default_value
+          )
           return T(gettext("Info lists items per page: %1"), current_value)
         end,
         help_text = gettext([[This sets the number of items per page in:
@@ -445,8 +453,10 @@ To:
         keep_menu_open = true,
         callback = function(menu)
           local default_value = KeyValuePage.getDefaultItemsPerPage()
-          local current_value = G_reader_settings:read("keyvalues_per_page")
-            or default_value
+          local current_value = G_reader_settings:readInt(
+            "keyvalues_per_page",
+            default_value
+          )
           local widget = SpinWidget:new({
             value = current_value,
             value_min = 10,
@@ -563,13 +573,13 @@ Tap a book in the search results to open it.]]
   -- main menu tab
   self.menu_items.open_previous_document = {
     text_func = function()
-      if
-        not G_reader_settings:isTrue("open_last_menu_show_filename")
-        or G_reader_settings:hasNot("lastfile")
-      then
+      if not G_reader_settings:isTrue("open_last_menu_show_filename") then
         return gettext("Open last document")
       end
-      local last_file = G_reader_settings:read("lastfile")
+      local last_file = G_reader_settings:readStr("lastfile")
+      if not last_file then
+        return gettext("Open last document")
+      end
       local __, file_name = util.splitFilePathName(last_file)
       return T(gettext("Last: %1"), BD.filename(file_name))
     end,
@@ -580,7 +590,10 @@ Tap a book in the search results to open it.]]
       self:onOpenLastDoc()
     end,
     hold_callback = function()
-      local last_file = G_reader_settings:read("lastfile")
+      local last_file = G_reader_settings:readStr("lastfile")
+      if not last_file then
+        return
+      end
       self:showWidget(ConfirmBox:new({
         text = T(
           gettext("Would you like to open the last document: %1?"),
@@ -670,7 +683,7 @@ function FileManagerMenu:getStartWithMenuTable()
     table.insert(sub_item_table, {
       text = v[1],
       checked_func = function()
-        return v[2] == (G_reader_settings:read("start_with") or "filemanager")
+        return v[2] == G_reader_settings:readStr("start_with", "filemanager")
       end,
       callback = function()
         G_reader_settings:save("start_with", v[2], "filemanager")
@@ -680,7 +693,7 @@ function FileManagerMenu:getStartWithMenuTable()
   end
   return {
     text_func = function()
-      local start_with = G_reader_settings:read("start_with") or "filemanager"
+      local start_with = G_reader_settings:readStr("start_with", "filemanager")
       for i, v in ipairs(start_withs) do
         if v[2] == start_with then
           return T(gettext("Start with: %1"), v[1])
@@ -703,7 +716,7 @@ function FileManagerMenu:onShowMenu(tab_index)
   end
 
   if not tab_index then
-    tab_index = G_reader_settings:read("filemanagermenu_tab_index") or 1
+    tab_index = G_reader_settings:readInt("filemanagermenu_tab_index", 1)
   end
 
   local menu_container = CenterContainer:new({
@@ -755,8 +768,10 @@ function FileManagerMenu:_getTabIndexFromLocation(ges)
   if self.tab_item_table == nil then
     self:setUpdateItemTable()
   end
-  local last_tab_index = G_reader_settings:read("filemanagermenu_tab_index")
-    or 1
+  local last_tab_index = G_reader_settings:readInt(
+    "filemanagermenu_tab_index",
+    1
+  )
   if not ges then
     return last_tab_index
   -- if the start position is far right

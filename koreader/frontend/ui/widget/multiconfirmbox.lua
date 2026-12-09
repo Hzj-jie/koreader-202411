@@ -124,36 +124,25 @@ function MultiConfirmBox:init()
     zero_sep = true,
   })
 
-  self[1] = CenterContainer:new({
-    dimen = Screen:getSize(),
-    MovableContainer:new({
-      FrameContainer:new({
-        background = Blitbuffer.COLOR_WHITE,
-        radius = Size.radius.window,
-        padding = self.padding,
-        padding_bottom = 0, -- no padding below buttontable
-        VerticalGroup:new({
-          align = "left",
-          content,
-          -- Add same vertical space after than before content
-          VerticalSpan:new({ height = self.margin + self.padding }),
-          button_table,
-        }),
+  self.movable = MovableContainer:new({
+    FrameContainer:new({
+      background = Blitbuffer.COLOR_WHITE,
+      radius = Size.radius.window,
+      padding = self.padding,
+      padding_bottom = 0, -- no padding below buttontable
+      VerticalGroup:new({
+        align = "left",
+        content,
+        -- Add same vertical space after than before content
+        VerticalSpan:new({ height = self.margin + self.padding }),
+        button_table,
       }),
     }),
   })
-end
-
-function MultiConfirmBox:onShow()
-  UIManager:setDirty(self, function()
-    return "ui", self[1][1]:getMovedDimen() -- i.e., MovableContainer
-  end)
-end
-
-function MultiConfirmBox:onClose()
-  UIManager:setDirty(nil, function()
-    return "ui", self[1][1]:getMovedDimen()
-  end)
+  self[1] = CenterContainer:new({
+    dimen = Screen:getSize(),
+    self.movable,
+  })
 end
 
 function MultiConfirmBox:onExit()
@@ -162,7 +151,7 @@ function MultiConfirmBox:onExit()
 end
 
 function MultiConfirmBox:onTapClose(arg, ges)
-  if ges.pos:notIntersectWith(self[1][1]:getMovedDimen()) then
+  if ges.pos:notIntersectWith(self.movable:getMovedDimen()) then
     self:onExit()
     return true
   end

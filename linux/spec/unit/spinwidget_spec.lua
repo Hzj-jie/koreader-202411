@@ -249,30 +249,89 @@ describe("SpinWidget", function()
       assert.are.equal(30, offset.y)
     end)
 
-    it("should handle onShow, onClose, and onTapClose", function()
-      local dirty_called = false
+    it("should update via scheduleRepaint and handle onTapClose", function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local bb = Blitbuffer.new(600, 800)
+      local set_dirty_calls = 0
       UIManager.setDirty = function()
-        dirty_called = true
+        set_dirty_calls = set_dirty_calls + 1
       end
+      local closed = false
+      UIManager.close = function()
+        closed = true
+      end
+      finally(function()
+        UIManager._window_stack = {}
+        UIManager._dirty = {}
+        bb:free()
+      end)
 
       local spin = SpinWidget:new({
         title_text = "Lifecycle",
         value = 1,
       })
 
-      assert.is_true(spin:onShow())
-      assert.is_true(dirty_called)
+      assert.is_nil(SpinWidget.onShow)
+      assert.is_nil(SpinWidget.onClose)
 
-      spin:onClose()
+      table.insert(UIManager._window_stack, { x = 0, y = 0, widget = spin })
+      UIManager._dirty = {}
+      spin:update(2)
+      assert.are.equal(0, set_dirty_calls)
+      assert.is_true(UIManager._dirty[spin])
+      UIManager._dirty = {}
+      UIManager._window_stack = {}
 
-      -- Tap inside vs outside
-      spin.spin_frame.dimen = Geom:new({ x = 100, y = 100, w = 200, h = 200 })
+      -- Pre-paint tap closes instead of hitting (0, 0) default Geom.
+      spin:getSize()
+      spin:dirtyRegion()
+      assert.is_nil(spin.movable:getMovedDimen())
+      assert.is_true(
+        spin:onTapClose(nil, { pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }) })
+      )
+      assert.is_true(closed)
 
-      local inside_ev = { pos = Geom:new({ x = 150, y = 150, w = 1, h = 1 }) }
+      -- Tap inside vs outside after paint and move
+      closed = false
+      spin:paintTo(bb, 0, 0)
+      local unmoved = spin.movable:getSize():copy()
+      spin.movable:onMovableSwipe(nil, {
+        pos = Geom:new({
+          x = unmoved.x + 10,
+          y = unmoved.y + 10,
+          w = 1,
+          h = 1,
+        }),
+        direction = "north",
+        distance = 120,
+      })
+      spin:paintTo(bb, 0, 0)
+      local moved = spin.movable:getMovedDimen()
+      assert.are.same(spin[1]:getSize(), spin:getSize())
+      assert.are.same(moved, spin:dirtyRegion())
+
+      local inside_ev = {
+        pos = Geom:new({
+          x = moved.x + math.floor(moved.w / 2),
+          y = moved.y + 5,
+          w = 1,
+          h = 1,
+        }),
+      }
       assert.is_true(spin:onTapClose(nil, inside_ev))
+      assert.is_false(closed)
 
-      local outside_ev = { pos = Geom:new({ x = 10, y = 10, w = 1, h = 1 }) }
+      local outside_ev = {
+        pos = Geom:new({
+          x = unmoved.x + 10,
+          y = unmoved.y + unmoved.h - 5,
+          w = 1,
+          h = 1,
+        }),
+      }
+      assert.is_true(outside_ev.pos:notIntersectWith(moved))
       assert.is_true(spin:onTapClose(nil, outside_ev))
+      assert.is_true(closed)
     end)
   end)
 end)

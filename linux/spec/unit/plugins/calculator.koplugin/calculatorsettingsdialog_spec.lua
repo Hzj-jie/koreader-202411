@@ -177,18 +177,43 @@ describe("CalculatorSettingsDialog unit tests", function()
     end
   )
 
-  it("should trigger onShow and onClose UI dirty calls", function()
+  it("refreshes dialog bounds on show and close without setDirty handlers", function()
+    local Geom = require("ui/geometry")
+    local orig_schedule = UIManager.scheduleRefresh
+    local scheduled = {}
     local parent = createMockParent()
     local dialog = CalculatorSettingsDialog:new({ parent = parent })
-
     local set_dirty_spy = spy.on(UIManager, "setDirty")
-    dialog:onShow()
-    assert.spy(set_dirty_spy).was.called()
+    UIManager.scheduleRefresh = function(self_uim, mode, region, dither)
+      table.insert(scheduled, { mode = mode, region = region and region:copy() })
+      return orig_schedule(self_uim, mode, region, dither)
+    end
+    finally(function()
+      set_dirty_spy:revert()
+      UIManager.scheduleRefresh = orig_schedule
+      if UIManager:isWindowWidget(dialog) then
+        UIManager:close(dialog)
+      end
+      UIManager:clearRenderStack()
+    end)
 
-    dialog:onClose()
-    assert.spy(set_dirty_spy).was.called()
+    assert.is_nil(CalculatorSettingsDialog.onShow)
+    assert.is_nil(CalculatorSettingsDialog.onClose)
 
-    set_dirty_spy:revert()
+    UIManager:clearRenderStack()
+    dialog.movable:setMovedOffset(Geom:new({ x = 0, y = -80 }))
+    UIManager:show(dialog)
+    UIManager:forceRepaint()
+    assert.spy(set_dirty_spy).was_not_called()
+    assert.are.same("ui", scheduled[#scheduled].mode)
+    assert.are.same(dialog:dirtyRegion(), scheduled[#scheduled].region)
+
+    scheduled = {}
+    UIManager:close(dialog)
+    UIManager:_refreshScreen()
+    assert.spy(set_dirty_spy).was_not_called()
+    assert.are.same("ui", scheduled[#scheduled].mode)
+    assert.are.same(dialog:dirtyRegion(), scheduled[#scheduled].region)
   end)
 
   it("should choose folder path in choosePathFile", function()

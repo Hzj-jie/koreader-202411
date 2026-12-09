@@ -9,6 +9,56 @@ local util = require("util")
 
 local LuaSettings = {}
 
+local function isFiniteNumber(v)
+  return type(v) == "number"
+    and v == v
+    and v ~= math.huge
+    and v ~= -math.huge
+end
+
+local function toInt(v)
+  -- Restrict to signed 64-bit integer range identically on LuaJIT and Lua 5.5,
+  -- and normalize -0.0 and integer-valued floats to integer 0 / math.floor(v).
+  if
+    isFiniteNumber(v)
+    and v >= -9223372036854775808.0
+    and v < 9223372036854775808.0
+    and math.floor(v) == v
+  then
+    local iv = math.floor(v)
+    return iv == 0 and 0 or iv
+  end
+  return nil
+end
+
+local function toFloat(v)
+  if isFiniteNumber(v) then
+    return v
+  end
+  return nil
+end
+
+local function toStr(v)
+  if type(v) == "string" then
+    return v
+  end
+  return nil
+end
+
+local function toTable(v)
+  if type(v) == "table" then
+    return v
+  end
+  return nil
+end
+
+local TYPED_VALIDATORS = {
+  int = { expected = "integer", coerce = toInt },
+  float = { expected = "finite number", coerce = toFloat },
+  str = { expected = "string", coerce = toStr },
+  table = { expected = "table", coerce = toTable },
+}
+
 function LuaSettings:extend(o)
   o = o or {}
   setmetatable(o, self)
@@ -60,6 +110,66 @@ function LuaSettings:read(key)
   return r
 end
 
+--[[-- Validates a setting value against an expected kind (`"int"`, `"float"`, `"str"`, `"table"`).
+Asserts that any non-nil `default` satisfies the same constraint, logs a warning
+when a non-nil stored `value` fails validation, and returns `(result, is_valid)`.
+]]
+function LuaSettings.validateTyped(kind, key, value, default)
+  local spec = assert(TYPED_VALIDATORS[kind], "invalid typed setting kind")
+  local fallback
+  if default ~= nil then
+    fallback = spec.coerce(default)
+    assert(
+      fallback ~= nil,
+      "LuaSettings default for "
+        .. tostring(key)
+        .. " must be "
+        .. spec.expected
+    )
+  end
+  if value == nil then
+    return fallback, false
+  end
+  local parsed = spec.coerce(value)
+  if parsed ~= nil then
+    return parsed, true
+  end
+  logger.warn(
+    "LuaSettings: unexpected value for key",
+    key,
+    "(" .. type(value) .. "), expected",
+    spec.expected
+  )
+  return fallback, false
+end
+
+--[[-- Reads an integer setting, returning `default` (or nil) if missing or invalid.
+
+@param key The setting's key
+@param default Optional fallback integer value
+]]
+function LuaSettings:readInt(key, default)
+  return (LuaSettings.validateTyped("int", key, self.data[key], default))
+end
+
+--[[-- Reads a finite number setting, returning `default` (or nil) if missing or invalid.
+
+@param key The setting's key
+@param default Optional fallback finite number
+]]
+function LuaSettings:readFloat(key, default)
+  return (LuaSettings.validateTyped("float", key, self.data[key], default))
+end
+
+--[[-- Reads a string setting, returning `default` (or nil) if missing or invalid.
+
+@param key The setting's key
+@param default Optional fallback string
+]]
+function LuaSettings:readStr(key, default)
+  return (LuaSettings.validateTyped("str", key, self.data[key], default))
+end
+
 --[[-- Reads a setting or creates an empty table, returned table can be directly
 --     modified, and modifications would be preserved.
 
@@ -82,6 +192,15 @@ function LuaSettings:readTableRef(key, default)
     self.data[key] = v
   end
   return v
+end
+
+--[[-- Reads a table reference setting and validates it recursively against `sample`.
+
+@param key The setting's key
+@param sample Schema table describing expected keys, types, and default values
+]]
+function LuaSettings:readTableRefAndCheck(key, sample)
+  return LuaSettings.checkSchema(self:readTableRef(key), sample)
 end
 
 --[[-- Reads a setting but not creates an empty table, expects to call
@@ -276,6 +395,61 @@ function LuaSettings:fileAttribute()
     return lfs.attributes(self.file)
   end
   return nil
+end
+
+--[[-- Validates `dest` recursively against the key-value types of `sample`.
+
+Modifies `dest` in-place when `dest` is a table (preserving keys not in
+`sample`), or creates a new table when `dest` is missing or not a table, and
+returns `dest`. Missing or mismatched subtables are deep-copied so mutating
+`dest` never mutates `sample`.
+--]]
+function LuaSettings.checkSchema(dest, sample)
+  assert(
+    type(sample) == "table",
+    "LuaSettings.checkSchema sample must be a table"
+  )
+  if type(dest) ~= "table" then
+    if dest ~= nil then
+      logger.warn(
+        "LuaSettings.checkSchema: unexpected container type",
+        type(dest),
+        "expected table"
+      )
+    end
+    dest = {}
+  end
+  for k, sv in pairs(sample) do
+    local sv_type = type(sv)
+    if sv_type == "table" then
+      dest[k] = LuaSettings.checkSchema(dest[k], sv)
+    else
+      if sv_type == "number" then
+        assert(
+          isFiniteNumber(sv),
+          "LuaSettings.checkSchema sample number must be finite"
+        )
+      end
+      local dv = dest[k]
+      local dv_type = type(dv)
+      if
+        dv_type ~= sv_type
+        or (sv_type == "number" and not isFiniteNumber(dv))
+      then
+        if dv ~= nil then
+          logger.warn(
+            "LuaSettings.checkSchema: unexpected value type for key",
+            k,
+            dv_type,
+            "expected",
+            sv_type
+          )
+        end
+        dest[k] = sv
+      end
+    end
+  end
+  return dest
 end
 
 return LuaSettings

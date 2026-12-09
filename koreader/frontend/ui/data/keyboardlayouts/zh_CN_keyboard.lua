@@ -8,8 +8,10 @@ local py_keyboard = util.copyRequire("ui/data/keyboardlayouts/en_keyboard")
 local SETTING_NAME = "keyboard_chinese_pinyin_settings"
 
 local code_map = require("ui/data/keyboardlayouts/zh_pinyin_data")
-local settings =
-  G_reader_settings:readTableRef(SETTING_NAME, { show_candi = true })
+local settings = G_reader_settings:readTableRefAndCheck(
+  SETTING_NAME,
+  { show_candi = true }
+)
 local ime = IME:new({
   code_map = code_map,
   partial_separators = { " " },

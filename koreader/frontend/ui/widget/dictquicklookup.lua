@@ -374,11 +374,11 @@ function DictQuickLookup:init()
               G_reader_settings:isTrue("wikipedia_save_in_book_dir")
               and not self:isDocless()
             then
-              local last_file = G_reader_settings:read("lastfile")
+              local last_file = G_reader_settings:readStr("lastfile")
               dir = last_file and last_file:match("(.*)/")
             end
             dir = dir
-              or G_reader_settings:read("wikipedia_save_dir")
+              or G_reader_settings:readStr("wikipedia_save_dir")
               or DictQuickLookup.getWikiSaveEpubDefaultDir()
             if not util.pathExists(dir) then
               lfs.mkdir(dir)
@@ -917,9 +917,7 @@ function DictQuickLookup:update()
     self.movable.alpha = nil
   end
 
-  UIManager:setDirty(self, function()
-    return "partial", self.dict_frame.dimen
-  end)
+  self:setDirty("partial")
 end
 
 function DictQuickLookup:onClose()
@@ -956,14 +954,12 @@ function DictQuickLookup:onClose()
   end
 
   -- NOTE: Drop region to make it a full-screen flash
-  UIManager:setDirty(nil, function()
-    return "flashui", nil
-  end)
+  UIManager:setDirty(nil, "flashui")
 end
 
 function DictQuickLookup:onShow()
-  UIManager:setDirty(self, function()
-    return "flashui", self.dict_frame.dimen
+  self:setDirty(function()
+    return "flashui"
   end)
   return true
 end
@@ -1119,7 +1115,7 @@ function DictQuickLookup:onMenuKeyPress()
 end
 
 function DictQuickLookup:onTap(arg, ges_ev)
-  if ges_ev.pos:notIntersectWith(self.dict_frame.dimen) then
+  if ges_ev.pos:notIntersectWith(self.movable:getMovedDimen()) then
     self:onExit()
     return true
   end

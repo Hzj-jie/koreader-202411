@@ -924,6 +924,78 @@ describe("Wikipedia HTML with Images & Math", function()
     end
   )
 
+  it(
+    "asks via UI:confirm when wikipedia_epub_include_images is corrupted",
+    function()
+      local stub = require("luassert.stub")
+      local Trapper = require("ui/trapper")
+      local orig_req = http.request
+      local confirm_stub = stub(Trapper, "confirm", false)
+      local info_stub = stub(Trapper, "info", true)
+      finally(function()
+        confirm_stub:revert()
+        info_stub:revert()
+        http.request = orig_req
+        os.remove(temp_epub_img)
+        os.remove(temp_epub_img .. ".tmp")
+        G_reader_settings:delete("wikipedia_epub_include_images")
+        G_reader_settings:delete("wikipedia_epub_highres_images")
+      end)
+
+      os.remove(temp_epub_img)
+      os.remove(temp_epub_img .. ".tmp")
+      local parse_response = {
+        parse = {
+          title = "Image Page",
+          pageid = 12346,
+          revid = 67891,
+          displaytitle = "Image Page",
+          text = {
+            ["*"] = [[<div><p><img src="//upload.wikimedia.org/test.jpg" width="300" height="200" /></p></div>]],
+          },
+          sections = {},
+        },
+      }
+      local json_resp = require("json").encode(parse_response)
+      local query_resp = require("json").encode({ query = { pages = {} } })
+      local sample_img_data =
+        "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+      http.request = function(request)
+        if type(request) == "table" and request.url then
+          local body = sample_img_data
+          if request.url:find("action=parse") then
+            body = json_resp
+          elseif request.url:find("action=query") then
+            body = query_resp
+          end
+          if request.sink then
+            request.sink(body)
+          end
+          return 1,
+            200,
+            { ["content-length"] = tostring(#body) },
+            "HTTP/1.1 200 OK"
+        end
+        return 1, 200, {}, "HTTP/1.1 200 OK"
+      end
+
+      G_reader_settings:save("wikipedia_epub_include_images", "bad")
+      local res =
+        Wikipedia:createEpub(temp_epub_img, "Image_Page", "en", true)
+      assert.is_true(res)
+      assert.stub(confirm_stub).was_called(1)
+
+      confirm_stub:clear()
+      os.remove(temp_epub_img)
+      os.remove(temp_epub_img .. ".tmp")
+      G_reader_settings:save("wikipedia_epub_include_images", true)
+      G_reader_settings:save("wikipedia_epub_highres_images", "bad")
+      res = Wikipedia:createEpub(temp_epub_img, "Image_Page", "en", true)
+      assert.is_true(res)
+      assert.stub(confirm_stub).was_called(1)
+    end
+  )
+
   describe("Defect verifications", function()
     it(
       "should ensure prettifyText handles articles starting with headings",

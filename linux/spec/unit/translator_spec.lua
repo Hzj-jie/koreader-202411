@@ -252,4 +252,37 @@ describe("Translator module", function()
       UIManager.show = orig_show
     end
   )
+
+  it(
+    "falls back cleanly when language or trans_server settings are corrupted",
+    function()
+      local logger = require("logger")
+      local warn_stub = stub(logger, "warn")
+      local orig_lang = G_reader_settings:read("language")
+      finally(function()
+        warn_stub:revert()
+        G_reader_settings:delete("trans_server")
+        G_reader_settings:delete("translator_from_doc_lang")
+        G_reader_settings:delete("translator_from_auto_detect")
+        G_reader_settings:delete("translator_from_language")
+        G_reader_settings:delete("translator_to_language")
+        G_reader_settings:save("language", orig_lang)
+      end)
+
+      G_reader_settings:save("trans_server", 123)
+      G_reader_settings:save("translator_from_doc_lang", false)
+      G_reader_settings:save("translator_from_auto_detect", false)
+      G_reader_settings:save("translator_from_language", 456)
+      G_reader_settings:save("translator_to_language", { bad = true })
+      G_reader_settings:delete("language")
+
+      assert.are.equal(
+        "https://translate.googleapis.com/",
+        Translator:getTransServer()
+      )
+      assert.are.equal("auto", Translator:getSourceLanguage())
+      assert.are.equal("en", Translator:getTargetLanguage())
+      assert.stub(warn_stub).was_called(3)
+    end
+  )
 end)

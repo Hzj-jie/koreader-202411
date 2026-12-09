@@ -148,4 +148,133 @@ describe("LuaDefaults", function()
       end
     )
   end)
+
+  describe("typed read helpers", function()
+    it(
+      "enforces types across ro/rw layers and falls back to ro when rw is corrupted",
+      function()
+        local logger = require("logger")
+        local warn_stub = stub(logger, "warn")
+        finally(function()
+          warn_stub:revert()
+        end)
+
+        local defaults = LuaDefaults:open(TEST_FILE)
+        assert.are.equal(1, defaults:readInt("DHINTCOUNT", 99))
+        assert.are.equal(1, select("#", defaults:readInt("DHINTCOUNT", 99)))
+        assert.are.equal(
+          0.4,
+          defaults:readFloat("DGLOBAL_CACHE_FREE_PROPORTION", 0.9)
+        )
+        assert.are.equal(
+          1,
+          select("#", defaults:readFloat("DGLOBAL_CACHE_FREE_PROPORTION", 0.9))
+        )
+        assert.are.equal("page", defaults:readStr("DCREREADER_VIEW_MODE", "scroll"))
+        assert.are.equal(
+          1,
+          select("#", defaults:readStr("DCREREADER_VIEW_MODE", "scroll"))
+        )
+        assert.stub(warn_stub).was_not_called()
+
+        -- Valid rw customization overrides ro.
+        defaults:save("DHINTCOUNT", 5)
+        defaults:save("DGLOBAL_CACHE_FREE_PROPORTION", 1)
+        defaults:save("DCREREADER_VIEW_MODE", "scroll")
+        defaults.rw.CUSTOM_INT = 7
+        assert.are.equal(5, defaults:readInt("DHINTCOUNT", 99))
+        assert.are.equal(1, select("#", defaults:readInt("DHINTCOUNT", 99)))
+        assert.are.equal(1, defaults:readFloat("DGLOBAL_CACHE_FREE_PROPORTION", 0.9))
+        assert.are.equal(
+          1,
+          select("#", defaults:readFloat("DGLOBAL_CACHE_FREE_PROPORTION", 0.9))
+        )
+        assert.are.equal("scroll", defaults:readStr("DCREREADER_VIEW_MODE", "page"))
+        assert.are.equal(
+          1,
+          select("#", defaults:readStr("DCREREADER_VIEW_MODE", "page"))
+        )
+        assert.are.equal(7, defaults:readInt("CUSTOM_INT", 99))
+        assert.stub(warn_stub).was_not_called()
+
+        -- Missing key in both rw and ro silently returns default without mutating rw.
+        assert.are.equal(11, defaults:readInt("DUNKNOWN_KEY", 11))
+        assert.are.equal(1, select("#", defaults:readInt("DUNKNOWN_KEY", 11)))
+        assert.is_nil(defaults:readStr("DUNKNOWN_KEY"))
+        assert.are.equal(1, select("#", defaults:readStr("DUNKNOWN_KEY")))
+        assert.is_false(defaults:hasBeenCustomized("DUNKNOWN_KEY"))
+        assert.stub(warn_stub).was_not_called()
+
+        -- Invalid default still asserts.
+        assert.has.errors(function()
+          defaults:readInt("DHINTCOUNT", 1.5)
+        end)
+
+        -- Corrupted rw value logs a warning and falls back to valid ro default.
+        defaults.rw.DHINTCOUNT = "bad"
+        defaults.rw.DGLOBAL_CACHE_FREE_PROPORTION = 0 / 0
+        defaults.rw.DCREREADER_VIEW_MODE = 123
+        defaults.rw.CUSTOM_INT = 1.5
+        assert.are.equal(1, defaults:readInt("DHINTCOUNT", 99))
+        assert.are.equal(1, select("#", defaults:readInt("DHINTCOUNT", 99)))
+        assert.are.equal(
+          0.4,
+          defaults:readFloat("DGLOBAL_CACHE_FREE_PROPORTION", 0.9)
+        )
+        assert.are.equal(
+          1,
+          select("#", defaults:readFloat("DGLOBAL_CACHE_FREE_PROPORTION", 0.9))
+        )
+        assert.are.equal("page", defaults:readStr("DCREREADER_VIEW_MODE", "fallback"))
+        assert.are.equal(
+          1,
+          select("#", defaults:readStr("DCREREADER_VIEW_MODE", "fallback"))
+        )
+        assert.are.equal(99, defaults:readInt("CUSTOM_INT", 99))
+        assert.stub(warn_stub).was_called(7)
+        assert.are.equal("bad", defaults.rw.DHINTCOUNT)
+
+        warn_stub:clear()
+        defaults.rw.DHINTCOUNT = false
+        assert.are.equal(1, defaults:readInt("DHINTCOUNT", 99))
+        assert.stub(warn_stub).was_called(1)
+
+        -- readTable validates table values across rw, ro, and optional defaults.
+        local function readSingle(...)
+          assert.are.equal(1, select("#", ...))
+          return ...
+        end
+        warn_stub:clear()
+        defaults.rw.DTAP_ZONE_MENU = nil
+        assert.are.same(
+          { x = 0, y = 0, w = 1, h = 1 / 8 },
+          readSingle(defaults:readTable("DTAP_ZONE_MENU"))
+        )
+        assert.are.same(
+          { a = 1 },
+          readSingle(defaults:readTable("DUNKNOWN_TBL", { a = 1 }))
+        )
+        assert.is_nil(readSingle(defaults:readTable("DUNKNOWN_TBL")))
+        assert.is_false(defaults:hasBeenCustomized("DUNKNOWN_TBL"))
+        assert.has.errors(function()
+          defaults:readTable("DTAP_ZONE_MENU", 123)
+        end)
+
+        defaults:save("DTAP_ZONE_MENU", { x = 0, y = 0, w = 0.5, h = 0.5 })
+        assert.are.same(
+          { x = 0, y = 0, w = 0.5, h = 0.5 },
+          readSingle(defaults:readTable("DTAP_ZONE_MENU"))
+        )
+        assert.stub(warn_stub).was_not_called()
+
+        defaults.rw.DTAP_ZONE_MENU = "bad"
+        assert.are.same(
+          { x = 0, y = 0, w = 1, h = 1 / 8 },
+          readSingle(defaults:readTable("DTAP_ZONE_MENU"))
+        )
+        assert.stub(warn_stub).was_called(1)
+        assert.are.equal("bad", defaults.rw.DTAP_ZONE_MENU)
+      end
+    )
+  end)
 end)

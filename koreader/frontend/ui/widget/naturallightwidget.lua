@@ -173,8 +173,6 @@ function NaturalLightWidget:update()
   self[1] = WidgetContainer:new({
     align = "top",
     dimen = Geom:new({
-      x = 0,
-      y = 0,
       w = self.screen_width,
       h = self.screen_height,
     }),
