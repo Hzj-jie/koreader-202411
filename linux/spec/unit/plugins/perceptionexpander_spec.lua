@@ -45,14 +45,9 @@ describe("PerceptionExpander plugin module", function()
           registered_view = true
         end,
       },
-      doc_settings = {
-        read = function(self_s, key)
-          if key == "partial_md5_checksum" then
-            return "12345"
-          end
-          return nil
-        end,
-      },
+      doc_settings = LuaSettings:extend({
+        data = { partial_md5_checksum = "12345" },
+      }),
     }
 
     local inst = PerceptionExpander:new({ ui = mock_ui })
@@ -81,7 +76,11 @@ describe("PerceptionExpander plugin module", function()
 
     -- Test paintTo
     local bb = Blitbuffer.new(600, 800)
-    inst:paintTo(bb, 0, 0)
+    assert.is_true(inst:unpainted())
+    inst:paintTo(bb, 10, 20)
+    assert.is_false(inst:unpainted())
+    assert.are.equal(10, rawget(inst.dimen, "x"))
+    assert.are.equal(20, rawget(inst.dimen, "y"))
 
     -- Test resetLayout
     inst:resetLayout()
@@ -205,6 +204,56 @@ describe("PerceptionExpander plugin module", function()
       -- Calling resetLayout / createUI again in landscape should not shrink margin again
       inst:resetLayout()
       assert.are.equal(initial_landscape_margin, inst.margin)
+    end
+  )
+
+  it(
+    "validates and repairs corrupted perception_expander settings via LuaSettings.checkSchema",
+    function()
+      local util = require("util")
+      util.writeToFile(
+        [[return {
+  ["is_enabled"] = true,
+  ["line_thick"] = "bad",
+  ["margin"] = 0/0,
+  ["line_color_intensity"] = "bad",
+  ["shift_each_pages"] = "bad",
+  ["page_counter"] = "bad",
+  ["extra_key"] = "keep",
+}
+]],
+        settings_path
+      )
+
+      local inst = PerceptionExpander:new({
+        ui = {
+          menu = { registerToMainMenu = function() end },
+          view = { registerViewModule = function() end },
+        },
+      })
+      inst:init()
+
+      assert.is_true(inst.is_enabled)
+      assert.are.equal(2, inst.line_thickness)
+      assert.are.equal(0.1, inst.margin)
+      assert.are.equal(0.3, inst.line_color_intensity)
+      assert.are.equal(100, inst.shift_each_pages)
+      assert.are.equal(0, inst.page_counter)
+      assert.are.equal("keep", inst.settings:read("extra_key"))
+
+      local bad_bool = LuaSettings:open(settings_path)
+      bad_bool:save("is_enabled", "bad")
+      bad_bool:flush()
+
+      local inst2 = PerceptionExpander:new({
+        ui = {
+          menu = { registerToMainMenu = function() end },
+          view = { registerViewModule = function() end },
+        },
+      })
+      inst2:init()
+      assert.is_false(inst2.is_enabled)
+      assert.is_false(inst2.settings:read("is_enabled"))
     end
   )
 end)

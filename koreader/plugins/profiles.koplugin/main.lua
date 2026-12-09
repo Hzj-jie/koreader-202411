@@ -41,12 +41,16 @@ function Profiles:loadProfiles()
   self.data = self.profiles.data
   -- ensure profile name
   for k, v in pairs(self.data) do
-    if not v.settings then
-      self.data[k].settings = {}
-    end
-    if not self.data[k].settings.name then
-      self.data[k].settings.name = k
+    if type(k) ~= "string" or type(v) ~= "table" then
+      self.data[k] = nil
       self.updated = true
+    else
+      if type(v.settings) ~= "table" or type(v.settings.name) ~= "string" then
+        self.updated = true
+      end
+      LuaSettings.checkSchema(v, {
+        settings = { name = k },
+      })
     end
   end
   self:onFlushSettings()

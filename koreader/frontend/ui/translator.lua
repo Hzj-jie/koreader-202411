@@ -208,7 +208,7 @@ local Translator = {
 }
 
 function Translator:getTransServer()
-  return G_reader_settings:read("trans_server") or self.trans_servers[1]
+  return G_reader_settings:readStr("trans_server") or self.trans_servers[1]
 end
 
 function Translator:getLanguageName(lang, default_string)
@@ -233,7 +233,9 @@ function Translator:genSettingsMenu()
         end,
         checked_func = function()
           return lang_key
-            == (G_reader_settings:read(setting_name) or default_checked_item)
+            == (
+              G_reader_settings:readStr(setting_name) or default_checked_item
+            )
         end,
         callback = function()
           G_reader_settings:save(setting_name, lang_key)
@@ -294,7 +296,7 @@ This is useful:
       },
       {
         text_func = function()
-          local lang = G_reader_settings:read("translator_from_language")
+          local lang = G_reader_settings:readStr("translator_from_language")
           return T(
             gettext("Translate from: %1"),
             self:getLanguageName(lang, "")
@@ -363,17 +365,17 @@ function Translator:getSourceLanguage()
     -- No document or metadata lang tag not supported:
     -- fallback to other settings
   end
-  if
-    G_reader_settings:isFalse("translator_from_auto_detect")
-    and G_reader_settings:has("translator_from_language")
-  then
-    return G_reader_settings:read("translator_from_language")
+  if G_reader_settings:isFalse("translator_from_auto_detect") then
+    local lang = G_reader_settings:readStr("translator_from_language")
+    if lang then
+      return lang
+    end
   end
   return AUTODETECT_LANGUAGE -- "auto"
 end
 
 function Translator:getTargetLanguage()
-  local lang = G_reader_settings:read("translator_to_language")
+  local lang = G_reader_settings:readStr("translator_to_language")
     or Language:getCurrentLanguage()
   -- convert "zh-CN" and "zh-TW" to "zh"
   lang = lang:match("(.*)-") or lang

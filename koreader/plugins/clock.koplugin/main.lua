@@ -79,7 +79,7 @@ Clock.onShow = function(self)
 end
 Clock.onSuspend = function(self)
   if
-    G_reader_settings:read("clock_on_suspend") and not self._was_suspending
+    G_reader_settings:isTrue("clock_on_suspend") and not self._was_suspending
   then
     self._visible = true
     UIManager:show(self)

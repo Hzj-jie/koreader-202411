@@ -96,7 +96,10 @@ function CheckButton:initCheckButton(checked)
     padding = 0,
     self._horizontalgroup,
   })
-  self.dimen = self._frame:getSize()
+  self:mergeSize(self._frame:getSize())
+  if not self:unpainted() then
+    self._frame:mergePosition(self.dimen.x, self.dimen.y)
+  end
   self[1] = self._frame
 
   self.ges_events = {
@@ -188,11 +191,13 @@ function CheckButton:onHoldReleaseCheckButton()
   return false
 end
 
-function CheckButton:toggleCheck()
+function CheckButton:toggleCheck(skip_dirty)
   self:initCheckButton(not self.checked)
-  self:setDirty(function()
-    return "ui", self.dimen
-  end)
+  if not skip_dirty then
+    self:setDirty(function()
+      return "ui", self.dimen
+    end)
+  end
 end
 
 function CheckButton:enable()

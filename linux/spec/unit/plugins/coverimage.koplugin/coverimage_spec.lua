@@ -41,26 +41,12 @@ describe("CoverImage plugin tests", function()
   local function createMockUI(opts)
     opts = opts or {}
     local doc_settings_data = opts.doc_settings_data or {}
-    local doc_settings = {
-      read = function(self, key)
-        if key == "partial_md5_checksum" then
-          return opts.md5
-        end
-        return doc_settings_data[key]
-      end,
-      nilOrFalse = function(self, key)
-        return not doc_settings_data[key]
-      end,
-      isTrue = function(self, key)
-        return doc_settings_data[key] == true
-      end,
-      makeTrue = function(self, key)
-        doc_settings_data[key] = true
-      end,
-      makeFalse = function(self, key)
-        doc_settings_data[key] = false
-      end,
-    }
+    if opts.md5 ~= nil then
+      doc_settings_data.partial_md5_checksum = opts.md5
+    end
+    local doc_settings = require("luasettings"):extend({
+      data = doc_settings_data,
+    })
     return {
       document = opts.document or { file = test_dir .. "/test_book.epub" },
       doc_settings = doc_settings,

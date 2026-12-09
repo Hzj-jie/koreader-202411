@@ -84,12 +84,23 @@ describe("CalculatorUnitsDialog widget", function()
     )
 
     it(
-      "should trigger onShow and onClose handlers updating UIManager dirty state",
+      "refreshes dialog bounds on show and close without setDirty handlers",
       function()
-        local old_set_dirty = UIManager.setDirty
-        finally(function()
-          UIManager.setDirty = old_set_dirty
-        end)
+        local orig_set_dirty = UIManager.setDirty
+        local orig_schedule = UIManager.scheduleRefresh
+        local set_dirty_calls = 0
+        local scheduled = {}
+        UIManager.setDirty = function(self_uim, ...)
+          set_dirty_calls = set_dirty_calls + 1
+          return orig_set_dirty(self_uim, ...)
+        end
+        UIManager.scheduleRefresh = function(self_uim, mode, region, dither)
+          table.insert(scheduled, {
+            mode = mode,
+            region = region and region:copy(),
+          })
+          return orig_schedule(self_uim, mode, region, dither)
+        end
 
         local dialog = CalculatorUnitsDialog:new({
           units = {
@@ -97,22 +108,32 @@ describe("CalculatorUnitsDialog widget", function()
             { "km", 1000 },
           },
         })
-        dialog.dialog_frame.dimen = Geom:new({ x = 0, y = 0, w = 200, h = 300 })
-        dialog[1][1].dimen = Geom:new({ x = 0, y = 0, w = 200, h = 300 })
+        finally(function()
+          UIManager.setDirty = orig_set_dirty
+          UIManager.scheduleRefresh = orig_schedule
+          if UIManager:isWindowWidget(dialog) then
+            UIManager:close(dialog)
+          end
+          UIManager:clearRenderStack()
+        end)
 
-        local set_dirty_calls = 0
-        UIManager.setDirty = function(_self, _target, func)
-          set_dirty_calls = set_dirty_calls + 1
-          local mode, dimen = func()
-          assert.are.equal("ui", mode)
-          assert.is_table(dimen)
-        end
+        assert.is_nil(CalculatorUnitsDialog.onShow)
+        assert.is_nil(CalculatorUnitsDialog.onClose)
 
-        dialog:onShow()
-        assert.are.equal(1, set_dirty_calls)
+        UIManager:clearRenderStack()
+        dialog.movable:setMovedOffset(Geom:new({ x = 0, y = -60 }))
+        UIManager:show(dialog)
+        UIManager:forceRepaint()
+        assert.are.equal(0, set_dirty_calls)
+        assert.are.same("ui", scheduled[#scheduled].mode)
+        assert.are.same(dialog:dirtyRegion(), scheduled[#scheduled].region)
 
-        dialog:onClose()
-        assert.are.equal(2, set_dirty_calls)
+        scheduled = {}
+        UIManager:close(dialog)
+        UIManager:_refreshScreen()
+        assert.are.equal(0, set_dirty_calls)
+        assert.are.same("ui", scheduled[#scheduled].mode)
+        assert.are.same(dialog:dirtyRegion(), scheduled[#scheduled].region)
       end
     )
   end)

@@ -19,16 +19,10 @@ describe("Nonogram plugin main module", function()
       },
       path = "plugins/nonogram.koplugin",
     })
-    plugin.settings = {
+    plugin.settings = require("luasettings"):extend({
       data = {},
-      read = function(self, key)
-        return self.data[key]
-      end,
-      save = function(self, key, val)
-        self.data[key] = val
-      end,
       flush = function() end,
-    }
+    })
     return plugin
   end
 

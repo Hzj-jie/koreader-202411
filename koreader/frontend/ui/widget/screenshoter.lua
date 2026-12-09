@@ -11,7 +11,7 @@ local Screenshoter = {
 }
 
 function Screenshoter:getScreenshotDir()
-  local screenshot_dir = G_reader_settings:read("screenshot_dir")
+  local screenshot_dir = G_reader_settings:readStr("screenshot_dir")
   return screenshot_dir and screenshot_dir:gsub("/$", "") or self.default_dir
 end
 
@@ -99,7 +99,7 @@ end
 
 function Screenshoter:chooseFolder()
   local title_header = gettext("Current screenshot folder:")
-  local current_path = G_reader_settings:read("screenshot_dir")
+  local current_path = G_reader_settings:readStr("screenshot_dir")
   local default_path = self.default_dir
   local caller_callback = function(path)
     G_reader_settings:save("screenshot_dir", path)
