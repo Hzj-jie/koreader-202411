@@ -832,6 +832,49 @@ describe("filemanagerutil", function()
         assert.are.equal("/def/path", callback_called)
       end
     )
+
+    it(
+      "should show Clear button when default_path is nil and pass nil when clicked",
+      function()
+        local gettext = require("gettext")
+        local UIManager = require("ui/uimanager")
+        UIManager.show:clear()
+        UIManager.close:clear()
+
+        local callback_called = false
+        local callback_arg = "unset"
+        local caller_callback = function(path)
+          callback_called = true
+          callback_arg = path
+        end
+
+        -- Disabled when current_path is nil
+        filemanagerutil.showChooseDialog("Select", caller_callback, nil, nil)
+        local empty_dialog = UIManager.getLastShownWidget()
+        assert.are.equal(2, #empty_dialog.buttons)
+        assert.are.equal(gettext("Clear"), empty_dialog.buttons[2][1].text)
+        assert.is_false(empty_dialog.buttons[2][1].enabled)
+
+        -- Enabled when current_path is set; clicking Clear closes dialog and calls callback(nil)
+        UIManager.close:clear()
+        filemanagerutil.showChooseDialog(
+          "Select",
+          caller_callback,
+          "/cur/path",
+          nil
+        )
+        local populated_dialog = UIManager.getLastShownWidget()
+        assert.are.equal(2, #populated_dialog.buttons)
+        assert.are.equal(gettext("Clear"), populated_dialog.buttons[2][1].text)
+        assert.is_true(populated_dialog.buttons[2][1].enabled)
+
+        populated_dialog.buttons[2][1].callback()
+        assert.spy(UIManager.close).was.called(1)
+        assert.are.equal(populated_dialog, UIManager.getLastClosedWidget())
+        assert.is_true(callback_called)
+        assert.is_nil(callback_arg)
+      end
+    )
   end)
 end)
 
