@@ -598,7 +598,6 @@ describe("Readerview module", function()
       assert.are.equal(1, lines_nb)
       assert.are.equal(4, words_nb)
     end)
-
     it("supports fractional kopt_page_gap_height settings", function()
       local LuaSettings = require("luasettings")
       local orig_gap = G_reader_settings:read("kopt_page_gap_height")
