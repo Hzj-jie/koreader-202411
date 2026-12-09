@@ -900,7 +900,7 @@ describe("network_manager module", function()
     )
 
     it(
-      "checks isConnected in-process before dispatching fork and preserves _isOnline dr or rh",
+      "checks isConnected in-process before dispatching fork and requires both _hasDefaultRoute and _canResolveHostnames in _isOnline",
       function()
         local background_jobs = require("background_jobs")
         local util = require("util")
@@ -967,19 +967,35 @@ describe("network_manager module", function()
         fork_job.callback({ result = true, start_time = disconnect_time + 1 })
         assert.is_true(mgr.was_online)
 
-        -- _isOnline keeps evaluating both _hasDefaultRoute and _canResolveHostnames (issue #573).
+        local dr_result, rh_result = true, true
         local dr_calls, rh_calls = 0, 0
         mgr._hasDefaultRoute = function()
           dr_calls = dr_calls + 1
-          return true
+          return dr_result
         end
         mgr._canResolveHostnames = function()
           rh_calls = rh_calls + 1
-          return false
+          return rh_result
         end
+
+        -- (true, true) -> true, both called once.
         assert.is_true(mgr:_isOnline())
-        assert.are.equal(1, dr_calls)
-        assert.are.equal(1, rh_calls)
+        assert.are.same({ 1, 1 }, { dr_calls, rh_calls })
+
+        -- (true, false) -> false, both called once.
+        rh_result = false
+        assert.is_false(mgr:_isOnline())
+        assert.are.same({ 2, 2 }, { dr_calls, rh_calls })
+
+        -- (false, true) -> false, short-circuits before _canResolveHostnames.
+        dr_result, rh_result = false, true
+        assert.is_false(mgr:_isOnline())
+        assert.are.same({ 3, 2 }, { dr_calls, rh_calls })
+
+        -- (false, false) -> false, short-circuits before _canResolveHostnames.
+        rh_result = false
+        assert.is_false(mgr:_isOnline())
+        assert.are.same({ 4, 2 }, { dr_calls, rh_calls })
       end
     )
 
@@ -1036,6 +1052,7 @@ describe("network_manager module", function()
 
         local is_online_calls = 0
         local online_value = true
+        local orig_isOnline = mgr._isOnline
         mgr._isOnline = function()
           is_online_calls = is_online_calls + 1
           return online_value
@@ -1109,6 +1126,21 @@ describe("network_manager module", function()
           { handler = "onIgnoreTxPackets", arg = 2 },
           { handler = "setOnlineState", arg = false },
         }, events)
+
+        -- Real _isOnline on (dr=true, rh=false) marks offline and emits IgnoreTxPackets(2).
+        events = {}
+        mgr._isOnline = orig_isOnline
+        mgr._hasDefaultRoute = util.yes
+        toip_result = nil
+        mgr.was_online = true
+        mgr:queryOnlineState()
+        assert.is_false(mgr.was_online)
+        assert.are.same({
+          { handler = "onIgnoreTxPackets", arg = 2 },
+          { handler = "setOnlineState", arg = false },
+          { handler = "onNetworkOffline" },
+          { handler = "onNetworkStateChanged" },
+        }, events)
       end
     )
 
@@ -1180,7 +1212,7 @@ describe("network_manager module", function()
         }, events)
 
         mgr.isConnected = util.yes
-        mgr._hasDefaultRoute = util.no
+        mgr._hasDefaultRoute = util.yes
         mgr._canResolveHostnames = util.yes
 
         -- Two consecutive ticks must dedup via BackgroundJobs.insertKeyed despite inline action closure.
@@ -1193,6 +1225,8 @@ describe("network_manager module", function()
 
         -- Fork child returns plain boolean and emits no UI events.
         assert.is_true(fork_job.action())
+        mgr._hasDefaultRoute = util.no
+        assert.is_false(fork_job.action())
         assert.are.same({}, events)
 
         -- Stale parent callback emits IgnoreTxPackets(2) before _setOnlineState skips state flip.
