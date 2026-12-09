@@ -55,7 +55,7 @@ function ReaderProgress:init()
   -- We're full-screen, and the widget is built in a funky way, ensure dimen actually matches the full-screen,
   -- instead of only the content's effective area...
   self.dimen =
-    Geom:new({ x = 0, y = 0, w = self.screen_width, h = self.screen_height })
+    Geom:new({ w = self.screen_width, h = self.screen_height })
 
   if Device:hasKeys() then
     -- don't get locked in on non touch devices

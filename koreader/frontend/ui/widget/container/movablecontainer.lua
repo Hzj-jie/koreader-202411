@@ -120,6 +120,13 @@ function MovableContainer:getMovedOffset()
   })
 end
 
+function MovableContainer:getMovedDimen()
+  if self:unpainted() then
+    return nil
+  end
+  return self:dirtyRegion()
+end
+
 function MovableContainer:setMovedOffset(offset_point)
   if offset_point and offset_point.x and offset_point.y then
     self._moved_offset_x = offset_point.x
@@ -209,6 +216,7 @@ function MovableContainer:paintTo(bb, x, y)
     return
   end
 
+  self:getSize()
   self:mergePosition(x, y)
 
   -- If there is a widget passed as anchor, we need to set our initial position
@@ -260,8 +268,6 @@ function MovableContainer:paintTo(bb, x, y)
     -- No alpha, just paint
     self[1]:paintTo(bb, x, y)
   end
-  -- Set dirty_dimen so that WidgetContainer would use it.
-  self:dirtyRegion()
 end
 
 function MovableContainer:onClose()
@@ -272,12 +278,14 @@ function MovableContainer:onClose()
 end
 
 function MovableContainer:dirtyRegion()
-  self.dirty_dimen =
-    self:getSize():copy():offsetBy(self._moved_offset_x, self._moved_offset_y)
-  return self.dirty_dimen
+  return self:getSize():copy():offsetBy(self._moved_offset_x, self._moved_offset_y)
 end
 
 function MovableContainer:_moveBy(dx, dy, restrict_to_screen)
+  assert(
+    not self:unpainted(),
+    "MovableContainer cannot be moved before paintTo"
+  )
   logger.dbg("MovableContainer:_moveBy:", dx, dy)
   -- No matter what, first refresh the original display area.
   self:scheduleRefresh()
@@ -286,21 +294,18 @@ function MovableContainer:_moveBy(dx, dy, restrict_to_screen)
     self._moved_offset_y = self._moved_offset_y + Math.round(dy)
     if restrict_to_screen then
       local screen_w, screen_h = Screen:getWidth(), Screen:getHeight()
-      if self:getSize().x + self._moved_offset_x < 0 then
-        self._moved_offset_x = -self:getSize().x
+      local size = self:getSize()
+      if size.x + self._moved_offset_x < 0 then
+        self._moved_offset_x = -size.x
       end
-      if self:getSize().y + self._moved_offset_y < 0 then
-        self._moved_offset_y = -self:getSize().y
+      if size.y + self._moved_offset_y < 0 then
+        self._moved_offset_y = -size.y
       end
-      if
-        self:getSize().x + self._moved_offset_x + self:getSize().w > screen_w
-      then
-        self._moved_offset_x = screen_w - self:getSize().x - self:getSize().w
+      if size.x + self._moved_offset_x + size.w > screen_w then
+        self._moved_offset_x = screen_w - size.x - size.w
       end
-      if
-        self:getSize().y + self._moved_offset_y + self:getSize().h > screen_h
-      then
-        self._moved_offset_y = screen_h - self:getSize().y - self:getSize().h
+      if size.y + self._moved_offset_y + size.h > screen_h then
+        self._moved_offset_y = screen_h - size.y - size.h
       end
     end
     -- Ensure the offsets are integers, to avoid refresh area glitches
@@ -337,22 +342,15 @@ function MovableContainer:_moveBy(dx, dy, restrict_to_screen)
   -- know which widgets were covered. To make it safe, repaint everything.
   -- TODO: self:scheduleRepaint() should be sufficient.
   UIManager:scheduleRepaintAll()
-  -- MovableContainer:paintTo triggers the refresh of the updated region, do
-  -- not need to scheduleRefresh here anymore. This is necessary since a
-  -- MovableContainer may not be _moveBy before paintTo.
-end
-
-function MovableContainer:getMovedDimen()
-  return self.dimen
-    and self.dimen:copy():offsetBy(self._moved_offset_x, self._moved_offset_y)
 end
 
 function MovableContainer:onMovableSwipe(_, ges)
   logger.dbg("MovableContainer:onMovableSwipe", ges)
-  if not self.dimen then -- not yet painted
+  local moved = self:getMovedDimen()
+  if not moved then -- not yet painted
     return false
   end
-  if not ges.pos:intersectWith(self:getMovedDimen()) then
+  if not ges.pos:intersectWith(moved) then
     -- with swipe, ges.pos is swipe's start position, which should
     -- be on us to consider it
     return false
@@ -387,10 +385,11 @@ function MovableContainer:onMovableTouch(_, ges)
   -- First "pan" event may already be outsise us, we need to
   -- remember any "touch" event on us prior to "pan"
   logger.dbg("MovableContainer:onMovableTouch", ges)
-  if not self.dimen then -- not yet painted
+  local moved = self:getMovedDimen()
+  if not moved then -- not yet painted
     return false
   end
-  if ges.pos:intersectWith(self:getMovedDimen()) then
+  if ges.pos:intersectWith(moved) then
     self._touch_pre_pan_was_inside = true
     self._move_relative_x = ges.pos.x
     self._move_relative_y = ges.pos.y
@@ -402,10 +401,11 @@ end
 
 function MovableContainer:onMovableHold(_, ges)
   logger.dbg("MovableContainer:onMovableHold", ges)
-  if not self.dimen then -- not yet painted
+  local moved = self:getMovedDimen()
+  if not moved then -- not yet painted
     return false
   end
-  if ges.pos:intersectWith(self:getMovedDimen()) then
+  if ges.pos:intersectWith(moved) then
     self._moving = true -- start of pan
     self._move_relative_x = ges.pos.x
     self._move_relative_y = ges.pos.y
@@ -416,12 +416,13 @@ end
 
 function MovableContainer:onMovableHoldPan(_, ges)
   logger.dbg("MovableContainer:onMovableHoldPan", ges)
-  if not self.dimen then -- not yet painted
+  local moved = self:getMovedDimen()
+  if not moved then -- not yet painted
     return false
   end
   -- we may sometimes not see the "hold" event
   if
-    ges.pos:intersectWith(self:getMovedDimen())
+    ges.pos:intersectWith(moved)
     or self._moving
     or self._touch_pre_pan_was_inside
   then
@@ -434,7 +435,7 @@ end
 
 function MovableContainer:onMovableHoldRelease(_, ges)
   logger.dbg("MovableContainer:onMovableHoldRelease", ges)
-  if not self.dimen then -- not yet painted
+  if self:unpainted() then -- not yet painted
     return false
   end
   if self._moving or self._touch_pre_pan_was_inside then
@@ -463,11 +464,12 @@ end
 
 function MovableContainer:onMovablePan(_, ges)
   logger.dbg("MovableContainer:onMovablePan", ges)
-  if not self.dimen then -- not yet painted
+  local moved = self:getMovedDimen()
+  if not moved then -- not yet painted
     return false
   end
   if
-    ges.pos:intersectWith(self:getMovedDimen())
+    ges.pos:intersectWith(moved)
     or self._moving
     or self._touch_pre_pan_was_inside
   then
@@ -482,7 +484,7 @@ end
 
 function MovableContainer:onMovablePanRelease(_, ges)
   logger.dbg("MovableContainer:onMovablePanRelease", ges)
-  if not self.dimen then -- not yet painted
+  if self:unpainted() then -- not yet painted
     return false
   end
   if self._moving then

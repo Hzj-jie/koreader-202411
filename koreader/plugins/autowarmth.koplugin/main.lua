@@ -62,12 +62,12 @@ function AutoWarmth:init()
   self.ui.menu:registerToMainMenu(self)
 
   self.easy_mode = G_reader_settings:nilOrTrue("autowarmth_easy_mode")
-  self.activate = G_reader_settings:read("autowarmth_activate") or 0
-  self.location = G_reader_settings:read("autowarmth_location") or "Geysir"
-  self.latitude = G_reader_settings:read("autowarmth_latitude") or 64.31 --great Geysir in Iceland
-  self.longitude = G_reader_settings:read("autowarmth_longitude") or -20.30
-  self.altitude = G_reader_settings:read("autowarmth_altitude") or 200
-  self.timezone = G_reader_settings:read("autowarmth_timezone") or 0
+  self.activate = G_reader_settings:readInt("autowarmth_activate") or 0
+  self.location = G_reader_settings:readStr("autowarmth_location") or "Geysir"
+  self.latitude = G_reader_settings:readFloat("autowarmth_latitude") or 64.31 --great Geysir in Iceland
+  self.longitude = G_reader_settings:readFloat("autowarmth_longitude") or -20.30
+  self.altitude = G_reader_settings:readInt("autowarmth_altitude") or 200
+  self.timezone = G_reader_settings:readFloat("autowarmth_timezone") or 0
   local default_scheduler_times = {
     0.0,
     5.5,
@@ -85,14 +85,14 @@ function AutoWarmth:init()
     "autowarmth_scheduler_times",
     { unpack(default_scheduler_times) }
   )
-  self.warmth = G_reader_settings:readTableRef(
+  self.warmth = G_reader_settings:readTableRefAndCheck(
     "autowarmth_warmth",
     { 90, 90, 80, 60, 20, 20, 20, 60, 80, 90, 90 }
   )
 
   self.fl_off_during_day =
-    G_reader_settings:read("autowarmth_fl_off_during_day")
-  self.fl_off_during_day_offset_s = G_reader_settings:read(
+    G_reader_settings:isTrue("autowarmth_fl_off_during_day")
+  self.fl_off_during_day_offset_s = G_reader_settings:readInt(
     "autowarmth_fl_off_during_day_offset_s"
   ) or 0
   if self.easy_mode then
@@ -749,7 +749,7 @@ function AutoWarmth:getSubMenuItems()
         if self.easy_mode then
           self.fl_off_during_day_offset_s = 0 -- don't store that value
         else
-          self.fl_off_during_day_offset_s = G_reader_settings:read(
+          self.fl_off_during_day_offset_s = G_reader_settings:readInt(
             "autowarmth_fl_off_during_day_offset_s"
           ) or 0
         end
@@ -833,7 +833,7 @@ function AutoWarmth:getFlOffDuringDayMenu()
   • on before sunset.]]),
           ok_always_enabled = true,
           -- read the saved setting, as this gets overwritten by toggling easy_mode
-          value = (G_reader_settings:read(
+          value = (G_reader_settings:readInt(
             "autowarmth_fl_off_during_day_offset_s"
           ) or 0) * (1 / 60),
           value_min = -15,

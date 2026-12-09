@@ -172,4 +172,53 @@ describe("Widget lifecycle and auto-cleanup", function()
       assert.is_nil(child._shown_widgets)
     end)
   end)
+
+  describe("unpainted", function()
+    it("treats missing dimen or missing raw x/y as unpainted", function()
+      local Geom = require("ui/geometry")
+      local WidgetContainer = require("ui/widget/container/widgetcontainer")
+
+      assert.is_true(Widget:new():unpainted())
+
+      local with_size_only = Widget:new({
+        dimen = Geom:new({ w = 50, h = 30 }),
+      })
+      assert.are.equal(0, with_size_only.dimen.x)
+      assert.are.equal(0, with_size_only.dimen.y)
+      assert.is_true(with_size_only:unpainted())
+
+      local x_only = Widget:new({
+        dimen = Geom:new({ x = 10, w = 50, h = 30 }),
+      })
+      assert.is_true(x_only:unpainted())
+
+      local y_only = Widget:new({
+        dimen = Geom:new({ y = 20, w = 50, h = 30 }),
+      })
+      assert.is_true(y_only:unpainted())
+
+      with_size_only:mergePosition(0, 0)
+      assert.is_false(with_size_only:unpainted())
+
+      local empty_container = WidgetContainer:new()
+      assert.is_true(empty_container:unpainted())
+      assert.is_nil(empty_container.dimen)
+
+      local child = Widget:new({
+        dimen = Geom:new({ w = 40, h = 20 }),
+      })
+      local non_empty_container = WidgetContainer:new({ child })
+      assert.is_true(non_empty_container:unpainted())
+      assert.is_nil(non_empty_container.dimen)
+
+      local widget_with_unused_field = Widget:new({
+        dimen = Geom:new({ x = 1, y = 2, w = 50, h = 60 }),
+        dirty_dimen = Geom:new({ x = 9, y = 9, w = 5, h = 5 }),
+      })
+      assert.are.same(
+        Geom:new({ x = 1, y = 2, w = 50, h = 60 }),
+        widget_with_unused_field:dirtyRegion()
+      )
+    end)
+  end)
 end)

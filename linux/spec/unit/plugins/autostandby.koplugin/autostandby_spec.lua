@@ -221,4 +221,39 @@ describe("AutoStandby plugin tests", function()
       .stub(UIManager.scheduleIn)
       .was_called_with(UIManager, 3, class.allow, class)
   end)
+
+  it(
+    "validates autostandby settings via LuaSettings.checkSchema and flushes only when initialized or repaired",
+    function()
+      local flush_spy = spy.on(AutoStandby.settings, "flush")
+      finally(function()
+        flush_spy:revert()
+      end)
+
+      -- Clean existing settings should not trigger flush on repeated init().
+      AutoStandby:init()
+      assert.spy(flush_spy).was_not_called()
+
+      -- Corrupted scalar / NaN values with filter present are repaired and flushed.
+      AutoStandby.settings.data = {
+        forbidden = "bad",
+        filter = 2,
+        min = 1,
+        mul = 0 / 0,
+        max = "bad",
+        win = 9,
+        bat = 60,
+        extra_key = "keep",
+      }
+      flush_spy:clear()
+      AutoStandby:init()
+      assert.is_false(AutoStandby.settings.data.forbidden)
+      assert.are.equal(2, AutoStandby.settings.data.filter)
+      assert.are.equal(1.5, AutoStandby.settings.data.mul)
+      assert.are.equal(30, AutoStandby.settings.data.max)
+      assert.are.equal(9, AutoStandby.settings.data.win)
+      assert.are.equal("keep", AutoStandby.settings.data.extra_key)
+      assert.spy(flush_spy).was_called(1)
+    end
+  )
 end)

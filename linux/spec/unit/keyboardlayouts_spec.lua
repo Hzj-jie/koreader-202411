@@ -114,4 +114,36 @@ describe("Keyboard Layouts data modules", function()
       end
     end
   )
+
+  it(
+    "validates and repairs zh_CN_keyboard pinyin settings via LuaSettings.checkSchema",
+    function()
+      local key = "keyboard_chinese_pinyin_settings"
+      local mod_name = "ui/data/keyboardlayouts/zh_CN_keyboard"
+      local gs = _G.G_reader_settings
+      local orig_settings = gs:readTable(key)
+      local orig_mod = package.loaded[mod_name]
+      finally(function()
+        package.loaded[mod_name] = orig_mod
+        if orig_settings ~= nil then
+          gs:save(key, orig_settings)
+        else
+          gs:delete(key)
+        end
+      end)
+
+      gs:save(key, "corrupt")
+      package.loaded[mod_name] = nil
+      require(mod_name)
+      assert.are.same({ show_candi = true }, gs:readTable(key))
+
+      gs:save(key, { show_candi = "bad", extra = "keep" })
+      package.loaded[mod_name] = nil
+      require(mod_name)
+      assert.are.same(
+        { show_candi = true, extra = "keep" },
+        gs:readTable(key)
+      )
+    end
+  )
 end)

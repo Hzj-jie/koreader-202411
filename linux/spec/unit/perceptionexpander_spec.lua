@@ -5,20 +5,10 @@ describe("PerceptionExpander widget tests", function()
   local mock_ui
 
   local function createMockSettings(initial_data)
-    local data = initial_data or {}
-    return {
-      data = data,
-      read = function(self, key)
-        return self.data[key]
-      end,
-      save = function(self, key, val)
-        self.data[key] = val
-      end,
-      isTrue = function(self, key)
-        return self.data[key] == true
-      end,
+    return require("luasettings"):extend({
+      data = initial_data or {},
       flush = function() end,
-    }
+    })
   end
 
   setup(function()

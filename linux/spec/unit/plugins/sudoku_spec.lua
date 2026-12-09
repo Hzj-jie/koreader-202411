@@ -18,16 +18,10 @@ describe("Sudoku plugin", function()
         },
       },
     })
-    sudoku.settings = {
+    sudoku.settings = require("luasettings"):extend({
       data = {},
-      read = function(self, key)
-        return self.data[key]
-      end,
-      save = function(self, key, val)
-        self.data[key] = val
-      end,
       flush = function() end,
-    }
+    })
     return sudoku
   end
 
@@ -324,6 +318,17 @@ describe("Sudoku plugin", function()
       UIManager.show = orig_show
     end
   )
+
+  it("handles corrupted state without crashing", function()
+    local sudoku = createMockSudoku()
+    sudoku.settings:save("state", 123)
+    local board
+    assert.has_no.errors(function()
+      board = sudoku:getBoard()
+    end)
+    assert.is_table(board)
+    assert.is_table(board.puzzle)
+  end)
 
   it("returns disabled table when Device:isTouchDevice() is false", function()
     local Device = require("device")

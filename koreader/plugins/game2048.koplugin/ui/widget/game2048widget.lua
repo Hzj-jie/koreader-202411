@@ -103,17 +103,8 @@ function Game2048Widget:init()
 end
 
 function Game2048Widget:paintTo(bb, x, y)
-  if not self.dimen then
-    self.dimen = Geom:new({
-      x = x,
-      y = y,
-      w = self.width,
-      h = self.width, -- Widget is always square
-    })
-  else
-    self.dimen.x = x
-    self.dimen.y = y
-  end
+  self:getSize()
+  self:mergePosition(x, y)
   bb:paintRoundedRect(x, y, self.width, self.width, FRAME_COLOR, FRAME_RADIUS)
   if self._is_active then
     bb:paintBorder(
