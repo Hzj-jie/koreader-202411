@@ -129,6 +129,7 @@ function InputContainer:registerTouchZones(zones)
       gs_range = GestureRange:new({
         ges = zone.ges,
         rate = zone.rate,
+        scale = zone.scale,
         range = Geom:new({ x = 0, y = 0, w = screen_width, h = screen_height })
           :resize(zone.screen_zone),
       }),
