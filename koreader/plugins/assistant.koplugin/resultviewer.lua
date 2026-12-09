@@ -14,6 +14,7 @@ local Request = require("plugins/assistant.koplugin/request")
 local ScrollHtmlWidget = require("ui/widget/scrollhtmlwidget")
 local Settings = require("plugins/assistant.koplugin/settings")
 local Size = require("ui/size")
+local T = require("ffi/util").template
 local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
@@ -55,6 +56,10 @@ blockquote {
 .error {
   font-weight: bold;
 }
+.hint {
+  font-style: italic;
+  margin: 0.2em 0 0.5em 0;
+}
 ]]
 
 local ResultViewer = InputContainer:extend({
@@ -83,6 +88,7 @@ function ResultViewer:init()
   self.in_flight = false
   self._queued_token = nil
   self.request = nil
+  self.ask_draft = nil
 
   local screen_w = Screen:getWidth()
   local screen_h = Screen:getHeight()
@@ -274,7 +280,7 @@ function ResultViewer:openAskDialog()
   local dialog
   dialog = InputDialog:new({
     title = gettext("Ask"),
-    input = "",
+    input = self.ask_draft or "",
     allow_newline = true,
     text_height = math.floor(Screen:getHeight() * 0.2),
     buttons = {
@@ -290,13 +296,15 @@ function ResultViewer:openAskDialog()
           text = gettext("Send"),
           is_enter_default = true,
           callback = function()
-            local prompt = util.trim(dialog:getInputText())
+            local raw_input = dialog:getInputText()
+            local prompt = util.trim(raw_input)
             if prompt == "" then
               Notification:notify(gettext("Please enter a question."))
               return
             end
             UIManager:close(dialog)
-            self:send(prompt)
+            self.ask_draft = raw_input
+            self:send(prompt, nil, true)
           end,
         },
       },
@@ -308,6 +316,20 @@ end
 function ResultViewer:runRequest(prompt, display_label, on_reply)
   assert(not self.closed, "cannot send on a closed ResultViewer")
   assert(not self.in_flight, "request already in flight")
+
+  local function render_error(err_msg, target_page)
+    self:updateContent(
+      self.conversation:renderHtml({
+        label = display_label or prompt,
+        error = err_msg,
+        hint = T(
+          gettext("You can tap %1 again to resend the request."),
+          display_label or gettext("Ask…")
+        ),
+      }),
+      target_page
+    )
+  end
 
   local token = {}
   self._queued_token = token
@@ -322,13 +344,7 @@ function ResultViewer:runRequest(prompt, display_label, on_reply)
 
     local req_provider, key_err = Settings.resolveProvider(self.provider)
     if not req_provider then
-      self:updateContent(
-        self.conversation:renderHtml({
-          label = display_label or prompt,
-          error = key_err,
-        }),
-        math.huge
-      )
+      render_error(key_err, math.huge)
       return
     end
 
@@ -356,13 +372,7 @@ function ResultViewer:runRequest(prompt, display_label, on_reply)
       if reply then
         on_reply(reply, thinking_page)
       else
-        self:updateContent(
-          self.conversation:renderHtml({
-            label = display_label or prompt,
-            error = err,
-          }),
-          thinking_page
-        )
+        render_error(err, thinking_page)
         self:updateButtons()
       end
     end)
@@ -379,8 +389,11 @@ function ResultViewer:runRequest(prompt, display_label, on_reply)
   end
 end
 
-function ResultViewer:send(prompt, display_label)
+function ResultViewer:send(prompt, display_label, from_ask)
   self:runRequest(prompt, display_label, function(reply, thinking_page)
+    if from_ask then
+      self.ask_draft = nil
+    end
     self.conversation:addExchange(prompt, reply, display_label)
     self:updateContent(self.conversation:renderHtml(), thinking_page)
     self:updateButtons()
