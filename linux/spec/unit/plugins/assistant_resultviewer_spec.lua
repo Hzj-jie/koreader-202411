@@ -284,6 +284,26 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
             true
           )
         )
+        assert.is_truthy(
+          viewer.scroll_html.html_body:find(
+            T(
+              gettext("You can tap %1 again to resend the request."),
+              gettext("Summarize")
+            ),
+            1,
+            true
+          )
+        )
+        assert.is_nil(
+          viewer.scroll_html.html_body:find(
+            T(
+              gettext("You can tap %1 again to resend the request."),
+              gettext("Ask…")
+            ),
+            1,
+            true
+          )
+        )
 
         -- Close button closes cleanly without double-close warnings.
         close_btn.callback()
@@ -862,6 +882,26 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
             true
           )
         )
+        assert.is_truthy(
+          viewer.scroll_html.html_body:find(
+            T(
+              gettext("You can tap %1 again to resend the request."),
+              gettext("Save conversation as note")
+            ),
+            1,
+            true
+          )
+        )
+        assert.is_nil(
+          viewer.scroll_html.html_body:find(
+            T(
+              gettext("You can tap %1 again to resend the request."),
+              gettext("Ask…")
+            ),
+            1,
+            true
+          )
+        )
 
         -- Retry summarize succeeds: saves highlight + note, closes viewer, exits highlight, notifies.
         mod_events = {}
@@ -1397,6 +1437,220 @@ describe("assistant.koplugin ResultViewer and highlight integration", function()
       assert.is_nil(no_prov_popup.button_table:getButtonById("assistant"))
       no_prov_popup:onExit(true)
       readerui.highlight:clear()
+    end
+  )
+
+  it(
+    "preserves Ask input draft and shows Ask retry hint across request errors, clears on success, and keeps quick prompts/annotate isolated",
+    function()
+      local orig_run = NetworkMgr.runWhenOnline
+      local orig_send = Request.send
+      local sent_reqs = {}
+      local finish_cb
+      local online_mode = true
+      local queued_cb
+      local viewer
+
+      finally(function()
+        if viewer and not viewer.closed then
+          UIManager:close(viewer)
+        end
+        NetworkMgr.runWhenOnline = orig_run
+        Request.send = orig_send
+      end)
+
+      NetworkMgr.runWhenOnline = function(_, cb)
+        if online_mode then
+          cb()
+          return true
+        end
+        queued_cb = cb
+        return false
+      end
+      Request.send = function(req, cb)
+        table.insert(sent_reqs, req)
+        finish_cb = cb
+        return { cancel = function() end }
+      end
+
+      assert.is_true(Settings.writeKeyFile("OpenAI", "sk-1"))
+      local conv = Conversation:new({
+        mode = "highlight",
+        system_prompt = "Brief.",
+        title = "Dune",
+        highlighted_text = "Fear is the mind-killer.",
+      })
+      viewer = ResultViewer:new({
+        provider = {
+          name = "OpenAI",
+          protocol = "openai",
+          base_url = "https://api.openai.com/v1",
+          model = "gpt-5-mini",
+        },
+        conversation = conv,
+        quick_prompts = {
+          { text = gettext("Explain"), prompt = "Explain the passage." },
+          { text = gettext("Summarize"), prompt = "Summarize it." },
+        },
+        annotate_prompt = "Summarize for note.",
+        on_annotate = function() end,
+      })
+      UIManager:show(viewer)
+
+      -- 1. Quick prompt failure renders its own resend hint and leaves Ask inputbox empty.
+      finish_cb(500, json.encode({ error = { message = "Upstream error" } }))
+      assert.is_truthy(
+        viewer.scroll_html.html_body:find(
+          T(
+            gettext("You can tap %1 again to resend the request."),
+            gettext("Explain")
+          ),
+          1,
+          true
+        )
+      )
+      local ask_btn = viewer.button_table:getButtonById("ask")
+      ask_btn.callback()
+      local d1 = top_titled_widget()
+      assert.are.equal("", d1:getInputText())
+
+      -- Cancelled fresh Ask leaves inputbox empty.
+      d1:setInputText("Cancelled draft")
+      find_button(d1, gettext("Cancel")).callback()
+      ask_btn.callback()
+      local d2 = top_titled_widget()
+      assert.are.equal("", d2:getInputText())
+
+      -- 2. Ask error keeps raw inputbox text and displays Ask resend hint in ResultViewer.
+      local raw_draft = "  Needs retry\nline 2  "
+      d2:setInputText(raw_draft)
+      find_button(d2, gettext("Send")).callback()
+      assert.are.equal(2, #sent_reqs)
+      finish_cb(429, json.encode({ error = { message = "Rate limited" } }))
+      assert.is_truthy(
+        viewer.scroll_html.html_body:find(
+          T(gettext("Error: %1"), "[429] Rate limited"),
+          1,
+          true
+        )
+      )
+      assert.is_truthy(
+        viewer.scroll_html.html_body:find(
+          T(
+            gettext("You can tap %1 again to resend the request."),
+            gettext("Ask…")
+          ),
+          1,
+          true
+        )
+      )
+      assert.is_truthy(viewer.scroll_html.html_body:find('class="hint"', 1, true))
+      assert.are.equal(0, #conv.turns)
+
+      -- Reopening Ask… retains exact raw text; editing and cancelling preserves previous failed draft.
+      ask_btn.callback()
+      local d3 = top_titled_widget()
+      assert.are.equal(raw_draft, d3:getInputText())
+      d3:setInputText("Temporary edit")
+      find_button(d3, gettext("Cancel")).callback()
+      ask_btn.callback()
+      local d4 = top_titled_widget()
+      assert.are.equal(raw_draft, d4:getInputText())
+      find_button(d4, gettext("Cancel")).callback()
+
+      -- 3. Quick prompts (success & error) and summarizeAndAnnotate error render their button's resend hint without touching Ask draft.
+      viewer.button_table:getButtonById("quick_1").callback()
+      finish_cb(
+        200,
+        json.encode({ choices = { { message = { content = "Initial answer." } } } })
+      )
+      assert.are.equal(2, #conv.turns)
+      viewer.button_table:getButtonById("quick_2").callback()
+      finish_cb(502, json.encode({ error = { message = "Bad gateway" } }))
+      assert.is_truthy(
+        viewer.scroll_html.html_body:find(
+          T(
+            gettext("You can tap %1 again to resend the request."),
+            gettext("Summarize")
+          ),
+          1,
+          true
+        )
+      )
+      viewer.button_table:getButtonById("annotate").callback()
+      finish_cb(503, json.encode({ error = { message = "Unavailable" } }))
+      assert.is_truthy(
+        viewer.scroll_html.html_body:find(
+          T(
+            gettext("You can tap %1 again to resend the request."),
+            gettext("Save conversation as note")
+          ),
+          1,
+          true
+        )
+      )
+
+      -- Ask still holds raw_draft; edit to "Second try" and test offline -> missing key error path on Ask and quick prompt.
+      ask_btn.callback()
+      local d5 = top_titled_widget()
+      assert.are.equal(raw_draft, d5:getInputText())
+      d5:setInputText("Second try")
+      online_mode = false
+      queued_cb = nil
+      find_button(d5, gettext("Send")).callback()
+      assert.is_not_nil(queued_cb)
+      os.remove((Settings.getKeyFilePath("OpenAI")))
+      queued_cb()
+      assert.is_truthy(
+        viewer.scroll_html.html_body:find(
+          T(
+            gettext("You can tap %1 again to resend the request."),
+            gettext("Ask…")
+          ),
+          1,
+          true
+        )
+      )
+      online_mode = true
+      viewer.button_table:getButtonById("quick_2").callback()
+      assert.is_truthy(
+        viewer.scroll_html.html_body:find(
+          T(
+            gettext("You can tap %1 again to resend the request."),
+            gettext("Summarize")
+          ),
+          1,
+          true
+        )
+      )
+      online_mode = false
+
+      -- Reopening Ask shows updated "Second try"; offline Cancel before firing still keeps it; resend on 200 clears draft.
+      assert.is_true(Settings.writeKeyFile("OpenAI", "sk-1"))
+      ask_btn.callback()
+      local d6 = top_titled_widget()
+      assert.are.equal("Second try", d6:getInputText())
+      find_button(d6, gettext("Send")).callback()
+      ask_btn.callback()
+      local d7 = top_titled_widget()
+      assert.are.equal("Second try", d7:getInputText())
+      find_button(d7, gettext("Cancel")).callback()
+
+      online_mode = true
+      ask_btn.callback()
+      local d8 = top_titled_widget()
+      assert.are.equal("Second try", d8:getInputText())
+      find_button(d8, gettext("Send")).callback()
+      finish_cb(
+        200,
+        json.encode({ choices = { { message = { content = "Follow-up answer." } } } })
+      )
+      assert.are.equal(4, #conv.turns)
+
+      ask_btn.callback()
+      local d9 = top_titled_widget()
+      assert.are.equal("", d9:getInputText())
+      find_button(d9, gettext("Cancel")).callback()
     end
   )
 end)
