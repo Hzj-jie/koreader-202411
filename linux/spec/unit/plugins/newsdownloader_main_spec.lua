@@ -556,23 +556,6 @@ describe("NewsDownloader main plugin module", function()
     end
   )
 
-  it("returns disabled table when Device:hasNetwork() is false", function()
-    local Device = require("device")
-    local orig_has_network = Device.hasNetwork
-    local orig_loaded = package.loaded["plugins/newsdownloader.koplugin/main"]
-    finally(function()
-      Device.hasNetwork = orig_has_network
-      package.loaded["plugins/newsdownloader.koplugin/main"] = orig_loaded
-    end)
-
-    Device.hasNetwork = function()
-      return false
-    end
-    package.loaded["plugins/newsdownloader.koplugin/main"] = nil
-    local mod = require("plugins/newsdownloader.koplugin/main")
-    assert.are.same({ disabled = true }, mod)
-  end)
-
   it(
     "should delegate news sync to non-blocking background fork job with preflight validation and deduplication (issue #157)",
     function()
@@ -1002,6 +985,23 @@ describe("NewsDownloader main plugin module", function()
     end
     assert.is_true(found_count > 0)
     assert.are.equal(1, call_count)
+  end)
+
+  it("returns disabled table when Device:hasNetwork() is false", function()
+    local Device = require("device")
+    local orig_has_network = Device.hasNetwork
+    local orig_loaded = package.loaded["plugins/newsdownloader.koplugin/main"]
+    finally(function()
+      Device.hasNetwork = orig_has_network
+      package.loaded["plugins/newsdownloader.koplugin/main"] = orig_loaded
+    end)
+
+    Device.hasNetwork = function()
+      return false
+    end
+    package.loaded["plugins/newsdownloader.koplugin/main"] = nil
+    local mod = require("plugins/newsdownloader.koplugin/main")
+    assert.are.same({ disabled = true }, mod)
   end)
 
   it(
