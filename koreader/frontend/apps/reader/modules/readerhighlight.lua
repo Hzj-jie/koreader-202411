@@ -2270,9 +2270,7 @@ function ReaderHighlight:onHoldRelease()
   end
 
   local long_final_hold = self.long_hold_reached
-  if self.hold_pos then
-    self._holdpan_throttle:flush()
-  end
+  self._holdpan_throttle:flush()
   self._holdpan_throttle:reset()
   self:_resetHoldTimer(true) -- clear state
 

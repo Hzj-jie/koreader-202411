@@ -202,7 +202,7 @@ describe("HorizontalScrollBar module", function()
       UIManager:_checkTasks()
       assert.are.same({ 0.1, 0.4, 0.8 }, ratios)
 
-      -- onClose cancels pending trailing timer
+      -- onClose and free both cancel pending trailing timer
       assert.is_true(
         sb:onPanScroll(nil, { pos = Geom:new({ x = 100, y = 10 }) })
       )
@@ -214,6 +214,25 @@ describe("HorizontalScrollBar module", function()
       now_s = 103.0
       UIManager:_checkTasks()
       assert.are.same({ 0.1, 0.4, 0.8, 0.25 }, ratios)
+
+      assert.is_true(
+        sb:onPanScroll(nil, { pos = Geom:new({ x = 100, y = 10 }) })
+      )
+      now_s = 103.1
+      assert.is_true(
+        sb:onPanScroll(nil, { pos = Geom:new({ x = 170, y = 10 }) })
+      )
+      sb:free()
+      now_s = 104.0
+      UIManager:_checkTasks()
+      assert.are.same({ 0.1, 0.4, 0.8, 0.25, 0.25 }, ratios)
+
+      -- Without scroll_callback, pan does not claim the event
+      local no_cb_sb = HorizontalScrollBar:new({ width = 100 })
+      no_cb_sb.touch_dimen = Geom:new({ x = 0, y = 0, w = 100, h = 30 })
+      assert.is_nil(
+        no_cb_sb:onPanScroll(nil, { pos = Geom:new({ x = 50, y = 10 }) })
+      )
     end
   )
 end)

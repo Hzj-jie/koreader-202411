@@ -199,7 +199,7 @@ describe("VerticalScrollBar module", function()
       UIManager:_checkTasks()
       assert.are.same({ 0.1, 0.4, 0.8 }, ratios)
 
-      -- onClose cancels pending trailing timer
+      -- onClose and free both cancel pending trailing timer
       assert.is_true(
         sb:onPanScroll(nil, { pos = Geom:new({ x = 10, y = 150 }) })
       )
@@ -211,6 +211,18 @@ describe("VerticalScrollBar module", function()
       now_s = 103.0
       UIManager:_checkTasks()
       assert.are.same({ 0.1, 0.4, 0.8, 0.25 }, ratios)
+
+      assert.is_true(
+        sb:onPanScroll(nil, { pos = Geom:new({ x = 10, y = 150 }) })
+      )
+      now_s = 103.1
+      assert.is_true(
+        sb:onPanScroll(nil, { pos = Geom:new({ x = 10, y = 190 }) })
+      )
+      sb:free()
+      now_s = 104.0
+      UIManager:_checkTasks()
+      assert.are.same({ 0.1, 0.4, 0.8, 0.25, 0.25 }, ratios)
 
       -- Without scroll_callback, pan does not claim the event
       local no_cb_sb = VerticalScrollBar:new({ height = 100 })

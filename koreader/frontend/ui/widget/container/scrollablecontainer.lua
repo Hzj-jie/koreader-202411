@@ -459,6 +459,11 @@ function ScrollableContainer:onClose()
   end
 end
 
+function ScrollableContainer:free(full)
+  self:onClose()
+  InputContainer.free(self, full)
+end
+
 function ScrollableContainer:reset()
   self:onClose()
   self._is_scrollable = nil

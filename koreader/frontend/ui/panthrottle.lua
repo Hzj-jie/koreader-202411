@@ -31,6 +31,7 @@ end
 
 --- Triggers the callback now if outside the cooldown, or schedules a trailing flush.
 function PanThrottle:trigger(arg)
+  assert(arg ~= nil)
   local rate = self.rate_fn()
   assert(rate > 0)
   local current_time = time.monotonic()
@@ -42,10 +43,7 @@ function PanThrottle:trigger(arg)
     self.callback(arg)
   else
     if self._pending_arg == nil then
-      UIManager:scheduleIn(
-        time.to_s(self._last_time + min_interval - current_time),
-        self._flush_cb
-      )
+      UIManager:schedule(self._last_time + min_interval, self._flush_cb)
     end
     self._pending_arg = arg
   end

@@ -102,7 +102,7 @@ HorizontalScrollBar.onHoldScroll = HorizontalScrollBar.onTapScroll
 HorizontalScrollBar.onHoldReleaseScroll = HorizontalScrollBar.onTapScroll
 HorizontalScrollBar.onPanScrollRelease = HorizontalScrollBar.onTapScroll
 
-function HorizontalScrollBar:onPanScroll(arg, ges)
+function HorizontalScrollBar:onPanScroll(_, ges)
   if self.scroll_callback then
     self._pan_throttle:trigger(ges)
     return true
@@ -110,9 +110,10 @@ function HorizontalScrollBar:onPanScroll(arg, ges)
 end
 HorizontalScrollBar.onHoldPanScroll = HorizontalScrollBar.onPanScroll
 
-function HorizontalScrollBar:onClose()
+function HorizontalScrollBar:free()
   self._pan_throttle:reset()
 end
+HorizontalScrollBar.onClose = HorizontalScrollBar.free
 
 function HorizontalScrollBar:set(low, high)
   self.low = low > 0 and low or 0

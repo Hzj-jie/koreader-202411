@@ -150,5 +150,54 @@ describe("ScrollHtmlWidget module", function()
       widget:onTapScrollText(nil, ges_back)
       assert.is_equal(1, widget.htmlbox_widget.page_number)
     end)
+
+    it(
+      "cancels pending scrollbar trailing timer on free() without crashing on nil document",
+      function()
+        local stub = require("luassert.stub")
+        local Geom = require("ui/geometry")
+        local time = require("ui/time")
+        local now_s = 100.0
+        local mono_stub = stub(time, "monotonic", function()
+          return time.s(now_s)
+        end)
+        local rate_stub = stub(
+          G_named_settings,
+          "low_pan_rate_or_scroll",
+          function()
+            return 2
+          end
+        )
+        finally(function()
+          widget:free()
+          rate_stub:revert()
+          mono_stub:revert()
+        end)
+
+        widget.v_scroll_bar.touch_dimen =
+          Geom:new({ x = 0, y = 0, w = 30, h = widget.v_scroll_bar.height })
+        assert.is_true(
+          widget.v_scroll_bar:onPanScroll(
+            nil,
+            { pos = Geom:new({ x = 10, y = 10 }) }
+          )
+        )
+        now_s = 100.1
+        assert.is_true(
+          widget.v_scroll_bar:onPanScroll(
+            nil,
+            { pos = Geom:new({ x = 10, y = 90 }) }
+          )
+        )
+
+        widget:free()
+        assert.is_nil(widget.htmlbox_widget.document)
+
+        now_s = 101.0
+        assert.has_no.errors(function()
+          UIManager:_checkTasks()
+        end)
+      end
+    )
   end)
 end)

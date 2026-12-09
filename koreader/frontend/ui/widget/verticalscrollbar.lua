@@ -99,7 +99,7 @@ VerticalScrollBar.onHoldScroll = VerticalScrollBar.onTapScroll
 VerticalScrollBar.onHoldReleaseScroll = VerticalScrollBar.onTapScroll
 VerticalScrollBar.onPanScrollRelease = VerticalScrollBar.onTapScroll
 
-function VerticalScrollBar:onPanScroll(arg, ges)
+function VerticalScrollBar:onPanScroll(_, ges)
   if self.scroll_callback then
     self._pan_throttle:trigger(ges)
     return true
@@ -107,9 +107,10 @@ function VerticalScrollBar:onPanScroll(arg, ges)
 end
 VerticalScrollBar.onHoldPanScroll = VerticalScrollBar.onPanScroll
 
-function VerticalScrollBar:onClose()
+function VerticalScrollBar:free()
   self._pan_throttle:reset()
 end
+VerticalScrollBar.onClose = VerticalScrollBar.free
 
 function VerticalScrollBar:set(low, high)
   self.low = low > 0 and low or 0

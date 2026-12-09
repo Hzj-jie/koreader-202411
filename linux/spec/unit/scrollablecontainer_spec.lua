@@ -370,10 +370,14 @@ describe("ScrollableContainer module", function()
         end
       )
       local child_pan_calls = 0
+      local freed_full
       local content = createContent(400, 400)
       content.onGesture = function()
         child_pan_calls = child_pan_calls + 1
         return true
+      end
+      content.free = function(_, full)
+        freed_full = full
       end
       local container = ScrollableContainer:new({
         width = 200,
@@ -413,12 +417,16 @@ describe("ScrollableContainer module", function()
       -- Throttled pan in scrollbar must still be consumed and not leak to inner container/child
       now_s = 100.1
       assert.is_true(
-        container:propagateEvent(
-          Event:new("Gesture", { ges = "pan", pos = v_pos_throttled })
-            :asUserInput()
+        container:handleEvent(
+          Event:new("Gesture", {
+            ges = "pan",
+            pos = v_pos_throttled,
+            relative = { x = 0, y = 40 },
+          }):asUserInput()
         )
       )
       assert.are.equal(0, child_pan_calls)
+      assert.is_falsy(container._scrolling)
       assert.are.equal(offset_after_leading, container._scroll_offset_y)
 
       -- Closing cancels pending vertical scrollbar trailing timer
@@ -455,6 +463,27 @@ describe("ScrollableContainer module", function()
       UIManager:_checkTasks()
       assert.are.equal(0, container._scroll_offset_x)
       assert.is_true(offset_x_after_leading ~= 0)
+
+      -- free(full) cancels pending scrollbar trailing timers and delegates to children
+      container:paintTo(bb, 0, 0)
+      assert.is_true(
+        container:propagateEvent(
+          Event:new("Gesture", { ges = "pan", pos = v_pos }):asUserInput()
+        )
+      )
+      local offset_before_free = container._scroll_offset_y
+      now_s = 102.1
+      assert.is_true(
+        container:propagateEvent(
+          Event:new("Gesture", { ges = "pan", pos = v_pos_throttled })
+            :asUserInput()
+        )
+      )
+      container:free(true)
+      assert.is_true(freed_full)
+      now_s = 103.0
+      UIManager:_checkTasks()
+      assert.are.equal(offset_before_free, container._scroll_offset_y)
     end
   )
 

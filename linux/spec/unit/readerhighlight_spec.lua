@@ -1283,7 +1283,10 @@ describe("Readerhighlight module", function()
 
         highlight:setupTouchZones()
         assert.is_nil(highlight.onUpdateHoldPanRate)
-        assert.is_nil(highlight.ui._zones.readerhighlight_hold_pan.rate)
+        assert.is_nil(highlight.ui._zones.readerhighlight_hold_pan.def.rate)
+        assert.is_nil(
+          highlight.ui._zones.readerhighlight_hold_pan.gs_range.rate
+        )
         highlight:onReaderReady()
 
         -- Settings read/save
@@ -1319,8 +1322,7 @@ describe("Readerhighlight module", function()
         local orig_rate = G_reader_settings:readFloat("hold_pan_rate")
         local orig_default_action =
           G_reader_settings:readStr("default_highlight_action")
-        local orig_single_word =
-          G_reader_settings:isTrue("highlight_action_on_single_word")
+        local orig_disabled = highlight.ui.view.highlight.disabled
 
         local function close_dialogs()
           if highlight.highlight_dialog then
@@ -1342,6 +1344,9 @@ describe("Readerhighlight module", function()
         end
 
         finally(function()
+          highlight.ui.view.highlight.disabled = orig_disabled
+          highlight._start_indicator_highlight = false
+          highlight._current_indicator_pos = nil
           close_dialogs()
           highlight:clear()
           readerui.annotation.annotations = {}
@@ -1357,11 +1362,6 @@ describe("Readerhighlight module", function()
             )
           else
             G_reader_settings:delete("default_highlight_action")
-          end
-          if orig_single_word then
-            G_reader_settings:makeTrue("highlight_action_on_single_word")
-          else
-            G_reader_settings:delete("highlight_action_on_single_word")
           end
           mono_stub:revert()
         end)
@@ -1475,8 +1475,19 @@ describe("Readerhighlight module", function()
         now_s = now_s + 0.05
         assert.is_true(highlight:onMoveHighlightIndicator({ 0, 1 }))
         assert.is_true(#highlight.selected_text.text > #before_indicator_text)
-        highlight._start_indicator_highlight = false
-        highlight._current_indicator_pos = nil
+        highlight:clear()
+
+        -- Flushing pending hold_pan on hold release without hold_pos cleans up without error
+        assert.is_true(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 140 }) })
+        )
+        now_s = now_s + 0.05
+        assert.is_true(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 210 }) })
+        )
+        assert.is_true(has_task(highlight._holdpan_throttle._flush_cb))
+        highlight:onHoldRelease()
+        assert.is_false(has_task(highlight._holdpan_throttle._flush_cb))
       end
     )
 
