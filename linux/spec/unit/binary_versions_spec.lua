@@ -8,10 +8,10 @@ describe("BinaryVersions", function()
     gettext = require("gettext")
   end)
 
-  it("enumerates all 43 ELF binaries in order", function()
+  it("enumerates all 44 ELF binaries in order", function()
     assert.is_nil(BinaryVersions.getKeyValuePairs)
     local items = BinaryVersions:getMenuItems()
-    assert.are.equal(43, #items)
+    assert.are.equal(44, #items)
 
     local section = 1
     local prev_path = ""
@@ -76,6 +76,7 @@ describe("BinaryVersions", function()
       require("ffi/mupdf").version,
       by_path["libs/libwrap-mupdf.so"]
     )
+    assert.is_truthy(by_path["libs/libkoreader-utf8proc.so"]:match("^utf8proc %d+%.%d+"))
     assert.is_truthy(
       by_path["libs/libjpeg.so.8"]:match("^libjpeg%-turbo version ")
     )
@@ -147,7 +148,7 @@ describe("BinaryVersions", function()
     assert.is_true(menu.title_bar_fm_style)
     assert.is_true(menu.multilines_show_more_text)
     assert.is_table(menu.item_table)
-    assert.are.equal(43, #menu.item_table)
+    assert.are.equal(44, #menu.item_table)
     assert.is_false(menu.item_table[1].select_enabled)
     assert.is_nil(menu.item_table[1].dim)
 

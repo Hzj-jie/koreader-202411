@@ -184,4 +184,5 @@ utf8proc_uint8_t *utf8proc_NFC(const utf8proc_uint8_t *) __attribute__((visibili
 utf8proc_uint8_t *utf8proc_NFKD(const utf8proc_uint8_t *) __attribute__((visibility("default")));
 utf8proc_uint8_t *utf8proc_NFKC(const utf8proc_uint8_t *) __attribute__((visibility("default")));
 utf8proc_uint8_t *utf8proc_NFKC_Casefold(const utf8proc_uint8_t *) __attribute__((visibility("default")));
+void utf8proc_free(utf8proc_uint8_t *) __attribute__((visibility("default")));
 ]])
