@@ -17,4 +17,48 @@ describe("InputContainer widget", function()
 
     assert.is_table(container)
   end)
+
+  it("should forward scale in registerTouchZones to GestureRange", function()
+    local handled = false
+    local container = InputContainer:new({
+      ges_events = {},
+    })
+    container:registerTouchZones({
+      {
+        id = "scaled_swipe",
+        ges = "swipe",
+        priority = 1,
+        scale = { 300, 1000 },
+        screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 },
+        handler = function()
+          handled = true
+          return true
+        end,
+      },
+    })
+
+    local zone = container._zones.scaled_swipe
+    assert.are.same({ 300, 1000 }, zone.gs_range.scale)
+    assert.is_false(zone.gs_range:match({
+      ges = "swipe",
+      pos = Geom:new({ x = 1, y = 1 }),
+      distance = 299,
+    }))
+    assert.is_false(zone.gs_range:match({
+      ges = "swipe",
+      pos = Geom:new({ x = 1, y = 1 }),
+      distance = 1001,
+    }))
+    assert.is_true(zone.gs_range:match({
+      ges = "swipe",
+      pos = Geom:new({ x = 1, y = 1 }),
+      distance = 300,
+    }))
+    assert.is_true(container:onGesture({
+      ges = "swipe",
+      pos = Geom:new({ x = 1, y = 1 }),
+      distance = 500,
+    }))
+    assert.is_true(handled)
+  end)
 end)

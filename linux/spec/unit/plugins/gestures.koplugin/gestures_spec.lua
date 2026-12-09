@@ -1,6 +1,6 @@
 describe("Gestures plugin", function()
   local GesturesClass, DataStorage, Dispatcher, UIManager, LuaSettings, util, Device, Screen, GestureDetector, InputContainer, Event, BD
-  local mock_ui, gestures_instance, test_gestures_file, orig_rtl
+  local mock_ui, gestures_instance, test_gestures_file, orig_rtl, orig_screenshot_migration
 
   setup(function()
     require("commonrequire")
@@ -20,6 +20,14 @@ describe("Gestures plugin", function()
 
   before_each(function()
     orig_rtl = G_reader_settings:read("gesture_fmui_lang_direction_rtl")
+    orig_screenshot_migration = {
+      gestures_screenshot_defaults_migrated_gesture_fm = G_reader_settings:read(
+        "gestures_screenshot_defaults_migrated_gesture_fm"
+      ),
+      gestures_screenshot_defaults_migrated_gesture_reader = G_reader_settings:read(
+        "gestures_screenshot_defaults_migrated_gesture_reader"
+      ),
+    }
     test_gestures_file = DataStorage:getSettingsDir()
       .. "/test_gestures_"
       .. os.time()
@@ -56,6 +64,13 @@ describe("Gestures plugin", function()
       G_reader_settings:save("gesture_fmui_lang_direction_rtl", orig_rtl)
     else
       G_reader_settings:delete("gesture_fmui_lang_direction_rtl")
+    end
+    for key, value in pairs(orig_screenshot_migration) do
+      if value ~= nil then
+        G_reader_settings:save(key, value)
+      else
+        G_reader_settings:delete(key)
+      end
     end
 
     if test_gestures_file then
@@ -217,6 +232,58 @@ describe("Gestures plugin", function()
         gestures_instance:gestureTitleFunc("multiswipe_west_east")
       assert.is_string(multi_title)
     end)
+
+    it(
+      "includes Long diagonal swipe and Two-finger tap Diagonal in main menu",
+      function()
+        local gettext = require("gettext")
+        local multitouch_stub = stub(Device, "hasMultitouch", function()
+          return true
+        end)
+        finally(function()
+          multitouch_stub:revert()
+        end)
+
+        local menu_items = {}
+        gestures_instance:addToMainMenu(menu_items)
+
+        local function findSubMenu(title)
+          for _, entry in ipairs(menu_items.gesture_manager.sub_item_table) do
+            if entry.text == title then
+              return entry.sub_item_table
+            end
+          end
+        end
+
+        local function itemText(item)
+          return item.text_func and item.text_func() or item.text
+        end
+
+        local one_finger_swipe = findSubMenu(gettext("One-finger swipe"))
+        assert.is_table(one_finger_swipe)
+        local found_long_diag = false
+        for _, item in ipairs(one_finger_swipe) do
+          local label = itemText(item)
+          if label and label:find(gettext("Long diagonal swipe"), 1, true) then
+            found_long_diag = true
+            break
+          end
+        end
+        assert.is_true(found_long_diag)
+
+        local two_finger_corner = findSubMenu(gettext("Two-finger tap corner"))
+        assert.is_table(two_finger_corner)
+        local found_two_finger_diag = false
+        for _, item in ipairs(two_finger_corner) do
+          local label = itemText(item)
+          if label and label:find(gettext("Diagonal"), 1, true) then
+            found_two_finger_diag = true
+            break
+          end
+        end
+        assert.is_true(found_two_finger_diag)
+      end
+    )
 
     it(
       "should generate menu items in genMenu and test pass through and settings toggles",
@@ -630,7 +697,33 @@ describe("Gestures plugin", function()
           zones_by_id.one_finger_swipe_left_edge_down_pan_release.priority
         )
         assert.are.same(5, zones_by_id.short_diagonal_swipe.priority)
-        assert.are.same(0, zones_by_id.two_finger_tap_top_left_corner.priority)
+        local diag = math.sqrt(Screen:getWidth() ^ 2 + Screen:getHeight() ^ 2)
+        assert.are.same(10, zones_by_id.long_diagonal_swipe.priority)
+        assert.are.same("swipe", zones_by_id.long_diagonal_swipe.ges)
+        assert.are.same(
+          { diag - Screen:scaleBySize(200), diag },
+          zones_by_id.long_diagonal_swipe.scale
+        )
+        assert.is_nil(zones_by_id.long_diagonal_swipe_pan)
+        assert.is_nil(zones_by_id.long_diagonal_swipe_pan_release)
+        assert.are.same(10, zones_by_id.two_finger_tap_top_left_corner.priority)
+        assert.are.same(
+          10,
+          zones_by_id.two_finger_tap_top_right_corner.priority
+        )
+        assert.are.same(
+          10,
+          zones_by_id.two_finger_tap_bottom_left_corner.priority
+        )
+        assert.are.same(
+          10,
+          zones_by_id.two_finger_tap_bottom_right_corner.priority
+        )
+        assert.are.same(0, zones_by_id.two_finger_tap_diagonal.priority)
+        assert.are.same(
+          "two_finger_tap",
+          zones_by_id.two_finger_tap_diagonal.ges
+        )
         assert.are.same(0, zones_by_id.multiswipe.priority)
 
         -- Find tap_top_left_corner zone
@@ -642,6 +735,146 @@ describe("Gestures plugin", function()
         assert.is_true(res)
 
         exec_stub:revert()
+      end
+    )
+
+    it(
+      "enforces long_diagonal_swipe scale boundary and two-finger corner priority",
+      function()
+        local Geom = require("ui/geometry")
+        local executed = {}
+        local active_gestures, exec_stub
+        finally(function()
+          if exec_stub then
+            exec_stub:revert()
+          end
+          if active_gestures then
+            active_gestures:onClose()
+          end
+        end)
+
+        local ui = InputContainer:new({
+          dimen = Geom:new({
+            x = 0,
+            y = 0,
+            w = Screen:getWidth(),
+            h = Screen:getHeight(),
+          }),
+          menu = { registerToMainMenu = function() end },
+          document = nil,
+        })
+        active_gestures = GesturesClass:new({
+          ui = ui,
+          path = "plugins/gestures.koplugin",
+        })
+        exec_stub = stub(Dispatcher, "execute", function(_, action_list)
+          table.insert(executed, action_list)
+        end)
+        active_gestures.gestures = {
+          long_diagonal_swipe = { id = "long_diag" },
+          short_diagonal_swipe = { id = "short_diag" },
+          two_finger_tap_top_left_corner = { id = "corner_tl" },
+          two_finger_tap_diagonal = { id = "two_diag" },
+        }
+
+        local diag = math.sqrt(Screen:getWidth() ^ 2 + Screen:getHeight() ^ 2)
+        local min_long = diag - Screen:scaleBySize(200)
+
+        assert.is_true(ui:onGesture({
+          ges = "swipe",
+          direction = "southeast",
+          distance = diag,
+          pos = Geom:new({ x = 10, y = 10, w = 0, h = 0 }),
+        }))
+        assert.is_true(ui:onGesture({
+          ges = "swipe",
+          direction = "northwest",
+          distance = min_long,
+          pos = Geom:new({ x = 10, y = 10, w = 0, h = 0 }),
+        }))
+        assert.is_true(ui:onGesture({
+          ges = "swipe",
+          direction = "southeast",
+          distance = min_long - 1,
+          pos = Geom:new({ x = 10, y = 10, w = 0, h = 0 }),
+        }))
+        assert.is_true(ui:onGesture({
+          ges = "two_finger_tap",
+          pos = Geom:new({ x = 3, y = 3, w = 0, h = 0 }),
+        }))
+        assert.is_true(ui:onGesture({
+          ges = "two_finger_tap",
+          pos = Geom:new({
+            x = math.floor(Screen:getWidth() / 2),
+            y = math.floor(Screen:getHeight() / 2),
+            w = 0,
+            h = 0,
+          }),
+        }))
+
+        assert.are.same(
+          { "long_diag", "long_diag", "short_diag", "corner_tl", "two_diag" },
+          {
+            executed[1].id,
+            executed[2].id,
+            executed[3].id,
+            executed[4].id,
+            executed[5].id,
+          }
+        )
+      end
+    )
+
+    it(
+      "updates long_diagonal_swipe scale on onScreenResize and onSetDimensions",
+      function()
+        local Geom = require("ui/geometry")
+        local active_gestures, width_stub, height_stub
+        local cur_w, cur_h = Screen:getWidth(), Screen:getHeight()
+        finally(function()
+          if height_stub then
+            height_stub:revert()
+          end
+          if width_stub then
+            width_stub:revert()
+          end
+          if active_gestures then
+            active_gestures:onClose()
+          end
+        end)
+
+        width_stub = stub(Screen, "getWidth", function()
+          return cur_w
+        end)
+        height_stub = stub(Screen, "getHeight", function()
+          return cur_h
+        end)
+
+        local ui = InputContainer:new({
+          dimen = Geom:new({ x = 0, y = 0, w = cur_w, h = cur_h }),
+          menu = { registerToMainMenu = function() end },
+          document = nil,
+        })
+        active_gestures = GesturesClass:new({
+          ui = ui,
+          path = "plugins/gestures.koplugin",
+        })
+
+        cur_w, cur_h = 1200, 900
+        active_gestures:onScreenResize()
+        local diag1 = math.sqrt(1200 ^ 2 + 900 ^ 2)
+        assert.are.same(
+          { diag1 - Screen:scaleBySize(200), diag1 },
+          ui._zones.long_diagonal_swipe.gs_range.scale
+        )
+
+        cur_w, cur_h = 800, 600
+        active_gestures:onSetDimensions()
+        local diag2 = math.sqrt(800 ^ 2 + 600 ^ 2)
+        assert.are.same(
+          { diag2 - Screen:scaleBySize(200), diag2 },
+          ui._zones.long_diagonal_swipe.gs_range.scale
+        )
       end
     )
 
@@ -1200,6 +1433,128 @@ describe("Gestures plugin", function()
           assert.is_nil(readerui.highlight.hold_pos)
         end
       )
+
+      it(
+        "triggers screenshots via two_finger_tap_diagonal, long_diagonal_swipe, key_events.Screenshot, and ImageViewer TapDiagonal",
+        function()
+          local Blitbuffer = require("ffi/blitbuffer")
+          local Geom = require("ui/geometry")
+          local ImageViewer = require("ui/widget/imageviewer")
+          local Key = require("device/key")
+          local time = require("ui/time")
+          local FileManager = require("apps/filemanager/filemanager")
+          local orig_fm = FileManager.instance
+          local readerui, epub_copy
+          local shot_paths = {}
+          local shot_stub, kb_stub, refresh_spy
+          finally(function()
+            if refresh_spy then
+              refresh_spy:revert()
+            end
+            if shot_stub then
+              shot_stub:revert()
+            end
+            if kb_stub then
+              kb_stub:revert()
+            end
+            teardownReaderUI(readerui, epub_copy, "epub")
+            FileManager.instance = orig_fm
+          end)
+
+          kb_stub = stub(Device, "hasKeyboard", function()
+            return true
+          end)
+          shot_stub = stub(Screen, "shot", function(_, path)
+            table.insert(shot_paths, path)
+          end)
+          readerui, epub_copy =
+            setupReaderUI("spec/front/unit/data/juliet.epub", "epub")
+          readerui.gestures.gestures.two_finger_tap_diagonal =
+            { screenshot = true }
+          readerui.gestures.gestures.long_diagonal_swipe = { screenshot = true }
+          readerui.gestures.gestures.two_finger_tap_top_left_corner =
+            { full_refresh = true }
+
+          local w, h = Screen:getWidth(), Screen:getHeight()
+          local diag = math.sqrt(w ^ 2 + h ^ 2)
+
+          -- 1. two_finger_tap outside corners captures Reader screenshot
+          assert.is_true(
+            readerui:handleEvent(
+              gestureEvent(
+                "two_finger_tap",
+                math.floor(w / 2),
+                math.floor(h / 2)
+              )
+            )
+          )
+          assert.are.equal(1, #shot_paths)
+          assert.truthy(shot_paths[1]:match("/Reader_"))
+          local dialog =
+            UIManager._window_stack[#UIManager._window_stack].widget
+          dialog:onExit()
+
+          -- 2. long_diagonal_swipe captures Reader screenshot
+          event_time_s = event_time_s + 1
+          assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+            ges = "swipe",
+            direction = "southeast",
+            distance = diag,
+            time = time.s(event_time_s),
+            pos = Geom:new({ x = 10, y = 10, w = 0, h = 0 }),
+          }):asUserInput()))
+          assert.are.equal(2, #shot_paths)
+          assert.truthy(shot_paths[2]:match("/Reader_"))
+          dialog = UIManager._window_stack[#UIManager._window_stack].widget
+          dialog:onExit()
+
+          -- 3. two_finger_tap inside configured top-left corner runs corner action instead
+          refresh_spy = spy.on(UIManager, "scheduleRefresh")
+          assert.is_true(
+            readerui:handleEvent(gestureEvent("two_finger_tap", 3, 3))
+          )
+          assert.are.equal(2, #shot_paths)
+          assert.spy(refresh_spy).was.called(1)
+
+          -- 4. key_events.Screenshot triggers Reader screenshot when ReaderUI is topmost
+          assert.is_true(
+            readerui:handleEvent(
+              Event:new("KeyPress", Key:new("G", { Alt = true, Shift = true }))
+                :asUserInput()
+            )
+          )
+          assert.are.equal(3, #shot_paths)
+          assert.truthy(shot_paths[3]:match("/Reader_"))
+          dialog = UIManager._window_stack[#UIManager._window_stack].widget
+          dialog:onExit()
+          assert.is_false(UIManager:isWindowWidget(dialog))
+
+          -- 5. Modal ImageViewer captures ImageViewer screenshot on TapDiagonal
+          local iv = ImageViewer:new({
+            file = nil,
+            image = Blitbuffer.new(100, 100),
+            image_disposable = true,
+            modal = true,
+            with_title_bar = false,
+            buttons_visible = true,
+          })
+          UIManager:show(iv)
+
+          event_time_s = event_time_s + 2
+          assert.is_true(iv:onGesture({
+            ges = "two_finger_tap",
+            span = diag,
+            time = time.s(event_time_s),
+            pos = Geom:new({ x = 10, y = 10, w = 0, h = 0 }),
+          }))
+          assert.are.equal(4, #shot_paths)
+          assert.truthy(shot_paths[4]:match("/ImageViewer_"))
+          assert.is_false(iv.buttons_visible)
+          dialog = UIManager._window_stack[#UIManager._window_stack].widget
+          dialog:onExit()
+          assert.is_true(iv.buttons_visible)
+        end
+      )
     end)
   end)
 
@@ -1228,6 +1583,14 @@ describe("Gestures plugin", function()
         end
         local defaults = dofile("plugins/gestures.koplugin/defaults.lua")
         for _, mode in ipairs({ "gesture_fm", "gesture_reader" }) do
+          assert.are.same(
+            { screenshot = true },
+            defaults[mode].two_finger_tap_diagonal
+          )
+          assert.are.same(
+            { screenshot = true },
+            defaults[mode].long_diagonal_swipe
+          )
           assert.is_nil(defaults[mode].multiswipe)
           assert.is_nil(defaults[mode].multiswipe_northwest_southwest_northwest)
           assert.is_nil(defaults[mode].multiswipe_southeast_southwest_northwest)
