@@ -306,7 +306,7 @@ end
 
 function Screensaver:chooseFile()
   local title_header, current_path, file_filter, caller_callback
-  title_header = gettext("Current image or document cover:")
+  title_header = gettext("Current custom image:")
   current_path = G_reader_settings:readStr("screensaver_document_cover")
   file_filter = function(filename)
     return DocumentRegistry:hasProvider(filename)
@@ -469,46 +469,28 @@ function Screensaver:setup(event, event_message)
     end
   end
 
-  -- Check lastfile and setup the requested mode's resources, or a fallback mode if the required resources are unavailable.
+  -- Check lastfile and setup the requested mode's resources, or fall back along:
+  -- requested mode -> document_cover -> random_image -> default KOReader image.
   local ReaderUI = require("apps/reader/readerui")
   local ui = ReaderUI.instance
   local lastfile = G_reader_settings:readStr("lastfile")
-  if self.screensaver_type == "document_cover" then
-    -- Set lastfile to the document of which we want to show the cover.
-    lastfile = G_reader_settings:readStr("screensaver_document_cover")
-    self.screensaver_type = "cover"
-  end
   if self.screensaver_type == "cover" then
-    local excluded
-    if lastfile and DocSettings:hasSidecarFile(lastfile) then
-      local doc_settings
-      if ui and ui.doc_settings then
-        doc_settings = ui.doc_settings
+    if
+      not self:isExcluded()
+      and lastfile
+      and lfs.attributes(lastfile, "mode") == "file"
+    then
+      if DocumentRegistry:isImageFile(lastfile) then
+        self.image_file = lastfile
       else
-        doc_settings = DocSettings:open(lastfile)
-      end
-      excluded = doc_settings:isTrue("exclude_screensaver")
-    else
-      -- No DocSetting, not excluded
-      excluded = false
-    end
-    if not excluded then
-      if lastfile and lfs.attributes(lastfile, "mode") == "file" then
-        if DocumentRegistry:isImageFile(lastfile) then
-          self.image_file = lastfile
-        else
-          self.image =
-            FileManagerBookInfo:getCoverImage(ui and ui.document, lastfile)
-          if self.image == nil then
-            self.screensaver_type = "random_image"
-          end
+        self.image =
+          FileManagerBookInfo:getCoverImage(ui and ui.document, lastfile)
+        if self.image == nil then
+          self.screensaver_type = "document_cover"
         end
-      else
-        self.screensaver_type = "random_image"
       end
     else
-      -- Fallback to random images if this book cover is excluded
-      self.screensaver_type = "random_image"
+      self.screensaver_type = "document_cover"
     end
   end
   if self.screensaver_type == "bookstatus" then
@@ -519,13 +501,13 @@ function Screensaver:setup(event, event_message)
         and ui.doc_settings:nilOrFalse("exclude_screensaver")
       )
     then
-      self.screensaver_type = "random_image"
+      self.screensaver_type = "document_cover"
     end
   end
   if self.screensaver_type == "readingprogress" then
     -- This is implemented by the Statistics plugin
     if Screensaver.getReaderProgress == nil then
-      self.screensaver_type = "random_image"
+      self.screensaver_type = "document_cover"
     end
   end
   if self.screensaver_type == "disable" then
@@ -534,6 +516,24 @@ function Screensaver:setup(event, event_message)
       and ui.doc_settings
       and ui.doc_settings:isTrue("exclude_screensaver")
     then
+      self.screensaver_type = "document_cover"
+    end
+  end
+  if self.screensaver_type == "document_cover" then
+    local custom_file = G_reader_settings:readStr("screensaver_document_cover")
+    if custom_file and lfs.attributes(custom_file, "mode") == "file" then
+      if DocumentRegistry:isImageFile(custom_file) then
+        self.image_file = custom_file
+        self.screensaver_type = "cover"
+      else
+        self.image = FileManagerBookInfo:getCoverImage(nil, custom_file)
+        if self.image ~= nil then
+          self.screensaver_type = "cover"
+        else
+          self.screensaver_type = "random_image"
+        end
+      end
+    else
       self.screensaver_type = "random_image"
     end
   end

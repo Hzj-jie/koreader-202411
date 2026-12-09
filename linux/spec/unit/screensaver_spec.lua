@@ -145,6 +145,218 @@ describe("Screensaver module", function()
   )
 
   it(
+    "should prefer book cover over random image folder and fall back when cover is nil",
+    function()
+      local DataStorage = require("datastorage")
+      local FileManagerBookInfo =
+        require("apps/filemanager/filemanagerbookinfo")
+      local Blitbuffer = require("ffi/blitbuffer")
+      local ffiUtil = require("ffi/util")
+      local lfs = require("libs/libkoreader-lfs")
+      local ReaderUI = require("apps/reader/readerui")
+
+      local orig_instance = ReaderUI.instance
+      local orig_getCoverImage = FileManagerBookInfo.getCoverImage
+      local orig_type = G_reader_settings:read("screensaver_type")
+      local orig_lastfile = G_reader_settings:read("lastfile")
+      local orig_doc_cover =
+        G_reader_settings:read("screensaver_document_cover")
+      local orig_dir = G_reader_settings:read("screensaver_dir")
+
+      local test_dir = DataStorage:getDataDir() .. "/test_screensaver_fallback"
+      local sample_img = test_dir .. "/sample.png"
+      lfs.mkdir(test_dir)
+      ffiUtil.copyFile("resources/koreader.png", sample_img)
+
+      finally(function()
+        Screensaver:cleanup()
+        ReaderUI.instance = orig_instance
+        FileManagerBookInfo.getCoverImage = orig_getCoverImage
+        G_reader_settings:save("screensaver_type", orig_type)
+        G_reader_settings:save("lastfile", orig_lastfile)
+        G_reader_settings:save("screensaver_document_cover", orig_doc_cover)
+        G_reader_settings:save("screensaver_dir", orig_dir)
+        os.remove(sample_img)
+        lfs.rmdir(test_dir)
+      end)
+
+      ReaderUI.instance = nil
+      G_reader_settings:save("lastfile", "spec/front/unit/data/leaves.epub")
+
+      -- Non-nil book cover takes precedence over random image folder
+      Screensaver:cleanup()
+      local fake_cover = Blitbuffer.new(10, 10)
+      FileManagerBookInfo.getCoverImage = function()
+        return fake_cover
+      end
+      G_reader_settings:save("screensaver_type", "cover")
+      G_reader_settings:save("screensaver_dir", test_dir)
+      Screensaver:setup()
+      assert.are.equal("cover", Screensaver.screensaver_type)
+      assert.are.equal(fake_cover, Screensaver.image)
+      assert.is_nil(Screensaver.image_file)
+
+      -- Coverless book falls back to custom image when configured
+      Screensaver:cleanup()
+      FileManagerBookInfo.getCoverImage = function()
+        return nil
+      end
+      G_reader_settings:save("screensaver_document_cover", sample_img)
+      Screensaver:setup()
+      assert.are.equal("cover", Screensaver.screensaver_type)
+      assert.is_nil(Screensaver.image)
+      assert.are.equal(sample_img, Screensaver.image_file)
+      Screensaver:cleanup()
+
+      -- Coverless book with no custom image falls back to random image folder
+      G_reader_settings:save("screensaver_document_cover", nil)
+      Screensaver:setup()
+      assert.are.equal("random_image", Screensaver.screensaver_type)
+      assert.is_nil(Screensaver.image)
+      assert.are.equal(sample_img, Screensaver.image_file)
+      Screensaver:cleanup()
+
+      -- Coverless book with no random image folder falls back to default koreader.png
+      G_reader_settings:save("screensaver_dir", nil)
+      Screensaver:setup()
+      assert.are.equal("random_image", Screensaver.screensaver_type)
+      assert.is_nil(Screensaver.image)
+      assert.are.equal("resources/koreader.png", Screensaver.image_file)
+    end
+  )
+
+  it(
+    "follows linear fallback chain document_cover -> random_image -> koreader.png and ignores open book in document_cover",
+    function()
+      local DataStorage = require("datastorage")
+      local FileManagerBookInfo =
+        require("apps/filemanager/filemanagerbookinfo")
+      local Blitbuffer = require("ffi/blitbuffer")
+      local ffiUtil = require("ffi/util")
+      local lfs = require("libs/libkoreader-lfs")
+      local ReaderUI = require("apps/reader/readerui")
+
+      local orig_instance = ReaderUI.instance
+      local orig_getCoverImage = FileManagerBookInfo.getCoverImage
+      local orig_getReaderProgress = Screensaver.getReaderProgress
+      local orig_type = G_reader_settings:read("screensaver_type")
+      local orig_lastfile = G_reader_settings:read("lastfile")
+      local orig_doc_cover =
+        G_reader_settings:read("screensaver_document_cover")
+      local orig_dir = G_reader_settings:read("screensaver_dir")
+
+      local test_dir = DataStorage:getDataDir() .. "/test_screensaver_chain"
+      local folder_dir = test_dir .. "/folder"
+      local custom_img = test_dir .. "/custom.png"
+      local open_book = test_dir .. "/open_book.epub"
+      local custom_book = test_dir .. "/custom_book.epub"
+      local folder_img = folder_dir .. "/folder.png"
+      lfs.mkdir(test_dir)
+      lfs.mkdir(folder_dir)
+      ffiUtil.copyFile("resources/koreader.png", custom_img)
+      ffiUtil.copyFile("resources/koreader.png", folder_img)
+      ffiUtil.copyFile("spec/front/unit/data/leaves.epub", open_book)
+      ffiUtil.copyFile("spec/front/unit/data/leaves.epub", custom_book)
+
+      finally(function()
+        Screensaver:cleanup()
+        ReaderUI.instance = orig_instance
+        FileManagerBookInfo.getCoverImage = orig_getCoverImage
+        Screensaver.getReaderProgress = orig_getReaderProgress
+        G_reader_settings:save("screensaver_type", orig_type)
+        G_reader_settings:save("lastfile", orig_lastfile)
+        G_reader_settings:save("screensaver_document_cover", orig_doc_cover)
+        G_reader_settings:save("screensaver_dir", orig_dir)
+        os.remove(custom_img)
+        os.remove(open_book)
+        os.remove(custom_book)
+        os.remove(folder_img)
+        lfs.rmdir(folder_dir)
+        lfs.rmdir(test_dir)
+      end)
+
+      ReaderUI.instance = {
+        document = { is_open_doc = true },
+        doc_settings = {
+          isTrue = function(_, key)
+            return key == "exclude_screensaver"
+          end,
+          nilOrFalse = function()
+            return false
+          end,
+        },
+      }
+      G_reader_settings:save("lastfile", open_book)
+      G_reader_settings:save("screensaver_dir", folder_dir)
+      G_reader_settings:save("screensaver_document_cover", custom_img)
+
+      -- Excluded open book in cover / bookstatus / disable falls back to document_cover (NOT blocked by open book's exclude_screensaver)
+      for _, mode in ipairs({ "cover", "bookstatus", "disable" }) do
+        Screensaver:cleanup()
+        G_reader_settings:save("screensaver_type", mode)
+        Screensaver:setup()
+        assert.are.equal("cover", Screensaver.screensaver_type, mode)
+        assert.are.equal(custom_img, Screensaver.image_file, mode)
+      end
+
+      -- readingprogress without plugin support also falls back to document_cover
+      Screensaver:cleanup()
+      Screensaver.getReaderProgress = nil
+      G_reader_settings:save("screensaver_type", "readingprogress")
+      Screensaver:setup()
+      assert.are.equal("cover", Screensaver.screensaver_type)
+      assert.are.equal(custom_img, Screensaver.image_file)
+
+      -- document_cover pointing to an ebook calls getCoverImage(nil, custom_book) even when ui.document exists
+      local custom_bb = Blitbuffer.new(12, 12)
+      local seen_doc, seen_file
+      FileManagerBookInfo.getCoverImage = function(_, doc, file)
+        seen_doc = doc
+        seen_file = file
+        return custom_bb
+      end
+      G_reader_settings:save("screensaver_document_cover", custom_book)
+      for _, mode in ipairs({ "document_cover", "cover" }) do
+        Screensaver:cleanup()
+        seen_doc, seen_file = "unset", "unset"
+        G_reader_settings:save("screensaver_type", mode)
+        Screensaver:setup()
+        assert.is_nil(seen_doc, mode)
+        assert.are.equal(custom_book, seen_file, mode)
+        assert.are.equal("cover", Screensaver.screensaver_type, mode)
+        assert.are.equal(custom_bb, Screensaver.image, mode)
+      end
+
+      -- document_cover ebook without a cover falls back to random_image folder, then koreader.png
+      FileManagerBookInfo.getCoverImage = function()
+        return nil
+      end
+      Screensaver:cleanup()
+      G_reader_settings:save("screensaver_type", "cover")
+      Screensaver:setup()
+      assert.are.equal("random_image", Screensaver.screensaver_type)
+      assert.are.equal(folder_img, Screensaver.image_file)
+
+      Screensaver:cleanup()
+      G_reader_settings:save("screensaver_dir", nil)
+      Screensaver:setup()
+      assert.are.equal("random_image", Screensaver.screensaver_type)
+      assert.are.equal("resources/koreader.png", Screensaver.image_file)
+
+      -- cover mode with missing lastfile falls back to document_cover before random_image
+      Screensaver:cleanup()
+      ReaderUI.instance = nil
+      G_reader_settings:save("lastfile", test_dir .. "/missing.epub")
+      G_reader_settings:save("screensaver_dir", folder_dir)
+      G_reader_settings:save("screensaver_document_cover", custom_img)
+      G_reader_settings:save("screensaver_type", "cover")
+      Screensaver:setup()
+      assert.are.equal("cover", Screensaver.screensaver_type)
+      assert.are.equal(custom_img, Screensaver.image_file)
+    end
+  )
+
+  it(
     "should handle show with gesture lock, landscape rotation switch, and overlay messages",
     function()
       local orig_show = UIManager.show
@@ -214,24 +426,52 @@ describe("Screensaver module", function()
   end)
 
   it("should test isExcluded and dialog setters", function()
+    local gettext = require("gettext")
     local orig_show = UIManager.show
-    local shown = nil
+    local orig_close = UIManager.close
+    local orig_doc_cover = G_reader_settings:read("screensaver_document_cover")
+    local orig_dir = G_reader_settings:read("screensaver_dir")
+    finally(function()
+      UIManager.show = orig_show
+      UIManager.close = orig_close
+      G_reader_settings:save("screensaver_document_cover", orig_doc_cover)
+      G_reader_settings:save("screensaver_dir", orig_dir)
+    end)
+
+    local shown, closed = nil, nil
     UIManager.show = function(_, w)
       shown = w
     end
+    UIManager.close = function(_, w)
+      closed = w
+    end
 
+    G_reader_settings:save("screensaver_document_cover", "/tmp/custom.png")
     Screensaver:chooseFile()
     assert.is_not_nil(shown)
+    assert.is_truthy(
+      shown.title:find(gettext("Current custom image:"), 1, true)
+    )
+    assert.are.equal(gettext("Clear"), shown.buttons[2][1].text)
+    assert.is_true(shown.buttons[2][1].enabled)
+    shown.buttons[2][1].callback()
+    assert.are.equal(shown, closed)
+    assert.is_nil(G_reader_settings:readStr("screensaver_document_cover"))
 
+    closed = nil
+    G_reader_settings:save("screensaver_dir", "/tmp/custom_dir")
     Screensaver:chooseFolder()
     assert.is_not_nil(shown)
+    assert.are.equal(gettext("Clear"), shown.buttons[2][1].text)
+    assert.is_true(shown.buttons[2][1].enabled)
+    shown.buttons[2][1].callback()
+    assert.are.equal(shown, closed)
+    assert.is_nil(G_reader_settings:readStr("screensaver_dir"))
 
     Screensaver:setMessage()
     assert.is_not_nil(shown)
 
     assert.is_boolean(Screensaver:isExcluded())
-
-    UIManager.show = orig_show
   end)
 
   it(
