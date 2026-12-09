@@ -8,6 +8,8 @@ describe("devicelistener", function()
   local mock_powerd
   local mock_notification
   local mock_mass_storage
+  local mock_screenshoter
+  local screenshot_calls
 
   before_each(function()
     mock_screen = {
@@ -79,6 +81,15 @@ describe("devicelistener", function()
       showLightDialog = spy.new(function() end),
       exit = spy.new(function() end),
       toggleKeyRepeat = spy.new(function() end),
+      hasKeyboard = function()
+        return false
+      end,
+      hasScreenKB = function()
+        return false
+      end,
+      hasKeys = function()
+        return true
+      end,
     }
     package.loaded["device"] = mock_device
 
@@ -162,8 +173,34 @@ describe("devicelistener", function()
     package.loaded["ui/widget/notification"] = mock_notification
 
     package.loaded["ui/event"] = {
-      new = function(self, name, arg)
-        return { name = name, arg = arg }
+      new = function(self, name, arg, ...)
+        local args = { n = select("#", arg, ...) }
+        args[1] = arg
+        for i = 2, args.n do
+          args[i] = select(i, arg, ...)
+        end
+        local is_user_input = false
+        return setmetatable({
+          name = name,
+          arg = arg,
+        }, {
+          __index = function(ev, k)
+            if k == "handler" then
+              return "on" .. ev.name
+            elseif k == "args" then
+              return args
+            elseif k == "asUserInput" then
+              return function()
+                is_user_input = true
+                return ev
+              end
+            elseif k == "isUserInput" then
+              return function()
+                return is_user_input
+              end
+            end
+          end,
+        })
       end,
     }
 
@@ -192,6 +229,15 @@ describe("devicelistener", function()
     }
     package.loaded["ui/elements/mass_storage"] = mock_mass_storage
 
+    screenshot_calls = {}
+    mock_screenshoter = {
+      screenshot = spy.new(function(...)
+        table.insert(screenshot_calls, { n = select("#", ...), ... })
+        return true
+      end),
+    }
+    package.loaded["ui/widget/screenshoter"] = mock_screenshoter
+    package.loaded["ui/widget/container/inputcontainer"] = nil
     package.loaded["device/devicelistener"] = nil
     DeviceListener = require("device/devicelistener")
   end)
@@ -205,7 +251,8 @@ describe("devicelistener", function()
     package.loaded["gettext"] = nil
     package.loaded["ffi/util"] = nil
     package.loaded["util"] = nil
-    package.loaded["ui/widget/eventlistener"] = nil
+    package.loaded["ui/widget/container/inputcontainer"] = nil
+    package.loaded["ui/widget/screenshoter"] = nil
     package.loaded["device/devicelistener"] = nil
     _G.G_reader_settings = nil
     _G.G_named_settings = nil
@@ -911,6 +958,96 @@ describe("devicelistener", function()
 
         assert.is_nil(package.loaded["libs/libkoreader-cre"])
       end)
+    end)
+
+    describe("screenshot and key_events.Screenshot", function()
+      it(
+        "extends InputContainer, removes onKeyPressShoot, and manages key_events.Screenshot",
+        function()
+          local InputContainer = require("ui/widget/container/inputcontainer")
+          local listener = DeviceListener:new({ ui = {} })
+          assert.are.equal(InputContainer, getmetatable(DeviceListener).__index)
+          assert.is_function(listener.onKeyPress)
+          assert.is_function(listener.registerTouchZones)
+          assert.is_nil(DeviceListener.onKeyPressShoot)
+          assert.is_nil(listener.key_events.Screenshot)
+
+          mock_device.hasKeyboard = function()
+            return true
+          end
+          listener:onPhysicalKeyboardConnected()
+          assert.are.same(
+            { { "Alt", "Shift", "G" } },
+            listener.key_events.Screenshot
+          )
+
+          -- Inherited InputContainer:onPhysicalKeyboardDisconnected preserves keys while Device:hasKeys() is true
+          mock_device.hasKeyboard = function()
+            return false
+          end
+          assert.is_true(mock_device:hasKeys())
+          listener:onPhysicalKeyboardDisconnected()
+          assert.are.same(
+            { { "Alt", "Shift", "G" } },
+            listener.key_events.Screenshot
+          )
+
+          -- Inherited InputContainer:onPhysicalKeyboardDisconnected clears key_events when Device:hasKeys() is false
+          mock_device.hasKeys = function()
+            return false
+          end
+          listener:onPhysicalKeyboardDisconnected()
+          assert.are.same({}, listener.key_events)
+          assert.is_nil(listener.key_events.Screenshot)
+
+          mock_device.hasScreenKB = function()
+            return true
+          end
+          listener:registerKeyEvents()
+          assert.are.same(
+            { { "ScreenKB", "Menu" } },
+            listener.key_events.Screenshot
+          )
+        end
+      )
+
+      it(
+        "dispatches Screenshot key binding and onScreenshot with zero forwarded args",
+        function()
+          mock_device.hasKeyboard = function()
+            return true
+          end
+          local listener = DeviceListener:new({ ui = {} })
+          local fake_key = {
+            match = function(_, seq)
+              return seq[1] == "Alt" and seq[2] == "Shift" and seq[3] == "G"
+            end,
+          }
+
+          assert.is_true(listener:onKeyPress(fake_key))
+          assert.are.equal(1, #screenshot_calls)
+          assert.are.equal(1, screenshot_calls[1].n)
+          assert.are.equal(mock_screenshoter, screenshot_calls[1][1])
+
+          assert.is_true(
+            listener:onScreenshot("/tmp/ignored.png", function() end)
+          )
+          assert.are.equal(2, #screenshot_calls)
+          assert.are.equal(1, screenshot_calls[2].n)
+          assert.are.equal(mock_screenshoter, screenshot_calls[2][1])
+
+          -- Disconnecting keyboard with hasKeys() == false clears Screenshot binding
+          mock_device.hasKeyboard = function()
+            return false
+          end
+          mock_device.hasKeys = function()
+            return false
+          end
+          listener:onPhysicalKeyboardDisconnected()
+          assert.is_nil(listener:onKeyPress(fake_key))
+          assert.are.equal(2, #screenshot_calls)
+        end
+      )
     end)
   end)
 end)
