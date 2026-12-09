@@ -1,11 +1,13 @@
 describe("Screensaver Menu Spec", function()
   local ScreensaverMenu
   local Screensaver
+  local gettext
 
   setup(function()
     require("commonrequire")
     Screensaver = require("ui/screensaver")
     ScreensaverMenu = require("ui/elements/screensaver_menu")
+    gettext = require("gettext")
   end)
 
   it("should provide valid screensaver menu structure", function()
@@ -13,6 +15,36 @@ describe("Screensaver Menu Spec", function()
     assert.is_true(#ScreensaverMenu >= 2)
     assert.is_table(ScreensaverMenu[1].sub_item_table)
     assert.is_table(ScreensaverMenu[2].sub_item_table)
+    assert.are.equal(
+      gettext("Show book cover or fallback to custom images"),
+      ScreensaverMenu[1].sub_item_table[1].text
+    )
+    assert.are.equal(
+      gettext(
+        "Falls back to the custom image, random image folder, or default KOReader logo if the book has no cover or is excluded."
+      ),
+      ScreensaverMenu[1].sub_item_table[1].help_text
+    )
+    assert.are.equal(
+      gettext("Show one custom image"),
+      ScreensaverMenu[1].sub_item_table[2].text
+    )
+    assert.are.equal(
+      gettext("Show random image from folder"),
+      ScreensaverMenu[1].sub_item_table[3].text
+    )
+    assert.are.equal(
+      gettext("Show reading progress"),
+      ScreensaverMenu[1].sub_item_table[4].text
+    )
+    assert.are.equal(
+      gettext("Show book status"),
+      ScreensaverMenu[1].sub_item_table[5].text
+    )
+    assert.are.equal(
+      gettext("Leave screen as-is"),
+      ScreensaverMenu[1].sub_item_table[6].text
+    )
   end)
 
   it("should handle wallpaper type selections and callbacks", function()
@@ -81,7 +113,29 @@ describe("Screensaver Menu Spec", function()
     local wallpaper_menu = ScreensaverMenu[1].sub_item_table
     local custom_item = wallpaper_menu[9]
     assert.is_table(custom_item)
-    assert.is_boolean(custom_item.enabled_func())
+    assert.is_nil(custom_item.enabled_func)
+
+    local choose_file_item = custom_item.sub_item_table[1]
+    local choose_folder_item = custom_item.sub_item_table[2]
+    assert.are.equal(gettext("Choose one custom image"), choose_file_item.text)
+    assert.is_nil(choose_file_item.enabled_func)
+    assert.are.equal(
+      gettext(
+        "Also used as the first fallback when other wallpaper modes have no image to show or a book cover is excluded."
+      ),
+      choose_file_item.help_text
+    )
+    assert.are.equal(
+      gettext("Choose random image folder"),
+      choose_folder_item.text
+    )
+    assert.is_nil(choose_folder_item.enabled_func)
+    assert.are.equal(
+      gettext(
+        "Also used as a fallback when no book cover or custom image is available."
+      ),
+      choose_folder_item.help_text
+    )
 
     local choose_file_called, choose_folder_called = false, false
     local orig_file = Screensaver.chooseFile
@@ -93,10 +147,6 @@ describe("Screensaver Menu Spec", function()
       choose_folder_called = true
     end
 
-    local choose_file_item = custom_item.sub_item_table[1]
-    local choose_folder_item = custom_item.sub_item_table[2]
-    assert.is_boolean(choose_file_item.enabled_func())
-    assert.is_boolean(choose_folder_item.enabled_func())
     choose_file_item.callback()
     choose_folder_item.callback()
     assert.is_true(choose_file_called)
