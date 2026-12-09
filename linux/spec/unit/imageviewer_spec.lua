@@ -1,4 +1,5 @@
 local spy = require("luassert.spy")
+local stub = require("luassert.stub")
 
 describe("ImageViewer", function()
   local ImageViewer
@@ -122,7 +123,40 @@ describe("ImageViewer", function()
     assert.is_near(1.1, viewer.scale_factor, 1e-6)
     viewer:onZoomOut(0.1)
     assert.is_near(0.99, viewer.scale_factor, 1e-6)
-    viewer:onTapDiagonal()
+
+    -- TapDiagonal screenshot
+    assert.is_table(viewer.ges_events.TapDiagonal)
+    assert.is_table(viewer.ges_events.TapDiagonal[1])
+    assert.are.equal("two_finger_tap", viewer.ges_events.TapDiagonal[1].ges)
+    local Screen = require("device").screen
+    local saved_shot_name
+    local shot_stub = stub(Screen, "shot", function(_, path)
+      saved_shot_name = path
+    end)
+    finally(function()
+      if shot_stub then
+        shot_stub:revert()
+      end
+      while #UIManager._window_stack > 0 do
+        local top = UIManager._window_stack[#UIManager._window_stack].widget
+        UIManager:close(top)
+      end
+    end)
+    assert.is_true(viewer:onTapDiagonal())
+    assert.is_string(saved_shot_name)
+    assert.truthy(
+      saved_shot_name:match(
+        "/ImageViewer_%d%d%d%d%-%d%d%-%d%d_%d%d%d%d%d%d%.png$"
+      )
+    )
+    assert.is_false(viewer.buttons_visible)
+    local dialog = UIManager._window_stack[#UIManager._window_stack].widget
+    assert.is_table(dialog)
+    assert.is_function(dialog.tap_close_callback)
+    dialog:onExit()
+    assert.is_true(viewer.buttons_visible)
+    shot_stub:revert()
+    shot_stub = nil
 
     -- Pan / Gestures
     viewer:panBy(10, -10)
