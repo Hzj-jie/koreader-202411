@@ -507,6 +507,43 @@ describe("VocabBuilder plugin unit tests", function()
     end)
 
     it(
+      "validates and repairs vocabulary_builder settings via LuaSettings.checkSchema",
+      function()
+        local gs = _G.G_reader_settings
+        local orig_settings = gs:readTable("vocabulary_builder")
+        local orig_mod = package.loaded["plugins/vocabbuilder.koplugin/main"]
+        finally(function()
+          package.loaded["plugins/vocabbuilder.koplugin/main"] = orig_mod
+          if orig_settings ~= nil then
+            gs:save("vocabulary_builder", orig_settings)
+          else
+            gs:delete("vocabulary_builder")
+          end
+        end)
+
+        gs:save("vocabulary_builder", "corrupt")
+        package.loaded["plugins/vocabbuilder.koplugin/main"] = nil
+        require("plugins/vocabbuilder.koplugin/main")
+        assert.are.same(
+          { enabled = false, with_context = true },
+          gs:readTable("vocabulary_builder")
+        )
+
+        gs:save("vocabulary_builder", {
+          enabled = "bad",
+          with_context = 123,
+          extra = "keep",
+        })
+        package.loaded["plugins/vocabbuilder.koplugin/main"] = nil
+        require("plugins/vocabbuilder.koplugin/main")
+        assert.are.same(
+          { enabled = false, with_context = true, extra = "keep" },
+          gs:readTable("vocabulary_builder")
+        )
+      end
+    )
+
+    it(
       "omits Cloud sync button from menu dialog when Device:hasNetwork() is false",
       function()
         local Device = require("device")

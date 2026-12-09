@@ -85,7 +85,7 @@ function AutoWarmth:init()
     "autowarmth_scheduler_times",
     { unpack(default_scheduler_times) }
   )
-  self.warmth = G_reader_settings:readTableRef(
+  self.warmth = G_reader_settings:readTableRefAndCheck(
     "autowarmth_warmth",
     { 90, 90, 80, 60, 20, 20, 20, 60, 80, 90, 90 }
   )

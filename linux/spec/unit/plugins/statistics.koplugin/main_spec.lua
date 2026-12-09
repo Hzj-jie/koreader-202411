@@ -98,6 +98,7 @@ describe("ReaderStatistics plugin main spec", function()
           end
           return default or {}
         end,
+        readTableRefAndCheck = require("luasettings").readTableRefAndCheck,
       },
       annotation = {
         getNumberOfHighlightsAndNotes = function()
@@ -1140,6 +1141,97 @@ describe("ReaderStatistics plugin main spec", function()
         captured_boxes[2].ok_callback()
       end)
       assert.spy(pre_ready_spy).was_not_called()
+    end
+  )
+
+  it(
+    "validates and repairs global statistics settings via LuaSettings.checkSchema",
+    function()
+      G_reader_settings:save("statistics", "corrupt")
+      local stats_corrupt = ReaderStatistics:new({
+        ui = createMockUI(),
+        document = { is_pic = true },
+      })
+      assert.are.equal(5, stats_corrupt.settings.min_sec)
+      assert.are.equal(120, stats_corrupt.settings.max_sec)
+      assert.is_false(stats_corrupt.settings.freeze_finished_books)
+      assert.is_false(stats_corrupt.settings.auto_sync)
+      assert.is_true(stats_corrupt.settings.is_enabled)
+      assert.are.equal(2, stats_corrupt.settings.calendar_start_day_of_week)
+      assert.are.equal(3, stats_corrupt.settings.calendar_nb_book_spans)
+      assert.is_true(stats_corrupt.settings.calendar_show_histogram)
+      assert.is_false(stats_corrupt.settings.calendar_browse_future_months)
+
+      G_reader_settings:save("statistics", {
+        min_sec = "bad",
+        max_sec = 0 / 0,
+        freeze_finished_books = "bad",
+        auto_sync = true,
+        is_enabled = 123,
+        calendar_nb_book_spans = math.huge,
+        calendar_show_histogram = "bad",
+        extra_setting = "keep",
+      })
+      local stats_repaired = ReaderStatistics:new({
+        ui = createMockUI(),
+        document = { is_pic = true },
+      })
+      assert.are.equal(5, stats_repaired.settings.min_sec)
+      assert.are.equal(120, stats_repaired.settings.max_sec)
+      assert.is_false(stats_repaired.settings.freeze_finished_books)
+      assert.is_true(stats_repaired.settings.auto_sync)
+      assert.is_true(stats_repaired.settings.is_enabled)
+      assert.are.equal(2, stats_repaired.settings.calendar_start_day_of_week)
+      assert.are.equal(3, stats_repaired.settings.calendar_nb_book_spans)
+      assert.is_true(stats_repaired.settings.calendar_show_histogram)
+      assert.is_false(stats_repaired.settings.calendar_browse_future_months)
+      assert.are.equal("keep", stats_repaired.settings.extra_setting)
+    end
+  )
+
+  it(
+    "validates and repairs per-document stats table via LuaSettings.checkSchema",
+    function()
+      local LuaSettings = require("luasettings")
+      local ui = createMockUI()
+      local stats_path = DataStorage:getSettingsDir() .. "/stats_schema_test.lua"
+      os.remove(stats_path)
+      local doc_settings = LuaSettings:open(stats_path)
+      doc_settings:save("partial_md5_checksum", "12345678901234567890123456789012")
+      finally(function()
+        os.remove(stats_path)
+      end)
+      ui.doc_settings = doc_settings
+
+      local stats = ReaderStatistics:new({
+        ui = ui,
+        document = ui.document,
+      })
+
+      -- Non-table container falls back to valid stats schema.
+      doc_settings:save("stats", "corrupt")
+      stats.data_initialized = false
+      stats:_initDocState(doc_settings)
+      assert.is_table(stats.data.performance_in_pages)
+
+      -- Corrupted performance_in_pages is repaired while preserving extra fields.
+      doc_settings:save("stats", {
+        performance_in_pages = "bad",
+        custom_stat = 42,
+      })
+      stats.data_initialized = false
+      stats:_initDocState(doc_settings)
+      assert.is_table(stats.data.performance_in_pages)
+      assert.are.same({}, stats.data.performance_in_pages)
+      assert.are.equal(42, stats.data.custom_stat)
+
+      -- Valid performance_in_pages entries are preserved.
+      doc_settings:save("stats", {
+        performance_in_pages = { [5] = 100 },
+      })
+      stats.data_initialized = false
+      stats:_initDocState(doc_settings)
+      assert.are.equal(100, stats.data.performance_in_pages[5])
     end
   )
 end)

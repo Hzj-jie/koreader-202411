@@ -1,11 +1,14 @@
 describe("Sokoban main plugin module", function()
-  local Sokoban, UIManager
+  local Sokoban, UIManager, DataStorage, LuaSettings, util
 
   setup(function()
     require("commonrequire")
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
+    DataStorage = require("datastorage")
+    LuaSettings = require("luasettings")
     UIManager = require("ui/uimanager")
+    util = require("util")
 
     Sokoban = require("plugins/sokoban.koplugin/main")
   end)
@@ -29,6 +32,7 @@ describe("Sokoban main plugin module", function()
       read = function(self, key)
         return self.data[key]
       end,
+      readTableRef = LuaSettings.readTableRef,
       save = function(self, key, val)
         self.data[key] = val
       end,
@@ -178,9 +182,10 @@ describe("Sokoban main plugin module", function()
     plugin.game.moves = 14
     plugin.game.pushes = 6
 
-    -- Wipe settings data to verify _onSolved saves them
-    plugin.settings.data["best_moves"] = nil
-    plugin.settings.data["best_pushes"] = nil
+    local flushed = 0
+    plugin.settings.flush = function()
+      flushed = flushed + 1
+    end
 
     plugin:_onSolved()
 
@@ -194,11 +199,14 @@ describe("Sokoban main plugin module", function()
       plugin.best_pushes[plugin.current_set][plugin.current_level]
     )
 
-    -- Verify settings are saved immediately
+    -- Verify settings are flushed immediately via readTableRef
+    assert.are.equal(1, flushed)
     local saved_moves = plugin.settings:read("best_moves")
     assert.is_not_nil(saved_moves)
     assert.is_not_nil(saved_moves[plugin.current_set])
     assert.are.equal(14, saved_moves[plugin.current_set][plugin.current_level])
+    local saved_pushes = plugin.settings:read("best_pushes")
+    assert.are.equal(6, saved_pushes[plugin.current_set][plugin.current_level])
 
     UIManager.show = old_show
   end)
@@ -242,6 +250,107 @@ describe("Sokoban main plugin module", function()
       assert.are.equal(1, second_freed)
       assert.are.same({}, second_board._img_cache)
       assert.is_nil(plugin.widget)
+    end
+  )
+
+  it(
+    "validates and repairs corrupted sokoban settings via LuaSettings.checkSchema",
+    function()
+      local settings_path = DataStorage:getSettingsDir() .. "/sokoban.lua"
+      os.remove(settings_path)
+      finally(function()
+        os.remove(settings_path)
+      end)
+
+      util.writeToFile(
+        [[return {
+  ["current_set"] = 123,
+  ["current_level"] = 0/0,
+  ["last_played_levels"] = "bad",
+  ["best_moves"] = "bad",
+  ["best_pushes"] = 42,
+  ["furthest_reached"] = "bad",
+  ["extra_key"] = "keep",
+}
+]],
+        settings_path
+      )
+
+      local plugin = Sokoban:new({
+        ui = {
+          menu = { registerToMainMenu = function() end },
+        },
+        path = "plugins/sokoban.koplugin",
+      })
+      plugin:init()
+      plugin:_loadSettings()
+
+      assert.are.equal("Microban", plugin.current_set)
+      assert.are.equal(1, plugin.current_level)
+      assert.are.same({}, plugin.last_played_levels)
+      assert.are.same({}, plugin.best_moves)
+      assert.are.same({}, plugin.best_pushes)
+      assert.are.same({}, plugin.furthest_reached)
+      assert.are.equal(
+        plugin.settings.data.last_played_levels,
+        plugin.last_played_levels
+      )
+      assert.are.equal(plugin.settings.data.best_moves, plugin.best_moves)
+      assert.are.equal(plugin.settings.data.best_pushes, plugin.best_pushes)
+      assert.are.equal(
+        plugin.settings.data.furthest_reached,
+        plugin.furthest_reached
+      )
+      assert.are.equal("keep", plugin.settings:read("extra_key"))
+
+      plugin.last_played_levels["Microban"] = 2
+      plugin:_saveSettings()
+      local reloaded = LuaSettings:open(settings_path)
+      assert.are.equal(
+        2,
+        reloaded:readTable("last_played_levels")["Microban"]
+      )
+    end
+  )
+
+  it(
+    "ignores non-table best_moves and non-numeric furthest_reached entries during reconciliation",
+    function()
+      local settings_path = DataStorage:getSettingsDir() .. "/sokoban.lua"
+      os.remove(settings_path)
+      finally(function()
+        os.remove(settings_path)
+      end)
+
+      util.writeToFile(
+        [[return {
+  ["current_set"] = "Microban",
+  ["current_level"] = 1,
+  ["last_played_levels"] = {},
+  ["best_moves"] = {
+    ["Microban"] = "bad",
+    ["Minicosmos"] = { [1] = 10, [2] = 20 },
+  },
+  ["best_pushes"] = {},
+  ["furthest_reached"] = {
+    ["Microban"] = "bad",
+    ["Minicosmos"] = 0/0,
+  },
+}
+]],
+        settings_path
+      )
+
+      local plugin = Sokoban:new({
+        ui = {
+          menu = { registerToMainMenu = function() end },
+        },
+        path = "plugins/sokoban.koplugin",
+      })
+      plugin:init()
+      plugin:_loadSettings()
+
+      assert.are.equal(3, plugin.furthest_reached["Minicosmos"])
     end
   )
 

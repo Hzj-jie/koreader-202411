@@ -14,7 +14,6 @@ local T = require("ffi/util").template
 local gettext = require("gettext")
 local json = require("json")
 local logger = require("logger")
-local util = require("util")
 
 local ReaderAnnotation = require("apps/reader/modules/readerannotation")
 local SettingsSelection =
@@ -52,22 +51,13 @@ function AnnotationSyncPlugin:init()
 
   self:onDispatcherRegisterActions()
 
-  self.settings = G_reader_settings:readTableRef(
+  self.settings = G_reader_settings:readTableRefAndCheck(
     self.plugin_id,
-    util.tableDeepCopy(self.default_settings)
+    self.default_settings
   )
-  -- Sanitize corrupted settings
-  if type(self.settings) ~= "table" then
-    self.settings = util.tableDeepCopy(self.default_settings)
-  end
-  if type(self.settings.selected_settings) ~= "table" then
-    self.settings.selected_settings = {}
-  end
+  -- sync_server is optional (defaults to nil), so validate it separately.
   if type(self.settings.sync_server) ~= "table" then
     self.settings.sync_server = nil
-  end
-  if type(self.settings.device_name) ~= "string" then
-    self.settings.device_name = nil
   end
 
   -- Fallback/migration for legacy cloud_server_object

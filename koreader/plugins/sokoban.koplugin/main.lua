@@ -49,26 +49,37 @@ function Sokoban:_loadSettings()
   if not self.settings then
     self.settings = LuaSettings:open(self.settings_file)
   end
-  self.current_set = self.settings:read("current_set") or LEVEL_SETS[1].name
-  self.current_level = self.settings:read("current_level") or 1
-  self.last_played_levels = self.settings:read("last_played_levels") or {}
-  self.best_moves = self.settings:read("best_moves") or {}
-  self.best_pushes = self.settings:read("best_pushes") or {}
-  self.furthest_reached = self.settings:read("furthest_reached") or {}
+  LuaSettings.checkSchema(self.settings.data, {
+    current_set = LEVEL_SETS[1].name,
+    current_level = 1,
+    last_played_levels = {},
+    best_moves = {},
+    best_pushes = {},
+    furthest_reached = {},
+  })
+  self.current_set = self.settings:read("current_set")
+  self.current_level = self.settings:read("current_level")
+  self.last_played_levels = self.settings:readTableRef("last_played_levels")
+  self.best_moves = self.settings:readTableRef("best_moves")
+  self.best_pushes = self.settings:readTableRef("best_pushes")
+  self.furthest_reached = self.settings:readTableRef("furthest_reached")
   -- Ensure furthest_reached is at least consistent with best_moves (handles missing
   -- or stale data from sessions before progression tracking was added)
   for _, ls in ipairs(LEVEL_SETS) do
-    local bm = self.best_moves[ls.name] or {}
-    local max_solved = 0
-    for level_num in pairs(bm) do
-      if type(level_num) == "number" and level_num > max_solved then
-        max_solved = level_num
+    local bm = self.best_moves[ls.name]
+    if type(bm) == "table" then
+      local max_solved = 0
+      for level_num in pairs(bm) do
+        if type(level_num) == "number" and level_num > max_solved then
+          max_solved = level_num
+        end
       end
-    end
-    if max_solved > 0 then
-      local min_fr = math.min(max_solved + 1, #ls.levels)
-      if (self.furthest_reached[ls.name] or 0) < min_fr then
-        self.furthest_reached[ls.name] = min_fr
+      if max_solved > 0 then
+        local min_fr = math.min(max_solved + 1, #ls.levels)
+        local fr = self.furthest_reached[ls.name]
+        if type(fr) ~= "number" or fr ~= fr or fr < min_fr then
+          self.furthest_reached[ls.name] = min_fr
+        end
       end
     end
   end
@@ -80,10 +91,6 @@ function Sokoban:_saveSettings()
   end
   self.settings:save("current_set", self.current_set)
   self.settings:save("current_level", self.current_level)
-  self.settings:save("last_played_levels", self.last_played_levels)
-  self.settings:save("best_moves", self.best_moves)
-  self.settings:save("best_pushes", self.best_pushes)
-  self.settings:save("furthest_reached", self.furthest_reached)
   self.settings:flush()
 end
 

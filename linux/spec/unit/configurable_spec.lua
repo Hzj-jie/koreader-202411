@@ -85,32 +85,20 @@ describe("Configurable", function()
     )
 
     it("should load values from G_reader_settings when they exist", function()
-      local mock_settings = {
-        test_pref_opt1 = "saved1",
-        test_pref_opt2 = 20,
-        test_pref_opt3 = { val = 30 },
-      }
-
-      local original_has = G_reader_settings.has
-      local original_read = G_reader_settings.read
-      local original_readTableRef = G_reader_settings.readTableRef
-
-      G_reader_settings.has = function(self, key)
-        return mock_settings[key] ~= nil
-      end
-      G_reader_settings.read = function(self, key)
-        return mock_settings[key]
-      end
-      G_reader_settings.readTableRef = function(self, key)
-        return mock_settings[key]
-      end
+      local orig_settings = _G.G_reader_settings
+      _G.G_reader_settings = LuaSettings:extend({
+        data = {
+          test_pref_opt1 = "saved1",
+          test_pref_opt2 = 20,
+          test_pref_opt3 = { val = 30 },
+        },
+      })
+      finally(function()
+        _G.G_reader_settings = orig_settings
+      end)
 
       local conf = Configurable:new()
       conf:loadDefaults(config_options)
-
-      G_reader_settings.has = original_has
-      G_reader_settings.read = original_read
-      G_reader_settings.readTableRef = original_readTableRef
 
       assert.are.equal("saved1", conf.opt1)
       assert.are.equal(20, conf.opt2)
@@ -192,23 +180,13 @@ describe("Configurable", function()
     it(
       "should load settings from provided settings object with prefix",
       function()
-        local mock_settings_data = {
-          pref_opt1 = "loaded1",
-          pref_opt2 = 200,
-          pref_opt3 = { val = 300 },
-        }
-
-        local mock_settings = {
-          has = function(self, key)
-            return mock_settings_data[key] ~= nil
-          end,
-          read = function(self, key)
-            return mock_settings_data[key]
-          end,
-          readTableRef = function(self, key)
-            return mock_settings_data[key]
-          end,
-        }
+        local mock_settings = LuaSettings:extend({
+          data = {
+            pref_opt1 = "loaded1",
+            pref_opt2 = 200,
+            pref_opt3 = { val = 300 },
+          },
+        })
 
         local conf = Configurable:new({
           opt1 = "default1",

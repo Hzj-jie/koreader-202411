@@ -1,5 +1,5 @@
 describe("Checkers main plugin module", function()
-  local Checkers, AI, Game, UIManager, Blitbuffer
+  local Checkers, AI, Game, UIManager, Blitbuffer, DataStorage, util
 
   setup(function()
     require("commonrequire")
@@ -11,6 +11,8 @@ describe("Checkers main plugin module", function()
     Game = require("plugins/checkers.koplugin/game")
     UIManager = require("ui/uimanager")
     Blitbuffer = require("ffi/blitbuffer")
+    DataStorage = require("datastorage")
+    util = require("util")
   end)
 
   before_each(function()
@@ -307,6 +309,57 @@ describe("Checkers main plugin module", function()
     end
     UIManager:quit()
   end)
+
+  it(
+    "validates and repairs corrupted checkers settings via LuaSettings.checkSchema",
+    function()
+      local settings_path = DataStorage:getSettingsDir() .. "/checkers.lua"
+      os.remove(settings_path)
+      finally(function()
+        os.remove(settings_path)
+      end)
+
+      util.writeToFile(
+        [[return {
+  ["human_black"] = "bad",
+  ["human_white"] = 123,
+  ["ai_depth"] = 0/0,
+  ["extra_key"] = "keep",
+}
+]],
+        settings_path
+      )
+
+      local instance = Checkers:new({
+        ui = {
+          menu = { registerToMainMenu = function() end },
+        },
+      })
+      instance:init()
+
+      assert.is_true(instance.human[1])
+      assert.is_false(instance.human[2])
+      assert.are.equal(5, instance.ai_depth)
+      assert.is_true(instance.settings:read("human_black"))
+      assert.is_false(instance.settings:read("human_white"))
+      assert.are.equal(5, instance.settings:read("ai_depth"))
+      assert.are.equal("keep", instance.settings:read("extra_key"))
+
+      util.writeToFile(
+        [[return {
+  ["human_black"] = false,
+  ["human_white"] = true,
+  ["ai_depth"] = "deep",
+}
+]],
+        settings_path
+      )
+      instance:loadSettings()
+      assert.is_false(instance.human[1])
+      assert.is_true(instance.human[2])
+      assert.are.equal(5, instance.ai_depth)
+    end
+  )
 
   it("returns disabled table when Device:isTouchDevice() is false", function()
     local Device = require("device")

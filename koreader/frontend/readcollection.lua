@@ -70,14 +70,8 @@ function ReadCollection:_read()
         end
       end
       self.coll[coll_name] = coll
-      if
-        type(collection.settings) ~= "table"
-        or type(collection.settings.order) ~= "number"
-        or collection.settings.order ~= collection.settings.order
-      then -- favorites, first run, or corrupted settings
-        collection.settings = { order = 1 }
-      end
-      self.coll_order[coll_name] = collection.settings.order
+      self.coll_order[coll_name] =
+        LuaSettings.checkSchema(collection.settings, { order = 1 }).order
     end
   end
   if not self.coll[self.default_collection_name] then

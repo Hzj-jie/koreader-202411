@@ -75,31 +75,41 @@ function TextEditor:loadSettings()
     return
   end
   self.settings = LuaSettings:open(self.settings_file)
-  -- NOTE: addToHistory assigns a new object
-  self.history = self.settings:readTableRef("history")
-  self.last_view_pos = self.settings:readTableRef("last_view_pos")
-  self.last_path = self.settings:read("last_path")
-    or ffiutil.realpath(DataStorage:getDataDir())
-  self.font_face = self.settings:read("font_face") or self.normal_font
-  self.font_size = self.settings:read("font_size") or self.default_font_size
   -- The font settings could be saved in G_reader_setting if we want them
   -- to be re-used by default by InputDialog (on certain conditaions,
   -- when fullscreen or condensed or add_nav_bar...)
   --
   -- Allow users to set their preferred font manually in text_editor.lua
   -- (sadly, not via TextEditor itself, as they would be overridden on close)
-  if self.settings:has("normal_font") then
+  if type(self.settings.data.normal_font) == "string" then
     self.normal_font = self.settings:read("normal_font")
   end
-  if self.settings:has("monospace_font") then
+  if type(self.settings.data.monospace_font) == "string" then
     self.monospace_font = self.settings:read("monospace_font")
   end
-  self.auto_para_direction = self.settings:nilOrTrue("auto_para_direction")
+  LuaSettings.checkSchema(self.settings.data, {
+    history = {},
+    last_view_pos = {},
+    last_path = ffiutil.realpath(DataStorage:getDataDir())
+      or DataStorage:getDataDir(),
+    font_face = self.normal_font,
+    font_size = self.default_font_size,
+    auto_para_direction = true,
+    force_ltr_para_direction = false,
+    qr_code_export = true,
+    show_keyboard_on_start = true,
+  })
+  -- NOTE: addToHistory assigns a new object
+  self.history = self.settings:readTableRef("history")
+  self.last_view_pos = self.settings:readTableRef("last_view_pos")
+  self.last_path = self.settings:read("last_path")
+  self.font_face = self.settings:read("font_face")
+  self.font_size = self.settings:read("font_size")
+  self.auto_para_direction = self.settings:read("auto_para_direction")
   self.force_ltr_para_direction =
-    self.settings:isTrue("force_ltr_para_direction")
-  self.qr_code_export = self.settings:nilOrTrue("qr_code_export")
-  self.show_keyboard_on_start =
-    self.settings:nilOrTrue("show_keyboard_on_start")
+    self.settings:read("force_ltr_para_direction")
+  self.qr_code_export = self.settings:read("qr_code_export")
+  self.show_keyboard_on_start = self.settings:read("show_keyboard_on_start")
 end
 
 function TextEditor:onFlushSettings()

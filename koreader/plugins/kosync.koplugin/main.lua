@@ -70,7 +70,7 @@ function KOSync:init()
   self.pull_timestamp = 0
   self.last_page_turn_timestamp = 0
 
-  self.settings = G_reader_settings:readTableRef("kosync", {
+  self.settings = G_reader_settings:readTableRefAndCheck("kosync", {
     -- Do *not* default to auto-sync, as wifi may not be on at all times, and the nagging enabling this may cause requires careful consideration.
     auto_sync = false,
     sync_forward = SYNC_STRATEGY.PROMPT,
