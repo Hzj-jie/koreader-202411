@@ -64,7 +64,6 @@ describe("ReaderPanning module", function()
       -- Test key events registration & connection
       readerpanning:registerKeyEvents()
       readerpanning:onPhysicalKeyboardConnected()
-      readerpanning:onGesture()
 
       readerui:onExit()
       readerui:onClose()

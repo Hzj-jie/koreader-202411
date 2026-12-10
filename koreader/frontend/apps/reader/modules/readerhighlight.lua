@@ -238,16 +238,11 @@ function ReaderHighlight:init()
   self.onReaderInited = function()
     self.ui.menu:registerToMainMenu(self)
   end
-
-  -- delegate gesture listener to readerui, NOP our own
-  self.ges_events = nil
 end
 
 function ReaderHighlight:onSetDimensions(dimen)
   self.screen_w, self.screen_h = dimen.w, dimen.h
 end
-
-function ReaderHighlight:onGesture() end
 
 function ReaderHighlight:registerKeyEvents()
   if Device:hasDPad() then

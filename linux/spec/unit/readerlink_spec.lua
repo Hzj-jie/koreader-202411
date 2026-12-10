@@ -767,7 +767,6 @@ describe("ReaderLink module", function()
         link_mod:onGotoSelectedPageLink()
 
         -- Test event handlers
-        link_mod:onGesture()
         link_mod:onPhysicalKeyboardConnected()
         link_mod:registerKeyEvents()
         link_mod:onReadSettings()

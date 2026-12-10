@@ -13,11 +13,7 @@ local ReaderPanning = InputContainer:extend({
 
 function ReaderPanning:init()
   self:registerKeyEvents()
-  -- NOP our own gesture handling
-  self.ges_events = nil
 end
-
-function ReaderPanning:onGesture() end
 
 function ReaderPanning:registerKeyEvents()
   if

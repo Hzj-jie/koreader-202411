@@ -122,12 +122,7 @@ function ReaderRolling:init()
 
   self.ui.menu:registerToMainMenu(self)
   self.batched_update_count = 0
-
-  -- delegate gesture listener to readerui, NOP our own
-  self.ges_events = nil
 end
-
-function ReaderRolling:onGesture() end
 
 function ReaderRolling:registerKeyEvents()
   if Device:hasDPad() and Device:useDPadAsActionKeys() then

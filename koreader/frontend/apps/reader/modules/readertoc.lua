@@ -55,12 +55,7 @@ function ReaderToc:init()
 
   self:resetToc()
   self.ui.menu:registerToMainMenu(self)
-
-  -- NOP our own gesture handling
-  self.ges_events = nil
 end
-
-function ReaderToc:onGesture() end
 
 function ReaderToc:registerKeyEvents()
   if Device:hasScreenKB() then
