@@ -128,9 +128,6 @@ function ReaderLink:init()
     G_reader_settings:save("footnote_link_in_popup", true)
   end
 
-  -- delegate gesture listener to readerui, NOP our own
-  self.ges_events = nil
-
   -- Set always supported external link schemes
   self.supported_external_schemes = { "http", "https" }
 
@@ -250,8 +247,6 @@ end
 -- overriding the default behaviour of treating these as filepaths.
 -- Registering the "file" scheme also overrides its default handling.
 -- Registered schemes are reset on each initialisation of ReaderLink.
-
-function ReaderLink:onGesture() end
 
 function ReaderLink:registerKeyEvents()
   if Device:hasScreenKB() or Device:hasSymKey() then

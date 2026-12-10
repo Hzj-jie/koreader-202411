@@ -41,12 +41,7 @@ function ReaderPaging:init()
   self:registerKeyEvents()
   self.pan_interval = time.s(1 / self.pan_rate)
   self.number_of_pages = self.ui.document.info.number_of_pages
-
-  -- delegate gesture listener to readerui, NOP our own
-  self.ges_events = nil
 end
-
-function ReaderPaging:onGesture() end
 
 function ReaderPaging:registerKeyEvents()
   if Device:hasDPad() and Device:useDPadAsActionKeys() then

@@ -989,7 +989,6 @@ describe("ReaderBookmark module", function()
       "should exercise misc helpers, key events, and event handlers",
       function()
         local xp = readerui.document:getXPointer()
-        bookmark_mod:onGesture()
         bookmark_mod:onPhysicalKeyboardConnected()
         bookmark_mod:registerKeyEvents()
         bookmark_mod:onPageUpdate()

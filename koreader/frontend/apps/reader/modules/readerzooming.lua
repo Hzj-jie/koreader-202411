@@ -1,8 +1,6 @@
 local Device = require("device")
 local DocCache = require("document/doccache")
 local Event = require("ui/event")
-local Geom = require("ui/geometry")
-local GestureRange = require("ui/gesturerange")
 local InfoMessage = require("ui/widget/infomessage")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local SpinWidget = require("ui/widget/spinwidget")
@@ -12,6 +10,16 @@ local logger = require("logger")
 local Input = Device.input
 local Screen = Device.screen
 local T = require("ffi/util").template
+
+local FLIPPING_TOUCH_ZONES = {
+  { id = "readerzooming_flipping_spread", ges = "spread", method = "onSpread" },
+  { id = "readerzooming_flipping_pinch", ges = "pinch", method = "onPinch" },
+  {
+    id = "readerzooming_flipping_toggle_free_zoom",
+    ges = "double_tap",
+    method = "onToggleFreeZoom",
+  },
+}
 
 local ReaderZooming = InputContainer:extend({
   zoom = 1.0,
@@ -353,6 +361,7 @@ function ReaderZooming:onToggleFreeZoom(arg, ges)
   else
     UIManager:broadcastEvent(Event:new("SetZoomMode", "page"))
   end
+  return true
 end
 
 function ReaderZooming:onSetDimensions(dimensions)
@@ -520,41 +529,21 @@ end
 
 function ReaderZooming:onEnterFlippingMode(zoom_mode)
   if Device:isTouchDevice() then
-    self.ges_events = {
-      Spread = {
-        GestureRange:new({
-          ges = "spread",
-          range = Geom:new({
-            x = 0,
-            y = 0,
-            w = Screen:getWidth(),
-            h = Screen:getHeight(),
-          }),
-        }),
-      },
-      Pinch = {
-        GestureRange:new({
-          ges = "pinch",
-          range = Geom:new({
-            x = 0,
-            y = 0,
-            w = Screen:getWidth(),
-            h = Screen:getHeight(),
-          }),
-        }),
-      },
-      ToggleFreeZoom = {
-        GestureRange:new({
-          ges = "double_tap",
-          range = Geom:new({
-            x = 0,
-            y = 0,
-            w = Screen:getWidth(),
-            h = Screen:getHeight(),
-          }),
-        }),
-      },
-    }
+    local fullscreen = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 }
+    local zones = {}
+    for _, def in ipairs(FLIPPING_TOUCH_ZONES) do
+      local method = def.method
+      table.insert(zones, {
+        id = def.id,
+        ges = def.ges,
+        priority = 20,
+        screen_zone = fullscreen,
+        handler = function(ges)
+          return self[method](self, nil, ges)
+        end,
+      })
+    end
+    self.ui:registerTouchZones(zones)
   end
 
   self.orig_zoom_mode = self.zoom_mode
@@ -567,7 +556,7 @@ end
 
 function ReaderZooming:onExitFlippingMode(zoom_mode)
   if Device:isTouchDevice() then
-    self.ges_events = {}
+    self.ui:unRegisterTouchZones(FLIPPING_TOUCH_ZONES)
   end
   self.orig_zoom_mode = nil
   UIManager:broadcastEvent(Event:new("SetZoomMode", zoom_mode))

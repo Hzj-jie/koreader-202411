@@ -252,12 +252,11 @@ end
 --       because barely any InputContainer subclasses implement onGesture, meaning they all inherit this one,
 --       making this specific method in this specific widget the only piece of code that handles the Gesture
 --       Events sent by GestureDetector.
---       We would need to be slightly more creative if subclassed widgets did overload it in in any meaningful way[1].
+--       We would need to be slightly more creative if subclassed widgets did overload it in any meaningful way[1].
 --       (i.e., use a broadcast Event, don't stop its propagation, and swap self.onGesture in every instance
 --       while still only swapping Input.onGesture once...).
 --
---       [1] The most common implementation you'll see is a NOP for ReaderUI modules that defer gesture handling to ReaderUI.
---           Notification also implements a simple one to dismiss notifications on any user input,
+--       [1] Notification implements a simple one to dismiss notifications on any user input,
 --           which is something that doesn't impede our goal, which is why we don't need to deal with it.
 function InputContainer:setIgnoreTouchInput(state)
   logger.dbg("InputContainer:setIgnoreTouchInput", state)

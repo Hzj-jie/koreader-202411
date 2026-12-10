@@ -94,6 +94,16 @@ function ReaderUI:registerModule(name, ui_module)
   table.insert(self, ui_module)
 end
 
+function ReaderUI:propagateEvent(event)
+  -- Reader modules register touch zones directly on ReaderUI, so skipping
+  -- child traversal for Gesture avoids redundant per-gesture dispatch while
+  -- keeping key and broadcast propagation intact.
+  if event.handler == "onGesture" then
+    return false
+  end
+  return InputContainer.propagateEvent(self, event)
+end
+
 function ReaderUI:init()
   assert(ReaderUI.instance == nil, "Multiple ReaderUI instances detected!")
 

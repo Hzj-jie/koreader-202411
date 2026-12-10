@@ -79,11 +79,7 @@ function ReaderBookmark:init()
   self.items_max_lines = G_reader_settings:readInt("bookmarks_items_max_lines")
 
   self.ui.menu:registerToMainMenu(self)
-  -- NOP our own gesture handling
-  self.ges_events = nil
 end
-
-function ReaderBookmark:onGesture() end
 
 function ReaderBookmark:registerKeyEvents()
   if Device:hasKeyboard() then

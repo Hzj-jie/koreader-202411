@@ -47,7 +47,7 @@ describe("ReaderConfig module", function()
       })
 
       assert.are.equal(CreOptions, rc.options)
-      assert.is_nil(rc.ges_events)
+      assert.are.same({}, rc.ges_events)
       assert.are.equal(1, rc.last_panel_index)
       assert.is_not_nil(rc.activation_menu)
     end)

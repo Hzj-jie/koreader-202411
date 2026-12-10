@@ -55,8 +55,6 @@ local newly_added_fonts = nil -- not yet filled
 function ReaderFont:init()
   self:registerKeyEvents()
   self.ui.menu:registerToMainMenu(self)
-  -- NOP our own gesture handling
-  self.ges_events = nil
 end
 
 function ReaderFont:setupFaceMenuTable()
@@ -179,8 +177,6 @@ function ReaderFont:setupFaceMenuTable()
     return self.font_face
   end
 end
-
-function ReaderFont:onGesture() end
 
 function ReaderFont:registerKeyEvents()
   if Device:hasKeyboard() then

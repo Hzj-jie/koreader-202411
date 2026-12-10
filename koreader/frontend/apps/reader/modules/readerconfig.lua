@@ -21,12 +21,7 @@ function ReaderConfig:init()
   self:registerKeyEvents()
   self:initGesListener()
   self.activation_menu = G_named_settings.activate_menu()
-
-  -- delegate gesture listener to ReaderUI, NOP our own
-  self.ges_events = nil
 end
-
-function ReaderConfig:onGesture() end
 
 function ReaderConfig:registerKeyEvents()
   if Device:hasKeys() then

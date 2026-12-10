@@ -267,4 +267,125 @@ describe("Readerui module", function()
       assert.is_nil(rawget(ReaderUI, "_shown_widgets"))
     end
   )
+
+  it(
+    "skips child traversal for Gesture while propagating other events and honoring ignoreTouchInput",
+    function()
+      local Device = require("device")
+      local Event = require("ui/event")
+      local Geom = require("ui/geometry")
+      local GestureRange = require("ui/gesturerange")
+      local InputContainer = require("ui/widget/container/inputcontainer")
+      local Key = require("device/key")
+
+      local orig_on_gesture = InputContainer.onGesture
+      local gesture_targets = {}
+      local ui
+      local ui_zone_calls = 0
+
+      InputContainer.onGesture = function(widget, ev)
+        table.insert(gesture_targets, widget)
+        return orig_on_gesture(widget, ev)
+      end
+
+      finally(function()
+        InputContainer:setIgnoreTouchInput(false)
+        InputContainer.onGesture = orig_on_gesture
+        if ui and ReaderUI.instance == ui then
+          if ui.document then
+            ui:onExit()
+          end
+          ui:onClose()
+        end
+        DocSettings:open(sample_epub):purge()
+      end)
+
+      ui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(sample_epub),
+      })
+
+      local child_ges_calls = 0
+      local child_key_calls = 0
+      local child_custom_calls = 0
+      local probe = InputContainer:new({
+        ges_events = {
+          ProbeTap = {
+            GestureRange:new({
+              ges = "tap",
+              range = Geom:new({ x = 0, y = 0, w = 200, h = 200 }),
+            }),
+          },
+        },
+        key_events = {
+          ProbeKey = { { "F12" } },
+        },
+        onProbeTap = function()
+          child_ges_calls = child_ges_calls + 1
+          return true
+        end,
+        onProbeKey = function()
+          child_key_calls = child_key_calls + 1
+          return true
+        end,
+        onTestChildBroadcast = function()
+          child_custom_calls = child_custom_calls + 1
+          return true
+        end,
+      })
+      ui:registerModule("probe", probe)
+
+      ui:registerTouchZones({
+        {
+          id = "readerui_spec_probe_tap",
+          ges = "tap",
+          priority = 100,
+          screen_zone = {
+            ratio_x = 0,
+            ratio_y = 0,
+            ratio_w = 1,
+            ratio_h = 1,
+          },
+          handler = function()
+            ui_zone_calls = ui_zone_calls + 1
+            return true
+          end,
+        },
+      })
+
+      local tap_ev = Event:new(
+        "Gesture",
+        { ges = "tap", pos = Geom:new({ x = 50, y = 50 }) }
+      ):asUserInput()
+      assert.is_false(ui:propagateEvent(tap_ev))
+      assert.are.same({}, gesture_targets)
+
+      assert.is_true(ui:handleEvent(tap_ev))
+      assert.are.equal(1, ui_zone_calls)
+      assert.are.equal(0, child_ges_calls)
+      assert.are.same({ ui }, gesture_targets)
+
+      -- Standalone child InputContainer modules without NOP onGesture must not be invoked via ReaderUI
+      assert.is_nil(rawget(getmetatable(ui.bookmark), "onGesture"))
+      assert.is_nil(rawget(getmetatable(ui.dictionary), "onGesture"))
+      assert.is_nil(rawget(getmetatable(ui.menu), "onGesture"))
+
+      -- KeyPress and custom events still propagate through child modules
+      assert.is_true(
+        ui:handleEvent(Event:new("KeyPress", Key:new("F12", {})):asUserInput())
+      )
+      assert.are.equal(1, child_key_calls)
+      assert.is_true(ui:propagateEvent(Event:new("TestChildBroadcast")))
+      assert.are.equal(1, child_custom_calls)
+
+      -- setIgnoreTouchInput filters ReaderUI touch zones cleanly
+      assert.is_true(InputContainer:setIgnoreTouchInput(true))
+      assert.is_false(ui:handleEvent(tap_ev))
+      assert.are.equal(1, ui_zone_calls)
+
+      assert.is_true(InputContainer:setIgnoreTouchInput(false))
+      assert.is_true(ui:handleEvent(tap_ev))
+      assert.are.equal(2, ui_zone_calls)
+    end
+  )
 end)
