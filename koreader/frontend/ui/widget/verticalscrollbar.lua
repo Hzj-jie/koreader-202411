@@ -4,6 +4,7 @@ local Device = require("device")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
+local PanThrottle = require("ui/panthrottle")
 local Size = require("ui/size")
 
 local VerticalScrollBar = InputContainer:extend({
@@ -24,9 +25,7 @@ local VerticalScrollBar = InputContainer:extend({
 })
 
 function VerticalScrollBar:init()
-  self:newPanThrottle(function(ges)
-    self:_applyScroll(ges)
-  end)
+  self._pan_throttle = PanThrottle:new()
   if Device:isTouchDevice() then
     self.ges_events = {
       TapScroll = {
@@ -87,6 +86,7 @@ end
 
 function VerticalScrollBar:onTapScroll(arg, ges)
   if self.scroll_callback then
+    self._pan_throttle:reset()
     self:_applyScroll(ges)
     return true
   end
@@ -97,15 +97,13 @@ VerticalScrollBar.onPanScrollRelease = VerticalScrollBar.onTapScroll
 
 function VerticalScrollBar:onPanScroll(_, ges)
   if self.scroll_callback then
-    self:panThrottle():trigger(ges)
+    if self._pan_throttle:allow() then
+      self:_applyScroll(ges)
+    end
     return true
   end
 end
 VerticalScrollBar.onHoldPanScroll = VerticalScrollBar.onPanScroll
-
-function VerticalScrollBar:free()
-  self:panThrottle():reset()
-end
 
 function VerticalScrollBar:set(low, high)
   self.low = low > 0 and low or 0

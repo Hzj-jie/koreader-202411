@@ -4,6 +4,7 @@ local Device = require("device")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
+local PanThrottle = require("ui/panthrottle")
 local Size = require("ui/size")
 
 local HorizontalScrollBar = InputContainer:extend({
@@ -23,9 +24,7 @@ local HorizontalScrollBar = InputContainer:extend({
 })
 
 function HorizontalScrollBar:init()
-  self:newPanThrottle(function(ges)
-    self:_applyScroll(ges)
-  end)
+  self._pan_throttle = PanThrottle:new()
   if Device:isTouchDevice() then
     self.ges_events = {
       TapScroll = {
@@ -90,6 +89,7 @@ end
 
 function HorizontalScrollBar:onTapScroll(arg, ges)
   if self.scroll_callback then
+    self._pan_throttle:reset()
     self:_applyScroll(ges)
     return true
   end
@@ -100,15 +100,13 @@ HorizontalScrollBar.onPanScrollRelease = HorizontalScrollBar.onTapScroll
 
 function HorizontalScrollBar:onPanScroll(_, ges)
   if self.scroll_callback then
-    self:panThrottle():trigger(ges)
+    if self._pan_throttle:allow() then
+      self:_applyScroll(ges)
+    end
     return true
   end
 end
 HorizontalScrollBar.onHoldPanScroll = HorizontalScrollBar.onPanScroll
-
-function HorizontalScrollBar:free()
-  self:panThrottle():reset()
-end
 
 function HorizontalScrollBar:set(low, high)
   self.low = low > 0 and low or 0

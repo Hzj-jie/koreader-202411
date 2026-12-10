@@ -31,35 +31,6 @@ function EventListener:_runEvent(f, event)
   return f(self, unpack(event.args, 1, event.args.n))
 end
 
---- Creates and registers a PanThrottle for this widget.
--- @tparam function callback invoked with the triggered argument
--- @tparam[opt=false] bool high_pan_rate use hold_pan_rate or low_pan_rate_or_full(5.0)
--- @treturn ui.panthrottle.PanThrottle
-function EventListener:newPanThrottle(callback, high_pan_rate)
-  assert(self._pan_throttle == nil)
-  self._pan_throttle = require("ui/panthrottle"):new(callback, high_pan_rate)
-  return self._pan_throttle
-end
-
---- Returns the PanThrottle registered on this widget.
--- @treturn ui.panthrottle.PanThrottle
-function EventListener:panThrottle()
-  assert(self._pan_throttle ~= nil)
-  return self._pan_throttle
-end
-
---- Notifies the registered pan throttle after handling a Gesture or Close event.
--- @tparam ui.event.Event event
-function EventListener:notifyPanThrottle(event)
-  if self._pan_throttle then
-    if event.handler == "onGesture" then
-      self._pan_throttle:resetOnGesture(event.args[1])
-    elseif event.handler == "onClose" then
-      self._pan_throttle:reset()
-    end
-  end
-end
-
 --[[--
 Invoke handler method for an event.
 
@@ -78,31 +49,29 @@ call is ignored.
 @treturn bool return true if event is consumed successfully.
 ]]
 function EventListener:handleEvent(event)
-  local ret
-  local handler = self[event.handler]
-  if handler == nil then
-    ret = self:isShownModal() and event:isUserInput()
+  if self[event.handler] == nil then
+    return self:isShownModal() and event:isUserInput()
+  end
+  if util.isCallable(self[event.handler]) then
+    local r = self:_runEvent(self[event.handler], event)
+    if r then
+      return true
+    end
   else
-    if util.isCallable(handler) then
-      if self:_runEvent(handler, event) then
-        ret = true
-      end
-    else
-      assert(type(handler) == "table")
-      for _, v in ipairs(handler) do
-        if self:_runEvent(v, event) then
-          ret = true
-        end
+    assert(type(self[event.handler]) == "table")
+    local r = false
+    for _, v in ipairs(self[event.handler]) do
+      local res = self:_runEvent(v, event)
+      if res then
+        r = true
       end
     end
-    if not ret then
-      ret = not event:isUserInput() or self:isShownModal()
+    if r then
+      return true
     end
   end
 
-  self:notifyPanThrottle(event)
-
-  return ret
+  return not event:isUserInput() or self:isShownModal()
 end
 
 -- Checks if the widget belongs in the topmost visual layer (above standard widgets).

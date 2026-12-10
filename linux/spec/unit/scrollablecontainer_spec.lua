@@ -353,7 +353,7 @@ describe("ScrollableContainer module", function()
   end)
 
   it(
-    "consumes throttled scrollbar pans without leaking and cancels pending timers on close or reset",
+    "consumes throttled scrollbar pans without leaking to container or child",
     function()
       local now_s = 100.0
       local UIManager = require("ui/uimanager")
@@ -370,14 +370,10 @@ describe("ScrollableContainer module", function()
         end
       )
       local child_pan_calls = 0
-      local freed_full
       local content = createContent(400, 400)
       content.onGesture = function()
         child_pan_calls = child_pan_calls + 1
         return true
-      end
-      content.free = function(_, full)
-        freed_full = full
       end
       local container = ScrollableContainer:new({
         width = 200,
@@ -406,63 +402,46 @@ describe("ScrollableContainer module", function()
         y = container._v_scroll_bar.touch_dimen.y + 160,
       })
 
+      local initial_tasks = #UIManager._task_queue
       assert.is_true(
-        container:propagateEvent(
+        container:handleEvent(
           Event:new("Gesture", { ges = "pan", pos = v_pos }):asUserInput()
         )
       )
       local offset_after_leading = container._scroll_offset_y
       assert.is_true(offset_after_leading > 0)
 
-      -- Throttled pan in scrollbar must still be consumed and not leak to inner container/child
+      -- Throttled pan and hold_pan in vertical scrollbar must be consumed without leaking or scrolling
       now_s = 100.1
-      assert.is_true(
-        container:handleEvent(
-          Event:new("Gesture", {
-            ges = "pan",
-            pos = v_pos_throttled,
-            relative = { x = 0, y = 40 },
-          }):asUserInput()
-        )
-      )
+      assert.is_true(container:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = v_pos_throttled,
+        relative = { x = 0, y = 40 },
+      }):asUserInput()))
+      now_s = 100.2
+      assert.is_true(container:handleEvent(Event:new("Gesture", {
+        ges = "hold_pan",
+        pos = v_pos_throttled,
+        relative = { x = 0, y = 40 },
+      }):asUserInput()))
       assert.are.equal(0, child_pan_calls)
       assert.is_falsy(container._scrolling)
       assert.are.equal(offset_after_leading, container._scroll_offset_y)
+      assert.are.equal(initial_tasks, #UIManager._task_queue)
 
-      -- Swipe after throttled pan on scrollbar cancels pending trailing timer via EventListener
-      now_s = 100.15
-      container:handleEvent(Event:new("Gesture", {
-        ges = "swipe",
-        pos = v_pos_throttled,
-        direction = "south",
-      }):asUserInput())
-      local offset_after_swipe = container._scroll_offset_y
-      assert.is_true(offset_after_swipe < offset_after_leading)
-      now_s = 100.7
+      -- Advancing past cooldown causes no delayed refire; next pan updates immediately
+      now_s = 100.6
       UIManager:_checkTasks()
-      assert.are.equal(offset_after_swipe, container._scroll_offset_y)
-
-      -- Re-arm and verify closing cancels pending vertical scrollbar trailing timer
-      assert.is_true(
-        container:propagateEvent(
-          Event:new("Gesture", { ges = "pan", pos = v_pos }):asUserInput()
-        )
-      )
       assert.are.equal(offset_after_leading, container._scroll_offset_y)
-      now_s = 100.75
       assert.is_true(
-        container:propagateEvent(
+        container:handleEvent(
           Event:new("Gesture", { ges = "pan", pos = v_pos_throttled })
             :asUserInput()
         )
       )
-      container:onClose()
-      now_s = 101.5
-      UIManager:_checkTasks()
-      assert.are.equal(offset_after_leading, container._scroll_offset_y)
+      assert.is_true(container._scroll_offset_y > offset_after_leading)
 
-      -- Reset cancels pending horizontal scrollbar trailing timer
-      container:paintTo(bb, 0, 0)
+      -- Throttled pan in horizontal scrollbar also consumes without leaking
       local h_pos = Geom:new({
         x = container._h_scroll_bar.touch_dimen.x + 120,
         y = container._h_scroll_bar.touch_dimen.y + 1,
@@ -471,45 +450,24 @@ describe("ScrollableContainer module", function()
         x = container._h_scroll_bar.touch_dimen.x + 160,
         y = container._h_scroll_bar.touch_dimen.y + 1,
       })
+      now_s = 101.5
       assert.is_true(
-        container:propagateEvent(
+        container:handleEvent(
           Event:new("Gesture", { ges = "pan", pos = h_pos }):asUserInput()
         )
       )
       local offset_x_after_leading = container._scroll_offset_x
-      now_s = 101.6
-      assert.is_true(
-        container:propagateEvent(
-          Event:new("Gesture", { ges = "pan", pos = h_pos_throttled })
-            :asUserInput()
-        )
-      )
-      container:reset()
-      now_s = 102.5
-      UIManager:_checkTasks()
-      assert.are.equal(0, container._scroll_offset_x)
-      assert.is_true(offset_x_after_leading ~= 0)
+      assert.is_true(offset_x_after_leading > 0)
 
-      -- free(full) cancels pending scrollbar trailing timers and delegates to children
-      container:paintTo(bb, 0, 0)
-      assert.is_true(
-        container:propagateEvent(
-          Event:new("Gesture", { ges = "pan", pos = v_pos }):asUserInput()
-        )
-      )
-      local offset_before_free = container._scroll_offset_y
-      now_s = 102.6
-      assert.is_true(
-        container:propagateEvent(
-          Event:new("Gesture", { ges = "pan", pos = v_pos_throttled })
-            :asUserInput()
-        )
-      )
-      container:free(true)
-      assert.is_true(freed_full)
-      now_s = 103.5
-      UIManager:_checkTasks()
-      assert.are.equal(offset_before_free, container._scroll_offset_y)
+      now_s = 101.6
+      assert.is_true(container:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = h_pos_throttled,
+        relative = { x = 40, y = 0 },
+      }):asUserInput()))
+      assert.are.equal(0, child_pan_calls)
+      assert.is_falsy(container._scrolling)
+      assert.are.equal(offset_x_after_leading, container._scroll_offset_x)
     end
   )
 

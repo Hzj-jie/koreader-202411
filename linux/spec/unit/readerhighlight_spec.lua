@@ -1311,7 +1311,7 @@ describe("Readerhighlight module", function()
     )
 
     it(
-      "throttles hold_pan, flushes trailing selection on hold release before resetting long-hold timer, and cleans up timers",
+      "drops in-cooldown hold_pan updates without leaking, never refires on release or after cooldown, and resets on hold/clear",
       function()
         local highlight = readerui.highlight
         local time = require("ui/time")
@@ -1332,15 +1332,6 @@ describe("Readerhighlight module", function()
           if readerui.dictionary and readerui.dictionary.dict_window then
             UIManager:close(readerui.dictionary.dict_window)
           end
-        end
-
-        local function has_task(action)
-          for _, task in ipairs(UIManager._task_queue) do
-            if task.action == action then
-              return true
-            end
-          end
-          return false
         end
 
         finally(function()
@@ -1366,16 +1357,14 @@ describe("Readerhighlight module", function()
           mono_stub:revert()
         end)
 
-        -- Throttle is registered on ReaderUI (not ReaderHighlight) so ReaderHighlight:onHoldRelease flushes before EventListener resets
-        assert.is_not_nil(readerui:panThrottle())
-        assert.is_nil(highlight._pan_throttle)
-        assert.is_nil(highlight._holdpan_throttle)
-        assert.is_nil(highlight.onClose)
+        assert.is_not_nil(highlight._holdpan_throttle)
+        assert.is_nil(readerui._pan_throttle)
+        assert.is_nil(highlight._holdpan_throttle.flush)
 
         readerui.rolling:onGotoPage(10)
         G_reader_settings:save("hold_pan_rate", 2)
 
-        -- Leading edge updates immediately; throttled edge still returns true and coalesces
+        -- Leading edge updates immediately; in-cooldown hold_pan still returns true (consumed) and drops work
         assert.is_true(readerui:handleEvent(Event:new("Gesture", {
           ges = "hold",
           pos = Geom:new({ x = 400, y = 110 }),
@@ -1385,6 +1374,7 @@ describe("Readerhighlight module", function()
           pos = Geom:new({ x = 400, y = 140 }),
         }):asUserInput()))
         local leading_text = highlight.selected_text.text
+        local tasks_before = #UIManager._task_queue
 
         now_s = now_s + 0.05
         assert.is_true(readerui:handleEvent(Event:new("Gesture", {
@@ -1397,14 +1387,20 @@ describe("Readerhighlight module", function()
           pos = Geom:new({ x = 400, y = 210 }),
         }):asUserInput()))
         assert.are.equal(leading_text, highlight.selected_text.text)
-        assert.is_true(has_task(readerui:panThrottle()._flush_cb))
+        assert.are.equal(tasks_before, #UIManager._task_queue)
 
-        -- Trailing timer delivers the latest position (y = 210)
-        now_s = now_s + 0.45
+        -- Advancing past cooldown does not trigger any delayed refire
+        now_s = now_s + 0.50
         UIManager:_checkTasks()
-        local trailing_text = highlight.selected_text.text
-        assert.is_true(#trailing_text > #leading_text)
-        assert.is_false(has_task(readerui:panThrottle()._flush_cb))
+        assert.are.equal(leading_text, highlight.selected_text.text)
+
+        -- Next hold_pan after cooldown updates immediately
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold_pan",
+          pos = Geom:new({ x = 400, y = 210 }),
+        }):asUserInput()))
+        local post_cooldown_text = highlight.selected_text.text
+        assert.is_true(#post_cooldown_text > #leading_text)
 
         -- Dynamic hold_pan_rate setting change takes effect without UpdateHoldPanRate
         G_reader_settings:save("hold_pan_rate", 20)
@@ -1413,12 +1409,12 @@ describe("Readerhighlight module", function()
           ges = "hold_pan",
           pos = Geom:new({ x = 400, y = 240 }),
         }):asUserInput()))
-        assert.is_true(#highlight.selected_text.text > #trailing_text)
+        assert.is_true(#highlight.selected_text.text > #post_cooldown_text)
         highlight:clear()
 
-        -- Hold release via ReaderUI:handleEvent flushes pending hold_pan before EventListener resets throttle, preserving long_final_hold
+        -- Hold release does NOT refire dropped in-cooldown hold_pan, and new hold resets cooldown
         G_reader_settings:save("hold_pan_rate", 1)
-        G_reader_settings:save("default_highlight_action", "highlight")
+        G_reader_settings:save("default_highlight_action", "ask")
         assert.is_true(readerui:handleEvent(Event:new("Gesture", {
           ges = "hold",
           pos = Geom:new({ x = 400, y = 110 }),
@@ -1428,85 +1424,65 @@ describe("Readerhighlight module", function()
           pos = Geom:new({ x = 400, y = 140 }),
         }):asUserInput()))
         local pre_release_text = highlight.selected_text.text
-        highlight.long_hold_reached = true
 
         now_s = now_s + 0.1
         assert.is_true(readerui:handleEvent(Event:new("Gesture", {
           ges = "hold_pan",
           pos = Geom:new({ x = 400, y = 210 }),
         }):asUserInput()))
+        assert.are.equal(pre_release_text, highlight.selected_text.text)
+
         assert.is_true(readerui:handleEvent(Event:new("Gesture", {
           ges = "hold_release",
           pos = Geom:new({ x = 400, y = 210 }),
         }):asUserInput()))
-
-        assert.is_true(#highlight.selected_text.text > #pre_release_text)
+        assert.are.equal(pre_release_text, highlight.selected_text.text)
         assert.is_not_nil(highlight.highlight_dialog)
-        assert.is_false(has_task(readerui:panThrottle()._flush_cb))
-        assert.is_nil(readerui:panThrottle()._last_time)
-        assert.is_false(has_task(highlight.long_hold_reached_action))
         close_dialogs()
         highlight:clear()
 
-        -- Lifecycle cleanup methods and EventListener forwarding cancel pending throttle timer
-        for _, cleanup_fn in ipairs({
-          function()
-            highlight:clear()
-          end,
-          function()
-            highlight:onExit()
-          end,
-          function()
-            readerui:broadcastEvent(Event:new("Close"))
-            ReaderUI.instance = readerui
-          end,
-          function()
-            readerui:handleEvent(Event:new("Gesture", {
-              ges = "hold",
-              pos = Geom:new({ x = 500, y = 500 }),
-            }):asUserInput())
-          end,
-          function()
-            readerui:handleEvent(Event:new("Gesture", {
-              ges = "swipe",
-              pos = Geom:new({ x = 400, y = 210 }),
-              direction = "north",
-            }):asUserInput())
-          end,
-          function()
-            local EventListener = require("ui/widget/eventlistener")
-            local child_consumer = EventListener:new({
-              onGesture = function(_, ges)
-                return ges.ges == "pinch"
-              end,
-            })
-            table.insert(readerui, 1, child_consumer)
-            local ok = readerui:handleEvent(Event:new("Gesture", {
-              ges = "pinch",
-              pos = Geom:new({ x = 300, y = 300 }),
-            }):asUserInput())
-            table.remove(readerui, 1)
-            assert.is_true(ok)
-          end,
-        }) do
-          readerui:handleEvent(Event:new("Gesture", {
-            ges = "hold",
-            pos = Geom:new({ x = 400, y = 110 }),
-          }):asUserInput())
-          assert.is_true(readerui:handleEvent(Event:new("Gesture", {
-            ges = "hold_pan",
-            pos = Geom:new({ x = 400, y = 140 }),
-          }):asUserInput()))
-          now_s = now_s + 0.05
-          assert.is_true(readerui:handleEvent(Event:new("Gesture", {
-            ges = "hold_pan",
-            pos = Geom:new({ x = 400, y = 210 }),
-          }):asUserInput()))
-          assert.is_true(has_task(readerui:panThrottle()._flush_cb))
-          cleanup_fn()
-          assert.is_false(has_task(readerui:panThrottle()._flush_cb))
-          highlight:clear()
-        end
+        -- Strict hold on a fresh word (without prior clear()) resets cooldown inside old 1s window
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold",
+          pos = Geom:new({ x = 400, y = 110 }),
+        }):asUserInput()))
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold_pan",
+          pos = Geom:new({ x = 400, y = 140 }),
+        }):asUserInput()))
+        highlight.hold_pos = nil
+        highlight.clear_id = nil
+        highlight.selected_text = nil
+        now_s = now_s + 0.1
+        assert.is_true(
+          highlight:onHold(nil, { pos = Geom:new({ x = 400, y = 110 }) }, true)
+        )
+        local hold_word_text = highlight.selected_text.text
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold_pan",
+          pos = Geom:new({ x = 400, y = 160 }),
+        }):asUserInput()))
+        assert.is_true(#highlight.selected_text.text > #hold_word_text)
+        highlight:clear()
+
+        -- clear() also resets cooldown within the 1s window
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold",
+          pos = Geom:new({ x = 400, y = 110 }),
+        }):asUserInput()))
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold_pan",
+          pos = Geom:new({ x = 400, y = 140 }),
+        }):asUserInput()))
+        highlight:clear()
+        now_s = now_s + 0.1
+        local tasks_before_pan = #UIManager._task_queue
+        assert.is_true(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 140 }) })
+        )
+        assert.is_not_nil(highlight._holdpan_throttle._last_time)
+        assert.are.equal(tasks_before_pan, #UIManager._task_queue)
+        highlight:clear()
 
         -- Disabled highlight returns false from onHoldPan
         highlight.ui.view.highlight.disabled = true
@@ -1528,19 +1504,6 @@ describe("Readerhighlight module", function()
         now_s = now_s + 0.05
         assert.is_true(highlight:onMoveHighlightIndicator({ 0, 1 }))
         assert.is_true(#highlight.selected_text.text > #before_indicator_text)
-        highlight:clear()
-
-        -- Flushing pending hold_pan on hold release without hold_pos cleans up without error
-        assert.is_true(
-          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 140 }) })
-        )
-        now_s = now_s + 0.05
-        assert.is_true(
-          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 210 }) })
-        )
-        assert.is_true(has_task(readerui:panThrottle()._flush_cb))
-        highlight:onHoldRelease()
-        assert.is_false(has_task(readerui:panThrottle()._flush_cb))
       end
     )
 

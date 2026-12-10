@@ -451,21 +451,13 @@ function ScrollableContainer:onClose()
     self._bb:free()
     self._bb = nil
   end
-  if self._v_scroll_bar then
-    self._v_scroll_bar:free()
-  end
-  if self._h_scroll_bar then
-    self._h_scroll_bar:free()
-  end
-end
-
-function ScrollableContainer:free(full)
-  self:onClose()
-  InputContainer.free(self, full)
 end
 
 function ScrollableContainer:reset()
-  self:onClose()
+  if self._bb then
+    self._bb:free()
+    self._bb = nil
+  end
   self._is_scrollable = nil
   self._crop_h_limited = nil
   self._scroll_offset_x = 0

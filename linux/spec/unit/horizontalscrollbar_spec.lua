@@ -133,7 +133,7 @@ describe("HorizontalScrollBar module", function()
   )
 
   it(
-    "throttles pan gestures without dropping trailing or release updates and cleans up on close",
+    "drops in-cooldown pan updates while consuming events and resets cooldown on tap or release",
     function()
       local now_s = 100.0
       local ratios = {}
@@ -157,11 +157,12 @@ describe("HorizontalScrollBar module", function()
         end,
       })
       finally(function()
-        sb:free()
+        sb._pan_throttle:reset()
         mirrored_stub:revert()
         rate_stub:revert()
         mono_stub:revert()
       end)
+      assert.is_nil(rawget(HorizontalScrollBar, "free"))
       assert.is_nil(HorizontalScrollBar.onClose)
       sb.touch_dimen = Geom:new({ x = 50, y = 0, w = 200, h = 30 })
 
@@ -171,13 +172,15 @@ describe("HorizontalScrollBar module", function()
       end
 
       -- Leading pan fires immediately and returns true
+      local initial_tasks = #UIManager._task_queue
       assert.is_true(sb:handleEvent(Event:new("Gesture", {
         ges = "pan",
         pos = Geom:new({ x = 70, y = 10 }),
       }):asUserInput()))
       assert.are.same({ 0.1 }, ratios)
+      assert.are.equal(initial_tasks, #UIManager._task_queue)
 
-      -- Throttled pans still return true and coalesce to latest position
+      -- In-cooldown pan and hold_pan return true (consumed, not leaked) without scrolling
       now_s = 100.1
       assert.is_true(sb:handleEvent(Event:new("Gesture", {
         ges = "pan",
@@ -189,94 +192,58 @@ describe("HorizontalScrollBar module", function()
         pos = Geom:new({ x = 130, y = 10 }),
       }):asUserInput()))
       assert.are.same({ 0.1 }, ratios)
+      assert.are.equal(initial_tasks, #UIManager._task_queue)
 
-      now_s = 100.5
-      UIManager:_checkTasks()
-      assert.are.same({ 0.1, 0.4 }, ratios)
-
-      -- Release cancels pending trailing pan and applies release coordinate immediately
+      -- Advancing past cooldown does not trigger any delayed refire
       now_s = 100.6
+      UIManager:_checkTasks()
+      assert.are.same({ 0.1 }, ratios)
+
+      -- Post-cooldown pan applies immediately
       assert.is_true(sb:handleEvent(Event:new("Gesture", {
         ges = "pan",
         pos = Geom:new({ x = 150, y = 10 }),
       }):asUserInput()))
-      assert.are.same({ 0.1, 0.4 }, ratios)
-      now_s = 100.65
-      assert.is_true(sb:handleEvent(Event:new("Gesture", {
-        ges = "hold_release",
-        pos = Geom:new({ x = 210, y = 10 }),
-      }):asUserInput()))
-      assert.are.same({ 0.1, 0.4, 0.8 }, ratios)
+      assert.are.same({ 0.1, 0.5 }, ratios)
 
-      now_s = 102.0
-      UIManager:_checkTasks()
-      assert.are.same({ 0.1, 0.4, 0.8 }, ratios)
-
-      -- Quick drag ending in swipe/multiswipe/pan_release/tap resets pending trailing pan (no snap-back)
-      for _, case in ipairs({
-        { ges = "swipe", handled = false, extra = nil },
-        { ges = "multiswipe", handled = false, extra = nil },
-        { ges = "pan_release", handled = true, extra = 0.8 },
-        { ges = "tap", handled = true, extra = 0.8 },
+      -- Tap/hold/release gestures apply immediately and reset cooldown for subsequent drags
+      for _, reset_ges in ipairs({
+        "pan_release",
+        "hold_release",
+        "tap",
+        "hold",
       }) do
-        local before_count = #ratios
+        now_s = now_s + 0.05
         assert.is_true(sb:handleEvent(Event:new("Gesture", {
-          ges = "pan",
-          pos = Geom:new({ x = 70, y = 10 }),
+          ges = reset_ges,
+          pos = Geom:new({ x = 210, y = 10 }),
         }):asUserInput()))
-        now_s = now_s + 0.1
+        assert.are.equal(0.8, ratios[#ratios])
+
+        -- Inside cooldown (< 0.5s): allowed immediately because reset_ges cleared cooldown
+        now_s = now_s + 0.05
         assert.is_true(sb:handleEvent(Event:new("Gesture", {
           ges = "pan",
           pos = Geom:new({ x = 110, y = 10 }),
         }):asUserInput()))
-        now_s = now_s + 0.05
-        assert.are.equal(
-          case.handled,
-          sb:handleEvent(Event:new("Gesture", {
-            ges = case.ges,
-            pos = Geom:new({ x = 210, y = 10 }),
-          }):asUserInput())
-        )
-        now_s = now_s + 1.0
-        UIManager:_checkTasks()
-        local expected_count = before_count + 1 + (case.extra and 1 or 0)
-        assert.are.equal(expected_count, #ratios)
-        if case.extra then
-          assert.are.equal(case.extra, ratios[#ratios])
-        end
+        assert.are.equal(0.3, ratios[#ratios])
       end
 
-      -- Event:new("Close") and direct free() both cancel pending trailing timer
-      local before_close = #ratios
-      assert.is_true(sb:handleEvent(Event:new("Gesture", {
-        ges = "pan",
-        pos = Geom:new({ x = 100, y = 10 }),
-      }):asUserInput()))
+      -- Swipe/multiswipe after throttled pan are not consumed by scrollbar and schedule nothing
       now_s = now_s + 0.1
       assert.is_true(sb:handleEvent(Event:new("Gesture", {
         ges = "pan",
+        pos = Geom:new({ x = 70, y = 10 }),
+      }):asUserInput()))
+      assert.is_false(sb:handleEvent(Event:new("Gesture", {
+        ges = "swipe",
         pos = Geom:new({ x = 170, y = 10 }),
       }):asUserInput()))
-      assert.is_false(sb:handleEvent(Event:new("Close")))
-      now_s = now_s + 1.0
-      UIManager:_checkTasks()
-      assert.are.equal(before_close + 1, #ratios)
-      assert.are.equal(0.25, ratios[#ratios])
-
-      assert.is_true(sb:handleEvent(Event:new("Gesture", {
-        ges = "pan",
-        pos = Geom:new({ x = 100, y = 10 }),
-      }):asUserInput()))
-      now_s = now_s + 0.1
-      assert.is_true(sb:handleEvent(Event:new("Gesture", {
-        ges = "pan",
+      assert.is_false(sb:handleEvent(Event:new("Gesture", {
+        ges = "multiswipe",
         pos = Geom:new({ x = 170, y = 10 }),
       }):asUserInput()))
-      sb:free()
-      now_s = now_s + 1.0
-      UIManager:_checkTasks()
-      assert.are.equal(before_close + 2, #ratios)
-      assert.are.equal(0.25, ratios[#ratios])
+      assert.are.equal(initial_tasks, #UIManager._task_queue)
 
       -- Without scroll_callback, pan does not claim the event
       local no_cb_sb = HorizontalScrollBar:new({ width = 100 })

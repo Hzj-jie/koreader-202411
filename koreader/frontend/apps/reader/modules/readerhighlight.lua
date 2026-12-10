@@ -9,6 +9,7 @@ local InfoMessage = require("ui/widget/infomessage")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local MovableContainer = require("ui/widget/container/movablecontainer")
 local Notification = require("ui/widget/notification")
+local PanThrottle = require("ui/panthrottle")
 local RadioButtonWidget = require("ui/widget/radiobuttonwidget")
 local ReaderAnnotation = require("apps/reader/modules/readerannotation")
 local Size = require("ui/size")
@@ -67,9 +68,7 @@ function ReaderHighlight:init()
     { dx = 0, dy = 0, distance = 0, time = time.monotonic() }
   self._fallback_drawer = self.ui.view.highlight.saved_drawer -- "lighten"
   self._fallback_color = self.ui.view.highlight.saved_color -- "yellow" or "gray"
-  self.ui:newPanThrottle(function(ges)
-    self:_applyHoldPan(ges)
-  end, true)
+  self._holdpan_throttle = PanThrottle:new(true)
 
   self:registerKeyEvents()
 
@@ -1079,7 +1078,7 @@ function ReaderHighlight:clear(clear_id)
     end
   end
   self.clear_id = nil -- invalidate id
-  self.ui:panThrottle():reset()
+  self._holdpan_throttle:reset()
   if not self.ui.document then
     -- might happen if scheduled and run after document is closed
     return
@@ -1829,6 +1828,7 @@ function ReaderHighlight:onHold(arg, ges, strict_content)
   end
 
   self.hold_pos = hold_pos
+  self._holdpan_throttle:reset()
   self.allow_hold_pan_corner_scroll = false -- reset this, don't allow that yet
   if ok and word then
     if strict_content and self.ui.rolling and word.pos0 and word.pos1 then
@@ -1900,7 +1900,9 @@ function ReaderHighlight:onHoldPan(_, ges)
   if self.ui.view.highlight.disabled then
     return false
   end -- Long-press action "Do nothing" checked
-  self.ui:panThrottle():trigger(ges)
+  if self._holdpan_throttle:allow() then
+    self:_applyHoldPan(ges)
+  end
   return true
 end
 
@@ -2265,7 +2267,6 @@ function ReaderHighlight:onHoldRelease()
   end
 
   local long_final_hold = self.long_hold_reached
-  self.ui:panThrottle():flush()
   self:_resetHoldTimer(true) -- clear state
 
   local default_highlight_action = G_reader_settings:readStr(
