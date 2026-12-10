@@ -150,10 +150,11 @@ describe("VerticalScrollBar module", function()
         end,
       })
       finally(function()
-        sb:onClose()
+        sb:free()
         rate_stub:revert()
         mono_stub:revert()
       end)
+      assert.is_nil(VerticalScrollBar.onClose)
       sb.touch_dimen = Geom:new({ x = 0, y = 100, w = 30, h = 200 })
 
       if sb.ges_events then
@@ -249,7 +250,7 @@ describe("VerticalScrollBar module", function()
         ges = "pan",
         pos = Geom:new({ x = 10, y = 190 }),
       }):asUserInput()))
-      sb:handleEvent(Event:new("Close"))
+      assert.is_false(sb:handleEvent(Event:new("Close")))
       now_s = now_s + 1.0
       UIManager:_checkTasks()
       assert.are.equal(before_close + 1, #ratios)

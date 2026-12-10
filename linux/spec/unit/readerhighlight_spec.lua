@@ -1367,8 +1367,9 @@ describe("Readerhighlight module", function()
         end)
 
         -- Throttle is registered on ReaderUI (not ReaderHighlight) so ReaderHighlight:onHoldRelease flushes before EventListener resets
-        assert.are.equal(highlight._holdpan_throttle, readerui._pan_throttle)
+        assert.is_not_nil(readerui:panThrottle())
         assert.is_nil(highlight._pan_throttle)
+        assert.is_nil(highlight._holdpan_throttle)
         assert.is_nil(highlight.onClose)
 
         readerui.rolling:onGotoPage(10)
@@ -1396,14 +1397,14 @@ describe("Readerhighlight module", function()
           pos = Geom:new({ x = 400, y = 210 }),
         }):asUserInput()))
         assert.are.equal(leading_text, highlight.selected_text.text)
-        assert.is_true(has_task(highlight._holdpan_throttle._flush_cb))
+        assert.is_true(has_task(readerui:panThrottle()._flush_cb))
 
         -- Trailing timer delivers the latest position (y = 210)
         now_s = now_s + 0.45
         UIManager:_checkTasks()
         local trailing_text = highlight.selected_text.text
         assert.is_true(#trailing_text > #leading_text)
-        assert.is_false(has_task(highlight._holdpan_throttle._flush_cb))
+        assert.is_false(has_task(readerui:panThrottle()._flush_cb))
 
         -- Dynamic hold_pan_rate setting change takes effect without UpdateHoldPanRate
         G_reader_settings:save("hold_pan_rate", 20)
@@ -1441,8 +1442,8 @@ describe("Readerhighlight module", function()
 
         assert.is_true(#highlight.selected_text.text > #pre_release_text)
         assert.is_not_nil(highlight.highlight_dialog)
-        assert.is_false(has_task(highlight._holdpan_throttle._flush_cb))
-        assert.is_nil(highlight._holdpan_throttle._last_time)
+        assert.is_false(has_task(readerui:panThrottle()._flush_cb))
+        assert.is_nil(readerui:panThrottle()._last_time)
         assert.is_false(has_task(highlight.long_hold_reached_action))
         close_dialogs()
         highlight:clear()
@@ -1472,6 +1473,21 @@ describe("Readerhighlight module", function()
               direction = "north",
             }):asUserInput())
           end,
+          function()
+            local EventListener = require("ui/widget/eventlistener")
+            local child_consumer = EventListener:new({
+              onGesture = function(_, ges)
+                return ges.ges == "pinch"
+              end,
+            })
+            table.insert(readerui, 1, child_consumer)
+            local ok = readerui:handleEvent(Event:new("Gesture", {
+              ges = "pinch",
+              pos = Geom:new({ x = 300, y = 300 }),
+            }):asUserInput())
+            table.remove(readerui, 1)
+            assert.is_true(ok)
+          end,
         }) do
           readerui:handleEvent(Event:new("Gesture", {
             ges = "hold",
@@ -1486,9 +1502,9 @@ describe("Readerhighlight module", function()
             ges = "hold_pan",
             pos = Geom:new({ x = 400, y = 210 }),
           }):asUserInput()))
-          assert.is_true(has_task(highlight._holdpan_throttle._flush_cb))
+          assert.is_true(has_task(readerui:panThrottle()._flush_cb))
           cleanup_fn()
-          assert.is_false(has_task(highlight._holdpan_throttle._flush_cb))
+          assert.is_false(has_task(readerui:panThrottle()._flush_cb))
           highlight:clear()
         end
 
@@ -1522,9 +1538,9 @@ describe("Readerhighlight module", function()
         assert.is_true(
           highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 210 }) })
         )
-        assert.is_true(has_task(highlight._holdpan_throttle._flush_cb))
+        assert.is_true(has_task(readerui:panThrottle()._flush_cb))
         highlight:onHoldRelease()
-        assert.is_false(has_task(highlight._holdpan_throttle._flush_cb))
+        assert.is_false(has_task(readerui:panThrottle()._flush_cb))
       end
     )
 
@@ -2537,9 +2553,14 @@ describe("Readerhighlight module", function()
           return false
         end
         package.loaded["apps/reader/modules/readerhighlight"] = nil
+        local EventListener = require("ui/widget/eventlistener")
         local FreshHighlight = require("apps/reader/modules/readerhighlight")
+        local no_net_ui = EventListener:new({
+          view = readerui.view,
+          document = readerui.document,
+        })
         local no_net_hl = FreshHighlight:new({
-          ui = readerui,
+          ui = no_net_ui,
           document = readerui.document,
         })
 

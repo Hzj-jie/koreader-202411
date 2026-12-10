@@ -289,12 +289,22 @@ describe("PanThrottle module", function()
         throttle:onGesture({ ges = ges_name })
         assert.are.equal(0, count_tasks(throttle._flush_cb))
 
-        -- Delayed timer time passes without firing stale update, and cooldown is cleared
+        -- Advancing past the original deadline must not fire stale update
         now_s = now_s + 0.6
         UIManager:_checkTasks()
+        assert.are.equal(ges_name .. "_1", calls[#calls])
+
+        -- Cooldown is cleared immediately so a trigger inside 0.5s fires right away
+        throttle:trigger(ges_name .. "_2")
+        now_s = now_s + 0.1
+        throttle:trigger(ges_name .. "_dropped2")
+        assert.are.equal(1, count_tasks(throttle._flush_cb))
+        throttle:onGesture({ ges = ges_name })
+        now_s = now_s + 0.1
         throttle:trigger(ges_name .. "_next")
         assert.are.equal(ges_name .. "_next", calls[#calls])
-        assert.are.equal(ges_name .. "_1", calls[#calls - 1])
+        assert.are.equal(ges_name .. "_2", calls[#calls - 1])
+        assert.are.equal(0, count_tasks(throttle._flush_cb))
       end
     end
   )

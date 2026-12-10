@@ -452,10 +452,10 @@ function ScrollableContainer:onClose()
     self._bb = nil
   end
   if self._v_scroll_bar then
-    self._v_scroll_bar:onClose()
+    self._v_scroll_bar:free()
   end
   if self._h_scroll_bar then
-    self._h_scroll_bar:onClose()
+    self._h_scroll_bar:free()
   end
 end
 

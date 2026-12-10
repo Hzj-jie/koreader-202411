@@ -31,10 +31,33 @@ function EventListener:_runEvent(f, event)
   return f(self, unpack(event.args, 1, event.args.n))
 end
 
---- Registers a pan throttle to receive post-handler gesture and close notifications.
--- @tparam ui.panthrottle.PanThrottle pan_throttle
-function EventListener:setPanThrottle(pan_throttle)
-  self._pan_throttle = pan_throttle
+--- Creates and registers a PanThrottle for this widget.
+-- @tparam function callback invoked with the triggered argument
+-- @tparam[opt=false] bool high_pan_rate use hold_pan_rate or low_pan_rate_or_full(5.0)
+-- @treturn ui.panthrottle.PanThrottle
+function EventListener:newPanThrottle(callback, high_pan_rate)
+  assert(self._pan_throttle == nil)
+  self._pan_throttle = require("ui/panthrottle"):new(callback, high_pan_rate)
+  return self._pan_throttle
+end
+
+--- Returns the PanThrottle registered on this widget.
+-- @treturn ui.panthrottle.PanThrottle
+function EventListener:panThrottle()
+  assert(self._pan_throttle ~= nil)
+  return self._pan_throttle
+end
+
+--- Notifies the registered pan throttle after handling a Gesture or Close event.
+-- @tparam ui.event.Event event
+function EventListener:notifyPanThrottle(event)
+  if self._pan_throttle then
+    if event.handler == "onGesture" then
+      self._pan_throttle:onGesture(event.args[1])
+    elseif event.handler == "onClose" then
+      self._pan_throttle:reset()
+    end
+  end
 end
 
 --[[--
@@ -77,13 +100,7 @@ function EventListener:handleEvent(event)
     end
   end
 
-  if self._pan_throttle then
-    if event.handler == "onGesture" then
-      self._pan_throttle:onGesture(event.args[1])
-    elseif event.handler == "onClose" then
-      self._pan_throttle:reset()
-    end
-  end
+  self:notifyPanThrottle(event)
 
   return ret
 end

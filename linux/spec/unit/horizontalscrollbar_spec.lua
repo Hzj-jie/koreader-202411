@@ -157,11 +157,12 @@ describe("HorizontalScrollBar module", function()
         end,
       })
       finally(function()
-        sb:onClose()
+        sb:free()
         mirrored_stub:revert()
         rate_stub:revert()
         mono_stub:revert()
       end)
+      assert.is_nil(HorizontalScrollBar.onClose)
       sb.touch_dimen = Geom:new({ x = 50, y = 0, w = 200, h = 30 })
 
       if sb.ges_events then
@@ -256,7 +257,7 @@ describe("HorizontalScrollBar module", function()
         ges = "pan",
         pos = Geom:new({ x = 170, y = 10 }),
       }):asUserInput()))
-      sb:handleEvent(Event:new("Close"))
+      assert.is_false(sb:handleEvent(Event:new("Close")))
       now_s = now_s + 1.0
       UIManager:_checkTasks()
       assert.are.equal(before_close + 1, #ratios)

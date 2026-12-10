@@ -306,7 +306,7 @@ describe("EventListener class", function()
   end)
 
   it(
-    "forwards post-handler onGesture and onClose events to registered pan_throttle across all handler branches",
+    "creates and accesses per-widget panThrottle with invariant assertions and post-handler forwarding",
     function()
       local UIManager = require("ui/uimanager")
       local orig_isWindowWidget = UIManager.isWindowWidget
@@ -314,16 +314,31 @@ describe("EventListener class", function()
         UIManager.isWindowWidget = orig_isWindowWidget
       end)
 
+      local empty_el = EventListener:new({})
+      assert.has_error(function()
+        empty_el:panThrottle()
+      end)
+
       local calls = {}
-      local function make_throttle(name)
-        return {
-          onGesture = function(_, ges)
-            table.insert(calls, name .. ":onGesture:" .. tostring(ges.ges))
-          end,
-          reset = function()
-            table.insert(calls, name .. ":reset")
-          end,
-        }
+      local function attach_spied_throttle(el, name, high_pan_rate)
+        local throttle = el:newPanThrottle(function(arg)
+          table.insert(calls, name .. ":cb:" .. tostring(arg))
+        end, high_pan_rate)
+        assert.are.equal(throttle, el:panThrottle())
+        assert.has_error(function()
+          el:newPanThrottle(function() end)
+        end)
+        local orig_onGesture = throttle.onGesture
+        throttle.onGesture = function(t, ges)
+          table.insert(calls, name .. ":onGesture:" .. tostring(ges.ges))
+          return orig_onGesture(t, ges)
+        end
+        local orig_reset = throttle.reset
+        throttle.reset = function(t)
+          table.insert(calls, name .. ":reset")
+          return orig_reset(t)
+        end
+        return throttle
       end
 
       -- 1. No handler registered (self[event.handler] == nil): preserves non-modal & modal return values
@@ -331,7 +346,8 @@ describe("EventListener class", function()
       UIManager.isWindowWidget = function(_, w)
         return w == el_nil
       end
-      el_nil:setPanThrottle(make_throttle("nil"))
+      local t_nil = attach_spied_throttle(el_nil, "nil")
+      assert.is_falsy(t_nil.high_pan_rate)
       assert.is_true(
         el_nil:handleEvent(Event:new("Gesture", { ges = "pan" }):asUserInput())
       )
@@ -356,7 +372,8 @@ describe("EventListener class", function()
           return true
         end,
       })
-      el_fn:setPanThrottle(make_throttle("fn"))
+      local t_fn = attach_spied_throttle(el_fn, "fn", true)
+      assert.is_true(t_fn.high_pan_rate)
       assert.is_false(
         el_fn:handleEvent(Event:new("Gesture", { ges = "tap" }):asUserInput())
       )
@@ -381,7 +398,7 @@ describe("EventListener class", function()
           end,
         },
       })
-      el_tbl:setPanThrottle(make_throttle("tbl"))
+      attach_spied_throttle(el_tbl, "tbl")
       assert.is_true(
         el_tbl:handleEvent(
           Event:new("Gesture", { ges = "hold_pan" }):asUserInput()
@@ -397,10 +414,13 @@ describe("EventListener class", function()
         "nil:onGesture:pan",
         "nil:onGesture:swipe",
         "nil:reset",
+        "nil:reset",
         "fn:handler:tap",
         "fn:onGesture:tap",
+        "fn:reset",
         "fn:handler:pan_release",
         "fn:onGesture:pan_release",
+        "fn:reset",
         "fn:onClose",
         "fn:reset",
         "fn:onOther",
@@ -410,7 +430,94 @@ describe("EventListener class", function()
         "tbl1:multiswipe",
         "tbl2:multiswipe",
         "tbl:onGesture:multiswipe",
+        "tbl:reset",
       }, calls)
+    end
+  )
+
+  it(
+    "notifies registered panThrottle on WidgetContainer even when a child consumes Gesture or Close",
+    function()
+      local WidgetContainer = require("ui/widget/container/widgetcontainer")
+      local UIManager = require("ui/uimanager")
+      local time = require("ui/time")
+      local now_s = 100.0
+      local mono_stub = stub(time, "monotonic", function()
+        return time.s(now_s)
+      end)
+      local rate_stub = stub(
+        G_named_settings,
+        "low_pan_rate_or_scroll",
+        function()
+          return 2
+        end
+      )
+
+      local child_events = {}
+      local consumed_gestures = { pinch = true, pan = true }
+      local child = EventListener:new({
+        onGesture = function(_, ges)
+          table.insert(child_events, ges.ges)
+          return consumed_gestures[ges.ges] == true
+        end,
+        onClose = function()
+          table.insert(child_events, "Close")
+          return true
+        end,
+      })
+      local container_triggers = {}
+      local container = WidgetContainer:new({ child })
+      local throttle = container:newPanThrottle(function(arg)
+        table.insert(container_triggers, arg)
+      end)
+      finally(function()
+        throttle:reset()
+        rate_stub:revert()
+        mono_stub:revert()
+      end)
+
+      local function count_tasks(action)
+        local n = 0
+        for _, task in ipairs(UIManager._task_queue) do
+          if task.action == action then
+            n = n + 1
+          end
+        end
+        return n
+      end
+
+      -- Pan consumed by child preserves pending trailing timer
+      throttle:trigger("lead")
+      now_s = 100.1
+      throttle:trigger("drop_pinch")
+      assert.are.equal(1, count_tasks(throttle._flush_cb))
+      assert.is_true(
+        container:handleEvent(
+          Event:new("Gesture", { ges = "pan" }):asUserInput()
+        )
+      )
+      assert.are.equal(1, count_tasks(throttle._flush_cb))
+
+      -- Non-pan Gesture consumed by child resets container throttle and cooldown immediately
+      assert.is_true(
+        container:handleEvent(
+          Event:new("Gesture", { ges = "pinch" }):asUserInput()
+        )
+      )
+      assert.are.equal(0, count_tasks(throttle._flush_cb))
+      now_s = 100.2
+      throttle:trigger("after_pinch")
+      assert.are.same({ "lead", "after_pinch" }, container_triggers)
+
+      -- Close consumed by child during propagateEvent also resets container throttle
+      throttle:trigger("drop_close")
+      assert.are.equal(1, count_tasks(throttle._flush_cb))
+      assert.is_true(container:handleEvent(Event:new("Close")))
+      assert.are.equal(0, count_tasks(throttle._flush_cb))
+      now_s = 101.0
+      UIManager:_checkTasks()
+      assert.are.same({ "lead", "after_pinch" }, container_triggers)
+      assert.are.same({ "pan", "pinch", "Close" }, child_events)
     end
   )
 end)

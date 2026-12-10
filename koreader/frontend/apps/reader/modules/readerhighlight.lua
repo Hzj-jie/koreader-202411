@@ -9,7 +9,6 @@ local InfoMessage = require("ui/widget/infomessage")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local MovableContainer = require("ui/widget/container/movablecontainer")
 local Notification = require("ui/widget/notification")
-local PanThrottle = require("ui/panthrottle")
 local RadioButtonWidget = require("ui/widget/radiobuttonwidget")
 local ReaderAnnotation = require("apps/reader/modules/readerannotation")
 local Size = require("ui/size")
@@ -68,10 +67,9 @@ function ReaderHighlight:init()
     { dx = 0, dy = 0, distance = 0, time = time.monotonic() }
   self._fallback_drawer = self.ui.view.highlight.saved_drawer -- "lighten"
   self._fallback_color = self.ui.view.highlight.saved_color -- "yellow" or "gray"
-  self._holdpan_throttle = PanThrottle:new(function(ges)
+  self.ui:newPanThrottle(function(ges)
     self:_applyHoldPan(ges)
   end, true)
-  self.ui:setPanThrottle(self._holdpan_throttle)
 
   self:registerKeyEvents()
 
@@ -1081,7 +1079,7 @@ function ReaderHighlight:clear(clear_id)
     end
   end
   self.clear_id = nil -- invalidate id
-  self._holdpan_throttle:reset()
+  self.ui:panThrottle():reset()
   if not self.ui.document then
     -- might happen if scheduled and run after document is closed
     return
@@ -1902,7 +1900,7 @@ function ReaderHighlight:onHoldPan(_, ges)
   if self.ui.view.highlight.disabled then
     return false
   end -- Long-press action "Do nothing" checked
-  self._holdpan_throttle:trigger(ges)
+  self.ui:panThrottle():trigger(ges)
   return true
 end
 
@@ -2267,7 +2265,7 @@ function ReaderHighlight:onHoldRelease()
   end
 
   local long_final_hold = self.long_hold_reached
-  self._holdpan_throttle:flush()
+  self.ui:panThrottle():flush()
   self:_resetHoldTimer(true) -- clear state
 
   local default_highlight_action = G_reader_settings:readStr(

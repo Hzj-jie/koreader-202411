@@ -132,6 +132,7 @@ not be sent to other widgets.
 ]]
 function WidgetContainer:handleEvent(event)
   if self:propagateEvent(event) then
+    self:notifyPanThrottle(event)
     return true
   end
   -- call our own standard event handler
