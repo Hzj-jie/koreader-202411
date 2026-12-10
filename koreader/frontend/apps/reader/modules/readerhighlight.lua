@@ -9,6 +9,7 @@ local InfoMessage = require("ui/widget/infomessage")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local MovableContainer = require("ui/widget/container/movablecontainer")
 local Notification = require("ui/widget/notification")
+local PanThrottle = require("ui/panthrottle")
 local RadioButtonWidget = require("ui/widget/radiobuttonwidget")
 local ReaderAnnotation = require("apps/reader/modules/readerannotation")
 local Size = require("ui/size")
@@ -67,6 +68,7 @@ function ReaderHighlight:init()
     { dx = 0, dy = 0, distance = 0, time = time.monotonic() }
   self._fallback_drawer = self.ui.view.highlight.saved_drawer -- "lighten"
   self._fallback_color = self.ui.view.highlight.saved_color -- "yellow" or "gray"
+  self._holdpan_throttle = PanThrottle:new(true)
 
   self:registerKeyEvents()
 
@@ -394,8 +396,6 @@ function ReaderHighlight:setupTouchZones()
     {
       id = "readerhighlight_hold_pan",
       ges = "hold_pan",
-      rate = G_reader_settings:readFloat("hold_pan_rate")
-        or G_named_settings.low_pan_rate_or_full(5.0),
       screen_zone = {
         ratio_x = 0,
         ratio_y = 0,
@@ -1078,6 +1078,7 @@ function ReaderHighlight:clear(clear_id)
     end
   end
   self.clear_id = nil -- invalidate id
+  self._holdpan_throttle:reset()
   if not self.ui.document then
     -- might happen if scheduled and run after document is closed
     return
@@ -1827,6 +1828,7 @@ function ReaderHighlight:onHold(arg, ges, strict_content)
   end
 
   self.hold_pos = hold_pos
+  self._holdpan_throttle:reset()
   self.allow_hold_pan_corner_scroll = false -- reset this, don't allow that yet
   if ok and word then
     if strict_content and self.ui.rolling and word.pos0 and word.pos1 then
@@ -1898,16 +1900,23 @@ function ReaderHighlight:onHoldPan(_, ges)
   if self.ui.view.highlight.disabled then
     return false
   end -- Long-press action "Do nothing" checked
+  if self._holdpan_throttle:allow() then
+    self:_applyHoldPan(ges)
+  end
+  return true
+end
+
+function ReaderHighlight:_applyHoldPan(ges)
   if self.hold_pos == nil then
     logger.dbg("no previous hold position")
     self:_resetHoldTimer(true)
-    return true
+    return
   end
   local page_area = self.ui.view:getScreenPageArea(self.hold_pos.page)
   if ges.pos:notIntersectWith(page_area) then
     logger.dbg("not inside page area", ges, page_area)
     self:_resetHoldTimer()
-    return true
+    return
   end
 
   self.holdpan_pos = self.ui.view:screenToPageTransform(ges.pos)
@@ -1958,7 +1967,7 @@ function ReaderHighlight:onHoldPan(_, ges)
       self:_resetHoldTimer()
       if self.was_in_some_corner then
         -- Do nothing, wait for the user to move his finger out of that corner
-        return true
+        return
       end
       self.was_in_some_corner = true
       if self.ui.document:getVisiblePageCount() == 1 then -- single page mode
@@ -1993,7 +2002,7 @@ function ReaderHighlight:onHoldPan(_, ges)
         )
         self.hold_pos.y = self.hold_pos.y - orig_y + new_y
         UIManager:setDirty(self.ui, "ui")
-        return true
+        return
       else -- two pages mode
         -- We don't switch to scroll mode: we just turn 1 page to
         -- allow continuing the selection.
@@ -2005,18 +2014,18 @@ function ReaderHighlight:onHoldPan(_, ges)
         -- the first page on the left and the second on the right in
         -- dual page mode.
         if self.restore_page_mode_func then
-          return true
+          return
         end
         -- Also, we are not able to move hold_pos.x out of screen,
         -- so if we started on the right page, ignore top left corner,
         -- and if we started on the left page, ignore bottom right corner.
         local screen_half_width = math.floor(self.screen_w * 0.5)
         if self.hold_pos.x >= screen_half_width and is_in_prev_page_corner then
-          return true
+          return
         elseif
           self.hold_pos.x <= screen_half_width and is_in_next_page_corner
         then
-          return true
+          return
         end
         -- To be able to browse half-page when 2 visible pages as 1 page number,
         -- we must work with internal page numbers
@@ -2038,7 +2047,7 @@ function ReaderHighlight:onHoldPan(_, ges)
           self.hold_pos.x = self.hold_pos.x + screen_half_width
         end
         UIManager:setDirty(self.ui, "ui")
-        return true
+        return
       end
     else
       self.was_in_some_corner = nil
@@ -2910,10 +2919,6 @@ function ReaderHighlight:onReadSettings(config)
   end
 end
 
-function ReaderHighlight:onUpdateHoldPanRate()
-  self:setupTouchZones()
-end
-
 function ReaderHighlight:onSaveSettings()
   self.ui.doc_settings:save(
     "highlight_drawer",
@@ -3075,7 +3080,7 @@ function ReaderHighlight:onMoveHighlightIndicator(args)
     self.ui.view.highlight.indicator = rect
     UIManager:setDirty(self.ui, "ui", rect)
     if self._start_indicator_highlight then
-      self:onHoldPan(nil, self:_createHighlightGesture("hold_pan"))
+      self:_applyHoldPan(self:_createHighlightGesture("hold_pan"))
     end
     return true
   end

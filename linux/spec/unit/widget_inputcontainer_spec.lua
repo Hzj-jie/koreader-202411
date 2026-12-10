@@ -192,7 +192,6 @@ describe("InputContainer widget", function()
         id = "readerhighlight_hold_pan",
         ges = "hold_pan",
         priority = 0,
-        rate = 2.0,
         screen_zone = screen_zone,
         handler = noop,
       },
@@ -234,6 +233,19 @@ describe("InputContainer widget", function()
     )
     assert.is.same("tap_forward", ic._ordered_touch_zones[8].def.id)
     assert.is.same("tap_backward", ic._ordered_touch_zones[9].def.id)
+
+    -- Zone rate parameter is ignored by registerTouchZones / GestureRange
+    ic:registerTouchZones({
+      {
+        id = "ignored_rate_zone",
+        ges = "pan",
+        priority = 0,
+        rate = 2.0,
+        screen_zone = screen_zone,
+        handler = noop,
+      },
+    })
+    assert.is_nil(ic._zones.ignored_rate_zone.gs_range.rate)
   end)
 
   it("should unregister touch zones and clean up memory", function()

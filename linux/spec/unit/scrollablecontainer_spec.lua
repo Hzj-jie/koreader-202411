@@ -352,6 +352,125 @@ describe("ScrollableContainer module", function()
     assert.is_nil(container._is_scrollable)
   end)
 
+  it(
+    "consumes throttled scrollbar pans without leaking to container or child",
+    function()
+      local now_s = 100.0
+      local UIManager = require("ui/uimanager")
+      local Event = require("ui/event")
+      local time = require("ui/time")
+      local mono_stub = stub(time, "monotonic", function()
+        return time.s(now_s)
+      end)
+      local rate_stub = stub(
+        G_named_settings,
+        "low_pan_rate_or_scroll",
+        function()
+          return 2
+        end
+      )
+      local child_pan_calls = 0
+      local content = createContent(400, 400)
+      content.onGesture = function()
+        child_pan_calls = child_pan_calls + 1
+        return true
+      end
+      local container = ScrollableContainer:new({
+        width = 200,
+        height = 200,
+        [1] = content,
+      })
+      container.dimen = Geom:new({ x = 0, y = 0, w = 200, h = 200 })
+      local bb = Blitbuffer.new(200, 200)
+      finally(function()
+        bb:free()
+        container:onClose()
+        rate_stub:revert()
+        mono_stub:revert()
+      end)
+
+      container:paintTo(bb, 0, 0)
+      assert.is_not_nil(container._v_scroll_bar)
+      assert.is_not_nil(container._h_scroll_bar)
+
+      local v_pos = Geom:new({
+        x = container._v_scroll_bar.touch_dimen.x + 1,
+        y = container._v_scroll_bar.touch_dimen.y + 120,
+      })
+      local v_pos_throttled = Geom:new({
+        x = container._v_scroll_bar.touch_dimen.x + 1,
+        y = container._v_scroll_bar.touch_dimen.y + 160,
+      })
+
+      local initial_tasks = #UIManager._task_queue
+      assert.is_true(
+        container:handleEvent(
+          Event:new("Gesture", { ges = "pan", pos = v_pos }):asUserInput()
+        )
+      )
+      local offset_after_leading = container._scroll_offset_y
+      assert.is_true(offset_after_leading > 0)
+
+      -- Throttled pan and hold_pan in vertical scrollbar must be consumed without leaking or scrolling
+      now_s = 100.1
+      assert.is_true(container:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = v_pos_throttled,
+        relative = { x = 0, y = 40 },
+      }):asUserInput()))
+      now_s = 100.2
+      assert.is_true(container:handleEvent(Event:new("Gesture", {
+        ges = "hold_pan",
+        pos = v_pos_throttled,
+        relative = { x = 0, y = 40 },
+      }):asUserInput()))
+      assert.are.equal(0, child_pan_calls)
+      assert.is_falsy(container._scrolling)
+      assert.are.equal(offset_after_leading, container._scroll_offset_y)
+      assert.are.equal(initial_tasks, #UIManager._task_queue)
+
+      -- Advancing past cooldown causes no delayed refire; next pan updates immediately
+      now_s = 100.6
+      UIManager:_checkTasks()
+      assert.are.equal(offset_after_leading, container._scroll_offset_y)
+      assert.is_true(
+        container:handleEvent(
+          Event:new("Gesture", { ges = "pan", pos = v_pos_throttled })
+            :asUserInput()
+        )
+      )
+      assert.is_true(container._scroll_offset_y > offset_after_leading)
+
+      -- Throttled pan in horizontal scrollbar also consumes without leaking
+      local h_pos = Geom:new({
+        x = container._h_scroll_bar.touch_dimen.x + 120,
+        y = container._h_scroll_bar.touch_dimen.y + 1,
+      })
+      local h_pos_throttled = Geom:new({
+        x = container._h_scroll_bar.touch_dimen.x + 160,
+        y = container._h_scroll_bar.touch_dimen.y + 1,
+      })
+      now_s = 101.5
+      assert.is_true(
+        container:handleEvent(
+          Event:new("Gesture", { ges = "pan", pos = h_pos }):asUserInput()
+        )
+      )
+      local offset_x_after_leading = container._scroll_offset_x
+      assert.is_true(offset_x_after_leading > 0)
+
+      now_s = 101.6
+      assert.is_true(container:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = h_pos_throttled,
+        relative = { x = 40, y = 0 },
+      }):asUserInput()))
+      assert.are.equal(0, child_pan_calls)
+      assert.is_falsy(container._scrolling)
+      assert.are.equal(offset_x_after_leading, container._scroll_offset_x)
+    end
+  )
+
   it("handles non-scrollable gesture event guards", function()
     local content = createContent(100, 100)
     local container = ScrollableContainer:new({

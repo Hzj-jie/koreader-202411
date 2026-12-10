@@ -128,6 +128,7 @@ describe("ImageViewer", function()
     assert.is_table(viewer.ges_events.TapDiagonal)
     assert.is_table(viewer.ges_events.TapDiagonal[1])
     assert.are.equal("two_finger_tap", viewer.ges_events.TapDiagonal[1].ges)
+    assert.is_nil(viewer.ges_events.TapDiagonal[1].rate)
     local Screen = require("device").screen
     local saved_shot_name
     local shot_stub = stub(Screen, "shot", function(_, path)

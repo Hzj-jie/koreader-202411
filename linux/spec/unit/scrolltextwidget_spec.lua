@@ -69,4 +69,97 @@ describe("ScrollTextWidget module", function()
     })
     assert.is_false(widget.v_scroll_bar.enable)
   end)
+
+  it(
+    "consumes throttled scrollbar pan and hold_pan without leaking to MovableContainer",
+    function()
+      local stub = require("luassert.stub")
+      local Blitbuffer = require("ffi/blitbuffer")
+      local Event = require("ui/event")
+      local Geom = require("ui/geometry")
+      local MovableContainer = require("ui/widget/container/movablecontainer")
+      local UIManager = require("ui/uimanager")
+      local time = require("ui/time")
+      local now_s = 100.0
+      local mono_stub = stub(time, "monotonic", function()
+        return time.s(now_s)
+      end)
+      local rate_stub = stub(
+        G_named_settings,
+        "low_pan_rate_or_scroll",
+        function()
+          return 2
+        end
+      )
+      local dirty_stub = stub(UIManager, "setDirty")
+      local lines = {}
+      for i = 1, 50 do
+        table.insert(lines, "Line " .. i)
+      end
+      local widget = ScrollTextWidget:new({
+        text = table.concat(lines, "\n"),
+        height = 50,
+        width = 200,
+      })
+      local movable = MovableContainer:new({ widget })
+      widget.dialog = { movable = movable }
+      local bb = Blitbuffer.new(300, 200)
+      finally(function()
+        bb:free()
+        widget:free()
+        movable:onClose()
+        dirty_stub:revert()
+        rate_stub:revert()
+        mono_stub:revert()
+      end)
+
+      movable:paintTo(bb, 0, 0)
+      local sb = widget.v_scroll_bar
+      local sb_top = Geom:new({
+        x = sb.touch_dimen.x + 1,
+        y = sb.touch_dimen.y,
+      })
+      local sb_bottom = Geom:new({
+        x = sb.touch_dimen.x + 1,
+        y = sb.touch_dimen.y + sb.touch_dimen.h - 2,
+      })
+
+      assert.is_true(
+        movable:handleEvent(
+          Event:new("Gesture", { ges = "pan", pos = sb_bottom }):asUserInput()
+        )
+      )
+      local line_after_leading = widget.text_widget.virtual_line_num
+      assert.is_true(line_after_leading > 1)
+
+      -- Throttled pan and hold_pan must be consumed by scrollbar and not drag MovableContainer
+      now_s = 100.1
+      assert.is_true(movable:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = sb_top,
+        relative = { x = 0, y = 25 },
+      }):asUserInput()))
+      now_s = 100.2
+      assert.is_true(
+        movable:handleEvent(
+          Event:new("Gesture", { ges = "hold_pan", pos = sb_top }):asUserInput()
+        )
+      )
+      assert.is_false(movable._moving)
+      assert.are.equal(0, movable._moved_offset_x)
+      assert.are.equal(0, movable._moved_offset_y)
+      assert.are.equal(line_after_leading, widget.text_widget.virtual_line_num)
+
+      -- Advancing past cooldown does not trigger any async scroll; next pan works
+      now_s = 100.6
+      UIManager:_checkTasks()
+      assert.are.equal(line_after_leading, widget.text_widget.virtual_line_num)
+      assert.is_true(
+        movable:handleEvent(
+          Event:new("Gesture", { ges = "pan", pos = sb_top }):asUserInput()
+        )
+      )
+      assert.are.equal(1, widget.text_widget.virtual_line_num)
+    end
+  )
 end)

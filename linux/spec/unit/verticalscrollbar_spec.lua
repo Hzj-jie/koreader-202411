@@ -3,12 +3,15 @@ local spy = require("luassert.spy")
 local stub = require("luassert.stub")
 
 describe("VerticalScrollBar module", function()
-  local VerticalScrollBar, Screen, BD, Geom
+  local VerticalScrollBar, Screen, BD, Geom, UIManager, time, Event
   setup(function()
     require("commonrequire")
     Screen = require("device").screen
     BD = require("ui/bidi")
+    Event = require("ui/event")
     Geom = require("ui/geometry")
+    UIManager = require("ui/uimanager")
+    time = require("ui/time")
     VerticalScrollBar = require("ui/widget/verticalscrollbar")
   end)
 
@@ -49,30 +52,29 @@ describe("VerticalScrollBar module", function()
     })
     sb.touch_dimen = Geom:new({ x = 0, y = 100, w = 30, h = 200 })
 
-    local ges = { pos = Geom:new({ x = 10, y = 150 }) }
-    local res = sb:onTapScroll(nil, ges)
-    assert.is_true(res)
+    local pos = Geom:new({ x = 10, y = 150 })
+    assert.is_true(
+      sb:handleEvent(
+        Event:new("Gesture", { ges = "tap", pos = pos }):asUserInput()
+      )
+    )
     assert.are.equal(0.25, scroll_ratio) -- (150 - 100) / 200 = 50 / 200 = 0.25
 
-    scroll_ratio = nil
-    sb:onHoldScroll(nil, ges)
-    assert.are.equal(0.25, scroll_ratio)
-
-    scroll_ratio = nil
-    sb:onHoldPanScroll(nil, ges)
-    assert.are.equal(0.25, scroll_ratio)
-
-    scroll_ratio = nil
-    sb:onHoldReleaseScroll(nil, ges)
-    assert.are.equal(0.25, scroll_ratio)
-
-    scroll_ratio = nil
-    sb:onPanScroll(nil, ges)
-    assert.are.equal(0.25, scroll_ratio)
-
-    scroll_ratio = nil
-    sb:onPanScrollRelease(nil, ges)
-    assert.are.equal(0.25, scroll_ratio)
+    for _, ges_name in ipairs({
+      "hold",
+      "hold_pan",
+      "hold_release",
+      "pan",
+      "pan_release",
+    }) do
+      scroll_ratio = nil
+      assert.is_true(
+        sb:handleEvent(
+          Event:new("Gesture", { ges = ges_name, pos = pos }):asUserInput()
+        )
+      )
+      assert.are.equal(0.25, scroll_ratio)
+    end
   end)
 
   it(
@@ -123,6 +125,122 @@ describe("VerticalScrollBar module", function()
       bb.paintRect:clear()
       sb:paintTo(bb, 0, 0)
       assert.spy(bb.paintRect).was_not_called()
+    end
+  )
+
+  it(
+    "drops in-cooldown pan updates while consuming events and resets cooldown on tap or release",
+    function()
+      local now_s = 100.0
+      local ratios = {}
+      local mono_stub = stub(time, "monotonic", function()
+        return time.s(now_s)
+      end)
+      local rate_stub = stub(
+        G_named_settings,
+        "low_pan_rate_or_scroll",
+        function()
+          return 2
+        end
+      )
+      local sb = VerticalScrollBar:new({
+        height = 200,
+        scroll_callback = function(r)
+          table.insert(ratios, r)
+        end,
+      })
+      finally(function()
+        sb._pan_throttle:reset()
+        rate_stub:revert()
+        mono_stub:revert()
+      end)
+      sb.touch_dimen = Geom:new({ x = 0, y = 100, w = 30, h = 200 })
+
+      if sb.ges_events then
+        assert.is_nil(sb.ges_events.HoldPanScroll[1].rate)
+        assert.is_nil(sb.ges_events.PanScroll[1].rate)
+      end
+
+      -- Leading pan fires immediately and returns true
+      local initial_tasks = #UIManager._task_queue
+      assert.is_true(sb:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = Geom:new({ x = 10, y = 120 }),
+      }):asUserInput()))
+      assert.are.same({ 0.1 }, ratios)
+      assert.are.equal(initial_tasks, #UIManager._task_queue)
+
+      -- In-cooldown pan and hold_pan return true (consumed, not leaked) without scrolling
+      now_s = 100.1
+      assert.is_true(sb:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = Geom:new({ x = 10, y = 140 }),
+      }):asUserInput()))
+      now_s = 100.2
+      assert.is_true(sb:handleEvent(Event:new("Gesture", {
+        ges = "hold_pan",
+        pos = Geom:new({ x = 10, y = 180 }),
+      }):asUserInput()))
+      assert.are.same({ 0.1 }, ratios)
+      assert.are.equal(initial_tasks, #UIManager._task_queue)
+
+      -- Advancing past cooldown does not trigger any delayed refire
+      now_s = 100.6
+      UIManager:_checkTasks()
+      assert.are.same({ 0.1 }, ratios)
+
+      -- Post-cooldown pan applies immediately
+      assert.is_true(sb:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = Geom:new({ x = 10, y = 200 }),
+      }):asUserInput()))
+      assert.are.same({ 0.1, 0.5 }, ratios)
+
+      -- Tap/hold/release gestures apply immediately and reset cooldown for subsequent drags
+      for _, reset_ges in ipairs({
+        "pan_release",
+        "hold_release",
+        "tap",
+        "hold",
+      }) do
+        now_s = now_s + 0.05
+        assert.is_true(sb:handleEvent(Event:new("Gesture", {
+          ges = reset_ges,
+          pos = Geom:new({ x = 10, y = 260 }),
+        }):asUserInput()))
+        assert.are.equal(0.8, ratios[#ratios])
+
+        -- Inside cooldown (< 0.5s): allowed immediately because reset_ges cleared cooldown
+        now_s = now_s + 0.05
+        assert.is_true(sb:handleEvent(Event:new("Gesture", {
+          ges = "pan",
+          pos = Geom:new({ x = 10, y = 160 }),
+        }):asUserInput()))
+        assert.are.equal(0.3, ratios[#ratios])
+      end
+
+      -- Swipe/multiswipe after throttled pan are not consumed by scrollbar and schedule nothing
+      now_s = now_s + 0.1
+      assert.is_true(sb:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = Geom:new({ x = 10, y = 120 }),
+      }):asUserInput()))
+      assert.is_false(sb:handleEvent(Event:new("Gesture", {
+        ges = "swipe",
+        pos = Geom:new({ x = 10, y = 220 }),
+      }):asUserInput()))
+      assert.is_false(sb:handleEvent(Event:new("Gesture", {
+        ges = "multiswipe",
+        pos = Geom:new({ x = 10, y = 220 }),
+      }):asUserInput()))
+      assert.are.equal(initial_tasks, #UIManager._task_queue)
+
+      -- Without scroll_callback, pan does not claim the event
+      local no_cb_sb = VerticalScrollBar:new({ height = 100 })
+      no_cb_sb.touch_dimen = Geom:new({ x = 0, y = 0, w = 30, h = 100 })
+      assert.is_nil(
+        no_cb_sb:onPanScroll(nil, { pos = Geom:new({ x = 10, y = 50 }) })
+      )
     end
   )
 end)

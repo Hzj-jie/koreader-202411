@@ -4,6 +4,7 @@ local Device = require("device")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
+local PanThrottle = require("ui/panthrottle")
 local Size = require("ui/size")
 
 local VerticalScrollBar = InputContainer:extend({
@@ -24,8 +25,8 @@ local VerticalScrollBar = InputContainer:extend({
 })
 
 function VerticalScrollBar:init()
+  self._pan_throttle = PanThrottle:new()
   if Device:isTouchDevice() then
-    local pan_rate = G_named_settings.low_pan_rate_or_scroll()
     self.ges_events = {
       TapScroll = {
         GestureRange:new({
@@ -46,7 +47,6 @@ function VerticalScrollBar:init()
       HoldPanScroll = {
         GestureRange:new({
           ges = "hold_pan",
-          rate = pan_rate,
           range = function()
             return self.touch_dimen
           end,
@@ -63,7 +63,6 @@ function VerticalScrollBar:init()
       PanScroll = {
         GestureRange:new({
           ges = "pan",
-          rate = pan_rate,
           range = function()
             return self.touch_dimen
           end,
@@ -81,18 +80,30 @@ function VerticalScrollBar:init()
   end
 end
 
+function VerticalScrollBar:_applyScroll(ges)
+  self.scroll_callback((ges.pos.y - self.touch_dimen.y) / self.height)
+end
+
 function VerticalScrollBar:onTapScroll(arg, ges)
   if self.scroll_callback then
-    local ratio = (ges.pos.y - self.touch_dimen.y) / self.height
-    self.scroll_callback(ratio)
+    self._pan_throttle:reset()
+    self:_applyScroll(ges)
     return true
   end
 end
 VerticalScrollBar.onHoldScroll = VerticalScrollBar.onTapScroll
-VerticalScrollBar.onHoldPanScroll = VerticalScrollBar.onTapScroll
 VerticalScrollBar.onHoldReleaseScroll = VerticalScrollBar.onTapScroll
-VerticalScrollBar.onPanScroll = VerticalScrollBar.onTapScroll
 VerticalScrollBar.onPanScrollRelease = VerticalScrollBar.onTapScroll
+
+function VerticalScrollBar:onPanScroll(_, ges)
+  if self.scroll_callback then
+    if self._pan_throttle:allow() then
+      self:_applyScroll(ges)
+    end
+    return true
+  end
+end
+VerticalScrollBar.onHoldPanScroll = VerticalScrollBar.onPanScroll
 
 function VerticalScrollBar:set(low, high)
   self.low = low > 0 and low or 0

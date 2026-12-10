@@ -1282,7 +1282,11 @@ describe("Readerhighlight module", function()
         local highlight = readerui.highlight
 
         highlight:setupTouchZones()
-        highlight:onUpdateHoldPanRate()
+        assert.is_nil(highlight.onUpdateHoldPanRate)
+        assert.is_nil(highlight.ui._zones.readerhighlight_hold_pan.def.rate)
+        assert.is_nil(
+          highlight.ui._zones.readerhighlight_hold_pan.gs_range.rate
+        )
         highlight:onReaderReady()
 
         -- Settings read/save
@@ -1303,6 +1307,203 @@ describe("Readerhighlight module", function()
         -- Indicator keys
         highlight:registerKeyEvents()
         highlight:onPhysicalKeyboardConnected()
+      end
+    )
+
+    it(
+      "drops in-cooldown hold_pan updates without leaking, never refires on release or after cooldown, and resets on hold/clear",
+      function()
+        local highlight = readerui.highlight
+        local time = require("ui/time")
+        local now_s = time.to_s(time.monotonic())
+        local mono_stub = stub(time, "monotonic", function()
+          return time.s(now_s)
+        end)
+        local orig_rate = G_reader_settings:readFloat("hold_pan_rate")
+        local orig_default_action =
+          G_reader_settings:readStr("default_highlight_action")
+        local orig_disabled = highlight.ui.view.highlight.disabled
+
+        local function close_dialogs()
+          if highlight.highlight_dialog then
+            UIManager:close(highlight.highlight_dialog)
+            highlight.highlight_dialog = nil
+          end
+          if readerui.dictionary and readerui.dictionary.dict_window then
+            UIManager:close(readerui.dictionary.dict_window)
+          end
+        end
+
+        finally(function()
+          highlight.ui.view.highlight.disabled = orig_disabled
+          highlight._start_indicator_highlight = false
+          highlight._current_indicator_pos = nil
+          close_dialogs()
+          highlight:clear()
+          readerui.annotation.annotations = {}
+          if orig_rate ~= nil then
+            G_reader_settings:save("hold_pan_rate", orig_rate)
+          else
+            G_reader_settings:delete("hold_pan_rate")
+          end
+          if orig_default_action ~= nil then
+            G_reader_settings:save(
+              "default_highlight_action",
+              orig_default_action
+            )
+          else
+            G_reader_settings:delete("default_highlight_action")
+          end
+          mono_stub:revert()
+        end)
+
+        assert.is_not_nil(highlight._holdpan_throttle)
+        assert.is_nil(highlight.onUpdateHoldPanRate)
+
+        readerui.rolling:onGotoPage(10)
+        G_reader_settings:save("hold_pan_rate", 2)
+
+        -- Leading edge updates immediately; in-cooldown hold_pan still returns true (consumed) and drops work
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold",
+          pos = Geom:new({ x = 400, y = 110 }),
+        }):asUserInput()))
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold_pan",
+          pos = Geom:new({ x = 400, y = 140 }),
+        }):asUserInput()))
+        local leading_text = highlight.selected_text.text
+        local tasks_before = #UIManager._task_queue
+
+        now_s = now_s + 0.05
+        assert.is_true(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 160 }) })
+        )
+        now_s = now_s + 0.05
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold_pan",
+          pos = Geom:new({ x = 400, y = 210 }),
+        }):asUserInput()))
+        assert.are.equal(leading_text, highlight.selected_text.text)
+        assert.are.equal(tasks_before, #UIManager._task_queue)
+
+        -- Advancing past cooldown does not trigger any delayed refire
+        now_s = now_s + 0.50
+        UIManager:_checkTasks()
+        assert.are.equal(leading_text, highlight.selected_text.text)
+
+        -- Next hold_pan after cooldown updates immediately
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold_pan",
+          pos = Geom:new({ x = 400, y = 210 }),
+        }):asUserInput()))
+        local post_cooldown_text = highlight.selected_text.text
+        assert.is_true(#post_cooldown_text > #leading_text)
+
+        -- Dynamic hold_pan_rate setting change takes effect without UpdateHoldPanRate
+        G_reader_settings:save("hold_pan_rate", 20)
+        now_s = now_s + 0.06
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold_pan",
+          pos = Geom:new({ x = 400, y = 240 }),
+        }):asUserInput()))
+        assert.is_true(#highlight.selected_text.text > #post_cooldown_text)
+        highlight:clear()
+
+        -- Hold release does NOT refire dropped in-cooldown hold_pan, and new hold resets cooldown
+        G_reader_settings:save("hold_pan_rate", 1)
+        G_reader_settings:save("default_highlight_action", "ask")
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold",
+          pos = Geom:new({ x = 400, y = 110 }),
+        }):asUserInput()))
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold_pan",
+          pos = Geom:new({ x = 400, y = 140 }),
+        }):asUserInput()))
+        local pre_release_text = highlight.selected_text.text
+
+        now_s = now_s + 0.1
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold_pan",
+          pos = Geom:new({ x = 400, y = 210 }),
+        }):asUserInput()))
+        assert.are.equal(pre_release_text, highlight.selected_text.text)
+
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold_release",
+          pos = Geom:new({ x = 400, y = 210 }),
+        }):asUserInput()))
+        assert.are.equal(pre_release_text, highlight.selected_text.text)
+        assert.is_not_nil(highlight.highlight_dialog)
+        close_dialogs()
+        highlight:clear()
+
+        -- Strict hold on a fresh word (without prior clear()) resets cooldown inside old 1s window
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold",
+          pos = Geom:new({ x = 400, y = 110 }),
+        }):asUserInput()))
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold_pan",
+          pos = Geom:new({ x = 400, y = 140 }),
+        }):asUserInput()))
+        highlight.hold_pos = nil
+        highlight.clear_id = nil
+        highlight.selected_text = nil
+        now_s = now_s + 0.1
+        assert.is_true(
+          highlight:onHold(nil, { pos = Geom:new({ x = 400, y = 110 }) }, true)
+        )
+        local hold_word_text = highlight.selected_text.text
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold_pan",
+          pos = Geom:new({ x = 400, y = 160 }),
+        }):asUserInput()))
+        assert.is_true(#highlight.selected_text.text > #hold_word_text)
+        highlight:clear()
+
+        -- clear() also resets cooldown within the 1s window
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold",
+          pos = Geom:new({ x = 400, y = 110 }),
+        }):asUserInput()))
+        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
+          ges = "hold_pan",
+          pos = Geom:new({ x = 400, y = 140 }),
+        }):asUserInput()))
+        assert.is_not_nil(highlight._holdpan_throttle._last_time)
+        highlight:clear()
+        assert.is_nil(highlight._holdpan_throttle._last_time)
+        now_s = now_s + 0.1
+        local tasks_before_pan = #UIManager._task_queue
+        assert.is_true(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 140 }) })
+        )
+        assert.are.equal(time.s(now_s), highlight._holdpan_throttle._last_time)
+        assert.are.equal(tasks_before_pan, #UIManager._task_queue)
+        highlight:clear()
+
+        -- Disabled highlight returns false from onHoldPan
+        highlight.ui.view.highlight.disabled = true
+        assert.is_false(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 140 }) })
+        )
+        highlight.ui.view.highlight.disabled = nil
+
+        -- onMoveHighlightIndicator bypasses throttling immediately
+        G_reader_settings:save("hold_pan_rate", 1)
+        highlight:onHold(nil, { pos = Geom:new({ x = 400, y = 110 }) })
+        assert.is_true(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 140 }) })
+        )
+        local before_indicator_text = highlight.selected_text.text
+        highlight._current_indicator_pos =
+          Geom:new({ x = 395, y = 205, w = 10, h = 10 })
+        highlight._start_indicator_highlight = true
+        now_s = now_s + 0.05
+        assert.is_true(highlight:onMoveHighlightIndicator({ 0, 1 }))
+        assert.is_true(#highlight.selected_text.text > #before_indicator_text)
       end
     )
 
@@ -2315,9 +2516,14 @@ describe("Readerhighlight module", function()
           return false
         end
         package.loaded["apps/reader/modules/readerhighlight"] = nil
+        local EventListener = require("ui/widget/eventlistener")
         local FreshHighlight = require("apps/reader/modules/readerhighlight")
+        local no_net_ui = EventListener:new({
+          view = readerui.view,
+          document = readerui.document,
+        })
         local no_net_hl = FreshHighlight:new({
-          ui = readerui,
+          ui = no_net_ui,
           document = readerui.document,
         })
 
