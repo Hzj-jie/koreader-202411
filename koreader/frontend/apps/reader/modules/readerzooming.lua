@@ -532,14 +532,13 @@ function ReaderZooming:onEnterFlippingMode(zoom_mode)
     local fullscreen = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 }
     local zones = {}
     for _, def in ipairs(FLIPPING_TOUCH_ZONES) do
-      local method = def.method
       table.insert(zones, {
         id = def.id,
         ges = def.ges,
         priority = 20,
         screen_zone = fullscreen,
         handler = function(ges)
-          return self[method](self, nil, ges)
+          return self[def.method](self, nil, ges)
         end,
       })
     end

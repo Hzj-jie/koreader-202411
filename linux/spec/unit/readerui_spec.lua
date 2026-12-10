@@ -271,7 +271,6 @@ describe("Readerui module", function()
   it(
     "skips child traversal for Gesture while propagating other events and honoring ignoreTouchInput",
     function()
-      local Device = require("device")
       local Event = require("ui/event")
       local Geom = require("ui/geometry")
       local GestureRange = require("ui/gesturerange")
