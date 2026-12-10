@@ -68,12 +68,9 @@ function ReaderHighlight:init()
     { dx = 0, dy = 0, distance = 0, time = time.monotonic() }
   self._fallback_drawer = self.ui.view.highlight.saved_drawer -- "lighten"
   self._fallback_color = self.ui.view.highlight.saved_color -- "yellow" or "gray"
-  self._holdpan_throttle = PanThrottle:new(function()
-    return G_reader_settings:readFloat("hold_pan_rate")
-      or G_named_settings.low_pan_rate_or_full(5.0)
-  end, function(ges)
+  self._holdpan_throttle = PanThrottle:new(function(ges)
     self:_applyHoldPan(ges)
-  end)
+  end, true)
 
   self:registerKeyEvents()
 

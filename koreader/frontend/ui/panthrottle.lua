@@ -12,12 +12,12 @@ local time = require("ui/time")
 local PanThrottle = {}
 
 --- Creates a new pan throttle.
--- @tparam function rate_fn returns positive frequency in Hz
 -- @tparam function callback invoked with the triggered argument
-function PanThrottle:new(rate_fn, callback)
+-- @tparam[opt=false] bool high_pan_rate use hold_pan_rate or low_pan_rate_or_full(5.0)
+function PanThrottle:new(callback, high_pan_rate)
   local o = {
-    rate_fn = rate_fn,
     callback = callback,
+    high_pan_rate = high_pan_rate,
     _last_time = nil,
     _pending_arg = nil,
   }
@@ -32,7 +32,13 @@ end
 --- Triggers the callback now if outside the cooldown, or schedules a trailing flush.
 function PanThrottle:trigger(arg)
   assert(arg ~= nil)
-  local rate = self.rate_fn()
+  local rate
+  if self.high_pan_rate then
+    rate = G_reader_settings:readFloat("hold_pan_rate")
+      or G_named_settings.low_pan_rate_or_full(5.0)
+  else
+    rate = G_named_settings.low_pan_rate_or_scroll()
+  end
   assert(rate > 0)
   local current_time = time.monotonic()
   local min_interval = time.s(1 / rate)

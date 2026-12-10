@@ -21,15 +21,23 @@ describe("PanThrottle module", function()
     return n
   end
 
+  local function restore_setting(key, orig)
+    if orig ~= nil then
+      G_reader_settings:save(key, orig)
+    else
+      G_reader_settings:delete(key)
+    end
+  end
+
   it(
     "delivers leading update immediately and coalesces trailing updates",
     function()
       -- Start near 0 to verify first trigger fires even when monotonic() < min_interval.
       local now_s = 0.05
       local calls = {}
-      local throttle = PanThrottle:new(function()
-        return 2
-      end, function(arg)
+      local orig_low_pan = G_reader_settings:read("low_pan_rate")
+      local orig_hold_pan = G_reader_settings:read("hold_pan_rate")
+      local throttle = PanThrottle:new(function(arg)
         table.insert(calls, arg)
       end)
       local mono_stub = stub(time, "monotonic", function()
@@ -38,7 +46,13 @@ describe("PanThrottle module", function()
       finally(function()
         throttle:reset()
         mono_stub:revert()
+        restore_setting("low_pan_rate", orig_low_pan)
+        restore_setting("hold_pan_rate", orig_hold_pan)
       end)
+
+      G_reader_settings:save("low_pan_rate", true)
+      -- Falsy high_pan_rate ignores hold_pan_rate and uses low_pan_rate_or_scroll() (2 Hz).
+      G_reader_settings:save("hold_pan_rate", 1)
 
       throttle:trigger("first")
       assert.are.same({ "first" }, calls)
@@ -72,25 +86,40 @@ describe("PanThrottle module", function()
       now_s = 1.55
       throttle:trigger("fifth")
       assert.are.same({ "first", "third", "fourth", "fifth" }, calls)
+
+      -- Switching low_pan_rate off raises scroll rate from 2 Hz (0.5s) to 5 Hz (0.2s)
+      G_reader_settings:save("low_pan_rate", false)
+      now_s = 1.60
+      throttle:trigger("sixth")
+      assert.are.same({ "first", "third", "fourth", "fifth" }, calls)
+
+      now_s = 1.70
+      UIManager:_checkTasks()
+      assert.are.same({ "first", "third", "fourth", "fifth" }, calls)
+
+      now_s = 1.76
+      UIManager:_checkTasks()
+      assert.are.same({ "first", "third", "fourth", "fifth", "sixth" }, calls)
     end
   )
 
   it("flushes pending update synchronously without double firing", function()
     local now_s = 10.0
     local calls = {}
-    local throttle = PanThrottle:new(function()
-      return 2
-    end, function(arg)
+    local orig_low_pan = G_reader_settings:read("low_pan_rate")
+    local throttle = PanThrottle:new(function(arg)
       table.insert(calls, arg)
-    end)
+    end, false)
     local mono_stub = stub(time, "monotonic", function()
       return time.s(now_s)
     end)
     finally(function()
       throttle:reset()
       mono_stub:revert()
+      restore_setting("low_pan_rate", orig_low_pan)
     end)
 
+    G_reader_settings:save("low_pan_rate", true)
     assert.is_false(throttle:flush())
 
     throttle:trigger("a")
@@ -118,24 +147,26 @@ describe("PanThrottle module", function()
   end)
 
   it(
-    "cancels pending updates on reset and adapts to dynamic rate changes",
+    "cancels pending updates on reset and adapts to hold_pan_rate and low_pan_rate",
     function()
       local now_s = 20.0
-      local rate = 1
       local calls = {}
-      local throttle = PanThrottle:new(function()
-        return rate
-      end, function(arg)
+      local orig_low_pan = G_reader_settings:read("low_pan_rate")
+      local orig_hold_pan = G_reader_settings:read("hold_pan_rate")
+      local throttle = PanThrottle:new(function(arg)
         table.insert(calls, arg)
-      end)
+      end, true)
       local mono_stub = stub(time, "monotonic", function()
         return time.s(now_s)
       end)
       finally(function()
         throttle:reset()
         mono_stub:revert()
+        restore_setting("low_pan_rate", orig_low_pan)
+        restore_setting("hold_pan_rate", orig_hold_pan)
       end)
 
+      G_reader_settings:save("hold_pan_rate", 1)
       throttle:trigger(1)
       now_s = 20.1
       throttle:trigger(2)
@@ -153,31 +184,60 @@ describe("PanThrottle module", function()
       UIManager:_checkTasks()
       assert.are.same({ 1, 3 }, calls)
 
-      -- Dynamic rate increase makes an in-window follow-up fire immediately and unschedules old timer
+      -- Dynamic hold_pan_rate increase makes an in-window follow-up fire immediately and unschedules old timer
       now_s = 22.1
       throttle:trigger(4)
       now_s = 22.2
       throttle:trigger("pending")
       assert.are.equal(1, count_tasks(throttle._flush_cb))
-      rate = 20
+      G_reader_settings:save("hold_pan_rate", 20)
       now_s = 22.3
       throttle:trigger(5)
       assert.are.same({ 1, 3, 4, 5 }, calls)
       assert.are.equal(0, count_tasks(throttle._flush_cb))
+
+      -- Clearing hold_pan_rate falls back to low_pan_rate_or_full(5.0)
+      G_reader_settings:delete("hold_pan_rate")
+      G_reader_settings:save("low_pan_rate", true)
+      now_s = 23.0
+      throttle:trigger(6)
+      now_s = 23.1
+      throttle:trigger(7)
+      assert.are.same({ 1, 3, 4, 5, 6 }, calls)
+      now_s = 23.15
+      UIManager:_checkTasks()
+      assert.are.same({ 1, 3, 4, 5, 6 }, calls)
+      now_s = 23.21
+      UIManager:_checkTasks()
+      assert.are.same({ 1, 3, 4, 5, 6, 7 }, calls)
+
+      G_reader_settings:save("low_pan_rate", false)
+      now_s = 24.0
+      throttle:trigger(8)
+      now_s = 24.01
+      throttle:trigger(9)
+      assert.are.same({ 1, 3, 4, 5, 6, 7, 8 }, calls)
+      now_s = 24.05
+      UIManager:_checkTasks()
+      assert.are.same({ 1, 3, 4, 5, 6, 7, 8, 9 }, calls)
     end
   )
 
   it("rejects non-positive rates and nil arguments", function()
-    local zero_throttle = PanThrottle:new(function()
-      return 0
-    end, function() end)
+    local orig_hold_pan = G_reader_settings:read("hold_pan_rate")
+    local zero_throttle = PanThrottle:new(function() end, true)
+    local nil_arg_throttle = PanThrottle:new(function() end)
+    finally(function()
+      zero_throttle:reset()
+      nil_arg_throttle:reset()
+      restore_setting("hold_pan_rate", orig_hold_pan)
+    end)
+
+    G_reader_settings:save("hold_pan_rate", 0)
     assert.has.errors(function()
       zero_throttle:trigger("x")
     end)
 
-    local nil_arg_throttle = PanThrottle:new(function()
-      return 2
-    end, function() end)
     assert.has.errors(function()
       nil_arg_throttle:trigger(nil)
     end)

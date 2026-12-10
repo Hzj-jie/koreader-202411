@@ -24,9 +24,7 @@ local HorizontalScrollBar = InputContainer:extend({
 })
 
 function HorizontalScrollBar:init()
-  self._pan_throttle = PanThrottle:new(function()
-    return G_named_settings.low_pan_rate_or_scroll()
-  end, function(ges)
+  self._pan_throttle = PanThrottle:new(function(ges)
     self:_applyScroll(ges)
   end)
   if Device:isTouchDevice() then
