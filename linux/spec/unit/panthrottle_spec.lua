@@ -244,7 +244,7 @@ describe("PanThrottle module", function()
   end)
 
   it(
-    "keeps cooldown on pan/hold_pan and resets on other gestures in onGesture",
+    "keeps cooldown on pan/hold_pan and resets on other gestures in resetOnGesture",
     function()
       local now_s = 30.0
       local calls = {}
@@ -267,9 +267,10 @@ describe("PanThrottle module", function()
       throttle:trigger("pending")
       assert.are.equal(1, count_tasks(throttle._flush_cb))
 
+      assert.is_nil(throttle.onGesture)
       -- pan and hold_pan must preserve the pending trailing timer and cooldown
-      throttle:onGesture({ ges = "pan" })
-      throttle:onGesture({ ges = "hold_pan" })
+      throttle:resetOnGesture({ ges = "pan" })
+      throttle:resetOnGesture({ ges = "hold_pan" })
       assert.are.equal(1, count_tasks(throttle._flush_cb))
 
       for _, ges_name in ipairs({
@@ -286,7 +287,7 @@ describe("PanThrottle module", function()
         throttle:trigger(ges_name .. "_dropped")
         assert.are.equal(1, count_tasks(throttle._flush_cb))
 
-        throttle:onGesture({ ges = ges_name })
+        throttle:resetOnGesture({ ges = ges_name })
         assert.are.equal(0, count_tasks(throttle._flush_cb))
 
         -- Advancing past the original deadline must not fire stale update
@@ -299,7 +300,7 @@ describe("PanThrottle module", function()
         now_s = now_s + 0.1
         throttle:trigger(ges_name .. "_dropped2")
         assert.are.equal(1, count_tasks(throttle._flush_cb))
-        throttle:onGesture({ ges = ges_name })
+        throttle:resetOnGesture({ ges = ges_name })
         now_s = now_s + 0.1
         throttle:trigger(ges_name .. "_next")
         assert.are.equal(ges_name .. "_next", calls[#calls])

@@ -328,10 +328,10 @@ describe("EventListener class", function()
         assert.has_error(function()
           el:newPanThrottle(function() end)
         end)
-        local orig_onGesture = throttle.onGesture
-        throttle.onGesture = function(t, ges)
-          table.insert(calls, name .. ":onGesture:" .. tostring(ges.ges))
-          return orig_onGesture(t, ges)
+        local orig_resetOnGesture = throttle.resetOnGesture
+        throttle.resetOnGesture = function(t, ges)
+          table.insert(calls, name .. ":resetOnGesture:" .. tostring(ges.ges))
+          return orig_resetOnGesture(t, ges)
         end
         local orig_reset = throttle.reset
         throttle.reset = function(t)
@@ -411,25 +411,25 @@ describe("EventListener class", function()
       )
 
       assert.are.same({
-        "nil:onGesture:pan",
-        "nil:onGesture:swipe",
+        "nil:resetOnGesture:pan",
+        "nil:resetOnGesture:swipe",
         "nil:reset",
         "nil:reset",
         "fn:handler:tap",
-        "fn:onGesture:tap",
+        "fn:resetOnGesture:tap",
         "fn:reset",
         "fn:handler:pan_release",
-        "fn:onGesture:pan_release",
+        "fn:resetOnGesture:pan_release",
         "fn:reset",
         "fn:onClose",
         "fn:reset",
         "fn:onOther",
         "tbl1:hold_pan",
         "tbl2:hold_pan",
-        "tbl:onGesture:hold_pan",
+        "tbl:resetOnGesture:hold_pan",
         "tbl1:multiswipe",
         "tbl2:multiswipe",
-        "tbl:onGesture:multiswipe",
+        "tbl:resetOnGesture:multiswipe",
         "tbl:reset",
       }, calls)
     end

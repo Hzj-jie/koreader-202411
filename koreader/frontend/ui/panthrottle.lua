@@ -69,7 +69,7 @@ function PanThrottle:flush()
 end
 
 --- Resets any pending throttled update when a non-pan gesture arrives.
-function PanThrottle:onGesture(ges)
+function PanThrottle:resetOnGesture(ges)
   if ges.ges ~= "pan" and ges.ges ~= "hold_pan" then
     self:reset()
   end

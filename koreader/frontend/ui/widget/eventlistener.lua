@@ -53,7 +53,7 @@ end
 function EventListener:notifyPanThrottle(event)
   if self._pan_throttle then
     if event.handler == "onGesture" then
-      self._pan_throttle:onGesture(event.args[1])
+      self._pan_throttle:resetOnGesture(event.args[1])
     elseif event.handler == "onClose" then
       self._pan_throttle:reset()
     end
