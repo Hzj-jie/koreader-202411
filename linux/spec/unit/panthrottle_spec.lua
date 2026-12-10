@@ -242,4 +242,60 @@ describe("PanThrottle module", function()
       nil_arg_throttle:trigger(nil)
     end)
   end)
+
+  it(
+    "keeps cooldown on pan/hold_pan and resets on other gestures in onGesture",
+    function()
+      local now_s = 30.0
+      local calls = {}
+      local orig_low_pan = G_reader_settings:read("low_pan_rate")
+      local throttle = PanThrottle:new(function(arg)
+        table.insert(calls, arg)
+      end)
+      local mono_stub = stub(time, "monotonic", function()
+        return time.s(now_s)
+      end)
+      finally(function()
+        throttle:reset()
+        mono_stub:revert()
+        restore_setting("low_pan_rate", orig_low_pan)
+      end)
+
+      G_reader_settings:save("low_pan_rate", true)
+      throttle:trigger("leading")
+      now_s = 30.1
+      throttle:trigger("pending")
+      assert.are.equal(1, count_tasks(throttle._flush_cb))
+
+      -- pan and hold_pan must preserve the pending trailing timer and cooldown
+      throttle:onGesture({ ges = "pan" })
+      throttle:onGesture({ ges = "hold_pan" })
+      assert.are.equal(1, count_tasks(throttle._flush_cb))
+
+      for _, ges_name in ipairs({
+        "swipe",
+        "multiswipe",
+        "pan_release",
+        "hold_release",
+        "tap",
+        "hold",
+      }) do
+        now_s = now_s + 1.0
+        throttle:trigger(ges_name .. "_1")
+        now_s = now_s + 0.1
+        throttle:trigger(ges_name .. "_dropped")
+        assert.are.equal(1, count_tasks(throttle._flush_cb))
+
+        throttle:onGesture({ ges = ges_name })
+        assert.are.equal(0, count_tasks(throttle._flush_cb))
+
+        -- Delayed timer time passes without firing stale update, and cooldown is cleared
+        now_s = now_s + 0.6
+        UIManager:_checkTasks()
+        throttle:trigger(ges_name .. "_next")
+        assert.are.equal(ges_name .. "_next", calls[#calls])
+        assert.are.equal(ges_name .. "_1", calls[#calls - 1])
+      end
+    end
+  )
 end)

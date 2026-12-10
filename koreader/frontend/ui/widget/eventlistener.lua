@@ -31,6 +31,12 @@ function EventListener:_runEvent(f, event)
   return f(self, unpack(event.args, 1, event.args.n))
 end
 
+--- Registers a pan throttle to receive post-handler gesture and close notifications.
+-- @tparam ui.panthrottle.PanThrottle pan_throttle
+function EventListener:setPanThrottle(pan_throttle)
+  self._pan_throttle = pan_throttle
+end
+
 --[[--
 Invoke handler method for an event.
 
@@ -49,29 +55,37 @@ call is ignored.
 @treturn bool return true if event is consumed successfully.
 ]]
 function EventListener:handleEvent(event)
-  if self[event.handler] == nil then
-    return self:isShownModal() and event:isUserInput()
-  end
-  if util.isCallable(self[event.handler]) then
-    local r = self:_runEvent(self[event.handler], event)
-    if r then
-      return true
-    end
+  local ret
+  local handler = self[event.handler]
+  if handler == nil then
+    ret = self:isShownModal() and event:isUserInput()
   else
-    assert(type(self[event.handler]) == "table")
-    local r = false
-    for _, v in ipairs(self[event.handler]) do
-      local res = self:_runEvent(v, event)
-      if res then
-        r = true
+    if util.isCallable(handler) then
+      if self:_runEvent(handler, event) then
+        ret = true
+      end
+    else
+      assert(type(handler) == "table")
+      for _, v in ipairs(handler) do
+        if self:_runEvent(v, event) then
+          ret = true
+        end
       end
     end
-    if r then
-      return true
+    if not ret then
+      ret = not event:isUserInput() or self:isShownModal()
     end
   end
 
-  return not event:isUserInput() or self:isShownModal()
+  if self._pan_throttle then
+    if event.handler == "onGesture" then
+      self._pan_throttle:onGesture(event.args[1])
+    elseif event.handler == "onClose" then
+      self._pan_throttle:reset()
+    end
+  end
+
+  return ret
 end
 
 -- Checks if the widget belongs in the topmost visual layer (above standard widgets).

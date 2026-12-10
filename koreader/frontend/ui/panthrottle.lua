@@ -68,6 +68,13 @@ function PanThrottle:flush()
   return false
 end
 
+--- Resets any pending throttled update when a non-pan gesture arrives.
+function PanThrottle:onGesture(ges)
+  if ges.ges ~= "pan" and ges.ges ~= "hold_pan" then
+    self:reset()
+  end
+end
+
 --- Cancels any pending timer and clears trailing state and cooldown tracking.
 function PanThrottle:reset()
   UIManager:unschedule(self._flush_cb)

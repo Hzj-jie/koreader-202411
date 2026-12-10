@@ -304,4 +304,113 @@ describe("EventListener class", function()
       input = nil
     end
   end)
+
+  it(
+    "forwards post-handler onGesture and onClose events to registered pan_throttle across all handler branches",
+    function()
+      local UIManager = require("ui/uimanager")
+      local orig_isWindowWidget = UIManager.isWindowWidget
+      finally(function()
+        UIManager.isWindowWidget = orig_isWindowWidget
+      end)
+
+      local calls = {}
+      local function make_throttle(name)
+        return {
+          onGesture = function(_, ges)
+            table.insert(calls, name .. ":onGesture:" .. tostring(ges.ges))
+          end,
+          reset = function()
+            table.insert(calls, name .. ":reset")
+          end,
+        }
+      end
+
+      -- 1. No handler registered (self[event.handler] == nil): preserves non-modal & modal return values
+      local el_nil = EventListener:new({ modal = true })
+      UIManager.isWindowWidget = function(_, w)
+        return w == el_nil
+      end
+      el_nil:setPanThrottle(make_throttle("nil"))
+      assert.is_true(
+        el_nil:handleEvent(Event:new("Gesture", { ges = "pan" }):asUserInput())
+      )
+      assert.is_false(
+        el_nil:handleEvent(Event:new("Gesture", { ges = "swipe" }))
+      )
+      assert.is_false(el_nil:handleEvent(Event:new("Close")))
+      assert.is_false(el_nil:handleEvent(Event:new("OtherEvent")))
+
+      -- 2. Callable handler: runs handler BEFORE pan_throttle, preserves false/true return semantics
+      local el_fn = EventListener:new({
+        onGesture = function(_, ges)
+          table.insert(calls, "fn:handler:" .. tostring(ges.ges))
+          return ges.ges == "pan_release"
+        end,
+        onClose = function()
+          table.insert(calls, "fn:onClose")
+          return false
+        end,
+        onOther = function()
+          table.insert(calls, "fn:onOther")
+          return true
+        end,
+      })
+      el_fn:setPanThrottle(make_throttle("fn"))
+      assert.is_false(
+        el_fn:handleEvent(Event:new("Gesture", { ges = "tap" }):asUserInput())
+      )
+      assert.is_true(
+        el_fn:handleEvent(
+          Event:new("Gesture", { ges = "pan_release" }):asUserInput()
+        )
+      )
+      assert.is_true(el_fn:handleEvent(Event:new("Close")))
+      assert.is_true(el_fn:handleEvent(Event:new("Other"):asUserInput()))
+
+      -- 3. Table of handlers: runs all handlers BEFORE pan_throttle
+      local el_tbl = EventListener:new({
+        onGesture = {
+          function(_, ges)
+            table.insert(calls, "tbl1:" .. tostring(ges.ges))
+            return false
+          end,
+          function(_, ges)
+            table.insert(calls, "tbl2:" .. tostring(ges.ges))
+            return ges.ges == "hold_pan"
+          end,
+        },
+      })
+      el_tbl:setPanThrottle(make_throttle("tbl"))
+      assert.is_true(
+        el_tbl:handleEvent(
+          Event:new("Gesture", { ges = "hold_pan" }):asUserInput()
+        )
+      )
+      assert.is_false(
+        el_tbl:handleEvent(
+          Event:new("Gesture", { ges = "multiswipe" }):asUserInput()
+        )
+      )
+
+      assert.are.same({
+        "nil:onGesture:pan",
+        "nil:onGesture:swipe",
+        "nil:reset",
+        "fn:handler:tap",
+        "fn:onGesture:tap",
+        "fn:handler:pan_release",
+        "fn:onGesture:pan_release",
+        "fn:onClose",
+        "fn:reset",
+        "fn:onOther",
+        "tbl1:hold_pan",
+        "tbl2:hold_pan",
+        "tbl:onGesture:hold_pan",
+        "tbl1:multiswipe",
+        "tbl2:multiswipe",
+        "tbl:onGesture:multiswipe",
+      }, calls)
+    end
+  )
 end)

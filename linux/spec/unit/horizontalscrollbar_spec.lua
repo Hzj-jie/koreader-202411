@@ -3,11 +3,12 @@ local spy = require("luassert.spy")
 local stub = require("luassert.stub")
 
 describe("HorizontalScrollBar module", function()
-  local HorizontalScrollBar, Screen, BD, Geom, UIManager, time
+  local HorizontalScrollBar, Screen, BD, Geom, UIManager, time, Event
   setup(function()
     require("commonrequire")
     Screen = require("device").screen
     BD = require("ui/bidi")
+    Event = require("ui/event")
     Geom = require("ui/geometry")
     UIManager = require("ui/uimanager")
     time = require("ui/time")
@@ -51,37 +52,40 @@ describe("HorizontalScrollBar module", function()
     })
     sb.touch_dimen = Geom:new({ x = 50, y = 0, w = 200, h = 30 })
 
-    local ges = { pos = Geom:new({ x = 100, y = 10 }) }
-    local res = sb:onTapScroll(nil, ges)
-    assert.is_true(res)
+    local pos = Geom:new({ x = 100, y = 10 })
+    assert.is_true(
+      sb:handleEvent(
+        Event:new("Gesture", { ges = "tap", pos = pos }):asUserInput()
+      )
+    )
     assert.are.equal(0.25, scroll_ratio) -- (100 - 50) / 200 = 50 / 200 = 0.25
 
-    scroll_ratio = nil
-    sb:onHoldScroll(nil, ges)
-    assert.are.equal(0.25, scroll_ratio)
-
-    scroll_ratio = nil
-    sb:onHoldPanScroll(nil, ges)
-    assert.are.equal(0.25, scroll_ratio)
-
-    scroll_ratio = nil
-    sb:onHoldReleaseScroll(nil, ges)
-    assert.are.equal(0.25, scroll_ratio)
-
-    scroll_ratio = nil
-    sb:onPanScroll(nil, ges)
-    assert.are.equal(0.25, scroll_ratio)
-
-    scroll_ratio = nil
-    sb:onPanScrollRelease(nil, ges)
-    assert.are.equal(0.25, scroll_ratio)
+    for _, ges_name in ipairs({
+      "hold",
+      "hold_pan",
+      "hold_release",
+      "pan",
+      "pan_release",
+    }) do
+      scroll_ratio = nil
+      assert.is_true(
+        sb:handleEvent(
+          Event:new("Gesture", { ges = ges_name, pos = pos }):asUserInput()
+        )
+      )
+      assert.are.equal(0.25, scroll_ratio)
+    end
 
     -- RTL mode
     local mirrored_stub = stub(BD, "mirroredUILayout", function()
       return true
     end)
     scroll_ratio = nil
-    sb:onTapScroll(nil, ges)
+    assert.is_true(
+      sb:handleEvent(
+        Event:new("Gesture", { ges = "tap", pos = pos }):asUserInput()
+      )
+    )
     assert.are.equal(0.75, scroll_ratio) -- 1 - 0.25 = 0.75
     mirrored_stub:revert()
   end)
@@ -166,20 +170,23 @@ describe("HorizontalScrollBar module", function()
       end
 
       -- Leading pan fires immediately and returns true
-      assert.is_true(
-        sb:onPanScroll(nil, { pos = Geom:new({ x = 70, y = 10 }) })
-      )
+      assert.is_true(sb:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = Geom:new({ x = 70, y = 10 }),
+      }):asUserInput()))
       assert.are.same({ 0.1 }, ratios)
 
       -- Throttled pans still return true and coalesce to latest position
       now_s = 100.1
-      assert.is_true(
-        sb:onPanScroll(nil, { pos = Geom:new({ x = 90, y = 10 }) })
-      )
+      assert.is_true(sb:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = Geom:new({ x = 90, y = 10 }),
+      }):asUserInput()))
       now_s = 100.2
-      assert.is_true(
-        sb:onHoldPanScroll(nil, { pos = Geom:new({ x = 130, y = 10 }) })
-      )
+      assert.is_true(sb:handleEvent(Event:new("Gesture", {
+        ges = "hold_pan",
+        pos = Geom:new({ x = 130, y = 10 }),
+      }):asUserInput()))
       assert.are.same({ 0.1 }, ratios)
 
       now_s = 100.5
@@ -188,44 +195,87 @@ describe("HorizontalScrollBar module", function()
 
       -- Release cancels pending trailing pan and applies release coordinate immediately
       now_s = 100.6
-      assert.is_true(
-        sb:onPanScroll(nil, { pos = Geom:new({ x = 150, y = 10 }) })
-      )
+      assert.is_true(sb:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = Geom:new({ x = 150, y = 10 }),
+      }):asUserInput()))
       assert.are.same({ 0.1, 0.4 }, ratios)
       now_s = 100.65
-      assert.is_true(
-        sb:onHoldReleaseScroll(nil, { pos = Geom:new({ x = 210, y = 10 }) })
-      )
+      assert.is_true(sb:handleEvent(Event:new("Gesture", {
+        ges = "hold_release",
+        pos = Geom:new({ x = 210, y = 10 }),
+      }):asUserInput()))
       assert.are.same({ 0.1, 0.4, 0.8 }, ratios)
 
       now_s = 102.0
       UIManager:_checkTasks()
       assert.are.same({ 0.1, 0.4, 0.8 }, ratios)
 
-      -- onClose and free both cancel pending trailing timer
-      assert.is_true(
-        sb:onPanScroll(nil, { pos = Geom:new({ x = 100, y = 10 }) })
-      )
-      now_s = 102.1
-      assert.is_true(
-        sb:onPanScroll(nil, { pos = Geom:new({ x = 170, y = 10 }) })
-      )
-      sb:onClose()
-      now_s = 103.0
-      UIManager:_checkTasks()
-      assert.are.same({ 0.1, 0.4, 0.8, 0.25 }, ratios)
+      -- Quick drag ending in swipe/multiswipe/pan_release/tap resets pending trailing pan (no snap-back)
+      for _, case in ipairs({
+        { ges = "swipe", handled = false, extra = nil },
+        { ges = "multiswipe", handled = false, extra = nil },
+        { ges = "pan_release", handled = true, extra = 0.8 },
+        { ges = "tap", handled = true, extra = 0.8 },
+      }) do
+        local before_count = #ratios
+        assert.is_true(sb:handleEvent(Event:new("Gesture", {
+          ges = "pan",
+          pos = Geom:new({ x = 70, y = 10 }),
+        }):asUserInput()))
+        now_s = now_s + 0.1
+        assert.is_true(sb:handleEvent(Event:new("Gesture", {
+          ges = "pan",
+          pos = Geom:new({ x = 110, y = 10 }),
+        }):asUserInput()))
+        now_s = now_s + 0.05
+        assert.are.equal(
+          case.handled,
+          sb:handleEvent(Event:new("Gesture", {
+            ges = case.ges,
+            pos = Geom:new({ x = 210, y = 10 }),
+          }):asUserInput())
+        )
+        now_s = now_s + 1.0
+        UIManager:_checkTasks()
+        local expected_count = before_count + 1 + (case.extra and 1 or 0)
+        assert.are.equal(expected_count, #ratios)
+        if case.extra then
+          assert.are.equal(case.extra, ratios[#ratios])
+        end
+      end
 
-      assert.is_true(
-        sb:onPanScroll(nil, { pos = Geom:new({ x = 100, y = 10 }) })
-      )
-      now_s = 103.1
-      assert.is_true(
-        sb:onPanScroll(nil, { pos = Geom:new({ x = 170, y = 10 }) })
-      )
-      sb:free()
-      now_s = 104.0
+      -- Event:new("Close") and direct free() both cancel pending trailing timer
+      local before_close = #ratios
+      assert.is_true(sb:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = Geom:new({ x = 100, y = 10 }),
+      }):asUserInput()))
+      now_s = now_s + 0.1
+      assert.is_true(sb:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = Geom:new({ x = 170, y = 10 }),
+      }):asUserInput()))
+      sb:handleEvent(Event:new("Close"))
+      now_s = now_s + 1.0
       UIManager:_checkTasks()
-      assert.are.same({ 0.1, 0.4, 0.8, 0.25, 0.25 }, ratios)
+      assert.are.equal(before_close + 1, #ratios)
+      assert.are.equal(0.25, ratios[#ratios])
+
+      assert.is_true(sb:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = Geom:new({ x = 100, y = 10 }),
+      }):asUserInput()))
+      now_s = now_s + 0.1
+      assert.is_true(sb:handleEvent(Event:new("Gesture", {
+        ges = "pan",
+        pos = Geom:new({ x = 170, y = 10 }),
+      }):asUserInput()))
+      sb:free()
+      now_s = now_s + 1.0
+      UIManager:_checkTasks()
+      assert.are.equal(before_close + 2, #ratios)
+      assert.are.equal(0.25, ratios[#ratios])
 
       -- Without scroll_callback, pan does not claim the event
       local no_cb_sb = HorizontalScrollBar:new({ width = 100 })

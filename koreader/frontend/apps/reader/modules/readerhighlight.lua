@@ -71,6 +71,7 @@ function ReaderHighlight:init()
   self._holdpan_throttle = PanThrottle:new(function(ges)
     self:_applyHoldPan(ges)
   end, true)
+  self.ui:setPanThrottle(self._holdpan_throttle)
 
   self:registerKeyEvents()
 
@@ -1765,7 +1766,6 @@ function ReaderHighlight:onPanelZoom(arg, ges)
 end
 
 function ReaderHighlight:onHold(arg, ges, strict_content)
-  self._holdpan_throttle:reset()
   if self.ui.paging and self.panel_zoom_enabled then
     local res = self:onPanelZoom(arg, ges)
     if res or not self.panel_zoom_fallback_to_text_selection then
@@ -2268,7 +2268,6 @@ function ReaderHighlight:onHoldRelease()
 
   local long_final_hold = self.long_hold_reached
   self._holdpan_throttle:flush()
-  self._holdpan_throttle:reset()
   self:_resetHoldTimer(true) -- clear state
 
   local default_highlight_action = G_reader_settings:readStr(
@@ -2941,10 +2940,6 @@ function ReaderHighlight:onExit()
   self:_closeHighlightDialog()
   -- clear highlighted text
   self:clear()
-end
-
-function ReaderHighlight:onClose()
-  self._holdpan_throttle:reset()
 end
 
 -- dpad/keys support

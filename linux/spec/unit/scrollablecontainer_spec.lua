@@ -429,9 +429,35 @@ describe("ScrollableContainer module", function()
       assert.is_falsy(container._scrolling)
       assert.are.equal(offset_after_leading, container._scroll_offset_y)
 
-      -- Closing cancels pending vertical scrollbar trailing timer
+      -- Swipe after throttled pan on scrollbar cancels pending trailing timer via EventListener
+      now_s = 100.15
+      container:handleEvent(Event:new("Gesture", {
+        ges = "swipe",
+        pos = v_pos_throttled,
+        direction = "south",
+      }):asUserInput())
+      local offset_after_swipe = container._scroll_offset_y
+      assert.is_true(offset_after_swipe < offset_after_leading)
+      now_s = 100.7
+      UIManager:_checkTasks()
+      assert.are.equal(offset_after_swipe, container._scroll_offset_y)
+
+      -- Re-arm and verify closing cancels pending vertical scrollbar trailing timer
+      assert.is_true(
+        container:propagateEvent(
+          Event:new("Gesture", { ges = "pan", pos = v_pos }):asUserInput()
+        )
+      )
+      assert.are.equal(offset_after_leading, container._scroll_offset_y)
+      now_s = 100.75
+      assert.is_true(
+        container:propagateEvent(
+          Event:new("Gesture", { ges = "pan", pos = v_pos_throttled })
+            :asUserInput()
+        )
+      )
       container:onClose()
-      now_s = 101.0
+      now_s = 101.5
       UIManager:_checkTasks()
       assert.are.equal(offset_after_leading, container._scroll_offset_y)
 
@@ -451,7 +477,7 @@ describe("ScrollableContainer module", function()
         )
       )
       local offset_x_after_leading = container._scroll_offset_x
-      now_s = 101.1
+      now_s = 101.6
       assert.is_true(
         container:propagateEvent(
           Event:new("Gesture", { ges = "pan", pos = h_pos_throttled })
@@ -459,7 +485,7 @@ describe("ScrollableContainer module", function()
         )
       )
       container:reset()
-      now_s = 102.0
+      now_s = 102.5
       UIManager:_checkTasks()
       assert.are.equal(0, container._scroll_offset_x)
       assert.is_true(offset_x_after_leading ~= 0)
@@ -472,7 +498,7 @@ describe("ScrollableContainer module", function()
         )
       )
       local offset_before_free = container._scroll_offset_y
-      now_s = 102.1
+      now_s = 102.6
       assert.is_true(
         container:propagateEvent(
           Event:new("Gesture", { ges = "pan", pos = v_pos_throttled })
@@ -481,7 +507,7 @@ describe("ScrollableContainer module", function()
       )
       container:free(true)
       assert.is_true(freed_full)
-      now_s = 103.0
+      now_s = 103.5
       UIManager:_checkTasks()
       assert.are.equal(offset_before_free, container._scroll_offset_y)
     end

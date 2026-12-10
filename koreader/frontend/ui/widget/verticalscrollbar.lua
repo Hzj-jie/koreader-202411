@@ -25,9 +25,9 @@ local VerticalScrollBar = InputContainer:extend({
 })
 
 function VerticalScrollBar:init()
-  self._pan_throttle = PanThrottle:new(function(ges)
+  self:setPanThrottle(PanThrottle:new(function(ges)
     self:_applyScroll(ges)
-  end)
+  end))
   if Device:isTouchDevice() then
     self.ges_events = {
       TapScroll = {
@@ -88,7 +88,6 @@ end
 
 function VerticalScrollBar:onTapScroll(arg, ges)
   if self.scroll_callback then
-    self._pan_throttle:reset()
     self:_applyScroll(ges)
     return true
   end
