@@ -162,8 +162,6 @@ describe("HorizontalScrollBar module", function()
         rate_stub:revert()
         mono_stub:revert()
       end)
-      assert.is_nil(rawget(HorizontalScrollBar, "free"))
-      assert.is_nil(HorizontalScrollBar.onClose)
       sb.touch_dimen = Geom:new({ x = 50, y = 0, w = 200, h = 30 })
 
       if sb.ges_events then

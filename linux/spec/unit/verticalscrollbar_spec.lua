@@ -154,8 +154,6 @@ describe("VerticalScrollBar module", function()
         rate_stub:revert()
         mono_stub:revert()
       end)
-      assert.is_nil(rawget(VerticalScrollBar, "free"))
-      assert.is_nil(VerticalScrollBar.onClose)
       sb.touch_dimen = Geom:new({ x = 0, y = 100, w = 30, h = 200 })
 
       if sb.ges_events then

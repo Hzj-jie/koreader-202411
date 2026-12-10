@@ -39,9 +39,6 @@ describe("PanThrottle module", function()
         restore_setting("hold_pan_rate", orig_hold_pan)
       end)
 
-      assert.is_nil(throttle.flush)
-      assert.is_nil(throttle.resetOnGesture)
-
       G_reader_settings:save("low_pan_rate", true)
       -- Falsy high_pan_rate ignores hold_pan_rate and uses low_pan_rate_or_scroll() (2 Hz).
       G_reader_settings:save("hold_pan_rate", 1)

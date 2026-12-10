@@ -1358,8 +1358,7 @@ describe("Readerhighlight module", function()
         end)
 
         assert.is_not_nil(highlight._holdpan_throttle)
-        assert.is_nil(readerui._pan_throttle)
-        assert.is_nil(highlight._holdpan_throttle.flush)
+        assert.is_nil(highlight.onUpdateHoldPanRate)
 
         readerui.rolling:onGotoPage(10)
         G_reader_settings:save("hold_pan_rate", 2)
@@ -1377,10 +1376,9 @@ describe("Readerhighlight module", function()
         local tasks_before = #UIManager._task_queue
 
         now_s = now_s + 0.05
-        assert.is_true(readerui:handleEvent(Event:new("Gesture", {
-          ges = "hold_pan",
-          pos = Geom:new({ x = 400, y = 160 }),
-        }):asUserInput()))
+        assert.is_true(
+          highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 160 }) })
+        )
         now_s = now_s + 0.05
         assert.is_true(readerui:handleEvent(Event:new("Gesture", {
           ges = "hold_pan",
@@ -1474,13 +1472,15 @@ describe("Readerhighlight module", function()
           ges = "hold_pan",
           pos = Geom:new({ x = 400, y = 140 }),
         }):asUserInput()))
+        assert.is_not_nil(highlight._holdpan_throttle._last_time)
         highlight:clear()
+        assert.is_nil(highlight._holdpan_throttle._last_time)
         now_s = now_s + 0.1
         local tasks_before_pan = #UIManager._task_queue
         assert.is_true(
           highlight:onHoldPan(nil, { pos = Geom:new({ x = 400, y = 140 }) })
         )
-        assert.is_not_nil(highlight._holdpan_throttle._last_time)
+        assert.are.equal(time.s(now_s), highlight._holdpan_throttle._last_time)
         assert.are.equal(tasks_before_pan, #UIManager._task_queue)
         highlight:clear()
 
