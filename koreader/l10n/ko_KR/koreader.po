@@ -15,7 +15,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: KOReader\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-26 01:47-0800\n"
+"POT-Creation-Date: 2026-12-11 12:39-0800\n"
 "PO-Revision-Date: 2024-11-13 05:20+0000\n"
 "Last-Translator: kr <harum@naver.com>\n"
 "Language-Team: Korean <https://hosted.weblate.org/projects/koreader/koreader/"
@@ -712,22 +712,6 @@ msgstr "제거"
 msgid "Collections…"
 msgstr "콜렉션…"
 
-#. @translators See <https://en.wikipedia.org/wiki/Markdown>. In languages written in the Latin alphabet this is unlikely to change.
-msgid "Markdown"
-msgstr "마크다운"
-
-msgid "Convert %1 to:"
-msgstr "%1을 다음으로 변환:"
-
-msgid "HTML"
-msgstr "HTML"
-
-msgid "Overwrite existing HTML file?"
-msgstr "기존의 HTML 파일에 덮어쓸까요?"
-
-msgid "Overwrite"
-msgstr "덮어쓰기"
-
 msgid "Enter text to search for in filename"
 msgstr "파일이름에 검색할 내용을 입력"
 
@@ -879,6 +863,9 @@ msgstr ""
 msgid "A previous history backup already exists. Overwrite it?"
 msgstr ""
 
+msgid "Overwrite"
+msgstr "덮어쓰기"
+
 msgid "Last history view has been restored."
 msgstr ""
 
@@ -922,9 +909,6 @@ msgstr "이름바꾸기"
 
 msgid "Open with…"
 msgstr "다음으로 열기…"
-
-msgid "Convert"
-msgstr "변환"
 
 msgid "Set as HOME folder"
 msgstr "홈 폴더로 설정"
@@ -1795,9 +1779,6 @@ msgstr "메모리 경고 한계값"
 
 msgid "Automatic restart"
 msgstr "자동 재시작"
-
-msgid "Search settings"
-msgstr "검색 설정"
 
 msgid "Dictionary lookup"
 msgstr "사전 조회"
@@ -5812,9 +5793,6 @@ msgstr "전원 끄기"
 msgid "Exit KOReader"
 msgstr "KOReader 끝내기"
 
-msgid "Toggle long-press on corners"
-msgstr "모서리를 길게 눌러 토글"
-
 msgid "Enable touch input"
 msgstr "터치 입력 활성화"
 
@@ -8713,9 +8691,6 @@ msgstr "화면"
 msgid "Taps and gestures"
 msgstr "탭과 제스처"
 
-msgid "Ignore long-press on corners"
-msgstr "모서리 길게 누르기 무시"
-
 msgid "Disable out of order interactions"
 msgstr ""
 
@@ -9393,17 +9368,14 @@ msgstr "DPI 설정"
 msgid "Set custom screen DPI"
 msgstr "화면 DPI 사용자 설정"
 
-msgid " (%1)"
+msgid "%1 (%2 DPI)"
 msgstr ""
 
-msgid "Screen DPI"
-msgstr "화면 DPI"
+msgid "Size of user interface (Screen DPI)"
+msgstr ""
 
-msgid "Auto DPI (%1)"
-msgstr "자동 DPI (%1)"
-
-msgid "Auto DPI"
-msgstr "자동 DPI"
+msgid "Normal - Auto DPI (%1)"
+msgstr ""
 
 msgid ""
 "The DPI of your screen is automatically detected so items can be drawn with "
@@ -9415,6 +9387,21 @@ msgstr ""
 "화면 DPI는 자동으로 감지되므로 그에 맞는 픽셀 수로 내용을 표시할 수 있습니"
 "다. 이것은 서로 다른 기기에 (대략) 같은 크기로 표시되지만, 거친 부분도 있습니"
 "다. DPI 설정을 높이면 글씨와 아이콘이 커지고, DPI 설정이 낮추면 작아집니다."
+
+msgid "Small"
+msgstr ""
+
+msgid "Large"
+msgstr ""
+
+msgid "Extra Large"
+msgstr ""
+
+msgid "Extra-Extra Large"
+msgstr ""
+
+msgid "Extra-Extra-Extra Large"
+msgstr ""
 
 msgid "Custom DPI: %1 (hold to set)"
 msgstr "맞춤 DPI: %1 (지정하려면 길게 누르세요)"
@@ -9508,20 +9495,25 @@ msgstr ""
 msgid "Wallpaper"
 msgstr "배경 화면"
 
-msgid "Show book cover on sleep screen"
-msgstr "잠든 화면에서 책 표지 표시하기"
+msgid "Show book cover or fallback to custom images"
+msgstr ""
 
-msgid "Show custom image or cover on sleep screen"
-msgstr "잠든 화면에 사용자 지정 이미지나 표지 표시하기"
+msgid ""
+"Falls back to the custom image, random image folder, or default KOReader "
+"logo if the book has no cover or is excluded."
+msgstr ""
 
-msgid "Show random image from folder on sleep screen"
-msgstr "잠든 화면에서 폴더의 무작위 이미지 표시하기"
+msgid "Show one custom image"
+msgstr ""
 
-msgid "Show reading progress on sleep screen"
-msgstr "잠든 화면에서 읽기 진행률 표시하기"
+msgid "Show random image from folder"
+msgstr ""
 
-msgid "Show book status on sleep screen"
-msgstr "잠든 화면에서 책 상태 표시하기"
+msgid "Show reading progress"
+msgstr ""
+
+msgid "Show book status"
+msgstr ""
 
 msgid "Leave screen as-is"
 msgstr "화면을 그대로 남겨두기"
@@ -9572,11 +9564,20 @@ msgstr "'잠든 화면 끝내기' 제스처까지"
 msgid "Custom images"
 msgstr "사용자 지정 이미지"
 
-msgid "Choose image or document cover"
-msgstr "이미지나 문서의 표지 선택"
+msgid "Choose one custom image"
+msgstr ""
+
+msgid ""
+"Also used as the first fallback when other wallpaper modes have no image to "
+"show or a book cover is excluded."
+msgstr ""
 
 msgid "Choose random image folder"
 msgstr "무작위 이미지 폴더 선택"
+
+msgid ""
+"Also used as a fallback when no book cover or custom image is available."
+msgstr ""
 
 msgid "Sleep screen message"
 msgstr "잠든 화면 메시지"
@@ -10628,8 +10629,8 @@ msgstr "(다시 시작하려면 F2를 누르세요)"
 msgid "Current random image folder:"
 msgstr "현재 무작위 이미지 폴더:"
 
-msgid "Current image or document cover:"
-msgstr "현재 이미지나 문서 표지:"
+msgid "Current custom image:"
+msgstr ""
 
 msgid ""
 "Enter a custom message to be displayed on the sleep screen. The following "
@@ -12029,6 +12030,237 @@ msgstr "압축을 풀 때, 파일이 이미 있으면 덮어씁니다."
 msgid "Enables exploring the content of zip archives."
 msgstr "zip 아카이브의 내용을 탐색할 수 있습니다."
 
+msgid "You"
+msgstr ""
+
+msgid "Assistant"
+msgstr ""
+
+msgid "Error: %1"
+msgstr ""
+
+msgid "Ask %1"
+msgstr ""
+
+msgid "Annotation saved."
+msgstr ""
+
+msgid "Label and prompt are required."
+msgstr ""
+
+msgid "Edit quick prompt"
+msgstr ""
+
+msgid "Add quick prompt"
+msgstr ""
+
+msgid "Label"
+msgstr ""
+
+msgid "Reset to defaults"
+msgstr ""
+
+msgid "Providers"
+msgstr ""
+
+msgid "System prompt"
+msgstr ""
+
+msgid "Annotation summary prompt"
+msgstr ""
+
+msgid "Highlight quick prompts"
+msgstr ""
+
+msgid "Book quick prompts"
+msgstr ""
+
+msgid "Ask %1 about this book"
+msgstr ""
+
+msgid "Ask AI about this book"
+msgstr ""
+
+msgid "AI Assistant settings"
+msgstr ""
+
+msgid "AI Assistant"
+msgstr ""
+
+msgid "Ask an AI provider about selected text or books."
+msgstr ""
+
+msgid "Failed to parse API response."
+msgstr ""
+
+msgid "API response contained no answer text."
+msgstr ""
+
+msgid "Request failed."
+msgstr ""
+
+msgid "Failed to parse model list."
+msgstr ""
+
+msgid "No models returned by provider."
+msgstr ""
+
+msgid "Fetching models…"
+msgstr ""
+
+msgid "Current"
+msgstr "현재"
+
+msgid "Select model"
+msgstr ""
+
+msgid "Testing connection…"
+msgstr ""
+
+msgid ""
+"Connection failed:\n"
+"%1"
+msgstr ""
+
+msgid ""
+"Connection succeeded:\n"
+"%1"
+msgstr ""
+
+msgid "Edit provider"
+msgstr ""
+
+msgid "Add provider"
+msgstr ""
+
+msgid "Name"
+msgstr "이름"
+
+msgid "Protocol (openai, responses, anthropic, gemini)"
+msgstr ""
+
+msgid "Base URL"
+msgstr ""
+
+msgid "API key"
+msgstr ""
+
+msgid "API key (%1 — found; leave blank to keep)"
+msgstr ""
+
+msgid "API key (%1 — missing)"
+msgstr ""
+
+msgid "Model"
+msgstr ""
+
+msgid "Fetch models"
+msgstr ""
+
+msgid "Test"
+msgstr ""
+
+msgid "Failed to write API key file: %1"
+msgstr ""
+
+msgid "Saved provider: %1"
+msgstr ""
+
+msgid "Active"
+msgstr ""
+
+msgid "Set active"
+msgstr ""
+
+msgid "Active provider: %1"
+msgstr ""
+
+msgid "Model: %1"
+msgstr ""
+
+msgid "Test connection"
+msgstr ""
+
+msgid "Delete provider %1?"
+msgstr ""
+
+msgid "Background request failed unexpectedly."
+msgstr ""
+
+msgid "Request timed out."
+msgstr ""
+
+msgid "Save conversation as note"
+msgstr ""
+
+msgid "Ask…"
+msgstr ""
+
+msgid "Send"
+msgstr ""
+
+msgid "Please enter a question."
+msgstr ""
+
+msgid "You can tap %1 again to resend the request."
+msgstr ""
+
+msgid "Thinking…"
+msgstr ""
+
+msgid "Waiting for network…"
+msgstr ""
+
+msgid "Explain"
+msgstr ""
+
+msgid "Summarize"
+msgstr ""
+
+msgid "Themes"
+msgstr ""
+
+msgid "Provider name is required."
+msgstr ""
+
+msgid "Provider name must contain letters or digits."
+msgstr ""
+
+msgid "Provider name is too long."
+msgstr ""
+
+msgid "API key must not contain spaces."
+msgstr ""
+
+msgid "API key in %1 must not contain spaces."
+msgstr ""
+
+msgid ""
+"API key file not found or empty: %1\n"
+"\n"
+"Please create this file with your API key or enter the key in AI Assistant "
+"settings -> Providers, otherwise Ask will not work."
+msgstr ""
+
+msgid "Unsupported provider protocol."
+msgstr ""
+
+msgid "Base URL must start with http:// or https://."
+msgstr ""
+
+msgid "Model is required."
+msgstr ""
+
+msgid "Models URL must start with http:// or https://."
+msgstr ""
+
+msgid "A provider named \"%1\" already exists. Choose a different name."
+msgstr ""
+
+msgid ""
+"Provider name conflicts with \"%1\" (both use %2). Choose a different name."
+msgstr ""
+
 msgid "Automatic dimmer"
 msgstr "자동 빛조절"
 
@@ -12626,6 +12858,9 @@ msgstr "이 바로가기를 삭제할까요?"
 msgid "This plugin allows adding a book shortcut to a gesture."
 msgstr "이 플러그인을 사용하면 제스처에 책 바로가기를 추가할 수 있습니다."
 
+msgid "Convert"
+msgstr "변환"
+
 msgid "Power"
 msgstr ""
 
@@ -12734,6 +12969,9 @@ msgstr "캘리버"
 
 msgid "Disconnect"
 msgstr "연결 끊기"
+
+msgid "Search settings"
+msgstr "검색 설정"
 
 msgid "Wireless settings"
 msgstr "무선 설정"
@@ -13718,6 +13956,9 @@ msgstr "%1의 서식 스타일"
 msgid "Strikeout"
 msgstr "취소선"
 
+msgid "Markdown"
+msgstr "마크다운"
+
 msgid "Export to Markdown"
 msgstr "마크다운으로 내보내기"
 
@@ -13952,6 +14193,12 @@ msgstr "왼쪽"
 
 msgid "Right side"
 msgstr "오른쪽"
+
+msgid "Diagonal"
+msgstr ""
+
+msgid "Long diagonal swipe"
+msgstr ""
 
 msgid "Short diagonal swipe"
 msgstr "짧게 대각선 스와이프"
@@ -14571,9 +14818,6 @@ msgstr "명령어를 입력하고 \"실행\" 을 누르세요"
 
 msgid "Shortcuts"
 msgstr "바로가기"
-
-msgid "Name"
-msgstr "이름"
 
 msgid "Execute"
 msgstr "실행"
@@ -16145,16 +16389,19 @@ msgstr "시스템 정보"
 msgid "  Number of processes"
 msgstr ""
 
+msgid "CPU"
+msgstr ""
+
 msgid "Number of processors"
 msgstr ""
 
 #. @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
-msgid "  Total ticks (million)"
-msgstr "  전체 틱 (백만)"
+msgid "Total ticks (million)"
+msgstr ""
 
 #. @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
-msgid "  Idle ticks (million)"
-msgstr "  유휴 틱 (백만)"
+msgid "Idle ticks (million)"
+msgstr ""
 
 msgid "1-min system workload"
 msgstr ""
@@ -16171,14 +16418,38 @@ msgstr ""
 msgid "Usage % since boot"
 msgstr ""
 
-msgid "  Total memory (MB)"
-msgstr "  총 메모리 (MB)"
+msgid "Memory (MB)"
+msgstr ""
 
-msgid "  Free memory (MB)"
-msgstr "  남은 메모리 (MB)"
+msgid "Total"
+msgstr "전체"
 
-msgid "  Available memory (MB)"
-msgstr "  가용 메모리 (MB)"
+msgid "Free"
+msgstr ""
+
+msgid "Available"
+msgstr ""
+
+msgid "%1 Rx"
+msgstr ""
+
+msgid "%1 Tx"
+msgstr ""
+
+msgid "Network interfaces"
+msgstr ""
+
+msgid "Rx since boot"
+msgstr ""
+
+msgid "Tx since boot"
+msgstr ""
+
+msgid "Rx since start"
+msgstr ""
+
+msgid "Tx since start"
+msgstr ""
 
 msgid "Process"
 msgstr "프로세스"
@@ -17057,6 +17328,9 @@ msgstr ""
 msgid "24 hour clock"
 msgstr ""
 
+msgid "Today's forecast"
+msgstr ""
+
 msgid "View weather forecast"
 msgstr ""
 
@@ -17164,6 +17438,66 @@ msgstr "왈라백"
 
 msgid "annotations"
 msgstr "주석"
+
+#~ msgid "Convert %1 to:"
+#~ msgstr "%1을 다음으로 변환:"
+
+#~ msgid "HTML"
+#~ msgstr "HTML"
+
+#~ msgid "Overwrite existing HTML file?"
+#~ msgstr "기존의 HTML 파일에 덮어쓸까요?"
+
+#~ msgid "Toggle long-press on corners"
+#~ msgstr "모서리를 길게 눌러 토글"
+
+#~ msgid "Ignore long-press on corners"
+#~ msgstr "모서리 길게 누르기 무시"
+
+#~ msgid "Screen DPI"
+#~ msgstr "화면 DPI"
+
+#~ msgid "Auto DPI (%1)"
+#~ msgstr "자동 DPI (%1)"
+
+#~ msgid "Auto DPI"
+#~ msgstr "자동 DPI"
+
+#~ msgid "Show book cover on sleep screen"
+#~ msgstr "잠든 화면에서 책 표지 표시하기"
+
+#~ msgid "Show custom image or cover on sleep screen"
+#~ msgstr "잠든 화면에 사용자 지정 이미지나 표지 표시하기"
+
+#~ msgid "Show random image from folder on sleep screen"
+#~ msgstr "잠든 화면에서 폴더의 무작위 이미지 표시하기"
+
+#~ msgid "Show reading progress on sleep screen"
+#~ msgstr "잠든 화면에서 읽기 진행률 표시하기"
+
+#~ msgid "Show book status on sleep screen"
+#~ msgstr "잠든 화면에서 책 상태 표시하기"
+
+#~ msgid "Choose image or document cover"
+#~ msgstr "이미지나 문서의 표지 선택"
+
+#~ msgid "Current image or document cover:"
+#~ msgstr "현재 이미지나 문서 표지:"
+
+#~ msgid "  Total ticks (million)"
+#~ msgstr "  전체 틱 (백만)"
+
+#~ msgid "  Idle ticks (million)"
+#~ msgstr "  유휴 틱 (백만)"
+
+#~ msgid "  Total memory (MB)"
+#~ msgstr "  총 메모리 (MB)"
+
+#~ msgid "  Free memory (MB)"
+#~ msgstr "  남은 메모리 (MB)"
+
+#~ msgid "  Available memory (MB)"
+#~ msgstr "  가용 메모리 (MB)"
 
 #~ msgid "Gesture position"
 #~ msgstr "제스처 위치"
@@ -18954,9 +19288,6 @@ msgstr "주석"
 #~ msgid "Pages: (%1) Time: %2"
 #~ msgstr "페이지: (%1) 시간: %2"
 
-#~ msgid "Current"
-#~ msgstr "현재"
-
 #~ msgid ""
 #~ "Read timer alarm\n"
 #~ "Time's up. It's %1 now."
@@ -19136,9 +19467,6 @@ msgstr "주석"
 #~ "\n"
 #~ "자세한 내용은 https://github.com/koreader/koreader/wiki/Highlight-export "
 #~ "를 방문하세요."
-
-#~ msgid "Total"
-#~ msgstr "전체"
 
 #~ msgid "Use language defaults"
 #~ msgstr "언어 기본값 사용"
