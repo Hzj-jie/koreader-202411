@@ -41,7 +41,7 @@ function SolitaireUI:init()
 
   -- UI element heights
   self.status_bar_height = self.screen_height * 0.03
-  self.button_bar_height = Screen:scaleByDPI(50)
+  self.button_bar_height = Size.item.height_large
 
   -- Card dimensions
   self.card_width = math.floor(self.screen_width / 9)
@@ -243,17 +243,16 @@ function SolitaireUI:buildUI()
     time_str
   )
 
-  local status_padding = Screen:scaleByDPI(5)
   local status_bar = FrameContainer:new({
     width = self.screen_width,
     height = self.status_bar_height,
     bordersize = 0,
-    padding = status_padding,
+    padding = Size.padding.default,
     background = Blitbuffer.COLOR_LIGHT_GRAY,
     CenterContainer:new({
       dimen = Geom:new({
-        w = self.screen_width - 2 * status_padding,
-        h = math.max(1, self.status_bar_height - 2 * status_padding),
+        w = self.screen_width - 2 * Size.padding.default,
+        h = math.max(1, self.status_bar_height - 2 * Size.padding.default),
       }),
       TextWidget:new({
         text = status_text,

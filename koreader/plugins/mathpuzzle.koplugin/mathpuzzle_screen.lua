@@ -258,10 +258,15 @@ function MathPuzzleScreen:_buildUI()
   local count = #self.problems
   local is_single_column = (count <= 5) or self.mode.single_column
 
-  local total_col_dp = is_single_column and (175 + 6 + 80 + 4 + 25)
-    or (2 * (150 + 6 + 80 + 4 + 25) + 28)
   local avail_col_w = Screen:getWidth() - 2 * Size.padding.default
-  local col_scale = math.min(1, avail_col_w / Screen:scaleByDPI(total_col_dp))
+  local col_scale = math.min(
+    1,
+    avail_col_w
+      / Screen:scaleByDPI(
+        is_single_column and (175 + 6 + 80 + 4 + 25)
+          or (2 * (150 + 6 + 80 + 4 + 25) + 28)
+      )
+  )
   local col_gap = math.floor(Screen:scaleByDPI(28) * col_scale)
   local expr_width =
     math.floor(Screen:scaleByDPI(is_single_column and 175 or 150) * col_scale)

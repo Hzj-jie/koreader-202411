@@ -396,10 +396,9 @@ function Game2048Screen:init()
   -- Buttons
   do
     local has_fl = Device:hasFrontlight()
-    local btn_count = has_fl and 4 or 3
     local btn_scale = math.min(
       1,
-      (self.dimen.w - (btn_count - 1) * Size.line.medium)
+      (self.dimen.w - (has_fl and 3 or 2) * Size.line.medium)
         / Screen:scaleByDPI(has_fl and 440 or 360)
     )
     local small_btn_w = math.floor(Screen:scaleByDPI(80) * btn_scale)

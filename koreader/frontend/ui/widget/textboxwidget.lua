@@ -46,7 +46,7 @@ local TextBoxWidget = InputContainer:extend({
   line_height = 0.3, -- in em
   fgcolor = Blitbuffer.COLOR_BLACK,
   bgcolor = Blitbuffer.COLOR_WHITE,
-  width = math.min(Screen:scaleByDPI(400), Screen:getWidth()), -- in pixels
+  width = nil, -- default capped to Screen:getWidth() in :init()
   height = nil, -- nil value indicates unscrollable text widget
   height_adjust = false, -- if true, reduce height to a multiple of line_height (for nicer centering)
   height_overflow_show_ellipsis = false, -- if height overflow, append ellipsis to last shown line
@@ -127,6 +127,7 @@ local TextBoxWidget = InputContainer:extend({
 })
 
 function TextBoxWidget:init()
+  self.width = self.width or math.min(Screen:scaleByDPI(400), Screen:getWidth())
   if not self._face_adjusted then
     self._face_adjusted = true -- only do that once
     -- If self.bold, or if self.face is a real bold face, we may need to use

@@ -116,8 +116,8 @@ end
 
 local Board = FrameContainer:extend({
   game = nil,
-  width = math.min(Screen:scaleByDPI(300), Screen:getWidth()),
-  height = math.min(Screen:scaleByDPI(300), Screen:getHeight()),
+  width = nil,
+  height = nil,
   moveCallback = nil,
   bordersize = 0,
   padding = 0,
@@ -140,6 +140,9 @@ function Board:getSize()
 end
 
 function Board:init()
+  self.width = self.width or math.min(Screen:scaleByDPI(300), Screen:getWidth())
+  self.height = self.height
+    or math.min(Screen:scaleByDPI(300), Screen:getHeight())
   if not self.game then
     error("CheckersBoard: must be initialised with a game")
   end

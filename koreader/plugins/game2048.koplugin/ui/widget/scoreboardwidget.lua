@@ -13,7 +13,7 @@ local Widget = require("ui/widget/widget")
 local Screen = Device.screen
 
 local ScoreBoardWidget = Widget:extend({
-  width = math.min(Screen:scaleByDPI(130), Screen:getWidth()),
+  width = nil,
   face = Font:getFace("cfont", 20),
   show_parent = nil,
 
@@ -22,6 +22,7 @@ local ScoreBoardWidget = Widget:extend({
 })
 
 function ScoreBoardWidget:init()
+  self.width = self.width or math.min(Screen:scaleByDPI(130), Screen:getWidth())
   self.frame = FrameContainer:new({
     background = Blitbuffer.COLOR_WHITE,
     color = Blitbuffer.COLOR_BLACK,

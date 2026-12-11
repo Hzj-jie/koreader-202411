@@ -40,13 +40,16 @@ rotate_bb = function(bb, center_x, center_y, angle_rad)
   return rot_bb
 end
 local ClockWidget = WidgetContainer:new({
-  width = math.min(Screen:scaleByDPI(200), Screen:getWidth()),
-  height = math.min(Screen:scaleByDPI(200), Screen:getHeight()),
+  width = nil,
+  height = nil,
   padding = Size.padding.large,
   scale_factor = 0,
   _hands = {},
 })
 ClockWidget.init = function(self)
+  self.width = self.width or math.min(Screen:scaleByDPI(200), Screen:getWidth())
+  self.height = self.height
+    or math.min(Screen:scaleByDPI(200), Screen:getHeight())
   local padding = self.padding
   local width, height = self.width - 2 * padding, self.height - 2 * padding
   self._orig_screen_mode = Screen:getScreenMode()

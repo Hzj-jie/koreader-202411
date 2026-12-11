@@ -1,11 +1,13 @@
 describe("TextBoxWidget widget", function()
-  require("commonrequire")
-  local TextBoxWidget = require("ui/widget/textboxwidget")
-  local Font = require("ui/font")
+  local TextBoxWidget, Font, Screen
 
   setup(function()
+    require("commonrequire")
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
+    TextBoxWidget = require("ui/widget/textboxwidget")
+    Font = require("ui/font")
+    Screen = require("device").screen
   end)
 
   teardown(function()
@@ -605,6 +607,31 @@ describe("TextBoxWidget widget", function()
       canvas:free()
     end
   )
+
+  it("computes default width clamp dynamically at init time", function()
+    local orig_get_w = Screen.getWidth
+    finally(function()
+      Screen.getWidth = orig_get_w
+    end)
+
+    assert.is_nil(TextBoxWidget.width)
+    local default_w = Screen:scaleByDPI(400)
+    local face = Font:getFace("cfont", 20)
+
+    -- Shrink screen narrower than default width after module require().
+    Screen.getWidth = function()
+      return default_w - 80
+    end
+    local tw_narrow = TextBoxWidget:new({ face = face, text = "Narrow" })
+    assert.are.equal(default_w - 80, tw_narrow.width)
+
+    -- Enlarge screen wider than default width; full default width recovers.
+    Screen.getWidth = function()
+      return default_w + 120
+    end
+    local tw_wide = TextBoxWidget:new({ face = face, text = "Wide" })
+    assert.are.equal(default_w, tw_wide.width)
+  end)
 
   describe("Defect verifications", function()
     it(
