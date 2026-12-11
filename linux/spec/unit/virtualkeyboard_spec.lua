@@ -589,7 +589,7 @@ describe("VirtualKeyboard component", function()
       local Screen = Device.screen
       local orig_w = Screen.getWidth
       local orig_h = Screen.getHeight
-      local orig_dpi = Screen:getDPI()
+      local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
       finally(function()
         Screen.getWidth = orig_w
         Screen.getHeight = orig_h

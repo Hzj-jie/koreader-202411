@@ -256,4 +256,36 @@ describe("PerceptionExpander plugin module", function()
       assert.is_false(inst2.settings:read("is_enabled"))
     end
   )
+
+  it(
+    "scales rendered line_thickness by Screen DPI while keeping setting unscaled",
+    function()
+      local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+      finally(function()
+        Screen:setDPI(orig_dpi)
+      end)
+
+      local inst = PerceptionExpander:new({
+        ui = {
+          menu = { registerToMainMenu = function() end },
+          view = { registerViewModule = function() end },
+        },
+      })
+      inst:init()
+      inst.is_enabled = true
+
+      Screen:setDPI(160)
+      inst:createUI(false)
+      assert.are.equal(2, inst.line_thickness)
+      assert.are.equal(2, inst.left_line.dimen.w)
+      assert.are.equal(2, inst.right_line.dimen.w)
+
+      Screen:setDPI(320)
+      inst:createUI(false)
+      assert.are.equal(2, inst.line_thickness)
+      assert.are.equal(4, inst.left_line.dimen.w)
+      assert.are.equal(4, inst.right_line.dimen.w)
+      assert.are.equal(4, inst.left_line[1].dimen.w)
+    end
+  )
 end)

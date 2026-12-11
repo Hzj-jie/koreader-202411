@@ -633,6 +633,25 @@ describe("TextBoxWidget widget", function()
     assert.are.equal(default_w, tw_wide.width)
   end)
 
+  it(
+    "inverts Screen:scaleByDPI in getFontSizeToFitHeight at 320 DPI",
+    function()
+      local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+      finally(function()
+        Screen:setDPI(orig_dpi)
+      end)
+
+      Screen:setDPI(160)
+      local fs_160 = TextBoxWidget:getFontSizeToFitHeight(100, 4, 0.25)
+      assert.are.equal(20, fs_160)
+
+      Screen:setDPI(320)
+      local fs_320 = TextBoxWidget:getFontSizeToFitHeight(100, 4, 0.25)
+      assert.are.equal(10, fs_320)
+      assert.is_true(Screen:scaleByDPI(fs_320) <= 20)
+    end
+  )
+
   describe("Defect verifications", function()
     it(
       "should ensure scrollLines clamps virtual_line_num to 1 when total lines < lines_per_page",

@@ -371,7 +371,7 @@ describe("BookStatusWidget widget module", function()
         local orig_w = Screen.getWidth
         local orig_h = Screen.getHeight
         local orig_mode = Screen.getScreenMode
-        local orig_dpi = Screen:getDPI()
+        local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
         local cover_stub
         finally(function()
           if cover_stub then

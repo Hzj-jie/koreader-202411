@@ -29,11 +29,18 @@ describe("Framebuffer unit tests", function()
         assert.are.equals(60, fb:getDPI())
     end)
 
-    it("should scale by DPI", function()
+    it("should remove legacy scaleBySize and scale by DPI independently of dimensions", function()
+        assert.is_nil(fb.scaleBySize)
+
         fb:setDPI(167)
+        assert.are.equals(32, fb:scaleByDPI(30))
+
+        fb:_newBB(1200, 1600)
+        assert.are.equals(1200, fb:getWidth())
         assert.are.equals(32, fb:scaleByDPI(30))
 
         fb:setDPI(167 * 3)
         assert.are.equals(94, fb:scaleByDPI(30))
+        fb:_newBB(600, 800)
     end)
 end)

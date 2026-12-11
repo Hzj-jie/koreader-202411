@@ -197,7 +197,7 @@ describe("CoverBrowser ListMenu plugin module", function()
       local Size = require("ui/size")
       local orig_get_w = Screen.getWidth
       local orig_get_h = Screen.getHeight
-      local orig_dpi = Screen:getDPI()
+      local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
       local orig_fpp = BookInfoManager:getSetting("files_per_page")
       finally(function()
         Screen.getWidth = orig_get_w

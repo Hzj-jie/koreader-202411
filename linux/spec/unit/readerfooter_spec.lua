@@ -2034,7 +2034,7 @@ describe("Readerfooter module", function()
     function()
       local Device = require("device")
       local orig_is_android = Device.isAndroid
-      local orig_dpi = Screen:getDPI()
+      local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
       local orig_footer_mod = package.loaded["apps/reader/modules/readerfooter"]
       local orig_footer_settings = G_reader_settings:read("footer")
       local sample_pdf = footer_sample_pdf
