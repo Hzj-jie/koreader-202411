@@ -773,4 +773,87 @@ describe("TouchMenu", function()
       assert.are.equal(0, tapped)
     end
   )
+
+  it(
+    "scales perpage with screen height up to #Menu.ITEM_SHORTCUTS while honoring explicit height",
+    function()
+      local Device = require("device")
+      local Geom = require("ui/geometry")
+      local Menu = require("ui/widget/menu")
+      local Screen = Device.screen
+      local orig_w = Screen.getWidth
+      local orig_h = Screen.getHeight
+      local orig_size = Screen.getSize
+      finally(function()
+        Screen.getWidth = orig_w
+        Screen.getHeight = orig_h
+        Screen.getSize = orig_size
+      end)
+
+      local cur_w, cur_h = 600, 800
+      Screen.getWidth = function()
+        return cur_w
+      end
+      Screen.getHeight = function()
+        return cur_h
+      end
+      Screen.getSize = function()
+        return Geom:new({ w = cur_w, h = cur_h })
+      end
+
+      local items = {}
+      for i = 1, 40 do
+        table.insert(items, { text = "Item " .. i })
+      end
+
+      local function newTouchMenu(height)
+        return TouchMenu:new({
+          height = height,
+          tab_item_table = {
+            {
+              text = "Tab 1",
+              icon = "dummy",
+              table.unpack(items),
+            },
+          },
+        })
+      end
+
+      -- Default 600x800 fits 10 items inside the 80% height budget.
+      local menu_std = newTouchMenu()
+      assert.are.equal(10, menu_std.perpage)
+      assert.are.equal(4, menu_std.page_num)
+
+      -- Larger screen (e.g. 1600x2000) fits more than 10 items per page.
+      cur_w, cur_h = 1600, 2000
+      local menu_large = newTouchMenu()
+      assert.is_true(menu_large.perpage > 10)
+      assert.are.equal(#Menu.ITEM_SHORTCUTS, menu_large.perpage)
+      assert.are.equal(2, menu_large.page_num)
+
+      -- Huge screen is still capped at #Menu.ITEM_SHORTCUTS (30).
+      cur_w, cur_h = 2400, 3200
+      local menu_huge = newTouchMenu()
+      assert.are.equal(#Menu.ITEM_SHORTCUTS, menu_huge.perpage)
+
+      -- Auto-sized medium-large height (e.g. 1200) uses ~80% of screen height.
+      cur_w, cur_h = 824, 1200
+      local menu_med = newTouchMenu()
+      local expected_perpage = math.floor(
+        (
+          math.floor(1200 * 0.8)
+          - menu_med.bar:getSize().h
+          - menu_med.footer:getSize().h
+        ) / menu_med.item_height
+      )
+      assert.are.equal(expected_perpage, menu_med.perpage)
+      assert.is_true(menu_med.perpage > 10)
+
+      -- Explicit height bypasses the 80% cap (up to #Menu.ITEM_SHORTCUTS) and clamps perpage >= 1.
+      local menu_explicit = newTouchMenu(1150)
+      assert.is_true(menu_explicit.perpage > menu_med.perpage)
+      local menu_tiny = newTouchMenu(80)
+      assert.are.equal(1, menu_tiny.perpage)
+    end
+  )
 end)
