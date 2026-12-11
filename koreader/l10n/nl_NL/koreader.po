@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: KOReader\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-26 01:47-0800\n"
+"POT-Creation-Date: 2026-12-11 12:39-0800\n"
 "PO-Revision-Date: 2024-11-20 17:30+0000\n"
 "Last-Translator: Frans de Jonge <fransdejonge@gmail.com>\n"
 "Language-Team: Dutch <https://hosted.weblate.org/projects/koreader/koreader/"
@@ -717,22 +717,6 @@ msgstr "Verwijderen"
 msgid "Collections…"
 msgstr "Collecties…"
 
-#. @translators See <https://en.wikipedia.org/wiki/Markdown>. In languages written in the Latin alphabet this is unlikely to change.
-msgid "Markdown"
-msgstr "Markdown"
-
-msgid "Convert %1 to:"
-msgstr "%1 converteren naar:"
-
-msgid "HTML"
-msgstr "HTML"
-
-msgid "Overwrite existing HTML file?"
-msgstr "Bestaand HTML-bestand overschrijven?"
-
-msgid "Overwrite"
-msgstr "Overschrijven"
-
 msgid "Enter text to search for in filename"
 msgstr "Voer tekst in om naar te zoeken in bestandsnaam"
 
@@ -886,6 +870,9 @@ msgstr ""
 msgid "A previous history backup already exists. Overwrite it?"
 msgstr ""
 
+msgid "Overwrite"
+msgstr "Overschrijven"
+
 msgid "Last history view has been restored."
 msgstr ""
 
@@ -929,9 +916,6 @@ msgstr "Naam wijzigen"
 
 msgid "Open with…"
 msgstr "Openen met…"
-
-msgid "Convert"
-msgstr "Converteren"
 
 msgid "Set as HOME folder"
 msgstr "Instellen als thuismap"
@@ -1816,9 +1800,6 @@ msgstr "Geheugenalarmdrempel"
 
 msgid "Automatic restart"
 msgstr "Automatische herstart"
-
-msgid "Search settings"
-msgstr "Zoekinstellingen"
 
 msgid "Dictionary lookup"
 msgstr "Zoek in woordenboek"
@@ -5978,10 +5959,6 @@ msgstr "Uitschakelen"
 msgid "Exit KOReader"
 msgstr "KOReader afsluiten"
 
-#, fuzzy
-msgid "Toggle long-press on corners"
-msgstr "Hoeken ingedrukt houden negeren"
-
 msgid "Enable touch input"
 msgstr "Aanraakinvoer inschakelen"
 
@@ -8979,9 +8956,6 @@ msgstr "Scherm"
 msgid "Taps and gestures"
 msgstr "Tikken en gebaren"
 
-msgid "Ignore long-press on corners"
-msgstr "Hoeken ingedrukt houden negeren"
-
 msgid "Disable out of order interactions"
 msgstr ""
 
@@ -9696,17 +9670,14 @@ msgstr "DPI instellen"
 msgid "Set custom screen DPI"
 msgstr "Aangepaste DPI instellen"
 
-msgid " (%1)"
+msgid "%1 (%2 DPI)"
 msgstr ""
 
-msgid "Screen DPI"
-msgstr "Scherm DPI"
+msgid "Size of user interface (Screen DPI)"
+msgstr ""
 
-msgid "Auto DPI (%1)"
-msgstr "Auto DPI (%1)"
-
-msgid "Auto DPI"
-msgstr "Auto DPI"
+msgid "Normal - Auto DPI (%1)"
+msgstr ""
 
 msgid ""
 "The DPI of your screen is automatically detected so items can be drawn with "
@@ -9721,6 +9692,21 @@ msgstr ""
 "verschillende apparaten, terwijl alles scherp blijft. Een hogere DPI-"
 "instelling zal in groottere tekst en pictogrammen resulteren, terwijl een "
 "lagere DPI-instelling er kleiner zal uitzien."
+
+msgid "Small"
+msgstr ""
+
+msgid "Large"
+msgstr ""
+
+msgid "Extra Large"
+msgstr ""
+
+msgid "Extra-Extra Large"
+msgstr ""
+
+msgid "Extra-Extra-Extra Large"
+msgstr ""
 
 msgid "Custom DPI: %1 (hold to set)"
 msgstr "Aangepaste DPI: %1 (ingedrukt houden om in te stellen)"
@@ -9819,20 +9805,25 @@ msgstr ""
 msgid "Wallpaper"
 msgstr "Achtergrond"
 
-msgid "Show book cover on sleep screen"
-msgstr "Boekomslag op het slaapscherm tonen"
+msgid "Show book cover or fallback to custom images"
+msgstr ""
 
-msgid "Show custom image or cover on sleep screen"
-msgstr "Aangepaste afbeelding of omslag op het slaapscherm tonen"
+msgid ""
+"Falls back to the custom image, random image folder, or default KOReader "
+"logo if the book has no cover or is excluded."
+msgstr ""
 
-msgid "Show random image from folder on sleep screen"
-msgstr "Willekeurige afbeelding uit map gebruiken op het slaapscherm"
+msgid "Show one custom image"
+msgstr ""
 
-msgid "Show reading progress on sleep screen"
-msgstr "Leesvoortgang gebruiken als slaapscherm"
+msgid "Show random image from folder"
+msgstr ""
 
-msgid "Show book status on sleep screen"
-msgstr "Boekstatus gebruiken als slaapscherm"
+msgid "Show reading progress"
+msgstr ""
+
+msgid "Show book status"
+msgstr ""
 
 msgid "Leave screen as-is"
 msgstr "Laat scherm zoals het is"
@@ -9885,11 +9876,20 @@ msgstr "Tot het gebaar \"slaapscherm sluiten\""
 msgid "Custom images"
 msgstr "Aangepaste afbeeldingen"
 
-msgid "Choose image or document cover"
-msgstr "Afbeelding of omslag selecteren"
+msgid "Choose one custom image"
+msgstr ""
+
+msgid ""
+"Also used as the first fallback when other wallpaper modes have no image to "
+"show or a book cover is excluded."
+msgstr ""
 
 msgid "Choose random image folder"
 msgstr "Willekeurige afbeeldingsmap selecteren"
+
+msgid ""
+"Also used as a fallback when no book cover or custom image is available."
+msgstr ""
 
 msgid "Sleep screen message"
 msgstr "Slaapschermbericht"
@@ -10999,8 +10999,8 @@ msgstr "(Druk op F2 om verder te gaan)"
 msgid "Current random image folder:"
 msgstr "Huidige willekeurige afbeeldingsmap:"
 
-msgid "Current image or document cover:"
-msgstr "Huidige afbeelding of omslag:"
+msgid "Current custom image:"
+msgstr ""
 
 msgid ""
 "Enter a custom message to be displayed on the sleep screen. The following "
@@ -12440,6 +12440,237 @@ msgstr "Als het bestand bij het uitpakken al bestaat, wordt het overschreven."
 msgid "Enables exploring the content of zip archives."
 msgstr "Hiermee kan de inhoud van zip-archieven worden verkend."
 
+msgid "You"
+msgstr ""
+
+msgid "Assistant"
+msgstr ""
+
+msgid "Error: %1"
+msgstr ""
+
+msgid "Ask %1"
+msgstr ""
+
+msgid "Annotation saved."
+msgstr ""
+
+msgid "Label and prompt are required."
+msgstr ""
+
+msgid "Edit quick prompt"
+msgstr ""
+
+msgid "Add quick prompt"
+msgstr ""
+
+msgid "Label"
+msgstr ""
+
+msgid "Reset to defaults"
+msgstr ""
+
+msgid "Providers"
+msgstr ""
+
+msgid "System prompt"
+msgstr ""
+
+msgid "Annotation summary prompt"
+msgstr ""
+
+msgid "Highlight quick prompts"
+msgstr ""
+
+msgid "Book quick prompts"
+msgstr ""
+
+msgid "Ask %1 about this book"
+msgstr ""
+
+msgid "Ask AI about this book"
+msgstr ""
+
+msgid "AI Assistant settings"
+msgstr ""
+
+msgid "AI Assistant"
+msgstr ""
+
+msgid "Ask an AI provider about selected text or books."
+msgstr ""
+
+msgid "Failed to parse API response."
+msgstr ""
+
+msgid "API response contained no answer text."
+msgstr ""
+
+msgid "Request failed."
+msgstr ""
+
+msgid "Failed to parse model list."
+msgstr ""
+
+msgid "No models returned by provider."
+msgstr ""
+
+msgid "Fetching models…"
+msgstr ""
+
+msgid "Current"
+msgstr "Huidige"
+
+msgid "Select model"
+msgstr ""
+
+msgid "Testing connection…"
+msgstr ""
+
+msgid ""
+"Connection failed:\n"
+"%1"
+msgstr ""
+
+msgid ""
+"Connection succeeded:\n"
+"%1"
+msgstr ""
+
+msgid "Edit provider"
+msgstr ""
+
+msgid "Add provider"
+msgstr ""
+
+msgid "Name"
+msgstr "Naam"
+
+msgid "Protocol (openai, responses, anthropic, gemini)"
+msgstr ""
+
+msgid "Base URL"
+msgstr ""
+
+msgid "API key"
+msgstr ""
+
+msgid "API key (%1 — found; leave blank to keep)"
+msgstr ""
+
+msgid "API key (%1 — missing)"
+msgstr ""
+
+msgid "Model"
+msgstr ""
+
+msgid "Fetch models"
+msgstr ""
+
+msgid "Test"
+msgstr ""
+
+msgid "Failed to write API key file: %1"
+msgstr ""
+
+msgid "Saved provider: %1"
+msgstr ""
+
+msgid "Active"
+msgstr ""
+
+msgid "Set active"
+msgstr ""
+
+msgid "Active provider: %1"
+msgstr ""
+
+msgid "Model: %1"
+msgstr ""
+
+msgid "Test connection"
+msgstr ""
+
+msgid "Delete provider %1?"
+msgstr ""
+
+msgid "Background request failed unexpectedly."
+msgstr ""
+
+msgid "Request timed out."
+msgstr ""
+
+msgid "Save conversation as note"
+msgstr ""
+
+msgid "Ask…"
+msgstr ""
+
+msgid "Send"
+msgstr ""
+
+msgid "Please enter a question."
+msgstr ""
+
+msgid "You can tap %1 again to resend the request."
+msgstr ""
+
+msgid "Thinking…"
+msgstr ""
+
+msgid "Waiting for network…"
+msgstr ""
+
+msgid "Explain"
+msgstr ""
+
+msgid "Summarize"
+msgstr ""
+
+msgid "Themes"
+msgstr ""
+
+msgid "Provider name is required."
+msgstr ""
+
+msgid "Provider name must contain letters or digits."
+msgstr ""
+
+msgid "Provider name is too long."
+msgstr ""
+
+msgid "API key must not contain spaces."
+msgstr ""
+
+msgid "API key in %1 must not contain spaces."
+msgstr ""
+
+msgid ""
+"API key file not found or empty: %1\n"
+"\n"
+"Please create this file with your API key or enter the key in AI Assistant "
+"settings -> Providers, otherwise Ask will not work."
+msgstr ""
+
+msgid "Unsupported provider protocol."
+msgstr ""
+
+msgid "Base URL must start with http:// or https://."
+msgstr ""
+
+msgid "Model is required."
+msgstr ""
+
+msgid "Models URL must start with http:// or https://."
+msgstr ""
+
+msgid "A provider named \"%1\" already exists. Choose a different name."
+msgstr ""
+
+msgid ""
+"Provider name conflicts with \"%1\" (both use %2). Choose a different name."
+msgstr ""
+
 msgid "Automatic dimmer"
 msgstr "Automatische dimmer"
 
@@ -13054,6 +13285,9 @@ msgstr ""
 "Deze plugin maakt het mogelijk om een boeksnelkoppeling toe te voegen aan "
 "een gebaar."
 
+msgid "Convert"
+msgstr "Converteren"
+
 msgid "Power"
 msgstr ""
 
@@ -13162,6 +13396,9 @@ msgstr "Calibre"
 
 msgid "Disconnect"
 msgstr "Verbinding verbreken"
+
+msgid "Search settings"
+msgstr "Zoekinstellingen"
 
 msgid "Wireless settings"
 msgstr "Wifi-instellingen"
@@ -14165,6 +14402,9 @@ msgstr "Opmaakstijl voor %1"
 msgid "Strikeout"
 msgstr "Doorstrepen"
 
+msgid "Markdown"
+msgstr "Markdown"
+
 msgid "Export to Markdown"
 msgstr "Exporteer naar Markdown"
 
@@ -14405,6 +14645,12 @@ msgstr "Linkerkant"
 
 msgid "Right side"
 msgstr "Rechterkant"
+
+msgid "Diagonal"
+msgstr ""
+
+msgid "Long diagonal swipe"
+msgstr ""
 
 msgid "Short diagonal swipe"
 msgstr "Korte schuine veeg"
@@ -15058,9 +15304,6 @@ msgstr "Voer een opdracht in en druk op \"Uitvoeren\""
 
 msgid "Shortcuts"
 msgstr "Snelkoppelingen"
-
-msgid "Name"
-msgstr "Naam"
 
 msgid "Execute"
 msgstr "Uitvoeren"
@@ -16686,16 +16929,19 @@ msgstr "Systeeminformatie"
 msgid "  Number of processes"
 msgstr ""
 
+msgid "CPU"
+msgstr ""
+
 msgid "Number of processors"
 msgstr ""
 
 #. @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
-msgid "  Total ticks (million)"
-msgstr "  Totaal ticks (in miljoen)"
+msgid "Total ticks (million)"
+msgstr ""
 
 #. @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
-msgid "  Idle ticks (million)"
-msgstr "  Stationaire ticks (in miljoen)"
+msgid "Idle ticks (million)"
+msgstr ""
 
 msgid "1-min system workload"
 msgstr ""
@@ -16712,14 +16958,38 @@ msgstr ""
 msgid "Usage % since boot"
 msgstr ""
 
-msgid "  Total memory (MB)"
-msgstr "  Totaal geheugen (MB)"
+msgid "Memory (MB)"
+msgstr ""
 
-msgid "  Free memory (MB)"
-msgstr "  Vrij geheugen (MB)"
+msgid "Total"
+msgstr "Totaal"
 
-msgid "  Available memory (MB)"
-msgstr "  Beschikbaar geheugen (MB)"
+msgid "Free"
+msgstr ""
+
+msgid "Available"
+msgstr ""
+
+msgid "%1 Rx"
+msgstr ""
+
+msgid "%1 Tx"
+msgstr ""
+
+msgid "Network interfaces"
+msgstr ""
+
+msgid "Rx since boot"
+msgstr ""
+
+msgid "Tx since boot"
+msgstr ""
+
+msgid "Rx since start"
+msgstr ""
+
+msgid "Tx since start"
+msgstr ""
 
 msgid "Process"
 msgstr "Proces"
@@ -17613,6 +17883,9 @@ msgstr ""
 msgid "24 hour clock"
 msgstr ""
 
+msgid "Today's forecast"
+msgstr ""
+
 msgid "View weather forecast"
 msgstr ""
 
@@ -17722,6 +17995,67 @@ msgstr "wallabag"
 
 msgid "annotations"
 msgstr "aantekeningen"
+
+#~ msgid "Convert %1 to:"
+#~ msgstr "%1 converteren naar:"
+
+#~ msgid "HTML"
+#~ msgstr "HTML"
+
+#~ msgid "Overwrite existing HTML file?"
+#~ msgstr "Bestaand HTML-bestand overschrijven?"
+
+#, fuzzy
+#~ msgid "Toggle long-press on corners"
+#~ msgstr "Hoeken ingedrukt houden negeren"
+
+#~ msgid "Ignore long-press on corners"
+#~ msgstr "Hoeken ingedrukt houden negeren"
+
+#~ msgid "Screen DPI"
+#~ msgstr "Scherm DPI"
+
+#~ msgid "Auto DPI (%1)"
+#~ msgstr "Auto DPI (%1)"
+
+#~ msgid "Auto DPI"
+#~ msgstr "Auto DPI"
+
+#~ msgid "Show book cover on sleep screen"
+#~ msgstr "Boekomslag op het slaapscherm tonen"
+
+#~ msgid "Show custom image or cover on sleep screen"
+#~ msgstr "Aangepaste afbeelding of omslag op het slaapscherm tonen"
+
+#~ msgid "Show random image from folder on sleep screen"
+#~ msgstr "Willekeurige afbeelding uit map gebruiken op het slaapscherm"
+
+#~ msgid "Show reading progress on sleep screen"
+#~ msgstr "Leesvoortgang gebruiken als slaapscherm"
+
+#~ msgid "Show book status on sleep screen"
+#~ msgstr "Boekstatus gebruiken als slaapscherm"
+
+#~ msgid "Choose image or document cover"
+#~ msgstr "Afbeelding of omslag selecteren"
+
+#~ msgid "Current image or document cover:"
+#~ msgstr "Huidige afbeelding of omslag:"
+
+#~ msgid "  Total ticks (million)"
+#~ msgstr "  Totaal ticks (in miljoen)"
+
+#~ msgid "  Idle ticks (million)"
+#~ msgstr "  Stationaire ticks (in miljoen)"
+
+#~ msgid "  Total memory (MB)"
+#~ msgstr "  Totaal geheugen (MB)"
+
+#~ msgid "  Free memory (MB)"
+#~ msgstr "  Vrij geheugen (MB)"
+
+#~ msgid "  Available memory (MB)"
+#~ msgstr "  Beschikbaar geheugen (MB)"
 
 #~ msgid "Gesture position"
 #~ msgstr "Positie van gebaar"
@@ -19537,9 +19871,6 @@ msgstr "aantekeningen"
 #~ msgid "Pages: (%1) Time: %2"
 #~ msgstr "Pagina's: (%1) Tijd: %2"
 
-#~ msgid "Current"
-#~ msgstr "Huidige"
-
 #~ msgid ""
 #~ "Read timer alarm\n"
 #~ "Time's up. It's %1 now."
@@ -19702,9 +20033,6 @@ msgstr "aantekeningen"
 #~ "\n"
 #~ "Voor meer informatie, zie https://github.com/koreader/koreader/wiki/"
 #~ "Highlight-export.."
-
-#~ msgid "Total"
-#~ msgstr "Totaal"
 
 #~ msgid "Use language defaults"
 #~ msgstr "Standaard voor taal"
