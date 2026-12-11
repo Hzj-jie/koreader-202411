@@ -1,5 +1,5 @@
 describe("OptionsUtil module", function()
-  local OptionsUtil, UIManager, gettext, T
+  local OptionsUtil, UIManager, Device, Screen, gettext, C_, T
 
   setup(function()
     require("commonrequire")
@@ -8,7 +8,10 @@ describe("OptionsUtil module", function()
 
     OptionsUtil = require("ui/data/optionsutil")
     UIManager = require("ui/uimanager")
+    Device = require("device")
+    Screen = Device.screen
     gettext = require("gettext")
+    C_ = gettext.pgettext
     T = require("ffi/util").template
   end)
 
@@ -58,6 +61,47 @@ describe("OptionsUtil module", function()
       -- Nil unit falls back to G_named_settings.dimension_units
       local fallback = OptionsUtil.formatFlexSize(15)
       assert.is_string(fallback)
+    end
+  )
+
+  it(
+    "formats px and physical units accurately at 320 DPI with 160 display DPI",
+    function()
+      local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+      local orig_getDeviceScreenDPI = rawget(Device, "getDeviceScreenDPI")
+      local orig_append_px = G_reader_settings:read("dimension_units_append_px")
+      finally(function()
+        Device.getDeviceScreenDPI = orig_getDeviceScreenDPI
+        Screen:setDPI(orig_dpi)
+        if orig_append_px ~= nil then
+          G_reader_settings:save("dimension_units_append_px", orig_append_px)
+        else
+          G_reader_settings:delete("dimension_units_append_px")
+        end
+      end)
+
+      G_reader_settings:delete("dimension_units_append_px")
+      Device.getDeviceScreenDPI = function()
+        return 160
+      end
+      Screen:setDPI(320)
+
+      assert.are.equal(
+        string.format("%d (%d %s)", 80, 160, C_("Pixels", "px")),
+        OptionsUtil.formatFlexSize(80, "px")
+      )
+      assert.are.equal(
+        string.format("%d (%.2f %s)", 80, 1.0, C_("Length", "in")),
+        OptionsUtil.formatFlexSize(80, "in")
+      )
+      assert.are.equal(
+        string.format("%d (%.2f %s)", 80, 72.0, C_("Font size", "pt")),
+        OptionsUtil.formatFlexSize(80, "pt")
+      )
+      assert.are.equal(
+        string.format("%d (%.2f %s)", 80, 25.4, C_("Length", "mm")),
+        OptionsUtil.formatFlexSize(80, "mm")
+      )
     end
   )
 
