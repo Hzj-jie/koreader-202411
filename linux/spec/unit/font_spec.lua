@@ -1,9 +1,10 @@
 describe("Font module", function()
-  local Font
+  local Font, Screen
 
   setup(function()
     require("commonrequire")
     Font = require("ui/font")
+    Screen = require("device").screen
   end)
 
   describe("getFace", function()
@@ -49,6 +50,26 @@ describe("Font module", function()
       local f = Font:getFace("cfont", 18, 0)
       assert.is_not_nil(f)
       assert.truthy(f.hash:find("/0"))
+    end)
+
+    it("should scale face size by Screen DPI at 320 DPI", function()
+      local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+      finally(function()
+        Screen:setDPI(orig_dpi)
+      end)
+
+      -- Size 17 avoids pre-cached 160-DPI entries in Font.faces from prior tests.
+      Screen:setDPI(160)
+      local face_160 = Font:getFace("cfont", 17)
+      assert.is_not_nil(face_160.ftsize)
+      assert.are.equal(17, face_160.orig_size)
+      assert.are.equal(17, face_160.size)
+
+      Screen:setDPI(320)
+      local face_320 = Font:getFace("cfont", 17)
+      assert.is_not_nil(face_320.ftsize)
+      assert.are.equal(17, face_320.orig_size)
+      assert.are.equal(34, face_320.size)
     end)
   end)
 

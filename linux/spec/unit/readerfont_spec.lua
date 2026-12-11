@@ -1,5 +1,5 @@
 describe("ReaderFont module", function()
-  local ReaderFont, UIManager, Font, credocument
+  local ReaderFont, UIManager, Font, Screen, credocument
 
   setup(function()
     require("commonrequire")
@@ -7,6 +7,7 @@ describe("ReaderFont module", function()
     require("document/canvascontext"):init(require("device"))
     UIManager = require("ui/uimanager")
     Font = require("ui/font")
+    Screen = require("device").screen
 
     credocument = require("document/credocument")
     credocument.engineInit = function()
@@ -159,6 +160,43 @@ describe("ReaderFont module", function()
       font_mod:onDecreaseFontSize({ distance = 10 })
       assert.is_true(font_mod.configurable.font_size <= 26)
     end)
+
+    it(
+      "scales document font size at 320 DPI in onReadSettings and onSetFontSize",
+      function()
+        local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+        finally(function()
+          Screen:setDPI(orig_dpi)
+          while #UIManager._window_stack > 0 do
+            UIManager:close(
+              UIManager._window_stack[#UIManager._window_stack].widget
+            )
+          end
+        end)
+
+        Screen:setDPI(320)
+        local captured_sizes = {}
+        local mock_ui = create_mock_ui()
+        mock_ui.document.setFontSize = function(_doc, size)
+          table.insert(captured_sizes, size)
+        end
+
+        local cfg = create_default_configurable()
+        cfg.font_size = 22
+        local font_mod = ReaderFont:new({
+          font_face = "Noto Serif",
+          ui = mock_ui,
+          configurable = cfg,
+        })
+
+        font_mod:onReadSettings(mock_ui.doc_settings)
+        assert.are.same({ 44 }, captured_sizes)
+
+        font_mod:onSetFontSize(25)
+        assert.are.equal(25, font_mod.configurable.font_size)
+        assert.are.same({ 44, 50 }, captured_sizes)
+      end
+    )
 
     it("should handle typographical and rendering settings", function()
       Font.getGammaIndex = function(_, g)
