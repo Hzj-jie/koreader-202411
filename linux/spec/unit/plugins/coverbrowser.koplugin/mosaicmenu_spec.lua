@@ -3,7 +3,7 @@ local Geom = require("ui/geometry")
 describe("Coverbrowser MosaicMenu unit tests", function()
   local MosaicMenu
   local Device, Screen
-  local orig_getWidth, orig_getHeight, orig_scaleBySize
+  local orig_getWidth, orig_getHeight, orig_scaleByDPI
 
   setup(function()
     require("commonrequire")
@@ -17,13 +17,13 @@ describe("Coverbrowser MosaicMenu unit tests", function()
 
     orig_getWidth = Screen.getWidth
     orig_getHeight = Screen.getHeight
-    orig_scaleBySize = Screen.scaleBySize
+    orig_scaleByDPI = Screen.scaleByDPI
   end)
 
   after_each(function()
     Screen.getWidth = orig_getWidth
     Screen.getHeight = orig_getHeight
-    Screen.scaleBySize = orig_scaleBySize
+    Screen.scaleByDPI = orig_scaleByDPI
   end)
 
   local function createMockMenu(opts)
@@ -75,7 +75,7 @@ describe("Coverbrowser MosaicMenu unit tests", function()
       Screen.getHeight = function()
         return 800
       end
-      Screen.scaleBySize = function(_, size)
+      Screen.scaleByDPI = function(_, size)
         return size
       end
 
@@ -114,7 +114,7 @@ describe("Coverbrowser MosaicMenu unit tests", function()
         Screen.getHeight = function()
           return 800
         end
-        Screen.scaleBySize = function(_, size)
+        Screen.scaleByDPI = function(_, size)
           return size
         end
 
@@ -142,7 +142,7 @@ describe("Coverbrowser MosaicMenu unit tests", function()
       Screen.getHeight = function()
         return 768
       end
-      Screen.scaleBySize = function(_, size)
+      Screen.scaleByDPI = function(_, size)
         return size
       end
 
@@ -176,7 +176,7 @@ describe("Coverbrowser MosaicMenu unit tests", function()
       Screen.getHeight = function()
         return 800
       end
-      Screen.scaleBySize = function(_, size)
+      Screen.scaleByDPI = function(_, size)
         return size
       end
 
@@ -207,7 +207,7 @@ describe("Coverbrowser MosaicMenu unit tests", function()
         Screen.getHeight = function()
           return 800
         end
-        Screen.scaleBySize = function(_, size)
+        Screen.scaleByDPI = function(_, size)
           return size
         end
 
@@ -248,7 +248,7 @@ describe("Coverbrowser MosaicMenu unit tests", function()
       Screen.getHeight = function()
         return 800
       end
-      Screen.scaleBySize = function(_, size)
+      Screen.scaleByDPI = function(_, size)
         return size
       end
 
@@ -289,7 +289,7 @@ describe("Coverbrowser MosaicMenu unit tests", function()
       Screen.getHeight = function()
         return 800
       end
-      Screen.scaleBySize = function(_, size)
+      Screen.scaleByDPI = function(_, size)
         return size
       end
 
@@ -328,7 +328,7 @@ describe("Coverbrowser MosaicMenu unit tests", function()
       Screen.getHeight = function()
         return 800
       end
-      Screen.scaleBySize = function(_, size)
+      Screen.scaleByDPI = function(_, size)
         return size
       end
 
@@ -363,7 +363,7 @@ describe("Coverbrowser MosaicMenu unit tests", function()
       Screen.getHeight = function()
         return 800
       end
-      Screen.scaleBySize = function(_, size)
+      Screen.scaleByDPI = function(_, size)
         return size
       end
 
@@ -397,7 +397,7 @@ describe("Coverbrowser MosaicMenu unit tests", function()
       Screen.getHeight = function()
         return 800
       end
-      Screen.scaleBySize = function(_, size)
+      Screen.scaleByDPI = function(_, size)
         return size
       end
 
@@ -431,7 +431,7 @@ describe("Coverbrowser MosaicMenu unit tests", function()
         Screen.getHeight = function()
           return 800
         end
-        Screen.scaleBySize = function(_, size)
+        Screen.scaleByDPI = function(_, size)
           return size
         end
 

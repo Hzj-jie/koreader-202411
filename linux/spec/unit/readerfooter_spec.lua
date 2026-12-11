@@ -468,7 +468,7 @@ describe("Readerfooter module", function()
       document = DocumentRegistry:openDocument(sample_pdf),
     })
     local footer = readerui.view.footer
-    local horizontal_margin = Screen:scaleBySize(10) * 2
+    local horizontal_margin = Screen:scaleByDPI(10) * 2
     footer:_updateFooter()
     -- Account for trimming of the leading 0 in the AM
     local expected = is_am() and 362 or 370
@@ -484,7 +484,7 @@ describe("Readerfooter module", function()
     Screen.getWidth = function()
       return 900
     end
-    local new_horizontal_margin = Screen:scaleBySize(10) * 2
+    local new_horizontal_margin = Screen:scaleByDPI(10) * 2
     footer:resetLayout()
     expected = is_am() and 362 or 370
     assert.is.same(expected, footer.text_width)
@@ -2026,6 +2026,64 @@ describe("Readerfooter module", function()
       assert.are.equal(2, vis_events)
       assert.is_true(UIManager._dirty[readerui.dialog])
       assert.are.equal(visible_h, readerui.view.visible_area.h)
+    end
+  )
+
+  it(
+    "stores Android progress_margin_width unscaled and scales it once",
+    function()
+      local Device = require("device")
+      local orig_is_android = Device.isAndroid
+      local orig_dpi = Screen:getDPI()
+      local orig_footer_mod = package.loaded["apps/reader/modules/readerfooter"]
+      local orig_footer_settings = G_reader_settings:read("footer")
+      local sample_pdf = footer_sample_pdf
+      local readerui
+      finally(function()
+        if readerui then
+          readerui:onExit()
+          readerui:onClose()
+        end
+        Device.isAndroid = orig_is_android
+        Screen:setDPI(orig_dpi)
+        package.loaded["apps/reader/modules/readerfooter"] = orig_footer_mod
+        if orig_footer_settings ~= nil then
+          G_reader_settings:save("footer", orig_footer_settings)
+        else
+          G_reader_settings:delete("footer")
+        end
+        purgeDir(DocSettings:open(sample_pdf).candidates[1].dir)
+        os.remove(DocSettings:getHistoryPath(sample_pdf))
+      end)
+
+      purgeDir(DocSettings:open(sample_pdf).candidates[1].dir)
+      os.remove(DocSettings:getHistoryPath(sample_pdf))
+      G_reader_settings:delete("footer")
+
+      Device.isAndroid = function()
+        return true
+      end
+      Screen:setDPI(480)
+      package.loaded["apps/reader/modules/readerfooter"] = nil
+      local AndroidFooter = require("apps/reader/modules/readerfooter")
+
+      readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(sample_pdf),
+      })
+      G_reader_settings:delete("footer")
+      local footer = AndroidFooter:new({
+        ui = readerui,
+        view = readerui.view,
+      })
+      assert.are.equal(16, footer.settings.progress_margin_width)
+
+      footer.settings.progress_bar_position = "above"
+      footer:resetLayout(true)
+      assert.are.equal(
+        Screen:getWidth() - 2 * Screen:scaleByDPI(16),
+        footer.progress_bar.width
+      )
     end
   )
 end)

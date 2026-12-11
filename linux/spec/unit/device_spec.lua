@@ -37,7 +37,6 @@ describe("device module", function()
           end,
           setRotationMode = function() end,
           scaleByDPI = fb.scaleByDPI,
-          scaleBySize = fb.scaleBySize,
           setWindowTitle = function() end,
           refreshFull = function() end,
           refreshA2 = function() end,

@@ -438,10 +438,6 @@ function fb:scaleByDPI(dp)
   return math.ceil(dp * self:getDPI() / 160)
 end
 
-function fb:scaleBySize(px)
-  return self:scaleByDPI(px)
-end
-
 function fb:getRotationMode()
   return self.cur_rotation_mode
 end

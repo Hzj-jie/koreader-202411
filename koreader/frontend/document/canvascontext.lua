@@ -31,7 +31,6 @@ The following key is required for a device object:
     * getDPI() -> int
     * getSize() -> Rect
     * scaleByDPI(int) -> int
-    * scaleBySize(int) -> int
     * isColorEnabled() -> boolean
 ]]
 --
@@ -94,10 +93,6 @@ end
 
 function CanvasContext:scaleByDPI(dp)
   return self.screen:scaleByDPI(dp)
-end
-
-function CanvasContext:scaleBySize(px)
-  return self.screen:scaleByDPI(px)
 end
 
 function CanvasContext:enableCPUCores(amount)

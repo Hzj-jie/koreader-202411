@@ -16,8 +16,8 @@ describe("ScrollHtmlWidget module", function()
   it("should scale at 160 DPI", function()
     Screen:setDPI(160)
     local expected_sbw_160 =
-      Screen:scaleBySize(ScrollHtmlWidget.DEFAULT_SCROLL_BAR_WIDTH)
-    local expected_rw_160 = 3 * expected_sbw_160 + Screen:scaleBySize(5)
+      Screen:scaleByDPI(ScrollHtmlWidget.DEFAULT_SCROLL_BAR_WIDTH)
+    local expected_rw_160 = 3 * expected_sbw_160 + Screen:scaleByDPI(5)
     local widget_160 = ScrollHtmlWidget:new({
       html_body = "test",
       width = 200,
@@ -30,8 +30,8 @@ describe("ScrollHtmlWidget module", function()
   it("should scale at 320 DPI", function()
     Screen:setDPI(320)
     local expected_sbw_320 =
-      Screen:scaleBySize(ScrollHtmlWidget.DEFAULT_SCROLL_BAR_WIDTH)
-    local expected_rw_320 = 3 * expected_sbw_320 + Screen:scaleBySize(5)
+      Screen:scaleByDPI(ScrollHtmlWidget.DEFAULT_SCROLL_BAR_WIDTH)
+    local expected_rw_320 = 3 * expected_sbw_320 + Screen:scaleByDPI(5)
     local widget_320 = ScrollHtmlWidget:new({
       html_body = "test",
       width = 200,

@@ -83,7 +83,7 @@ describe("FootnoteWidget", function()
         doc_margins = { left = 10, right = custom_right, top = 5, bottom = 5 },
       })
       local expected_right = custom_right
-        - Device.screen:scaleBySize(VerticalScrollBar.SAFETY_MARGIN)
+        - Device.screen:scaleByDPI(VerticalScrollBar.SAFETY_MARGIN)
       assert.are.equal(expected_right, widget.doc_margins.right)
       assert.are.equal(10, widget.doc_margins.left)
       assert.are.equal(5, widget.doc_margins.top)

@@ -17,15 +17,15 @@ describe("ScrollTextWidget module", function()
     -- Calculate expected values dynamically at 160 DPI
     Screen:setDPI(160)
     local expected_sbw_160 =
-      Screen:scaleBySize(ScrollTextWidget.DEFAULT_SCROLL_BAR_WIDTH)
-    local expected_rw_160 = 3 * expected_sbw_160 + Screen:scaleBySize(5)
+      Screen:scaleByDPI(ScrollTextWidget.DEFAULT_SCROLL_BAR_WIDTH)
+    local expected_rw_160 = 3 * expected_sbw_160 + Screen:scaleByDPI(5)
     local widget_160 = ScrollTextWidget:new({ text = "test" })
 
     -- Calculate expected values dynamically at 320 DPI
     Screen:setDPI(320)
     local expected_sbw_320 =
-      Screen:scaleBySize(ScrollTextWidget.DEFAULT_SCROLL_BAR_WIDTH)
-    local expected_rw_320 = 3 * expected_sbw_320 + Screen:scaleBySize(5)
+      Screen:scaleByDPI(ScrollTextWidget.DEFAULT_SCROLL_BAR_WIDTH)
+    local expected_rw_320 = 3 * expected_sbw_320 + Screen:scaleByDPI(5)
     local widget_320 = ScrollTextWidget:new({ text = "test" })
 
     -- Verify that the test environment actually scales differently at 320 DPI

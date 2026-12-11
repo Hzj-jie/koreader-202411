@@ -21,11 +21,11 @@ describe("HorizontalScrollBar module", function()
   it("should calculate correct required height with dynamic DPI", function()
     Screen:setDPI(160)
     local sb = HorizontalScrollBar:new({ height = 10 })
-    assert.are.equal(3 * 10 + Screen:scaleBySize(5), sb:getRequiredHeight())
+    assert.are.equal(3 * 10 + Screen:scaleByDPI(5), sb:getRequiredHeight())
 
     Screen:setDPI(320)
     local sb2 = HorizontalScrollBar:new({ height = 20 })
-    assert.are.equal(3 * 20 + Screen:scaleBySize(5), sb2:getRequiredHeight())
+    assert.are.equal(3 * 20 + Screen:scaleByDPI(5), sb2:getRequiredHeight())
   end)
 
   it("should handle set(low, high)", function()
