@@ -258,13 +258,21 @@ function MathPuzzleScreen:_buildUI()
   local count = #self.problems
   local is_single_column = (count <= 5) or self.mode.single_column
 
-  local col_gap = Screen:scaleBySize(28)
-  local expr_width = is_single_column and Screen:scaleBySize(175)
-    or Screen:scaleBySize(150)
-  local input_width = Screen:scaleBySize(80)
-  local mark_width = Screen:scaleBySize(25)
-  local row_padding = is_single_column and Screen:scaleBySize(16)
-    or Screen:scaleBySize(22)
+  local avail_col_w = Screen:getWidth() - 2 * Size.padding.default
+  local col_scale = math.min(
+    1,
+    avail_col_w
+      / Screen:scaleByDPI(
+        is_single_column and (175 + 6 + 80 + 4 + 25)
+          or (2 * (150 + 6 + 80 + 4 + 25) + 28)
+      )
+  )
+  local col_gap = math.floor(Screen:scaleByDPI(28) * col_scale)
+  local expr_width =
+    math.floor(Screen:scaleByDPI(is_single_column and 175 or 150) * col_scale)
+  local input_width = math.floor(Screen:scaleByDPI(80) * col_scale)
+  local mark_width = math.floor(Screen:scaleByDPI(25) * col_scale)
+  local row_padding = Screen:scaleByDPI(is_single_column and 16 or 22)
 
   local left_col =
     VerticalGroup:new({ align = is_single_column and "center" or "left" })
@@ -344,9 +352,9 @@ function MathPuzzleScreen:_buildUI()
 
     if prob.inline_blanks then
       local row_group = HorizontalGroup:new({ align = "center" })
-      local btn_w = Screen:scaleBySize(44)
-      local btn_h = Screen:scaleBySize(34)
-      local span_w = Screen:scaleBySize(3)
+      local btn_w = Screen:scaleByDPI(44)
+      local btn_h = Screen:scaleByDPI(34)
+      local span_w = Screen:scaleByDPI(3)
 
       for k = 1, #prob.terms do
         if prob.blanks[k] then
@@ -357,8 +365,8 @@ function MathPuzzleScreen:_buildUI()
               prob,
               btn_w,
               btn_h,
-              Screen:scaleBySize(2),
-              Screen:scaleBySize(2),
+              Screen:scaleByDPI(2),
+              Screen:scaleByDPI(2),
               k
             )
           )
@@ -382,7 +390,7 @@ function MathPuzzleScreen:_buildUI()
 
       table.insert(
         row_group,
-        HorizontalSpan:new({ width = Screen:scaleBySize(8) })
+        HorizontalSpan:new({ width = Screen:scaleByDPI(8) })
       )
       table.insert(row_group, mark_container)
 
@@ -402,7 +410,7 @@ function MathPuzzleScreen:_buildUI()
         )
         table.insert(
           row_group,
-          HorizontalSpan:new({ width = Screen:scaleBySize(4) })
+          HorizontalSpan:new({ width = Screen:scaleByDPI(4) })
         )
       end
 
@@ -411,10 +419,10 @@ function MathPuzzleScreen:_buildUI()
         createAnswerButton(
           i,
           prob,
-          Screen:scaleBySize(44),
-          Screen:scaleBySize(34),
-          Screen:scaleBySize(2),
-          Screen:scaleBySize(2)
+          Screen:scaleByDPI(44),
+          Screen:scaleByDPI(34),
+          Screen:scaleByDPI(2),
+          Screen:scaleByDPI(2)
         )
       )
 
@@ -422,7 +430,7 @@ function MathPuzzleScreen:_buildUI()
       if suffix ~= "" then
         table.insert(
           row_group,
-          HorizontalSpan:new({ width = Screen:scaleBySize(4) })
+          HorizontalSpan:new({ width = Screen:scaleByDPI(4) })
         )
         table.insert(
           row_group,
@@ -435,7 +443,7 @@ function MathPuzzleScreen:_buildUI()
 
       table.insert(
         row_group,
-        HorizontalSpan:new({ width = Screen:scaleBySize(8) })
+        HorizontalSpan:new({ width = Screen:scaleByDPI(8) })
       )
       table.insert(row_group, mark_container)
 
@@ -448,16 +456,16 @@ function MathPuzzleScreen:_buildUI()
           width = expr_width,
           alignment = "right",
         }),
-        HorizontalSpan:new({ width = Screen:scaleBySize(6) }),
+        HorizontalSpan:new({ width = Screen:scaleByDPI(6) }),
         createAnswerButton(
           i,
           prob,
           input_width,
           nil,
-          Screen:scaleBySize(4),
-          Screen:scaleBySize(4)
+          Screen:scaleByDPI(4),
+          Screen:scaleByDPI(4)
         ),
-        HorizontalSpan:new({ width = Screen:scaleBySize(4) }),
+        HorizontalSpan:new({ width = Screen:scaleByDPI(4) }),
         mark_container,
       })
     end
@@ -492,9 +500,11 @@ function MathPuzzleScreen:_buildUI()
     assert((count + 1) % cols == 0)
     local num_rows = (count + 1) / cols
     local mark_face = Font:getFace("x_smallinfofont")
-    local node_w = Screen:scaleBySize(64)
-    local h_conn_w = Screen:scaleBySize(70)
-    local node_h = Screen:scaleBySize(34)
+    local snake_scale =
+      math.min(1, avail_col_w / Screen:scaleByDPI(cols * 64 + (cols - 1) * 70))
+    local node_w = math.floor(Screen:scaleByDPI(64) * snake_scale)
+    local h_conn_w = math.floor(Screen:scaleByDPI(70) * snake_scale)
+    local node_h = Screen:scaleByDPI(34)
     local mark_h = TextWidget:new({ text = " ✓", face = mark_face })
       :getSize().h
 
@@ -518,8 +528,8 @@ function MathPuzzleScreen:_buildUI()
           self.problems[i],
           node_w,
           node_h,
-          Screen:scaleBySize(2),
-          Screen:scaleBySize(2)
+          Screen:scaleByDPI(2),
+          Screen:scaleByDPI(2)
         ),
       })
     end
@@ -542,8 +552,8 @@ function MathPuzzleScreen:_buildUI()
             height = node_h,
             bordersize = Size.border.thin,
             background = Blitbuffer.COLOR_WHITE,
-            padding_v = Screen:scaleBySize(2),
-            padding_h = Screen:scaleBySize(2),
+            padding_v = Screen:scaleByDPI(2),
+            padding_h = Screen:scaleByDPI(2),
             margin = 0,
           }),
         }) or step_slots[p - 1])
@@ -589,10 +599,10 @@ function MathPuzzleScreen:_buildUI()
       end
     end
   elseif self.mode.type == "math_equato" then
-    local node_w = Screen:scaleBySize(68)
-    local h_conn_w = Screen:scaleBySize(34)
-    local node_h = Screen:scaleBySize(32)
-    local pad = Screen:scaleBySize(2)
+    local node_w = Screen:scaleByDPI(68)
+    local h_conn_w = Screen:scaleByDPI(34)
+    local node_h = Screen:scaleByDPI(32)
+    local pad = Screen:scaleByDPI(2)
     local small_face = Font:getFace("xx_smallinfofont")
     local op_face = Font:getFace("x_smallinfofont")
     local given_face = Font:getFace("cfont", 20)
@@ -620,7 +630,7 @@ function MathPuzzleScreen:_buildUI()
         ),
         face = small_face,
       }),
-      VerticalSpan:new({ height = Screen:scaleBySize(6) }),
+      VerticalSpan:new({ height = Screen:scaleByDPI(6) }),
     })
 
     for r = 1, 3 do
@@ -734,12 +744,12 @@ function MathPuzzleScreen:_buildUI()
   end
 
   local keypad_width =
-    math.min(screen_w - Screen:scaleBySize(30), Screen:scaleBySize(480))
-  local btn_gap_h = Screen:scaleBySize(10)
-  local btn_gap_v = Screen:scaleBySize(8)
+    math.min(screen_w - Screen:scaleByDPI(30), Screen:scaleByDPI(480))
+  local btn_gap_h = Screen:scaleByDPI(10)
+  local btn_gap_v = Screen:scaleByDPI(8)
   local action_btn_w = math.floor((keypad_width - btn_gap_h) / 2)
   local num_btn_w = math.floor((keypad_width - 2 * btn_gap_h) / 3)
-  local btn_h = Screen:scaleBySize(50)
+  local btn_h = Screen:scaleByDPI(50)
 
   local function createButton(text, callback, w)
     return Button:new({
@@ -770,7 +780,7 @@ function MathPuzzleScreen:_buildUI()
         self:generateNewProblems()
       end, action_btn_w),
     }),
-    VerticalSpan:new({ height = btn_gap_v + Screen:scaleBySize(4) }),
+    VerticalSpan:new({ height = btn_gap_v + Screen:scaleByDPI(4) }),
   })
   local keypad_rows = {
     { "1", "2", "3" },
@@ -826,13 +836,13 @@ function MathPuzzleScreen:_buildUI()
     VerticalGroup:new({
       align = "center",
       self.title_bar_container,
-      VerticalSpan:new({ height = Screen:scaleBySize(4) }),
+      VerticalSpan:new({ height = Screen:scaleByDPI(4) }),
       self.time_container,
-      VerticalSpan:new({ height = Screen:scaleBySize(16) }),
+      VerticalSpan:new({ height = Screen:scaleByDPI(16) }),
       self.columns_container,
-      VerticalSpan:new({ height = Screen:scaleBySize(24) }),
+      VerticalSpan:new({ height = Screen:scaleByDPI(24) }),
       keypad_group,
-      VerticalSpan:new({ height = Screen:scaleBySize(16) }),
+      VerticalSpan:new({ height = Screen:scaleByDPI(16) }),
     }),
   })
 end

@@ -117,7 +117,7 @@ function HorizontalScrollBar:getRequiredHeight()
   -- We need to reserve space for the scrollbar itself (1x height),
   -- the touch zone extensions on both sides (2x height),
   -- and a 5px safety margin on the inner side next to the content.
-  return 3 * self.height + Device.screen:scaleBySize(5)
+  return 3 * self.height + Device.screen:scaleByDPI(5)
 end
 
 function HorizontalScrollBar:paintTo(bb, x, y)

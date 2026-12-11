@@ -1,11 +1,13 @@
 describe("TextBoxWidget widget", function()
-  require("commonrequire")
-  local TextBoxWidget = require("ui/widget/textboxwidget")
-  local Font = require("ui/font")
+  local TextBoxWidget, Font, Screen
 
   setup(function()
+    require("commonrequire")
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
+    TextBoxWidget = require("ui/widget/textboxwidget")
+    Font = require("ui/font")
+    Screen = require("device").screen
   end)
 
   teardown(function()
@@ -603,6 +605,50 @@ describe("TextBoxWidget widget", function()
       assert.is_true(tw._bb:getHeight() > 0)
 
       canvas:free()
+    end
+  )
+
+  it("computes default width clamp dynamically at init time", function()
+    local orig_get_w = Screen.getWidth
+    finally(function()
+      Screen.getWidth = orig_get_w
+    end)
+
+    assert.is_nil(TextBoxWidget.width)
+    local default_w = Screen:scaleByDPI(400)
+    local face = Font:getFace("cfont", 20)
+
+    -- Shrink screen narrower than default width after module require().
+    Screen.getWidth = function()
+      return default_w - 80
+    end
+    local tw_narrow = TextBoxWidget:new({ face = face, text = "Narrow" })
+    assert.are.equal(default_w - 80, tw_narrow.width)
+
+    -- Enlarge screen wider than default width; full default width recovers.
+    Screen.getWidth = function()
+      return default_w + 120
+    end
+    local tw_wide = TextBoxWidget:new({ face = face, text = "Wide" })
+    assert.are.equal(default_w, tw_wide.width)
+  end)
+
+  it(
+    "inverts Screen:scaleByDPI in getFontSizeToFitHeight at 320 DPI",
+    function()
+      local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+      finally(function()
+        Screen:setDPI(orig_dpi)
+      end)
+
+      Screen:setDPI(160)
+      local fs_160 = TextBoxWidget:getFontSizeToFitHeight(100, 4, 0.25)
+      assert.are.equal(20, fs_160)
+
+      Screen:setDPI(320)
+      local fs_320 = TextBoxWidget:getFontSizeToFitHeight(100, 4, 0.25)
+      assert.are.equal(10, fs_320)
+      assert.is_true(Screen:scaleByDPI(fs_320) <= 20)
     end
   )
 

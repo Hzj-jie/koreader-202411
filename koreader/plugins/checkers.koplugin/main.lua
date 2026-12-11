@@ -198,8 +198,8 @@ function Checkers:buildLayout()
   local status_bar = self:createStatusBar()
   local status_h = status_bar:getSize().h
 
-  local toolbar_h = Screen:scaleBySize(44)
-  local pad = Screen:scaleBySize(8)
+  local toolbar_h = Screen:scaleByDPI(44)
+  local pad = Screen:scaleByDPI(8)
   local available_h = self.full_height - status_h - toolbar_h
   local cell = math.min(
     math.floor((self.full_width - 2 * pad) / 8),
@@ -261,8 +261,8 @@ function Checkers:createStatusBar()
     left_icon_size_ratio = 1.0,
     right_icon = "exit",
     right_icon_size_ratio = 1.0,
-    title_top_padding = Screen:scaleBySize(2),
-    bottom_v_padding = Screen:scaleBySize(8),
+    title_top_padding = Screen:scaleByDPI(2),
+    bottom_v_padding = Screen:scaleByDPI(8),
     left_icon_tap_callback = function()
       self:openSettings()
     end,

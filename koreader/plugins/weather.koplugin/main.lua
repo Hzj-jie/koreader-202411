@@ -18,7 +18,6 @@ local NetworkMgr = require("ui/network/manager")
 local UIManager = require("ui/uimanager")
 local WeatherApi = require("plugins/weather.koplugin/weatherapi")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
-local Screen = Device.screen
 local Composer = require("plugins/weather.koplugin/composer")
 local ffiutil = require("ffi/util")
 local gettext = require("gettext")
@@ -270,7 +269,6 @@ function Weather:_fetchForecast(days, on_success)
     if result.error ~= nil then
       UIManager:show(InfoMessage:new({
         text = gettext("Error: " .. result.error.message),
-        height = Screen:scaleBySize(400),
         show_icon = true,
       }))
     else

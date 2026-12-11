@@ -115,7 +115,7 @@ function VerticalScrollBar:getRequiredWidth()
   -- the touch zone extensions on both sides (2x width),
   -- and a safety margin (SAFETY_MARGIN) on the inner side next to the content.
   return 3 * self.width
-    + Device.screen:scaleBySize(VerticalScrollBar.SAFETY_MARGIN)
+    + Device.screen:scaleByDPI(VerticalScrollBar.SAFETY_MARGIN)
 end
 
 function VerticalScrollBar:paintTo(bb, x, y)

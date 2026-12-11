@@ -95,8 +95,8 @@ function TextViewer:init(reinit)
     w = screen_w,
     h = screen_h,
   })
-  self.width = self.width or screen_w - Screen:scaleBySize(30)
-  self.height = self.height or screen_h - Screen:scaleBySize(30)
+  self.width = self.width or screen_w - Screen:scaleByDPI(30)
+  self.height = self.height or screen_h - Screen:scaleByDPI(30)
 
   if not reinit then
     local text_types = G_reader_settings:readTable("textviewer_text_types")

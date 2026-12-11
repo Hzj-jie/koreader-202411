@@ -190,5 +190,42 @@ describe("CoverBrowser ListMenu plugin module", function()
         "Dogear was not painted for opened unindexed book"
       )
     end)
+
+    it("scales default files_per_page with Screen DPI", function()
+      local BookInfoManager =
+        require("plugins/coverbrowser.koplugin/bookinfomanager")
+      local Size = require("ui/size")
+      local orig_get_w = Screen.getWidth
+      local orig_get_h = Screen.getHeight
+      local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+      local orig_fpp = BookInfoManager:getSetting("files_per_page")
+      finally(function()
+        Screen.getWidth = orig_get_w
+        Screen.getHeight = orig_get_h
+        Screen:setDPI(orig_dpi)
+        BookInfoManager:save("files_per_page", orig_fpp)
+      end)
+
+      Screen.getWidth = function()
+        return 600
+      end
+      Screen.getHeight = function()
+        return 800
+      end
+      local expected_avail = 800 - 40 - 20 - Size.line.thin
+
+      Screen:setDPI(160)
+      local menu_160 = create_mock_list_menu(600, 800)
+      menu_160.files_per_page = nil
+      menu_160:_recalculateDimen()
+      assert.are.equal(math.floor(expected_avail / 64), menu_160.perpage)
+
+      Screen:setDPI(320)
+      local menu_320 = create_mock_list_menu(600, 800)
+      menu_320.files_per_page = nil
+      menu_320:_recalculateDimen()
+      assert.are.equal(math.floor(expected_avail / 2 / 64), menu_320.perpage)
+      assert.is_true(menu_160.perpage > menu_320.perpage)
+    end)
   end)
 end)

@@ -20,8 +20,8 @@ local IconButton = InputContainer:extend({
   icon_rotation_angle = 0,
   dimen = nil,
   -- show_parent is used for UIManager:setDirty, so we can trigger repaint
-  width = Screen:scaleBySize(DGENERIC_ICON_SIZE), -- our icons are square
-  height = Screen:scaleBySize(DGENERIC_ICON_SIZE),
+  width = Screen:scaleByDPI(DGENERIC_ICON_SIZE), -- our icons are square
+  height = Screen:scaleByDPI(DGENERIC_ICON_SIZE),
   padding = 0,
   padding_top = nil,
   padding_right = nil,

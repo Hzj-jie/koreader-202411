@@ -7,10 +7,10 @@ A button widget that shows text or an icon and handles callback when tapped.
         text = gettext("Press me!"),
         enabled = false, -- defaults to true
         callback = some_callback_function,
-        width = Screen:scaleBySize(50),
-        bordersize = Screen:scaleBySize(3),
+        width = Screen:scaleByDPI(50),
+        bordersize = Screen:scaleByDPI(3),
         margin = 0,
-        padding = Screen:scaleBySize(2),
+        padding = Screen:scaleByDPI(2),
     }
 --]]
 
@@ -40,8 +40,8 @@ local Button = InputContainer:extend({
   checkmark = "  \u{2713}",
   lang = nil,
   icon = nil,
-  icon_width = Screen:scaleBySize(DGENERIC_ICON_SIZE), -- our icons are square
-  icon_height = Screen:scaleBySize(DGENERIC_ICON_SIZE),
+  icon_width = Screen:scaleByDPI(DGENERIC_ICON_SIZE), -- our icons are square
+  icon_height = Screen:scaleByDPI(DGENERIC_ICON_SIZE),
   icon_rotation_angle = 0,
   align = "center", -- or "left"
   preselect = false,

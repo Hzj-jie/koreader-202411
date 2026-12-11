@@ -277,7 +277,7 @@ function Font:getFace(font, size, faceindex)
   end
   -- original size before scaling by screen DPI
   local orig_size = size
-  size = Screen:scaleBySize(size)
+  size = Screen:scaleByDPI(size)
 
   local realname = self.fontmap[font]
   if not realname then

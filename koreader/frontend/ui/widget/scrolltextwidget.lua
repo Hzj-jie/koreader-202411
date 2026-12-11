@@ -18,7 +18,7 @@ local Input = Device.input
 local Screen = Device.screen
 
 local function scale(px)
-  return Screen:scaleBySize(px)
+  return Screen:scaleByDPI(px)
 end
 
 local ScrollTextWidget = InputContainer:extend({
@@ -40,7 +40,7 @@ local ScrollTextWidget = InputContainer:extend({
   width = nil,
   height = nil,
   scroll_bar_width = nil,
-  text_scroll_span = nil, -- expected to be already Screen:scaleBySize'd
+  text_scroll_span = nil, -- expected to be already Screen:scaleByDPI'd
   dialog = nil,
   images = nil,
   -- See TextBoxWidget for details about these options

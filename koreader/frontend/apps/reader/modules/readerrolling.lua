@@ -907,7 +907,7 @@ function ReaderRolling:onGotoXPointer(xp, marker_xp)
     local screen_y, screen_x =
       self.ui.document:getScreenPositionFromXPointer(marker_xp)
     local doc_margins = self.ui.document:getPageMargins()
-    local marker_h = Screen:scaleBySize(
+    local marker_h = Screen:scaleByDPI(
       self.configurable.font_size
         * 1.1
         * self.configurable.line_spacing
@@ -916,7 +916,7 @@ function ReaderRolling:onGotoXPointer(xp, marker_xp)
     -- Make it 4/5 of left margin wide (and bigger when huge margin)
     local marker_w = math.floor(
       math.max(
-        doc_margins["left"] - Screen:scaleBySize(5),
+        doc_margins["left"] - Screen:scaleByDPI(5),
         doc_margins["left"] * 4 / 5
       )
     )
@@ -1053,7 +1053,7 @@ function ReaderRolling:onGotoViewRel(diff)
     if self.ui.view.page_overlap_enable then
       local overlap_lines = G_reader_settings:readInt("copt_overlap_lines")
         or 1
-      local overlap_h = Screen:scaleBySize(
+      local overlap_h = Screen:scaleByDPI(
         self.configurable.font_size
           * 1.1
           * self.configurable.line_spacing
@@ -1581,7 +1581,7 @@ function ReaderRolling:showEngineProgress(percent)
         margin_v = 0,
         radius = 0,
         -- Show a tick at 50% (below is loading, after is rendering)
-        tick_width = Screen:scaleBySize(1),
+        tick_width = Screen:scaleByDPI(1),
         ticks = { 1, 2 },
         last = 2,
       })

@@ -29,7 +29,7 @@ local ToggleLabel = TextWidget:extend({
 })
 
 local ToggleSwitch = FocusManager:extend({
-  width = Screen:scaleBySize(216),
+  width = nil,
   height = Size.item.height_default,
   bgcolor = Blitbuffer.COLOR_WHITE, -- unfocused item color
   fgcolor = Blitbuffer.COLOR_DARK_GRAY, -- focused item color
@@ -40,6 +40,7 @@ local ToggleSwitch = FocusManager:extend({
 })
 
 function ToggleSwitch:init()
+  self.width = self.width or math.min(Screen:scaleByDPI(216), Screen:getWidth())
   self.layout = { {} }
   -- Item count per row
   self.n_pos = math.ceil(#self.toggle / self.row_count)

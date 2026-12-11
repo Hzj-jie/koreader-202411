@@ -24,11 +24,11 @@ describe("VerticalScrollBar module", function()
   it("should calculate correct required width with dynamic DPI", function()
     Screen:setDPI(160)
     local sb = VerticalScrollBar:new({ width = 10 })
-    assert.are.equal(3 * 10 + Screen:scaleBySize(5), sb:getRequiredWidth())
+    assert.are.equal(3 * 10 + Screen:scaleByDPI(5), sb:getRequiredWidth())
 
     Screen:setDPI(320)
     local sb2 = VerticalScrollBar:new({ width = 20 })
-    assert.are.equal(3 * 20 + Screen:scaleBySize(5), sb2:getRequiredWidth())
+    assert.are.equal(3 * 20 + Screen:scaleByDPI(5), sb2:getRequiredWidth())
   end)
 
   it("should handle set(low, high)", function()

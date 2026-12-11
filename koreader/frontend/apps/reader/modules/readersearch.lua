@@ -558,8 +558,8 @@ function ReaderSearch:onShowSearchDialog(
         },
         {
           icon = "appbar.search",
-          icon_width = Screen:scaleBySize(DGENERIC_ICON_SIZE * 0.8),
-          icon_height = Screen:scaleBySize(DGENERIC_ICON_SIZE * 0.8),
+          icon_width = Screen:scaleByDPI(DGENERIC_ICON_SIZE * 0.8),
+          icon_height = Screen:scaleByDPI(DGENERIC_ICON_SIZE * 0.8),
           callback = function()
             self.search_dialog:onExit()
             self:onShowFulltextSearchInput()

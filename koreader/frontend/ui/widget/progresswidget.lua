@@ -20,8 +20,8 @@ Configurable attributes:
 Example:
 
     local foo_bar = ProgressWidget:new{
-        width = Screen:scaleBySize(400),
-        height = Screen:scaleBySize(10),
+        width = Screen:scaleByDPI(400),
+        height = Screen:scaleByDPI(10),
         percentage = 50/100,
     }
     UIManager:show(foo_bar)
@@ -36,22 +36,22 @@ local Widget = require("ui/widget/widget")
 local Screen = require("device").screen
 
 -- Somewhat empirically chosen threshold to switch between the two designs ;o)
-local INITIAL_MARKER_HEIGHT_THRESHOLD = Screen:scaleBySize(12)
+local INITIAL_MARKER_HEIGHT_THRESHOLD = Screen:scaleByDPI(12)
 
 local ProgressWidget = Widget:extend({
   width = nil,
   height = nil,
-  margin_h = Screen:scaleBySize(3),
-  margin_v = Screen:scaleBySize(1),
-  radius = Screen:scaleBySize(2),
-  bordersize = Screen:scaleBySize(1),
+  margin_h = Screen:scaleByDPI(3),
+  margin_v = Screen:scaleByDPI(1),
+  radius = Screen:scaleByDPI(2),
+  bordersize = Screen:scaleByDPI(1),
   bordercolor = Blitbuffer.COLOR_BLACK,
   bgcolor = Blitbuffer.COLOR_WHITE,
   fillcolor = Blitbuffer.COLOR_DARK_GRAY,
   altcolor = Blitbuffer.COLOR_LIGHT_GRAY,
   percentage = nil,
   ticks = nil,
-  tick_width = Screen:scaleBySize(3),
+  tick_width = Screen:scaleByDPI(3),
   last = nil,
   fill_from_right = false,
   allow_mirroring = true,
@@ -252,7 +252,7 @@ function ProgressWidget:getPercentageFromPosition(pos)
 end
 
 function ProgressWidget:setHeight(height)
-  self.height = Screen:scaleBySize(height)
+  self.height = Screen:scaleByDPI(height)
   -- Adjust vertical margin and border size to ensure there's
   -- at least 1 pixel left for the actual bar
   self._orig_margin_v = self._orig_margin_v or self.margin_v
@@ -276,10 +276,10 @@ end
 
 function ProgressWidget:updateStyle(thick, height)
   if thick then
-    self.margin_h = Screen:scaleBySize(3)
-    self.margin_v = Screen:scaleBySize(1)
-    self.bordersize = Screen:scaleBySize(1)
-    self.radius = Screen:scaleBySize(2)
+    self.margin_h = Screen:scaleByDPI(3)
+    self.margin_v = Screen:scaleByDPI(1)
+    self.bordersize = Screen:scaleByDPI(1)
+    self.radius = Screen:scaleByDPI(2)
     self.bgcolor = Blitbuffer.COLOR_WHITE
     self.fillcolor = Blitbuffer.COLOR_DARK_GRAY
     self._orig_margin_v = nil

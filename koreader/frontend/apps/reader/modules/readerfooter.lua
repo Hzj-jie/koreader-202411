@@ -489,7 +489,7 @@ local ReaderFooter = WidgetContainer:extend({
   pages = nil,
   footer_text = nil,
   text_font_face = "ffont",
-  height = Screen:scaleBySize(G_defaults:readInt("DMINIBAR_CONTAINER_HEIGHT")),
+  height = Screen:scaleByDPI(G_defaults:readInt("DMINIBAR_CONTAINER_HEIGHT")),
   horizontal_margin = Size.span.horizontal_default,
   bottom_padding = Size.padding.tiny,
   settings = nil, -- table
@@ -528,7 +528,7 @@ local DEFAULT_SETTINGS = {
   text_font_bold = false,
   container_height = G_defaults:readInt("DMINIBAR_CONTAINER_HEIGHT"),
   container_bottom_padding = 1, -- unscaled_size_check: ignore
-  progress_margin_width = Device:isAndroid() and Screen:scaleByDPI(16) or 10, -- android: guidelines for rounded corner margins
+  progress_margin_width = Device:isAndroid() and 16 or 10, -- unscaled_size_check: ignore (android: guidelines for rounded corner margins (dp))
   progress_margin = false, -- true if progress bar margins same as book margins
   progress_bar_min_width_pct = 20,
   book_author_max_width_pct = 30,
@@ -610,9 +610,9 @@ function ReaderFooter:init()
   -- require("logger").dbg(self.mode_nb, self.mode_index)
 
   -- Container settings
-  self.height = Screen:scaleBySize(self.settings.container_height)
+  self.height = Screen:scaleByDPI(self.settings.container_height)
   self.bottom_padding =
-    Screen:scaleBySize(self.settings.container_bottom_padding)
+    Screen:scaleByDPI(self.settings.container_bottom_padding)
 
   self.mode_list = {}
   for i = 0, #self.mode_index do
@@ -643,7 +643,7 @@ function ReaderFooter:init()
     width = nil,
     height = nil,
     percentage = nil,
-    tick_width = Screen:scaleBySize(self.settings.toc_markers_width),
+    tick_width = Screen:scaleByDPI(self.settings.toc_markers_width),
     ticks = nil, -- ticks will be populated in self:_updateFooterText
     last = nil, -- last will be initialized in self:_updateFooterText
     initial_pos_marker = self.settings.initial_marker,
@@ -906,12 +906,12 @@ function ReaderFooter:resetLayout(force_reset)
   elseif self.settings.progress_bar_position ~= "alongside" then
     self.progress_bar.width = math.floor(
       new_screen_width
-        - 2 * Screen:scaleBySize(self.settings.progress_margin_width)
+        - 2 * Screen:scaleByDPI(self.settings.progress_margin_width)
     )
   else
     self.progress_bar.width = math.floor(
       new_screen_width
-        - 2 * Screen:scaleBySize(self.settings.progress_margin_width)
+        - 2 * Screen:scaleByDPI(self.settings.progress_margin_width)
         - self.text_width
     )
   end
@@ -1697,7 +1697,7 @@ With this feature enabled, the current page is factored in, resulting in the cou
             keep_shown_on_apply = true,
             callback = function(spin)
               self.settings.container_height = spin.value
-              self.height = Screen:scaleBySize(self.settings.container_height)
+              self.height = Screen:scaleByDPI(self.settings.container_height)
               self:refreshFooter()
               if menu then
                 menu:updateItems()
@@ -1726,7 +1726,7 @@ With this feature enabled, the current page is factored in, resulting in the cou
             callback = function(spin)
               self.settings.container_bottom_padding = spin.value
               self.bottom_padding =
-                Screen:scaleBySize(self.settings.container_bottom_padding)
+                Screen:scaleByDPI(self.settings.container_bottom_padding)
               self:refreshFooter()
               if menu then
                 menu:updateItems()
@@ -2114,7 +2114,7 @@ function ReaderFooter:setTocMarkers(reset)
   end
   if self.settings.toc_markers and not self.settings.chapter_progress_bar then
     self.progress_bar.tick_width =
-      Screen:scaleBySize(self.settings.toc_markers_width)
+      Screen:scaleByDPI(self.settings.toc_markers_width)
     if self.progress_bar.ticks ~= nil then -- already computed
       return
     end
@@ -2338,7 +2338,7 @@ function ReaderFooter:__updateFooterText()
     self.progress_bar.width = 0
   elseif self.settings.progress_bar_position ~= "alongside" then
     local margins_width = 2
-      * Screen:scaleBySize(self.settings.progress_margin_width)
+      * Screen:scaleByDPI(self.settings.progress_margin_width)
     if self.has_no_mode or text == "" then
       self.text_width = 0
       self.footer_text.height = 0
@@ -2361,7 +2361,7 @@ function ReaderFooter:__updateFooterText()
       math.floor(self._saved_screen_width - margins_width)
   else
     local margins_width = 2
-      * Screen:scaleBySize(self.settings.progress_margin_width)
+      * Screen:scaleByDPI(self.settings.progress_margin_width)
     if self.has_no_mode or text == "" then
       self.text_width = 0
       self.footer_text.height = 0

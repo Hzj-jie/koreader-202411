@@ -30,7 +30,7 @@ The following key is required for a device object:
     * getHeight() -> int
     * getDPI() -> int
     * getSize() -> Rect
-    * scaleBySize(int) -> int
+    * scaleByDPI(int) -> int
     * isColorEnabled() -> boolean
 ]]
 --
@@ -91,8 +91,8 @@ function CanvasContext:getSize()
   return self.screen:getSize()
 end
 
-function CanvasContext:scaleBySize(px)
-  return self.screen:scaleBySize(px)
+function CanvasContext:scaleByDPI(dp)
+  return self.screen:scaleByDPI(dp)
 end
 
 function CanvasContext:enableCPUCores(amount)

@@ -48,10 +48,10 @@ local TitleBar = OverlapGroup:extend({
 
   title_top_padding = nil, -- computed if none provided
   title_h_padding = Size.padding.large, -- horizontal padding (this replaces button_padding on the inner/title side)
-  title_subtitle_v_padding = Screen:scaleBySize(3),
+  title_subtitle_v_padding = Screen:scaleByDPI(3),
   bottom_v_padding = nil, -- hardcoded default values, different whether with_bottom_line true or false
 
-  button_padding = Screen:scaleBySize(11), -- fine to keep exit/cross icon diagonally aligned with screen corners
+  button_padding = Screen:scaleByDPI(11), -- fine to keep exit/cross icon diagonally aligned with screen corners
   left_icon = nil,
   left_icon_size_ratio = 0.6,
   left_icon_rotation_angle = 0,
@@ -94,9 +94,9 @@ function TitleBar:init()
   end
 
   local left_icon_size =
-    Screen:scaleBySize(DGENERIC_ICON_SIZE * self.left_icon_size_ratio)
+    Screen:scaleByDPI(DGENERIC_ICON_SIZE * self.left_icon_size_ratio)
   local right_icon_size =
-    Screen:scaleBySize(DGENERIC_ICON_SIZE * self.right_icon_size_ratio)
+    Screen:scaleByDPI(DGENERIC_ICON_SIZE * self.right_icon_size_ratio)
   self.has_left_icon = false
   self.has_right_icon = false
 

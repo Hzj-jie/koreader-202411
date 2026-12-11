@@ -27,14 +27,6 @@ local Widget = require("ui/widget/widget")
 local logger = require("logger")
 local util = require("util")
 
--- DPI_SCALE can't change without a restart, so let's compute it now
-local function get_dpi_scale()
-  local size_scale = math.min(Screen:getWidth(), Screen:getHeight()) * (1 / 600)
-  local dpi_scale = Screen:scaleByDPI(1)
-  return math.max(0, (math.log((size_scale + dpi_scale) / 2) / 0.69) ^ 2)
-end
-local DPI_SCALE = get_dpi_scale()
-
 local ImageCache = Cache:new({
   -- 8 MiB of image cache, with 128 slots
   -- Overwhelmingly used for our icons, which are tiny in size, and not very numerous (< 100),
@@ -76,9 +68,6 @@ local ImageWidget = Widget:extend({
   -- When rotation_angle is not 0, native image is rotated by this angle
   -- before scaling.
   rotation_angle = 0,
-
-  -- If scale_for_dpi is true image will be rescaled according to screen dpi
-  scale_for_dpi = false,
 
   -- When scale_factor is not nil, native image is scaled by this factor,
   --   (if scale_factor == 1, native image size is kept)
@@ -130,12 +119,9 @@ end
 function ImageWidget:_loadfile()
   local DocumentRegistry = require("document/documentregistry")
   if DocumentRegistry:isImageFile(self.file) then
-    -- In our use cases for files (icons), we either provide width and height,
-    -- or just scale_for_dpi, and scale_factor should stay nil.
-    -- Other combinations will result in double scaling, and unexpected results.
-    -- We should anyway only give self.width and self.height to renderImageFile(),
-    -- and use them in cache hash, when self.scale_factor is nil, when we are sure
-    -- we don't need to keep aspect ratio.
+    -- In our use cases for files (icons), we should only give self.width and self.height
+    -- to renderImageFile(), and use them in cache hash, when self.scale_factor is nil,
+    -- when we are sure we don't need to keep aspect ratio.
     local width, height
     if self.scale_factor == nil then
       width = self.width
@@ -149,14 +135,6 @@ function ImageWidget:_loadfile()
       .. tostring(height)
       .. "|"
       .. (self.alpha and "alpha" or "flat")
-    -- Do the scaling for DPI here, so it can be cached and not re-done
-    -- each time in _render() (but not if scale_factor, to avoid double scaling)
-    local scale_for_dpi_here = false
-    if self.scale_for_dpi and DPI_SCALE ~= 1 and not self.scale_factor then
-      scale_for_dpi_here = true -- we'll do it before caching
-      hash = hash .. "|d"
-      self.already_scaled_for_dpi = true -- so we don't do it again in _render()
-    end
     local cached = ImageCache:check(hash)
     if cached then
       -- hit cache
@@ -165,10 +143,7 @@ function ImageWidget:_loadfile()
       self._is_straight_alpha = cached.is_straight_alpha
     else
       if util.getFileNameSuffix(self.file) == "svg" then
-        local zoom
-        if scale_for_dpi_here then
-          zoom = DPI_SCALE
-        elseif self.scale_factor == 0 then
+        if self.scale_factor == 0 then
           -- renderSVGImageFile() keeps aspect ratio by default
           width = self.width
           height = self.height
@@ -177,7 +152,7 @@ function ImageWidget:_loadfile()
         -- and paintTo() must use alphablitFrom() instead of pmulalphablitFrom() (which is
         -- fine for everything MuPDF renders out)
         self._bb, self._is_straight_alpha =
-          RenderImage:renderSVGImageFile(self.file, width, height, zoom)
+          RenderImage:renderSVGImageFile(self.file, width, height)
 
         -- Ensure we always return a BB, even on failure
         if not self._bb then
@@ -197,15 +172,6 @@ function ImageWidget:_loadfile()
           self._bb =
             RenderImage:renderCheckerboard(width, height, Screen.bb:getType())
           self._is_straight_alpha = false
-        end
-
-        if scale_for_dpi_here then
-          local bb_w, bb_h = self._bb:getWidth(), self._bb:getHeight()
-          self._bb = RenderImage:scaleBlitBuffer(
-            self._bb,
-            math.floor(bb_w * DPI_SCALE),
-            math.floor(bb_h * DPI_SCALE)
-          )
         end
       end
 
@@ -348,14 +314,6 @@ function ImageWidget:_render()
   -- Store the dimensions of the actual image, before any kind of scaling
   self._img_w = bb_w
   self._img_h = bb_h
-
-  -- scale_for_dpi setting: update scale_factor (even if not set) with it
-  if self.scale_for_dpi and not self.already_scaled_for_dpi then
-    if self.scale_factor == nil then
-      self.scale_factor = 1
-    end
-    self.scale_factor = self.scale_factor * DPI_SCALE
-  end
 
   if self.stretch_limit_percentage and not self.scale_factor then
     -- stretch or scale to fit container, depending on self.stretch_limit_percentage

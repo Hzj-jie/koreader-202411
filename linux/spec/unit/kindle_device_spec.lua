@@ -56,7 +56,12 @@ describe("Kindle device", function()
         local cases = {
           { sn = "B002123456789012", model = "Kindle2", has_network = false },
           { sn = "B004123456789012", model = "Kindle2", has_network = false },
-          { sn = "B009123456789012", model = "KindleDXG", has_network = false },
+          {
+            sn = "B009123456789012",
+            model = "KindleDXG",
+            has_network = false,
+            display_dpi = 150,
+          },
           { sn = "B008123456789012", model = "Kindle3", has_network = true },
           { sn = "B00E123456789012", model = "Kindle4", has_network = true },
         }
@@ -64,6 +69,9 @@ describe("Kindle device", function()
           local dev = loadKindleModel(case.sn)
           assert.are.equal(case.model, dev.model)
           assert.are.equal(case.has_network, dev:hasNetwork())
+          if case.display_dpi then
+            assert.are.equal(case.display_dpi, dev:getDeviceScreenDPI())
+          end
           if case.has_network then
             assert.is_nil(dev:setDateTime(2026, 10, 10, nil, nil))
           else

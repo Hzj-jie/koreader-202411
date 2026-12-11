@@ -279,12 +279,12 @@ function TouchMenuBar:init()
   local icon_sep_width = Size.span.vertical_default
   local icons_sep_width = icon_sep_width * (#self.icons + 1)
   -- we assume all icons are of the same width
-  local icon_width = Screen:scaleBySize(DGENERIC_ICON_SIZE)
+  local icon_width = Screen:scaleByDPI(DGENERIC_ICON_SIZE)
   local icon_height = icon_width
   -- content_width is the width of all the icon images
   local content_width = icon_width * #self.icons + icons_sep_width
   local spacing_width = (self.width - content_width) / (#self.icons * 2)
-  local icon_padding = math.min(spacing_width, Screen:scaleBySize(16))
+  local icon_padding = math.min(spacing_width, Screen:scaleByDPI(16))
   self.height = icon_height + 2 * Size.padding.default
   self.bar_icon_group = HorizontalGroup:new()
   -- build up image widget for menu icon bar
@@ -681,23 +681,26 @@ function TouchMenu:_recalculatePageLayout()
   local bar_height = self.bar:getSize().h
   local footer_height = self.footer:getSize().h
   if self.height then
-    content_height = self.height - bar_height
+    content_height = math.min(self.height, Screen:getHeight()) - bar_height
   else
     content_height = #self.item_table * self.item_height + footer_height
     -- split line height
     content_height = content_height + (#self.item_table - 1)
     content_height = content_height + self.footer_top_margin:getSize().h
-  end
-  if content_height + bar_height > Screen:getHeight() then
-    content_height = Screen:getHeight() - bar_height
+    local max_content_height = math.floor(Screen:getHeight() * 0.8) - bar_height
+    if content_height > max_content_height then
+      content_height = max_content_height
+    end
   end
 
   local item_list_content_height = content_height - footer_height
-  self.perpage = math.floor(item_list_content_height / self.item_height)
-  if self.perpage > 10 then
-    self.perpage = 10
-  end
-  assert(self.perpage <= #Menu.ITEM_SHORTCUTS)
+  self.perpage = math.max(
+    1,
+    math.min(
+      math.floor(item_list_content_height / self.item_height),
+      #Menu.ITEM_SHORTCUTS
+    )
+  )
 
   self.page_num = math.ceil(#self.item_table / self.perpage)
 end

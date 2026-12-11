@@ -191,8 +191,8 @@ function ConfigOption:init()
   local default_item_font_size = 16 -- font size for letters, toggles and buttonprogress
   local default_items_spacing = 40 -- spacing between letters (font sizes) and icons
   local default_option_height = 50 -- height of each line
-  local max_icon_height = Screen:scaleBySize(DGENERIC_ICON_SIZE) -- max height of icons
-  -- The next ones are already scaleBySize()'d:
+  local max_icon_height = Screen:scaleByDPI(DGENERIC_ICON_SIZE) -- max height of icons
+  -- The next ones are already scaleByDPI()'d:
   local default_option_vpadding = Size.padding.large -- vertical padding at top and bottom
   local default_option_hpadding = Size.padding.fullscreen
   -- horizontal padding at left and right, and between name and option items
@@ -295,12 +295,12 @@ function ConfigOption:init()
       local item_font_size = self.options[c].item_font_size
           and self.options[c].item_font_size
         or default_item_font_size
-      local option_height = Screen:scaleBySize(
+      local option_height = Screen:scaleByDPI(
         self.options[c].height and self.options[c].height
           or default_option_height
             + (self.options[c].height or 30) * ((self.options[c].row_count or 1) - 1)
       )
-      local item_spacing_width = Screen:scaleBySize(
+      local item_spacing_width = Screen:scaleByDPI(
         self.options[c].spacing and self.options[c].spacing
           or default_items_spacing
       )
@@ -616,11 +616,11 @@ function ConfigOption:init()
       if self.options[c].toggle then
         local max_toggle_width = option_widget_width
         local toggle_width = self.options[c].width
-            and Screen:scaleBySize(self.options[c].width)
+            and Screen:scaleByDPI(self.options[c].width)
           or max_toggle_width
         local row_count = self.options[c].row_count or 1
         local toggle_height =
-          Screen:scaleBySize(self.options[c].height or (30 * row_count))
+          Screen:scaleByDPI(self.options[c].height or (30 * row_count))
         local toggle = {} -- keep options intact
         for i = 1, #self.options[c].toggle do
           toggle[i] = self.options[c].toggle[i]
@@ -685,7 +685,7 @@ function ConfigOption:init()
       if self.options[c].buttonprogress then
         local max_buttonprogress_width = option_widget_width
         local buttonprogress_width = self.options[c].width
-            and Screen:scaleBySize(self.options[c].width)
+            and Screen:scaleByDPI(self.options[c].width)
           or max_buttonprogress_width
         local switch
         switch = ButtonProgressWidget:new({
@@ -846,7 +846,7 @@ function MenuBar:init()
   local icon_sep_width = Size.padding.button
   local line_thickness = Size.line.thick
   local config_options = self.config_dialog.config_options
-  local icon_width = Screen:scaleBySize(DGENERIC_ICON_SIZE)
+  local icon_width = Screen:scaleByDPI(DGENERIC_ICON_SIZE)
   local icon_height = icon_width
   local icons_width = (icon_width + 2 * icon_sep_width) * #config_options
   local bar_height = icon_height + 2 * Size.padding.default
@@ -870,7 +870,7 @@ function MenuBar:init()
   -- local padding = math.floor(available_width / #self.menu_items / 2 / 2) -- half padding, half spacing ?
   local padding = math.min(
     math.floor(available_width / #self.menu_items / 2),
-    Screen:scaleBySize(20)
+    Screen:scaleByDPI(20)
   ) -- as in TouchMenuBar
   if padding > 0 then
     for c = 1, #self.menu_items do

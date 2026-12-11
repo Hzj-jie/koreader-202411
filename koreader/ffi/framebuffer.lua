@@ -422,7 +422,7 @@ function fb:setDPI(dpi)
 
   -- Nothing except having a real DPI override ("screen_dpi" reader setting non nil) set calls Device:setScreenDPI -> fb:setDPI
   self.dpi = dpi
-  -- Remember that we're using an override for scaleBySize
+  -- Remember that we're using a DPI override
   self.dpi_override = true
 end
 
@@ -436,20 +436,6 @@ Calculate pixel from density-independent pixel
 function fb:scaleByDPI(dp)
   -- Round up, to make sure we never end up with a zero
   return math.ceil(dp * self:getDPI() / 160)
-end
-
-function fb:scaleBySize(px)
-  -- Larger screen needs larger scale
-  local size_scale = math.min(self:getWidth(), self:getHeight()) / 600
-
-  -- Unless the user has a DPI override set, DPI doesn't actually factor into the equation at all.
-  local dpi_scale = size_scale
-  if self.dpi_override then
-    dpi_scale = self.dpi / 160
-  end
-
-  -- Round up, to make sure we never end up with a zero
-  return math.ceil(px * (size_scale + dpi_scale) / 2)
 end
 
 function fb:getRotationMode()

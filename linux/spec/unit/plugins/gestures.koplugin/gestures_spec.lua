@@ -701,7 +701,7 @@ describe("Gestures plugin", function()
         assert.are.same(10, zones_by_id.long_diagonal_swipe.priority)
         assert.are.same("swipe", zones_by_id.long_diagonal_swipe.ges)
         assert.are.same(
-          { diag - Screen:scaleBySize(200), diag },
+          { diag - Screen:scaleByDPI(200), diag },
           zones_by_id.long_diagonal_swipe.scale
         )
         assert.is_nil(zones_by_id.long_diagonal_swipe_pan)
@@ -778,7 +778,7 @@ describe("Gestures plugin", function()
         }
 
         local diag = math.sqrt(Screen:getWidth() ^ 2 + Screen:getHeight() ^ 2)
-        local min_long = diag - Screen:scaleBySize(200)
+        local min_long = diag - Screen:scaleByDPI(200)
 
         assert.is_true(ui:onGesture({
           ges = "swipe",
@@ -864,7 +864,7 @@ describe("Gestures plugin", function()
         active_gestures:onScreenResize()
         local diag1 = math.sqrt(1200 ^ 2 + 900 ^ 2)
         assert.are.same(
-          { diag1 - Screen:scaleBySize(200), diag1 },
+          { diag1 - Screen:scaleByDPI(200), diag1 },
           ui._zones.long_diagonal_swipe.gs_range.scale
         )
 
@@ -872,7 +872,7 @@ describe("Gestures plugin", function()
         active_gestures:onSetDimensions()
         local diag2 = math.sqrt(800 ^ 2 + 600 ^ 2)
         assert.are.same(
-          { diag2 - Screen:scaleBySize(200), diag2 },
+          { diag2 - Screen:scaleByDPI(200), diag2 },
           ui._zones.long_diagonal_swipe.gs_range.scale
         )
       end

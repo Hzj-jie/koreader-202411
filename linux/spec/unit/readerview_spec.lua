@@ -571,7 +571,7 @@ describe("Readerview module", function()
       assert.are.equal("line", view.page_overlap_style)
       assert.is_true(view.inverse_reading_order)
       assert.is_true(view.page_overlap_enable)
-      assert.are.equal(Screen:scaleBySize(10), view.page_gap.height)
+      assert.are.equal(Screen:scaleByDPI(10), view.page_gap.height)
       assert.is_false(view:shouldInvertBiDiLayoutMirroring())
 
       G_reader_settings:save("invert_ui_layout_mirroring", true)
@@ -609,11 +609,11 @@ describe("Readerview module", function()
       view:onReadSettings(LuaSettings:extend({
         data = { kopt_page_gap_height = 6.5 },
       }))
-      assert.are.equal(Screen:scaleBySize(6.5), view.page_gap.height)
+      assert.are.equal(Screen:scaleByDPI(6.5), view.page_gap.height)
 
       G_reader_settings:save("kopt_page_gap_height", 7.5)
       view:onReadSettings(LuaSettings:extend({ data = {} }))
-      assert.are.equal(Screen:scaleBySize(7.5), view.page_gap.height)
+      assert.are.equal(Screen:scaleByDPI(7.5), view.page_gap.height)
     end)
 
     it(

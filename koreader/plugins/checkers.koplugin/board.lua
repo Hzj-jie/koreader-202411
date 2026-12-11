@@ -116,8 +116,8 @@ end
 
 local Board = FrameContainer:extend({
   game = nil,
-  width = 300,
-  height = 300,
+  width = nil,
+  height = nil,
   moveCallback = nil,
   bordersize = 0,
   padding = 0,
@@ -140,17 +140,20 @@ function Board:getSize()
 end
 
 function Board:init()
+  self.width = self.width or math.min(Screen:scaleByDPI(300), Screen:getWidth())
+  self.height = self.height
+    or math.min(Screen:scaleByDPI(300), Screen:getHeight())
   if not self.game then
     error("CheckersBoard: must be initialised with a game")
   end
 
-  local pad = Screen:scaleBySize(8)
+  local pad = Screen:scaleByDPI(8)
   local cell = math.min(
     math.floor((self.width - 2 * pad) / BOARD_SIZE),
     math.floor((self.height - pad) / BOARD_SIZE)
   )
   self._cell = cell
-  self._icon_h = cell - Screen:scaleBySize(4) * 2 -- match chess's bt_pad_v=4 convention
+  self._icon_h = cell - Screen:scaleByDPI(4) * 2 -- match chess's bt_pad_v=4 convention
 
   self.selected_pos = nil
   self.hint_positions = {}
@@ -198,7 +201,7 @@ function Board:_make_button_spec(rank, file)
     width = self._cell,
     icon_width = self._cell,
     icon_height = self._icon_h,
-    bordersize = Screen:scaleBySize(SEL_BORDER),
+    bordersize = Screen:scaleByDPI(SEL_BORDER),
     margin = 0,
     padding = 0,
   }

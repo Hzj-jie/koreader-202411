@@ -22,8 +22,8 @@ describe("CanvasContext", function()
         getSize = function()
           return {}
         end,
-        scaleBySize = function(_, n)
-          return n
+        scaleByDPI = function(_, dp)
+          return dp * 2
         end,
         isColorEnabled = function()
           return false
@@ -65,6 +65,7 @@ describe("CanvasContext", function()
     CanvasContext:init(bgr_device)
     assert.is_true(CanvasContext.is_bgr)
     assert.is_true(Mupdf.bgr)
+    assert.are.equal(40, CanvasContext:scaleByDPI(20))
 
     -- Re-init with default Device so other tests have clean global state
     CanvasContext:init(require("device"))

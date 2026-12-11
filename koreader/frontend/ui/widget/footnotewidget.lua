@@ -123,13 +123,13 @@ local FootnoteWidget = InputContainer:extend({
   font_face = "Noto Sans",
   -- For the doc_* values, we expect to be provided with the real
   -- (already scaled) sizes in screen pixels
-  doc_font_size = Screen:scaleBySize(18),
+  doc_font_size = Screen:scaleByDPI(18),
   doc_font_name = nil,
   doc_margins = { -- const
-    left = Screen:scaleBySize(20),
-    right = Screen:scaleBySize(20),
-    top = Screen:scaleBySize(10),
-    bottom = Screen:scaleBySize(10),
+    left = Screen:scaleByDPI(20),
+    right = Screen:scaleByDPI(20),
+    top = Screen:scaleByDPI(10),
+    bottom = Screen:scaleByDPI(10),
   },
   follow_callback = nil,
   on_tap_close_callback = nil,
@@ -143,7 +143,7 @@ function FootnoteWidget:init()
   self.doc_margins = {
     left = self.doc_margins.left,
     right = self.doc_margins.right
-      - Screen:scaleBySize(VerticalScrollBar.SAFETY_MARGIN),
+      - Screen:scaleByDPI(VerticalScrollBar.SAFETY_MARGIN),
     top = self.doc_margins.top,
     bottom = self.doc_margins.bottom,
   }
@@ -222,7 +222,7 @@ function FootnoteWidget:init()
   local font_size =
     G_reader_settings:readInt("footnote_popup_absolute_font_size")
   if font_size then
-    font_size = Screen:scaleBySize(font_size)
+    font_size = Screen:scaleByDPI(font_size)
   else
     font_size = self.doc_font_size
       + (G_reader_settings:readInt("footnote_popup_relative_font_size") or -2)
@@ -300,7 +300,7 @@ function FootnoteWidget:init()
   -- Ensute a not too large scrollbar, and bring it closer to the screen
   -- edge, leaving the remaining available room between it and the text.
   local item_width =
-    math.min(math.ceil(self.doc_margins.right * 2 / 5), Screen:scaleBySize(10))
+    math.min(math.ceil(self.doc_margins.right * 2 / 5), Screen:scaleByDPI(10))
   local scroll_bar_width = item_width
   local padding_right = item_width
   local text_scroll_span = self.doc_margins.right

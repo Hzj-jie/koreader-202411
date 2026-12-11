@@ -1396,8 +1396,8 @@ function KoptInterface:getLinkFromPosition(doc, pageno, pos)
         self:reflowToNativePosTransform(doc, pageno, pos, { x = 0.5, y = 0.5 })
     end
 
-    local offset = CanvasContext:scaleBySize(5)
-    local len = CanvasContext:scaleBySize(10)
+    local offset = CanvasContext:scaleByDPI(5)
+    local len = CanvasContext:scaleByDPI(10)
     for i = 1, #page_links do
       local link = page_links[i]
       -- enlarge tappable link box

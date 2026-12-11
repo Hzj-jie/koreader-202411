@@ -363,5 +363,63 @@ describe("BookStatusWidget widget module", function()
         UIManager.show = orig_show
       end
     )
+
+    it(
+      "clamps book cover dimensions on narrow high-DPI portrait and landscape screens",
+      function()
+        local Screen = Device.screen
+        local orig_w = Screen.getWidth
+        local orig_h = Screen.getHeight
+        local orig_mode = Screen.getScreenMode
+        local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+        local cover_stub
+        finally(function()
+          if cover_stub then
+            cover_stub:revert()
+          end
+          Screen.getWidth = orig_w
+          Screen.getHeight = orig_h
+          Screen.getScreenMode = orig_mode
+          Screen:setDPI(orig_dpi)
+        end)
+
+        cover_stub = stub(FileManagerBookInfo, "getCoverImage", function()
+          return nil
+        end)
+        Screen:setDPI(480)
+
+        -- Narrow HiDPI portrait phone: 1080x2400 @ 480 DPI (3x)
+        Screen.getWidth = function()
+          return 1080
+        end
+        Screen.getHeight = function()
+          return 2400
+        end
+        Screen.getScreenMode = function()
+          return "portrait"
+        end
+        local portrait_widget = BookStatusWidget:new({ ui = createMockUI() })
+        local portrait_group = portrait_widget:genBookInfoGroup()
+        local max_w = math.floor(1080 * 0.45)
+        local expected_h = math.floor(
+          Screen:scaleByDPI(184 * 1.5) * (max_w / Screen:scaleByDPI(132 * 1.5))
+        )
+        assert.are.equal(expected_h, portrait_group:getSize().h)
+
+        -- HiDPI landscape phone: 2400x1080 @ 480 DPI (3x)
+        Screen.getWidth = function()
+          return 2400
+        end
+        Screen.getHeight = function()
+          return 1080
+        end
+        Screen.getScreenMode = function()
+          return "landscape"
+        end
+        local landscape_widget = BookStatusWidget:new({ ui = createMockUI() })
+        local landscape_group = landscape_widget:genBookInfoGroup()
+        assert.are.equal(math.floor(1080 * 0.35), landscape_group:getSize().h)
+      end
+    )
   end)
 end)

@@ -1174,7 +1174,7 @@ function Gestures:setupGesture(ges)
     direction =
       { northeast = true, northwest = true, southeast = true, southwest = true }
     priority = 10
-    scale = { diagonal - Screen:scaleBySize(200), diagonal }
+    scale = { math.max(0, diagonal - Screen:scaleByDPI(200)), diagonal }
   elseif ges == "short_diagonal_swipe" then
     ges_type = "swipe"
     zone = {

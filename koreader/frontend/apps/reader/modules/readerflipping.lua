@@ -15,7 +15,7 @@ local ReaderFlipping = WidgetContainer:extend({
 })
 
 function ReaderFlipping:init()
-  local icon_size = Screen:scaleBySize(32)
+  local icon_size = Screen:scaleByDPI(32)
   self.flipping_widget = IconWidget:new({
     icon = "book.opened",
     width = icon_size,
@@ -32,7 +32,7 @@ function ReaderFlipping:init()
     height = icon_size,
     alpha = true,
   })
-  icon_size = Screen:scaleBySize(36)
+  icon_size = Screen:scaleByDPI(36)
   self.select_mode_widget = IconWidget:new({
     icon = "texture-box",
     width = icon_size,
@@ -65,7 +65,7 @@ function ReaderFlipping:getRollingRenderingStateIconWidget()
   local widget =
     self.rolling_rendering_state_widgets[self.ui.rolling.rendering_state]
   if widget == nil then -- not met yet
-    local icon_size = Screen:scaleBySize(32)
+    local icon_size = Screen:scaleByDPI(32)
     for k, v in pairs(self.ui.rolling.RENDERING_STATE) do -- known states
       if v == self.ui.rolling.rendering_state then -- current state
         local icon = self.rolling_rendering_state_icons[k] -- our icon (or none) for this state

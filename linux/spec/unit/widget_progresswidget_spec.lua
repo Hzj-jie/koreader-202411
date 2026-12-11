@@ -8,8 +8,8 @@ describe("ProgressWidget widget", function()
 
   it("should not crash with nil self.last", function()
     local progress = ProgressWidget:new({
-      width = Screen:scaleBySize(100),
-      height = Screen:scaleBySize(50),
+      width = Screen:scaleByDPI(100),
+      height = Screen:scaleByDPI(50),
       percentage = 5 / 100,
       ticks = { 1 },
     })
@@ -18,8 +18,8 @@ describe("ProgressWidget widget", function()
 
   it("should handle updating percentage dynamically", function()
     local progress = ProgressWidget:new({
-      width = Screen:scaleBySize(100),
-      height = Screen:scaleBySize(50),
+      width = Screen:scaleByDPI(100),
+      height = Screen:scaleByDPI(50),
       percentage = 0.1,
     })
     progress:setPercentage(0.5)

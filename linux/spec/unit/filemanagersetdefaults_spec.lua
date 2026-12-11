@@ -62,7 +62,7 @@ describe("filemanagersetdefaults", function()
         getHeight = function()
           return 600
         end,
-        scaleBySize = function(self, val)
+        scaleByDPI = function(self, val)
           return val
         end,
       },

@@ -143,8 +143,8 @@ function SetDefaultsWidget:init()
             text = tostring(key) .. " = " .. tostring(value),
             input_type = type(value),
             hint = "",
-            padding = Screen:scaleBySize(2),
-            margin = Screen:scaleBySize(2),
+            padding = Screen:scaleByDPI(2),
+            margin = Screen:scaleByDPI(2),
           })
         end
         set_dialog = MultiInputDialog:new({

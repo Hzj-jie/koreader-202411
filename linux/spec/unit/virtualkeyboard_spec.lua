@@ -582,4 +582,32 @@ describe("VirtualKeyboard component", function()
     assert.is_not_nil(key_a)
     assert.are.equal(20.5, key_a.face.orig_size)
   end)
+
+  it(
+    "clamps default height against 55% of screen height on high-DPI landscape",
+    function()
+      local Screen = Device.screen
+      local orig_w = Screen.getWidth
+      local orig_h = Screen.getHeight
+      local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+      finally(function()
+        Screen.getWidth = orig_w
+        Screen.getHeight = orig_h
+        Screen:setDPI(orig_dpi)
+      end)
+
+      Screen.getWidth = function()
+        return 2400
+      end
+      Screen.getHeight = function()
+        return 1080
+      end
+      Screen:setDPI(480)
+
+      local vk = VirtualKeyboard:new({
+        inputbox = createMockInputbox(),
+      })
+      assert.are.equal(math.floor(1080 * 0.55), vk.height)
+    end
+  )
 end)

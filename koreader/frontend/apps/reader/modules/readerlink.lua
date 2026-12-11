@@ -567,7 +567,7 @@ From the footnote popup, you can jump to the footnote location in the book by sw
               value = G_reader_settings:readInt(
                 "footnote_popup_absolute_font_size"
               )
-                or Screen:scaleBySize(self.document.configurable.font_size),
+                or Screen:scaleByDPI(self.document.configurable.font_size),
               value_min = 12,
               value_max = 255,
               precision = "%d",
@@ -1630,7 +1630,7 @@ function ReaderLink:showAsFootnotePopup(link, neglect_current_location)
   popup = FootnoteWidget:new({
     html = html,
     doc_font_name = self.ui.font.font_face,
-    doc_font_size = Screen:scaleBySize(self.document.configurable.font_size),
+    doc_font_size = Screen:scaleByDPI(self.document.configurable.font_size),
     doc_margins = self.document:getPageMargins(),
     close_callback = close_callback,
     follow_callback = function() -- follow the link on swipe west

@@ -19,7 +19,7 @@ local ScrollHtmlWidget = InputContainer:extend({
   html_body = nil,
   is_xhtml = false,
   css = nil,
-  default_font_size = Screen:scaleBySize(24), -- same as infofont
+  default_font_size = Screen:scaleByDPI(24), -- same as infofont
   htmlbox_widget = nil,
   v_scroll_bar = nil,
   dialog = nil,
@@ -34,7 +34,7 @@ local ScrollHtmlWidget = InputContainer:extend({
 
 function ScrollHtmlWidget:init()
   self.scroll_bar_width = self.scroll_bar_width
-    or Screen:scaleBySize(self.DEFAULT_SCROLL_BAR_WIDTH)
+    or Screen:scaleByDPI(self.DEFAULT_SCROLL_BAR_WIDTH)
 
   self.v_scroll_bar = VerticalScrollBar:new({
     width = self.scroll_bar_width,

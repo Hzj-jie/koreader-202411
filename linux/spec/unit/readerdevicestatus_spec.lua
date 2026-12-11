@@ -61,9 +61,6 @@ describe("ReaderDeviceStatus", function()
         getHeight = function()
           return 800
         end,
-        scaleBySize = function(self, v)
-          return v
-        end,
         scaleByDPI = function(self, v)
           return v
         end,

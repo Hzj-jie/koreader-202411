@@ -29,18 +29,18 @@ local BORDER_SIZE_FOCUS = Size.line.thin
 local BORDER_SIZE = Size.line.thick
 local BORDER_COLOR = Blitbuffer.COLOR_BLACK
 local FRAME_COLOR = Blitbuffer.COLOR_WHITE
-local FRAME_RADIUS = Screen:scaleBySize(15)
-local TILE_RADIUS = Screen:scaleBySize(10)
+local FRAME_RADIUS = Screen:scaleByDPI(15)
+local TILE_RADIUS = Screen:scaleByDPI(10)
 local TILE_COLOR = Blitbuffer.COLOR_WHITE
 local TILE_BORDER_SIZE = Size.line.medium
 local TILE_BORDER_COLOR = Blitbuffer.COLOR_BLACK
 local TILE_KERNING = true
 local TILE_FALLBACK_TEXT = "∞"
-local INNER_TILE_MARGIN = Screen:scaleBySize(5)
-local INNER_TILE_PADDING = Screen:scaleBySize(5)
+local INNER_TILE_MARGIN = Screen:scaleByDPI(5)
+local INNER_TILE_PADDING = Screen:scaleByDPI(5)
 local INNER_TILE_DEFAULT_COLOR = Blitbuffer.COLOR_GRAY_D
-local PADDING = Screen:scaleBySize(10)
-local SPACING = Screen:scaleBySize(10)
+local PADDING = Screen:scaleByDPI(10)
+local SPACING = Screen:scaleByDPI(10)
 
 local Game2048Widget = InputContainer:extend({
   -- Array of numbers to show, it has to be square (N*N) elements long

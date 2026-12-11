@@ -25,9 +25,6 @@ describe("filemanagermenu", function()
         getHeight = function()
           return 600
         end,
-        scaleBySize = function(self, size)
-          return size or 32
-        end,
         scaleByDPI = function(self, size)
           return size or 32
         end,

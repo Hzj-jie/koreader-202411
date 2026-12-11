@@ -18,7 +18,7 @@ local logger = require("logger")
 local ScrollableContainer = InputContainer:extend({
   -- Events to ignore (ie: ignore_events={"hold", "hold_release"})
   ignore_events = nil,
-  scroll_bar_width = Screen:scaleBySize(6),
+  scroll_bar_width = Screen:scaleByDPI(6),
 
   -- Scroll behaviour
   -- If true, swipe a full visible width or height no matter the swipe distance

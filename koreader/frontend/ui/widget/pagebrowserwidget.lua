@@ -315,7 +315,7 @@ function PageBrowserWidget:updateLayout()
     or 2
   -- Set our items target size
   -- Borders may eat into the margin, and the horizontal margin should be able to contain the page number
-  local grid_item_default_margin = Screen:scaleBySize(10)
+  local grid_item_default_margin = Screen:scaleByDPI(10)
   local grid_item_pagenum_margin = self.page_num_width
     + Size.padding.small
     + Size.border.thick
@@ -972,7 +972,7 @@ end
 function PageBrowserWidget:showMenu()
   local button_dialog
   -- Width of our -/+ buttons, so it looks fine with Button's default font size of 20
-  local plus_minus_width = Screen:scaleBySize(60)
+  local plus_minus_width = Screen:scaleByDPI(60)
   local buttons = {
     {
       {

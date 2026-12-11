@@ -181,7 +181,7 @@ function ReaderProgress:genDoubleHeader(title_left, title_right)
 
   return VerticalGroup:new({
     VerticalSpan:new({
-      height = Screen:scaleBySize(25),
+      height = Screen:scaleByDPI(25),
     }),
     HorizontalGroup:new({
       align = "center",
@@ -212,7 +212,7 @@ function ReaderProgress:genWeekStats(stats_day)
   local diff_time
   local now_time = os.time()
   local user_duration_format = G_named_settings.duration_format()
-  local height = Screen:scaleBySize(60)
+  local height = Screen:scaleByDPI(60)
   local statistics_container = CenterContainer:new({
     dimen = Geom:new({ w = self.screen_width, h = height }),
   })
@@ -226,21 +226,21 @@ function ReaderProgress:genWeekStats(stats_day)
     end
   end
   local top_padding_span =
-    HorizontalSpan:new({ width = Screen:scaleBySize(15) })
+    HorizontalSpan:new({ width = Screen:scaleByDPI(15) })
   local top_span_group = HorizontalGroup:new({
     align = "center",
     LeftContainer:new({
-      dimen = Geom:new({ h = Screen:scaleBySize(30) }),
+      dimen = Geom:new({ h = Screen:scaleByDPI(30) }),
       top_padding_span,
     }),
   })
   table.insert(statistics_group, top_span_group)
 
-  local padding_span = HorizontalSpan:new({ width = Screen:scaleBySize(15) })
+  local padding_span = HorizontalSpan:new({ width = Screen:scaleByDPI(15) })
   local span_group = HorizontalGroup:new({
     align = "center",
     LeftContainer:new({
-      dimen = Geom:new({ h = Screen:scaleBySize(self.stats_span) }),
+      dimen = Geom:new({ h = Screen:scaleByDPI(self.stats_span) }),
       padding_span,
     }),
   })
@@ -284,7 +284,7 @@ function ReaderProgress:genWeekStats(stats_day)
         dimen = Geom:new({ w = inner_width, h = height * (1 / 3) }),
         ProgressWidget:new({
           width = math.floor(inner_width * select_day_time / max_week_time),
-          height = Screen:scaleBySize(14),
+          height = Screen:scaleByDPI(14),
           percentage = 1.0,
           ticks = nil,
           last = nil,
@@ -308,7 +308,7 @@ function ReaderProgress:genWeekStats(stats_day)
 end
 
 function ReaderProgress:genSummaryDay(width)
-  local height = Screen:scaleBySize(60)
+  local height = Screen:scaleByDPI(60)
   local statistics_container = CenterContainer:new({
     dimen = Geom:new({ w = width, h = height }),
   })
@@ -349,7 +349,7 @@ function ReaderProgress:genSummaryDay(width)
     }),
   })
 
-  local padding_span = HorizontalSpan:new({ width = Screen:scaleBySize(15) })
+  local padding_span = HorizontalSpan:new({ width = Screen:scaleByDPI(15) })
   local span_group = HorizontalGroup:new({
     align = "center",
     LeftContainer:new({
@@ -413,7 +413,7 @@ function ReaderProgress:genSummaryDay(width)
 end
 
 function ReaderProgress:genSummaryWeek(width)
-  local height = Screen:scaleBySize(60)
+  local height = Screen:scaleByDPI(60)
   local total_time, total_pages = self:getTotalStats(#self.dates)
   local statistics_container = CenterContainer:new({
     dimen = Geom:new({ w = width, h = height }),
@@ -462,7 +462,7 @@ function ReaderProgress:genSummaryWeek(width)
     }),
   })
 
-  local padding_span = HorizontalSpan:new({ width = Screen:scaleBySize(15) })
+  local padding_span = HorizontalSpan:new({ width = Screen:scaleByDPI(15) })
   local span_group = HorizontalGroup:new({
     align = "center",
     LeftContainer:new({

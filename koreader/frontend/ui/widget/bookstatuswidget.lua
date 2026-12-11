@@ -270,11 +270,19 @@ function BookStatusWidget:genBookInfoGroup()
 
   local img_width, img_height
   if Screen:getScreenMode() == "landscape" then
-    img_width = Screen:scaleBySize(132)
-    img_height = Screen:scaleBySize(184)
+    img_width = Screen:scaleByDPI(132)
+    img_height = Screen:scaleByDPI(184)
   else
-    img_width = Screen:scaleBySize(132 * 1.5)
-    img_height = Screen:scaleBySize(184 * 1.5)
+    img_width = Screen:scaleByDPI(132 * 1.5)
+    img_height = Screen:scaleByDPI(184 * 1.5)
+  end
+  local max_img_width = math.floor(screen_width * 0.45)
+  local max_img_height = math.floor(Screen:getHeight() * 0.35)
+  if img_width > max_img_width or img_height > max_img_height then
+    local clamp_ratio =
+      math.min(max_img_width / img_width, max_img_height / img_height)
+    img_width = math.floor(img_width * clamp_ratio)
+    img_height = math.floor(img_height * clamp_ratio)
   end
 
   local height = img_height
@@ -315,7 +323,7 @@ function BookStatusWidget:genBookInfoGroup()
   local read_percentage = self.ui:getCurrentPage() / self.total_pages
   local progress_bar = ProgressWidget:new({
     width = math.floor(width * 0.7),
-    height = Screen:scaleBySize(10),
+    height = Screen:scaleByDPI(10),
     percentage = read_percentage,
     ticks = nil,
     last = nil,
@@ -345,9 +353,9 @@ function BookStatusWidget:genBookInfoGroup()
   -- rating
   table.insert(
     book_meta_info_group,
-    VerticalSpan:new({ height = Screen:scaleBySize(30) })
+    VerticalSpan:new({ height = Screen:scaleByDPI(30) })
   )
-  local rateHeight = Screen:scaleBySize(60)
+  local rateHeight = Screen:scaleByDPI(60)
   table.insert(
     book_meta_info_group,
     self:generateRateGroup(screen_width, rateHeight, self.summary.rating)
@@ -394,7 +402,7 @@ function BookStatusWidget:genBookInfoGroup()
 end
 
 function BookStatusWidget:genStatisticsGroup(width)
-  local height = Screen:scaleBySize(60)
+  local height = Screen:scaleByDPI(60)
   local statistics_container = CenterContainer:new({
     dimen = Geom:new({ w = width, h = height }),
   })
@@ -464,9 +472,9 @@ end
 function BookStatusWidget:genSummaryGroup(width)
   local height
   if Screen:getScreenMode() == "landscape" then
-    height = Screen:scaleBySize(80)
+    height = Screen:scaleByDPI(80)
   else
-    height = Screen:scaleBySize(160)
+    height = Screen:scaleByDPI(160)
   end
 
   local text_padding = Size.padding.default
@@ -498,10 +506,10 @@ function BookStatusWidget:generateSwitchGroup(width)
   local height
   if Screen:getScreenMode() == "landscape" then
     -- landscape mode
-    height = Screen:scaleBySize(60)
+    height = Screen:scaleByDPI(60)
   else
     -- portrait mode
-    height = Screen:scaleBySize(105)
+    height = Screen:scaleByDPI(105)
   end
 
   local switch = ToggleSwitch:new({
@@ -518,7 +526,7 @@ function BookStatusWidget:generateSwitchGroup(width)
   self:mergeLayoutInVertical(switch)
 
   return VerticalGroup:new({
-    VerticalSpan:new({ height = Screen:scaleBySize(10) }),
+    VerticalSpan:new({ height = Screen:scaleByDPI(10) }),
     CenterContainer:new({
       ignore = "height",
       dimen = Geom:new({ w = width, h = height }),

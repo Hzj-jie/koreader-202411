@@ -253,8 +253,8 @@ function Wikipedia:searchAndGetIntros(text, lang)
     if query then
       local show_image = G_reader_settings:nilOrTrue("wikipedia_show_image")
       -- Scale wikipedia normalized (we hope) thumbnail by 2 (adjusted
-      -- to screen size/dpi) for intros (and x8 more for highres image)
-      local image_size_factor = Screen:scaleBySize(200) / 100.0
+      -- to screen DPI) for intros (and x8 more for highres image)
+      local image_size_factor = Screen:scaleByDPI(200) / 100.0
       if show_image then
         for pageid, page in pairs(query.pages) do
           self:addImages(page, lang, false, image_size_factor, 8)
@@ -275,8 +275,8 @@ function Wikipedia:getFullPage(wiki_title, lang)
       local show_more_images =
         G_reader_settings:nilOrTrue("wikipedia_show_more_images")
       -- Scale wikipedia normalized (we hope) thumbnails by 4 (adjusted
-      -- to screen size/dpi) for full page (and this *4 for highres image)
-      local image_size_factor = Screen:scaleBySize(400) / 100.0
+      -- to screen DPI) for full page (and this *4 for highres image)
+      local image_size_factor = Screen:scaleByDPI(400) / 100.0
       if self.wiki_prettify or show_image then
         for pageid, page in pairs(query.pages) do
           if self.wiki_prettify and page.extract then

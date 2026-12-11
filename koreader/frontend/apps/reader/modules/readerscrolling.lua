@@ -29,7 +29,7 @@ local ReaderScrolling = WidgetContainer:extend({
   pan_rate = 30, -- default 30 ops, will be adjusted in readerui
   scroll_friction = 0.2, -- the lower, the sooner inertial scrolling stops
   -- go at ending scrolling soon when we reach steps smaller than this
-  end_scroll_dist = Screen:scaleBySize(10),
+  end_scroll_dist = Screen:scaleByDPI(10),
   -- no inertial scrolling if 300ms pause without any movement before release
   pause_before_release_cancel_duration = time.ms(300),
 

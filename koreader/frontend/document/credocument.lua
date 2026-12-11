@@ -1350,7 +1350,7 @@ function CreDocument:setRenderDPI(value)
   -- set DPI used for scaling css units (with 96, 1 css px = 1 screen px)
   -- it can be different from KOReader screen DPI
   -- it has no relation to the default fontsize (which is already
-  -- scaleBySize()'d when provided to crengine)
+  -- scaleByDPI()'d when provided to crengine)
   logger.dbg("CreDocument: set render dpi", value or 96)
   self._document:setIntProperty("crengine.render.dpi", value or 96)
 end

@@ -32,7 +32,7 @@ local MovableContainer = InputContainer:extend({
 
   -- Move threshold (if move distance less than that, considered as a Hold
   -- with no movement, used for resetting move to original position)
-  move_threshold = Screen:scaleBySize(5),
+  move_threshold = Screen:scaleByDPI(5),
 
   -- Events to ignore (ie: ignore_events={"hold", "hold_release"})
   ignore_events = nil,

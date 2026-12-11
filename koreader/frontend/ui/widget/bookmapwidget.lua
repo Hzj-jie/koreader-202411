@@ -483,7 +483,7 @@ function BookMapRow:init()
     -- Add a little spike below the baseline above each page number displayed, so we
     -- can more easily associate the (possibly wider) page number to its page slot.
     if self.page_texts and self.page_texts[page] then
-      local w = Screen:scaleBySize(1.5)
+      local w = Screen:scaleByDPI(1.5)
       local x = math.floor(
         (self:getPageX(page) + self:getPageX(page, true) + 0.5) / 2 - w / 2
       )
@@ -785,7 +785,7 @@ function BookMapWidget:init()
   self.scrollbar_width = ScrollableContainer:getScrollbarWidth()
   self.row_width = self:getSize().w - self.scrollbar_width
   self.row_left_spacing = self.scrollbar_width
-  self.swipe_hint_bar_width = Screen:scaleBySize(6)
+  self.swipe_hint_bar_width = Screen:scaleByDPI(6)
 
   local title = self.overview_mode and gettext("Book map (overview)")
     or gettext("Book map")
@@ -998,7 +998,7 @@ function BookMapWidget:update()
     end
     -- Use 1.5em with the reference font size for indenting chapters and their BookMapRow
     self.flat_toc_level_indent =
-      Screen:scaleBySize(self.reader_toc_font_size * 1.5)
+      Screen:scaleByDPI(self.reader_toc_font_size * 1.5)
   end
 
   -- Row will contain: nb_toc_spans + page slots + spacing (+ some borders)
@@ -1330,7 +1330,7 @@ end
 function BookMapWidget:onShowBookMapMenu()
   local button_dialog
   -- Width of our -/+ buttons, so it looks fine with Button's default font size of 20
-  local plus_minus_width = Screen:scaleBySize(60)
+  local plus_minus_width = Screen:scaleByDPI(60)
   local buttons = {
     {
       {
