@@ -83,7 +83,7 @@ function ReaderDogear:onSetPageMargins(margins)
   -- As the icon is squared, we can take the max() instead of the min() of
   -- top & right margins and be sure no text is hidden by the icon
   -- (the provided margins are not scaled, so do as ReaderTypeset)
-  local margin = Screen:scaleBySize(math.max(margin_top, margin_right))
+  local margin = Screen:scaleByDPI(math.max(margin_top, margin_right))
   local new_dogear_size =
     math.min(self.dogear_max_size, math.max(self.dogear_min_size, margin))
   self:setupDogear(new_dogear_size)

@@ -866,7 +866,10 @@ function VirtualKeyboard:init()
   self.width = Screen:getWidth()
   local keys_height = G_reader_settings:isTrue("keyboard_key_compact") and 48
     or 64
-  self.height = Screen:scaleBySize(keys_height * #self.KEYS)
+  self.height = math.min(
+    Screen:scaleByDPI(keys_height * #self.KEYS),
+    math.floor(Screen:getHeight() * 0.55)
+  )
   self.min_layer = keyboard.min_layer
   self.max_layer = keyboard.max_layer
   self:initLayer(self.keyboard_layer)

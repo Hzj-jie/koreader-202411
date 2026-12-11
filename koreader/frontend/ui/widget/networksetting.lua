@@ -105,8 +105,8 @@ end
 
 local NetworkItem = InputContainer:extend({
   dimen = nil,
-  height = Screen:scaleBySize(44),
-  icon_size = Screen:scaleBySize(32),
+  height = Screen:scaleByDPI(44),
+  icon_size = Screen:scaleByDPI(32),
   width = nil,
   info = nil,
   display_ssid = nil,
@@ -438,8 +438,8 @@ local NetworkSetting = InputContainer:extend({
 function NetworkSetting:init()
   self.width = self.width
     or math.min(
-      Screen:getWidth() - Screen:scaleBySize(50),
-      Screen:scaleBySize(600)
+      Screen:getWidth() - Screen:scaleByDPI(50),
+      Screen:scaleByDPI(600)
     )
 
   local gray_bg = Blitbuffer.COLOR_GRAY_E
@@ -476,7 +476,7 @@ function NetworkSetting:init()
 
   self.pagination = MinimalPaginator:new({
     width = self.width,
-    height = Screen:scaleBySize(8),
+    height = Screen:scaleByDPI(8),
     percentage = 0,
     progress = 0,
   })
@@ -500,7 +500,7 @@ function NetworkSetting:init()
   })
 
   self.height = self.height
-    or math.min(Screen:getHeight() * 3 / 4, Screen:scaleBySize(800))
+    or math.min(Screen:getHeight() * 3 / 4, Screen:scaleByDPI(800))
   self.popup = FrameContainer:new({
     background = Blitbuffer.COLOR_WHITE,
     padding = 0,

@@ -279,12 +279,12 @@ function TouchMenuBar:init()
   local icon_sep_width = Size.span.vertical_default
   local icons_sep_width = icon_sep_width * (#self.icons + 1)
   -- we assume all icons are of the same width
-  local icon_width = Screen:scaleBySize(DGENERIC_ICON_SIZE)
+  local icon_width = Screen:scaleByDPI(DGENERIC_ICON_SIZE)
   local icon_height = icon_width
   -- content_width is the width of all the icon images
   local content_width = icon_width * #self.icons + icons_sep_width
   local spacing_width = (self.width - content_width) / (#self.icons * 2)
-  local icon_padding = math.min(spacing_width, Screen:scaleBySize(16))
+  local icon_padding = math.min(spacing_width, Screen:scaleByDPI(16))
   self.height = icon_height + 2 * Size.padding.default
   self.bar_icon_group = HorizontalGroup:new()
   -- build up image widget for menu icon bar

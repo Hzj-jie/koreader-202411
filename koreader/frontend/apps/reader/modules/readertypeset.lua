@@ -593,14 +593,14 @@ function ReaderTypeset:onSyncPageTopBottomMargins(
 end
 
 function ReaderTypeset:onSetPageMargins(margins, when_applied_callback)
-  local left = Screen:scaleBySize(margins[1])
-  local top = Screen:scaleBySize(margins[2])
-  local right = Screen:scaleBySize(margins[3])
+  local left = Screen:scaleByDPI(margins[1])
+  local top = Screen:scaleByDPI(margins[2])
+  local right = Screen:scaleByDPI(margins[3])
   local bottom
   if self.ui.view.footer.reclaim_height then
-    bottom = Screen:scaleBySize(margins[4])
+    bottom = Screen:scaleByDPI(margins[4])
   else
-    bottom = Screen:scaleBySize(margins[4]) + self.ui.view.footer:getHeight()
+    bottom = Screen:scaleByDPI(margins[4]) + self.ui.view.footer:getHeight()
   end
   self.ui.document:setPageMargins(left, top, right, bottom)
   UIManager:broadcastEvent(Event:new("UpdatePos"))

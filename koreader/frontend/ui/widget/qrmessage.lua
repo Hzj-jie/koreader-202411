@@ -10,8 +10,8 @@ Example:
     local sample
     sample = QRMessage:new{
         text = gettext("my message"),
-        height = Screen:scaleBySize(400),
-        width = Screen:scaleBySize(400),
+        height = Screen:scaleByDPI(400),
+        width = Screen:scaleByDPI(400),
         timeout = 5,  -- This widget will vanish in 5 seconds.
     }
     UIManager:show(sample)

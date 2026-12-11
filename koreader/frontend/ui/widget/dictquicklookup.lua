@@ -220,7 +220,10 @@ function DictQuickLookup:init()
   if is_large_window then
     self.width = Screen:getWidth() - 2 * Size.margin.default
   else
-    self.width = Screen:getWidth() - Screen:scaleBySize(80)
+    self.width = math.max(
+      math.floor(Screen:getWidth() * 0.6),
+      Screen:getWidth() - Screen:scaleByDPI(80)
+    )
   end
   local frame_bordersize = Size.border.window
   local inner_width = self.width - 2 * frame_bordersize
@@ -291,7 +294,7 @@ function DictQuickLookup:init()
     -- Wikipedia has longer titles, so use a smaller font,
     word_font_size = math.max(18, self.dict_font_size)
   end
-  local icon_size = Screen:scaleBySize(32)
+  local icon_size = Screen:scaleByDPI(32)
   local lookup_height = math.max(self.word_line_height, icon_size)
   -- Edit button
   local lookup_edit_button = IconButton:new({
@@ -820,7 +823,7 @@ function DictQuickLookup:_instantiateScrollWidget()
     self.shw_widget = ScrollHtmlWidget:new({
       html_body = self.definition,
       css = self:getHtmlDictionaryCss(),
-      default_font_size = Screen:scaleBySize(self.dict_font_size),
+      default_font_size = Screen:scaleByDPI(self.dict_font_size),
       width = self.content_width,
       height = self.definition_height,
       dialog = self,
@@ -880,7 +883,7 @@ function DictQuickLookup:update()
     self.text_widget.htmlbox_widget:setContent(
       self.definition,
       self:getHtmlDictionaryCss(),
-      Screen:scaleBySize(self.dict_font_size)
+      Screen:scaleByDPI(self.dict_font_size)
     )
     -- Scroll back to top
     self.text_widget:resetScroll()

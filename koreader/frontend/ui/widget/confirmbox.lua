@@ -201,7 +201,7 @@ function ConfirmBox:init()
       while true do
         orig_size = orig_size - 1
         self.face = Font:getFace(orig_font, orig_size)
-        -- scaleBySize() in Font:getFace() may give the same
+        -- scaleByDPI() in Font:getFace() may give the same
         -- real font size even if we decreased orig_size,
         -- so check we really got a smaller real font size
         if self.face.size < real_size then

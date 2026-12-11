@@ -124,11 +124,11 @@ function FileManager:setupLayout()
     fullscreen = "true",
     align = "center",
     title = self.title,
-    title_top_padding = Screen:scaleBySize(6),
+    title_top_padding = Screen:scaleByDPI(6),
     subtitle = "",
     subtitle_truncate_left = true,
     subtitle_fullwidth = true,
-    button_padding = Screen:scaleBySize(5),
+    button_padding = Screen:scaleByDPI(5),
     left_icon = "home",
     left_icon_size_ratio = 1,
     left_icon_tap_callback = function()

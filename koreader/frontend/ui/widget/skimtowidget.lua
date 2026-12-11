@@ -62,13 +62,13 @@ function SkimToWidget:init()
     progress_bar_height = Size.item.height_big
   else
     button_font_size = 16
-    button_height = Screen:scaleBySize(32)
+    button_height = Screen:scaleByDPI(32)
     frame_padding = Size.padding.default
     frame_width = screen_width + 2 * frame_border_size -- hide side borders
     inner_width = frame_width - 2 * frame_padding
     nb_buttons = 11 -- in equal distances
     larger_span_units = 1
-    progress_bar_height = Screen:scaleBySize(36)
+    progress_bar_height = Screen:scaleByDPI(36)
   end
   local nb_span_units = (nb_buttons - 1) - 2 + 2 * larger_span_units
   local button_width = math.floor(

@@ -87,8 +87,8 @@ end
 
 function ReaderPageMap:onReadSettings(config)
   local h_margins = self.ui.document.configurable.h_page_margins
-  self.max_left_label_width = Screen:scaleBySize(h_margins[1])
-  self.max_right_label_width = Screen:scaleBySize(h_margins[2])
+  self.max_left_label_width = Screen:scaleByDPI(h_margins[1])
+  self.max_right_label_width = Screen:scaleByDPI(h_margins[2])
 
   if config:has("pagemap_show_page_labels") then
     self.show_page_labels = config:isTrue("pagemap_show_page_labels")
@@ -107,8 +107,8 @@ function ReaderPageMap:onSetPageMargins(margins)
   if not self.has_pagemap then
     return
   end
-  self.max_left_label_width = Screen:scaleBySize(margins[1])
-  self.max_right_label_width = Screen:scaleBySize(margins[3])
+  self.max_left_label_width = Screen:scaleByDPI(margins[1])
+  self.max_right_label_width = Screen:scaleByDPI(margins[3])
   self:resetLayout()
 end
 

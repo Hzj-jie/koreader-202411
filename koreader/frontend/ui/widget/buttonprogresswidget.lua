@@ -10,7 +10,7 @@ local Size = require("ui/size")
 local Screen = Device.screen
 
 local ButtonProgressWidget = FocusManager:extend({
-  width = Screen:scaleBySize(216),
+  width = math.min(Screen:scaleByDPI(216), Screen:getWidth()),
   height = Size.item.height_default,
   padding = Size.padding.small,
   font_face = "cfont",

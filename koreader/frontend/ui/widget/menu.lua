@@ -736,8 +736,8 @@ function Menu:init()
         subtitle = self.subtitle,
         subtitle_truncate_left = self.show_path,
         subtitle_fullwidth = self.show_path,
-        title_top_padding = self.title_bar_fm_style and Screen:scaleBySize(6),
-        button_padding = self.title_bar_fm_style and Screen:scaleBySize(5),
+        title_top_padding = self.title_bar_fm_style and Screen:scaleByDPI(6),
+        button_padding = self.title_bar_fm_style and Screen:scaleByDPI(5),
         left_icon = self.title_bar_left_icon,
         left_icon_size_ratio = self.title_bar_fm_style and 1,
         left_icon_tap_callback = function()
@@ -797,7 +797,7 @@ function Menu:init()
       bordersize = 0,
     })
   self.page_info_spacer = HorizontalSpan:new({
-    width = Screen:scaleBySize(32),
+    width = Screen:scaleByDPI(32),
   })
   self.page_info_left_chev:hide()
   self.page_info_right_chev:hide()

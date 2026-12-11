@@ -407,7 +407,7 @@ function KeyValuePage:init()
       bordersize = 0,
     })
   self.page_info_spacer = HorizontalSpan:new({
-    width = Screen:scaleBySize(32),
+    width = Screen:scaleByDPI(32),
   })
 
   if self.callback_return == nil and self.return_button == nil then

@@ -19,7 +19,7 @@ local ButtonTable = FocusManager:extend({
   -- But we won't go below this: buttons are tapable, we want some
   -- minimal width so they are easy to tap (this is mostly needed
   -- for CJK languages where button text can be one or two glyphs).
-  shrink_min_width = Screen:scaleBySize(100),
+  shrink_min_width = Screen:scaleByDPI(100),
 
   buttons = {
     {

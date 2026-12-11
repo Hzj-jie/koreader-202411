@@ -142,7 +142,7 @@ function FrontLightWidget:layout()
     height = Size.item.height_big,
     percentage = self.fl.cur / self.fl.max,
     ticks = ticks,
-    tick_width = Screen:scaleBySize(0.5),
+    tick_width = Screen:scaleByDPI(0.5),
     last = self.fl.max,
   })
   local fl_header = TextWidget:new({

@@ -137,7 +137,7 @@ function ReaderView:addWidgets()
     view = self,
     ui = self.ui,
   })
-  local arrow_size = Screen:scaleBySize(16)
+  local arrow_size = Screen:scaleByDPI(16)
   self.arrow = IconWidget:new({
     icon = "control.expand.alpha",
     width = arrow_size,
@@ -1059,7 +1059,7 @@ function ReaderView:onReadSettings(config)
   self.page_overlap_style = config:readStr("page_overlap_style")
     or G_reader_settings:readStr("page_overlap_style")
     or "dim"
-  self.page_gap.height = Screen:scaleBySize(
+  self.page_gap.height = Screen:scaleByDPI(
     config:readFloat("kopt_page_gap_height")
       or G_reader_settings:readFloat("kopt_page_gap_height")
       or 8
@@ -1239,7 +1239,7 @@ function ReaderView:onSetViewMode(new_mode, quiet)
 end
 
 function ReaderView:onPageGapUpdate(page_gap)
-  self.page_gap.height = Screen:scaleBySize(page_gap)
+  self.page_gap.height = Screen:scaleByDPI(page_gap)
   Notification:notify(
     T(gettext("Page gap set to %1."), optionsutil.formatFlexSize(page_gap))
   )
@@ -1407,7 +1407,7 @@ function ReaderView:setupNoteMarkPosition()
     local screen_w = Screen:getWidth()
     local sign_w = is_sidemark and self.note_mark_sign:getWidth()
       or self.note_mark_line_w
-    local sign_gap = Screen:scaleBySize(5) -- to the text (cre) or to the screen edge (pdf)
+    local sign_gap = Screen:scaleByDPI(5) -- to the text (cre) or to the screen edge (pdf)
     if self.ui.paging then
       if BD.mirroredUILayout() then
         self.note_mark_pos_x1 = sign_gap

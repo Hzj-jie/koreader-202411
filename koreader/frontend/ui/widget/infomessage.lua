@@ -14,7 +14,7 @@ Example:
         -- Usually the height of a InfoMessage is self-adaptive. If this field is actively set, a
         -- scrollbar may be shown. This variable is usually helpful to display a large chunk of text
         -- which may exceed the height of the screen.
-        height = Screen:scaleBySize(400),
+        height = Screen:scaleByDPI(400),
         -- Set to false to hide the icon, and also the span between the icon and text.
         show_icon = false,
         timeout = 5,  -- This widget will vanish in 5 seconds.

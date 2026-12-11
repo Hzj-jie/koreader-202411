@@ -29,7 +29,7 @@ local ToggleLabel = TextWidget:extend({
 })
 
 local ToggleSwitch = FocusManager:extend({
-  width = Screen:scaleBySize(216),
+  width = math.min(Screen:scaleByDPI(216), Screen:getWidth()),
   height = Size.item.height_default,
   bgcolor = Blitbuffer.COLOR_WHITE, -- unfocused item color
   fgcolor = Blitbuffer.COLOR_DARK_GRAY, -- focused item color

@@ -65,7 +65,7 @@ local ImageViewer = InputContainer:extend({
   button_padding = Size.padding.default,
 
   -- sensitivity for hold (trigger full refresh) vs pan (move image)
-  pan_threshold = Screen:scaleBySize(5),
+  pan_threshold = Screen:scaleByDPI(5),
 
   _scale_to_fit = nil, -- state of toggle between our 2 pre-defined scales (scale to fit / original size)
   _panning = false,
@@ -127,7 +127,7 @@ function ImageViewer:init()
       TapDiagonal = {
         GestureRange:new({
           ges = "two_finger_tap",
-          scale = { diagonal - Screen:scaleBySize(200), diagonal },
+          scale = { math.max(0, diagonal - Screen:scaleByDPI(200)), diagonal },
           rate = 1.0,
         }),
       },
@@ -180,8 +180,8 @@ function ImageViewer:init()
     self.height = Screen:getHeight()
     self.width = Screen:getWidth()
   else
-    self.height = Screen:getHeight() - Screen:scaleBySize(40)
-    self.width = Screen:getWidth() - Screen:scaleBySize(40)
+    self.height = Screen:getHeight() - Screen:scaleByDPI(40)
+    self.width = Screen:getWidth() - Screen:scaleByDPI(40)
   end
 
   -- Build all the widgets we may have to show
@@ -288,7 +288,7 @@ function ImageViewer:init()
     local percent = (self._images_list_cur - 1) / (self._images_list_nb - 1)
     self.progress_bar = ProgressWidget:new({
       width = self.width - 2 * self.button_padding,
-      height = Screen:scaleBySize(5),
+      height = Screen:scaleByDPI(5),
       percentage = percent,
       margin_h = 0,
       margin_v = 0,
@@ -335,8 +335,8 @@ function ImageViewer:update()
     self.height = Screen:getHeight()
     self.width = Screen:getWidth()
   else
-    self.height = Screen:getHeight() - Screen:scaleBySize(40)
-    self.width = Screen:getWidth() - Screen:scaleBySize(40)
+    self.height = Screen:getHeight() - Screen:scaleByDPI(40)
+    self.width = Screen:getWidth() - Screen:scaleByDPI(40)
   end
 
   -- Remove elements (not freeing them) from frame_elements
