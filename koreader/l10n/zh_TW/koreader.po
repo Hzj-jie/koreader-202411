@@ -15,7 +15,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: KOReader\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-26 01:47-0800\n"
+"POT-Creation-Date: 2026-12-11 12:39-0800\n"
 "PO-Revision-Date: 2024-08-06 11:26+0000\n"
 "Last-Translator: Ricky From Hong Kong <lamricky11@hotmail.com>\n"
 "Language-Team: Chinese (Traditional) <https://hosted.weblate.org/projects/"
@@ -706,22 +706,6 @@ msgstr "移除"
 msgid "Collections…"
 msgstr "分組…"
 
-#. @translators See <https://en.wikipedia.org/wiki/Markdown>. In languages written in the Latin alphabet this is unlikely to change.
-msgid "Markdown"
-msgstr "Markdown"
-
-msgid "Convert %1 to:"
-msgstr "轉換 %1 到："
-
-msgid "HTML"
-msgstr "HTML"
-
-msgid "Overwrite existing HTML file?"
-msgstr "覆蓋現存的 HTML 檔案嗎？"
-
-msgid "Overwrite"
-msgstr "複寫"
-
 msgid "Enter text to search for in filename"
 msgstr "輸入需要搜尋檔名"
 
@@ -873,6 +857,9 @@ msgstr "歷史檢視已更新。"
 msgid "A previous history backup already exists. Overwrite it?"
 msgstr "已存在先前的歷史備份。要覆蓋嗎？"
 
+msgid "Overwrite"
+msgstr "複寫"
+
 msgid "Last history view has been restored."
 msgstr "最後的歷史檢視已還原。"
 
@@ -916,9 +903,6 @@ msgstr "重新命名"
 
 msgid "Open with…"
 msgstr "用什麼開啟……"
-
-msgid "Convert"
-msgstr "轉換"
 
 msgid "Set as HOME folder"
 msgstr "設為家資料夾"
@@ -1795,9 +1779,6 @@ msgstr "記憶體警報閾值"
 
 msgid "Automatic restart"
 msgstr "自動重新啟動"
-
-msgid "Search settings"
-msgstr "搜尋設定"
 
 msgid "Dictionary lookup"
 msgstr "字典查詢"
@@ -5745,9 +5726,6 @@ msgstr "關閉電源"
 msgid "Exit KOReader"
 msgstr "退出KOReader"
 
-msgid "Toggle long-press on corners"
-msgstr "螢幕邊角長按開關"
-
 msgid "Enable touch input"
 msgstr "啟用觸控輸入"
 
@@ -8595,9 +8573,6 @@ msgstr "螢幕"
 msgid "Taps and gestures"
 msgstr "輕觸與手勢"
 
-msgid "Ignore long-press on corners"
-msgstr "忽略長按角落"
-
 msgid "Disable out of order interactions"
 msgstr "禁用無序互動"
 
@@ -9274,17 +9249,14 @@ msgstr "設定 DPI"
 msgid "Set custom screen DPI"
 msgstr "設定自訂螢幕 DPI"
 
-msgid " (%1)"
-msgstr " (%1)"
+msgid "%1 (%2 DPI)"
+msgstr "%1 (%2 DPI)"
 
-msgid "Screen DPI"
-msgstr "螢幕 DPI"
+msgid "Size of user interface (Screen DPI)"
+msgstr "使用者介面大小 (螢幕 DPI)"
 
-msgid "Auto DPI (%1)"
-msgstr "自動調整解析度(%1)"
-
-msgid "Auto DPI"
-msgstr "自動 DPI"
+msgid "Normal - Auto DPI (%1)"
+msgstr "正常 - 自動 DPI (%1)"
 
 msgid ""
 "The DPI of your screen is automatically detected so items can be drawn with "
@@ -9296,6 +9268,21 @@ msgstr ""
 "自動偵測您的螢幕解析度，以便以正確的像素位元數繪出物件。這在不同的裝置上通常"
 "會顯示出(大約)同等的尺寸，但仍保有銳利度。增加解析度會放大文字與圖像，低解析"
 "度會讓螢幕上的東西看起來較小。"
+
+msgid "Small"
+msgstr "小"
+
+msgid "Large"
+msgstr "大"
+
+msgid "Extra Large"
+msgstr "特大"
+
+msgid "Extra-Extra Large"
+msgstr "超特大"
+
+msgid "Extra-Extra-Extra Large"
+msgstr "最大"
 
 msgid "Custom DPI: %1 (hold to set)"
 msgstr "自訂解析度: %1(長按要選擇的數值)"
@@ -9391,20 +9378,25 @@ msgstr "在啟動時自動根據螢幕方向與影像比例自動旋轉影像。
 msgid "Wallpaper"
 msgstr "牆紙"
 
-msgid "Show book cover on sleep screen"
-msgstr "在屏保上顯示書籍封面"
+msgid "Show book cover or fallback to custom images"
+msgstr ""
 
-msgid "Show custom image or cover on sleep screen"
-msgstr "在屏保上顯示自定義圖片或封面"
+msgid ""
+"Falls back to the custom image, random image folder, or default KOReader "
+"logo if the book has no cover or is excluded."
+msgstr ""
 
-msgid "Show random image from folder on sleep screen"
-msgstr "使用資料夾中的隨機影像做為屏保"
+msgid "Show one custom image"
+msgstr ""
 
-msgid "Show reading progress on sleep screen"
-msgstr "在休眠螢幕上顯示閱讀進度"
+msgid "Show random image from folder"
+msgstr ""
 
-msgid "Show book status on sleep screen"
-msgstr "在休眠螢幕上顯示書籍狀態"
+msgid "Show reading progress"
+msgstr ""
+
+msgid "Show book status"
+msgstr ""
 
 msgid "Leave screen as-is"
 msgstr "保持螢幕原樣"
@@ -9455,11 +9447,20 @@ msgstr "直到 “退出屏保程式” 手勢"
 msgid "Custom images"
 msgstr "自定義圖片"
 
-msgid "Choose image or document cover"
-msgstr "選擇圖片或文件封面"
+msgid "Choose one custom image"
+msgstr ""
+
+msgid ""
+"Also used as the first fallback when other wallpaper modes have no image to "
+"show or a book cover is excluded."
+msgstr ""
 
 msgid "Choose random image folder"
 msgstr "選擇隨機影像資料夾"
+
+msgid ""
+"Also used as a fallback when no book cover or custom image is available."
+msgstr ""
 
 msgid "Sleep screen message"
 msgstr "待機畫面訊息"
@@ -10483,8 +10484,8 @@ msgstr "(按 F2 繼續)"
 msgid "Current random image folder:"
 msgstr "當前隨機影像資料夾："
 
-msgid "Current image or document cover:"
-msgstr "當前圖片或文件封面:"
+msgid "Current custom image:"
+msgstr ""
 
 msgid ""
 "Enter a custom message to be displayed on the sleep screen. The following "
@@ -11899,6 +11900,237 @@ msgstr "解壓後會覆蓋已有的同名檔案。"
 msgid "Enables exploring the content of zip archives."
 msgstr "啟用瀏覽zip壓縮包內內容。"
 
+msgid "You"
+msgstr ""
+
+msgid "Assistant"
+msgstr ""
+
+msgid "Error: %1"
+msgstr ""
+
+msgid "Ask %1"
+msgstr ""
+
+msgid "Annotation saved."
+msgstr ""
+
+msgid "Label and prompt are required."
+msgstr ""
+
+msgid "Edit quick prompt"
+msgstr ""
+
+msgid "Add quick prompt"
+msgstr ""
+
+msgid "Label"
+msgstr ""
+
+msgid "Reset to defaults"
+msgstr ""
+
+msgid "Providers"
+msgstr ""
+
+msgid "System prompt"
+msgstr ""
+
+msgid "Annotation summary prompt"
+msgstr ""
+
+msgid "Highlight quick prompts"
+msgstr ""
+
+msgid "Book quick prompts"
+msgstr ""
+
+msgid "Ask %1 about this book"
+msgstr ""
+
+msgid "Ask AI about this book"
+msgstr ""
+
+msgid "AI Assistant settings"
+msgstr ""
+
+msgid "AI Assistant"
+msgstr ""
+
+msgid "Ask an AI provider about selected text or books."
+msgstr ""
+
+msgid "Failed to parse API response."
+msgstr ""
+
+msgid "API response contained no answer text."
+msgstr ""
+
+msgid "Request failed."
+msgstr ""
+
+msgid "Failed to parse model list."
+msgstr ""
+
+msgid "No models returned by provider."
+msgstr ""
+
+msgid "Fetching models…"
+msgstr ""
+
+msgid "Current"
+msgstr "當前"
+
+msgid "Select model"
+msgstr ""
+
+msgid "Testing connection…"
+msgstr ""
+
+msgid ""
+"Connection failed:\n"
+"%1"
+msgstr ""
+
+msgid ""
+"Connection succeeded:\n"
+"%1"
+msgstr ""
+
+msgid "Edit provider"
+msgstr ""
+
+msgid "Add provider"
+msgstr ""
+
+msgid "Name"
+msgstr "名稱"
+
+msgid "Protocol (openai, responses, anthropic, gemini)"
+msgstr ""
+
+msgid "Base URL"
+msgstr ""
+
+msgid "API key"
+msgstr ""
+
+msgid "API key (%1 — found; leave blank to keep)"
+msgstr ""
+
+msgid "API key (%1 — missing)"
+msgstr ""
+
+msgid "Model"
+msgstr ""
+
+msgid "Fetch models"
+msgstr ""
+
+msgid "Test"
+msgstr ""
+
+msgid "Failed to write API key file: %1"
+msgstr ""
+
+msgid "Saved provider: %1"
+msgstr ""
+
+msgid "Active"
+msgstr ""
+
+msgid "Set active"
+msgstr ""
+
+msgid "Active provider: %1"
+msgstr ""
+
+msgid "Model: %1"
+msgstr ""
+
+msgid "Test connection"
+msgstr ""
+
+msgid "Delete provider %1?"
+msgstr ""
+
+msgid "Background request failed unexpectedly."
+msgstr ""
+
+msgid "Request timed out."
+msgstr ""
+
+msgid "Save conversation as note"
+msgstr ""
+
+msgid "Ask…"
+msgstr ""
+
+msgid "Send"
+msgstr ""
+
+msgid "Please enter a question."
+msgstr ""
+
+msgid "You can tap %1 again to resend the request."
+msgstr ""
+
+msgid "Thinking…"
+msgstr ""
+
+msgid "Waiting for network…"
+msgstr ""
+
+msgid "Explain"
+msgstr ""
+
+msgid "Summarize"
+msgstr ""
+
+msgid "Themes"
+msgstr ""
+
+msgid "Provider name is required."
+msgstr ""
+
+msgid "Provider name must contain letters or digits."
+msgstr ""
+
+msgid "Provider name is too long."
+msgstr ""
+
+msgid "API key must not contain spaces."
+msgstr ""
+
+msgid "API key in %1 must not contain spaces."
+msgstr ""
+
+msgid ""
+"API key file not found or empty: %1\n"
+"\n"
+"Please create this file with your API key or enter the key in AI Assistant "
+"settings -> Providers, otherwise Ask will not work."
+msgstr ""
+
+msgid "Unsupported provider protocol."
+msgstr ""
+
+msgid "Base URL must start with http:// or https://."
+msgstr ""
+
+msgid "Model is required."
+msgstr ""
+
+msgid "Models URL must start with http:// or https://."
+msgstr ""
+
+msgid "A provider named \"%1\" already exists. Choose a different name."
+msgstr ""
+
+msgid ""
+"Provider name conflicts with \"%1\" (both use %2). Choose a different name."
+msgstr ""
+
 msgid "Automatic dimmer"
 msgstr "自動亮度"
 
@@ -12482,6 +12714,9 @@ msgstr "你要刪除這個捷徑嗎？"
 msgid "This plugin allows adding a book shortcut to a gesture."
 msgstr "此外掛將書可以將書籍捷徑加到手勢。"
 
+msgid "Convert"
+msgstr "轉換"
+
 msgid "Power"
 msgstr "功率"
 
@@ -12596,6 +12831,9 @@ msgstr "Calibre"
 
 msgid "Disconnect"
 msgstr "中斷連線"
+
+msgid "Search settings"
+msgstr "搜尋設定"
 
 msgid "Wireless settings"
 msgstr "無線設定"
@@ -13568,6 +13806,9 @@ msgstr "%1 的格式化樣式"
 msgid "Strikeout"
 msgstr "加刪除線"
 
+msgid "Markdown"
+msgstr "Markdown"
+
 msgid "Export to Markdown"
 msgstr "匯出至 Markdown"
 
@@ -13804,6 +14045,12 @@ msgstr "左側"
 
 msgid "Right side"
 msgstr "右側"
+
+msgid "Diagonal"
+msgstr ""
+
+msgid "Long diagonal swipe"
+msgstr ""
 
 msgid "Short diagonal swipe"
 msgstr "短斜線滑動"
@@ -14410,9 +14657,6 @@ msgstr "輸入指令並按下「執行」"
 
 msgid "Shortcuts"
 msgstr "捷徑"
-
-msgid "Name"
-msgstr "名稱"
 
 msgid "Execute"
 msgstr "執行"
@@ -15985,16 +16229,19 @@ msgstr "系統資訊"
 msgid "  Number of processes"
 msgstr "  程序數"
 
+msgid "CPU"
+msgstr ""
+
 msgid "Number of processors"
 msgstr "處理器數量"
 
 #. @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
-msgid "  Total ticks (million)"
-msgstr "  總處理器週期（百萬）"
+msgid "Total ticks (million)"
+msgstr ""
 
 #. @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
-msgid "  Idle ticks (million)"
-msgstr "  閒置的處理器週期（百萬）"
+msgid "Idle ticks (million)"
+msgstr ""
 
 msgid "1-min system workload"
 msgstr "1分鐘系統工作負載"
@@ -16011,14 +16258,38 @@ msgstr "喚醒期間使用率 %"
 msgid "Usage % since boot"
 msgstr "自啟動以來的使用率 %"
 
-msgid "  Total memory (MB)"
-msgstr "  總記憶體 (MB)"
+msgid "Memory (MB)"
+msgstr ""
 
-msgid "  Free memory (MB)"
-msgstr "  閒置記憶體 (MB)"
+msgid "Total"
+msgstr "總計"
 
-msgid "  Available memory (MB)"
-msgstr "  可用記憶體 (MB)"
+msgid "Free"
+msgstr ""
+
+msgid "Available"
+msgstr ""
+
+msgid "%1 Rx"
+msgstr ""
+
+msgid "%1 Tx"
+msgstr ""
+
+msgid "Network interfaces"
+msgstr ""
+
+msgid "Rx since boot"
+msgstr ""
+
+msgid "Tx since boot"
+msgstr ""
+
+msgid "Rx since start"
+msgstr ""
+
+msgid "Tx since start"
+msgstr ""
 
 msgid "Process"
 msgstr "程序"
@@ -16893,6 +17164,9 @@ msgstr "12小時制"
 msgid "24 hour clock"
 msgstr "24小時制"
 
+msgid "Today's forecast"
+msgstr ""
+
 msgid "View weather forecast"
 msgstr "查看天氣預報"
 
@@ -16996,6 +17270,69 @@ msgstr "Wallabag"
 
 msgid "annotations"
 msgstr "註釋"
+
+#~ msgid "Convert %1 to:"
+#~ msgstr "轉換 %1 到："
+
+#~ msgid "HTML"
+#~ msgstr "HTML"
+
+#~ msgid "Overwrite existing HTML file?"
+#~ msgstr "覆蓋現存的 HTML 檔案嗎？"
+
+#~ msgid "Toggle long-press on corners"
+#~ msgstr "螢幕邊角長按開關"
+
+#~ msgid "Ignore long-press on corners"
+#~ msgstr "忽略長按角落"
+
+#~ msgid " (%1)"
+#~ msgstr " (%1)"
+
+#~ msgid "Screen DPI"
+#~ msgstr "螢幕 DPI"
+
+#~ msgid "Auto DPI (%1)"
+#~ msgstr "自動調整解析度(%1)"
+
+#~ msgid "Auto DPI"
+#~ msgstr "自動 DPI"
+
+#~ msgid "Show book cover on sleep screen"
+#~ msgstr "在屏保上顯示書籍封面"
+
+#~ msgid "Show custom image or cover on sleep screen"
+#~ msgstr "在屏保上顯示自定義圖片或封面"
+
+#~ msgid "Show random image from folder on sleep screen"
+#~ msgstr "使用資料夾中的隨機影像做為屏保"
+
+#~ msgid "Show reading progress on sleep screen"
+#~ msgstr "在休眠螢幕上顯示閱讀進度"
+
+#~ msgid "Show book status on sleep screen"
+#~ msgstr "在休眠螢幕上顯示書籍狀態"
+
+#~ msgid "Choose image or document cover"
+#~ msgstr "選擇圖片或文件封面"
+
+#~ msgid "Current image or document cover:"
+#~ msgstr "當前圖片或文件封面:"
+
+#~ msgid "  Total ticks (million)"
+#~ msgstr "  總處理器週期（百萬）"
+
+#~ msgid "  Idle ticks (million)"
+#~ msgstr "  閒置的處理器週期（百萬）"
+
+#~ msgid "  Total memory (MB)"
+#~ msgstr "  總記憶體 (MB)"
+
+#~ msgid "  Free memory (MB)"
+#~ msgstr "  閒置記憶體 (MB)"
+
+#~ msgid "  Available memory (MB)"
+#~ msgstr "  可用記憶體 (MB)"
 
 #~ msgid "Failed to scan metadata files for reading history."
 #~ msgstr "掃描閱讀歷史的詮釋資料檔案失敗。"
@@ -18602,9 +18939,6 @@ msgstr "註釋"
 #~ msgid "Pages: (%1) Time: %2"
 #~ msgstr "頁數：(%1) 時長：%2"
 
-#~ msgid "Current"
-#~ msgstr "當前"
-
 #~ msgid ""
 #~ "Read timer alarm\n"
 #~ "Time's up. It's %1 now."
@@ -18767,9 +19101,6 @@ msgstr "註釋"
 #~ "\n"
 #~ "請前往 https://github.com/koreader/koreader/wiki/Evernote-export 以獲得更"
 #~ "多資訊。"
-
-#~ msgid "Total"
-#~ msgstr "總計"
 
 #~ msgid "Use language defaults"
 #~ msgstr "使用語言預設值"
