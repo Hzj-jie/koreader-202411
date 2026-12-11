@@ -18,7 +18,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: KOReader\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-26 01:47-0800\n"
+"POT-Creation-Date: 2026-12-11 12:39-0800\n"
 "PO-Revision-Date: 2024-11-13 05:20+0000\n"
 "Last-Translator: Tommi Ahonen <tommi.t.ahonen@gmail.com>\n"
 "Language-Team: Swedish <https://hosted.weblate.org/projects/koreader/"
@@ -740,22 +740,6 @@ msgstr "Ta bort"
 msgid "Collections…"
 msgstr "Gå tillbaka till föregående plats"
 
-#. @translators See <https://en.wikipedia.org/wiki/Markdown>. In languages written in the Latin alphabet this is unlikely to change.
-msgid "Markdown"
-msgstr "Markdown"
-
-msgid "Convert %1 to:"
-msgstr "Konvertera %1 till:"
-
-msgid "HTML"
-msgstr "HTML"
-
-msgid "Overwrite existing HTML file?"
-msgstr "Skriva över befintlig HTML-fil?"
-
-msgid "Overwrite"
-msgstr "Skriva över"
-
 #, fuzzy
 msgid "Enter text to search for in filename"
 msgstr "Ange text att söka efter"
@@ -931,6 +915,9 @@ msgstr ""
 msgid "A previous history backup already exists. Overwrite it?"
 msgstr ""
 
+msgid "Overwrite"
+msgstr "Skriva över"
+
 msgid "Last history view has been restored."
 msgstr ""
 
@@ -976,9 +963,6 @@ msgstr "Döp om"
 
 msgid "Open with…"
 msgstr "Öppna med…"
-
-msgid "Convert"
-msgstr "Konvertera"
 
 #, fuzzy
 msgid "Set as HOME folder"
@@ -1916,10 +1900,6 @@ msgstr "Tröskel för låg batterinivå"
 #, fuzzy
 msgid "Automatic restart"
 msgstr "Automatisk"
-
-#, fuzzy
-msgid "Search settings"
-msgstr "Sök resultat"
 
 msgid "Dictionary lookup"
 msgstr "Ordboksuppslag"
@@ -5888,10 +5868,6 @@ msgid "Exit KOReader"
 msgstr "Avsluta KOReader"
 
 #, fuzzy
-msgid "Toggle long-press on corners"
-msgstr "Långt tryck för att välja"
-
-#, fuzzy
 msgid "Enable touch input"
 msgstr "Växla rotationsriktning"
 
@@ -8886,10 +8862,6 @@ msgstr "Skärm"
 msgid "Taps and gestures"
 msgstr "Tryckningar och gester"
 
-#, fuzzy
-msgid "Ignore long-press on corners"
-msgstr "Långt tryck för att välja"
-
 msgid "Disable out of order interactions"
 msgstr ""
 
@@ -9555,17 +9527,14 @@ msgstr "Sätt DPI"
 msgid "Set custom screen DPI"
 msgstr "Sätt anpassad skärm-DPI"
 
-msgid " (%1)"
+msgid "%1 (%2 DPI)"
 msgstr ""
 
-msgid "Screen DPI"
-msgstr "Skärm-DPI (punkter per tum)"
+msgid "Size of user interface (Screen DPI)"
+msgstr ""
 
-msgid "Auto DPI (%1)"
-msgstr "Auto DPI (%1)"
-
-msgid "Auto DPI"
-msgstr "Automatisk DPI"
+msgid "Normal - Auto DPI (%1)"
+msgstr ""
 
 msgid ""
 "The DPI of your screen is automatically detected so items can be drawn with "
@@ -9578,6 +9547,21 @@ msgstr ""
 "pixlar. Detta visas vanligtvis vid (ungefär) samma storlek på olika enheter, "
 "samtidigt som den är skarp. Att öka DPI-inställningen resulterar i större "
 "text och ikoner, medan en lägre DPI-inställning ser mindre ut på skärmen."
+
+msgid "Small"
+msgstr ""
+
+msgid "Large"
+msgstr ""
+
+msgid "Extra Large"
+msgstr ""
+
+msgid "Extra-Extra Large"
+msgstr ""
+
+msgid "Extra-Extra-Extra Large"
+msgstr ""
 
 msgid "Custom DPI: %1 (hold to set)"
 msgstr "Anpassad DPI: %1 (håll för att ställa in)"
@@ -9659,23 +9643,25 @@ msgstr ""
 msgid "Wallpaper"
 msgstr ""
 
-msgid "Show book cover on sleep screen"
+msgid "Show book cover or fallback to custom images"
 msgstr ""
 
-msgid "Show custom image or cover on sleep screen"
+msgid ""
+"Falls back to the custom image, random image folder, or default KOReader "
+"logo if the book has no cover or is excluded."
 msgstr ""
 
-#, fuzzy
-msgid "Show random image from folder on sleep screen"
-msgstr "Använd slumpmässig bild från mapp som skärmsläckare"
+msgid "Show one custom image"
+msgstr ""
 
-#, fuzzy
-msgid "Show reading progress on sleep screen"
-msgstr "Använd läsnings framsteg som skärmsläckare"
+msgid "Show random image from folder"
+msgstr ""
 
-#, fuzzy
-msgid "Show book status on sleep screen"
-msgstr "Använd bokstatus som skärmsläckare"
+msgid "Show reading progress"
+msgstr ""
+
+msgid "Show book status"
+msgstr ""
 
 #, fuzzy
 msgid "Leave screen as-is"
@@ -9739,15 +9725,21 @@ msgstr "Tryck för att avsluta skärmsläckaren"
 msgid "Custom images"
 msgstr "Om omslagsbild"
 
-#, fuzzy
-msgid "Choose image or document cover"
+msgid "Choose one custom image"
 msgstr ""
-"Skärmsläckarbild inställd till:\n"
-"%1"
+
+msgid ""
+"Also used as the first fallback when other wallpaper modes have no image to "
+"show or a book cover is excluded."
+msgstr ""
 
 #, fuzzy
 msgid "Choose random image folder"
 msgstr "Välj en annan katalog"
+
+msgid ""
+"Also used as a fallback when no book cover or custom image is available."
+msgstr ""
 
 #, fuzzy
 msgid "Sleep screen message"
@@ -10478,11 +10470,8 @@ msgstr ""
 msgid "Current random image folder:"
 msgstr "Välj en annan katalog"
 
-#, fuzzy
-msgid "Current image or document cover:"
+msgid "Current custom image:"
 msgstr ""
-"Skärmsläckarbild inställd till:\n"
-"%1"
 
 #, fuzzy
 msgid ""
@@ -11911,6 +11900,237 @@ msgstr "Filen %1 finns redan. Vill du skriva över den?"
 msgid "Enables exploring the content of zip archives."
 msgstr ""
 
+msgid "You"
+msgstr ""
+
+msgid "Assistant"
+msgstr ""
+
+msgid "Error: %1"
+msgstr ""
+
+msgid "Ask %1"
+msgstr ""
+
+msgid "Annotation saved."
+msgstr ""
+
+msgid "Label and prompt are required."
+msgstr ""
+
+msgid "Edit quick prompt"
+msgstr ""
+
+msgid "Add quick prompt"
+msgstr ""
+
+msgid "Label"
+msgstr ""
+
+msgid "Reset to defaults"
+msgstr ""
+
+msgid "Providers"
+msgstr ""
+
+msgid "System prompt"
+msgstr ""
+
+msgid "Annotation summary prompt"
+msgstr ""
+
+msgid "Highlight quick prompts"
+msgstr ""
+
+msgid "Book quick prompts"
+msgstr ""
+
+msgid "Ask %1 about this book"
+msgstr ""
+
+msgid "Ask AI about this book"
+msgstr ""
+
+msgid "AI Assistant settings"
+msgstr ""
+
+msgid "AI Assistant"
+msgstr ""
+
+msgid "Ask an AI provider about selected text or books."
+msgstr ""
+
+msgid "Failed to parse API response."
+msgstr ""
+
+msgid "API response contained no answer text."
+msgstr ""
+
+msgid "Request failed."
+msgstr ""
+
+msgid "Failed to parse model list."
+msgstr ""
+
+msgid "No models returned by provider."
+msgstr ""
+
+msgid "Fetching models…"
+msgstr ""
+
+msgid "Current"
+msgstr "Aktuell"
+
+msgid "Select model"
+msgstr ""
+
+msgid "Testing connection…"
+msgstr ""
+
+msgid ""
+"Connection failed:\n"
+"%1"
+msgstr ""
+
+msgid ""
+"Connection succeeded:\n"
+"%1"
+msgstr ""
+
+msgid "Edit provider"
+msgstr ""
+
+msgid "Add provider"
+msgstr ""
+
+msgid "Name"
+msgstr ""
+
+msgid "Protocol (openai, responses, anthropic, gemini)"
+msgstr ""
+
+msgid "Base URL"
+msgstr ""
+
+msgid "API key"
+msgstr ""
+
+msgid "API key (%1 — found; leave blank to keep)"
+msgstr ""
+
+msgid "API key (%1 — missing)"
+msgstr ""
+
+msgid "Model"
+msgstr ""
+
+msgid "Fetch models"
+msgstr ""
+
+msgid "Test"
+msgstr ""
+
+msgid "Failed to write API key file: %1"
+msgstr ""
+
+msgid "Saved provider: %1"
+msgstr ""
+
+msgid "Active"
+msgstr ""
+
+msgid "Set active"
+msgstr ""
+
+msgid "Active provider: %1"
+msgstr ""
+
+msgid "Model: %1"
+msgstr ""
+
+msgid "Test connection"
+msgstr ""
+
+msgid "Delete provider %1?"
+msgstr ""
+
+msgid "Background request failed unexpectedly."
+msgstr ""
+
+msgid "Request timed out."
+msgstr ""
+
+msgid "Save conversation as note"
+msgstr ""
+
+msgid "Ask…"
+msgstr ""
+
+msgid "Send"
+msgstr ""
+
+msgid "Please enter a question."
+msgstr ""
+
+msgid "You can tap %1 again to resend the request."
+msgstr ""
+
+msgid "Thinking…"
+msgstr ""
+
+msgid "Waiting for network…"
+msgstr ""
+
+msgid "Explain"
+msgstr ""
+
+msgid "Summarize"
+msgstr ""
+
+msgid "Themes"
+msgstr ""
+
+msgid "Provider name is required."
+msgstr ""
+
+msgid "Provider name must contain letters or digits."
+msgstr ""
+
+msgid "Provider name is too long."
+msgstr ""
+
+msgid "API key must not contain spaces."
+msgstr ""
+
+msgid "API key in %1 must not contain spaces."
+msgstr ""
+
+msgid ""
+"API key file not found or empty: %1\n"
+"\n"
+"Please create this file with your API key or enter the key in AI Assistant "
+"settings -> Providers, otherwise Ask will not work."
+msgstr ""
+
+msgid "Unsupported provider protocol."
+msgstr ""
+
+msgid "Base URL must start with http:// or https://."
+msgstr ""
+
+msgid "Model is required."
+msgstr ""
+
+msgid "Models URL must start with http:// or https://."
+msgstr ""
+
+msgid "A provider named \"%1\" already exists. Choose a different name."
+msgstr ""
+
+msgid ""
+"Provider name conflicts with \"%1\" (both use %2). Choose a different name."
+msgstr ""
+
 #, fuzzy
 msgid "Automatic dimmer"
 msgstr "Automatisk"
@@ -12534,6 +12754,9 @@ msgstr "Är du säker på att du vill ta bort den här filen?\n"
 msgid "This plugin allows adding a book shortcut to a gesture."
 msgstr ""
 
+msgid "Convert"
+msgstr "Konvertera"
+
 msgid "Power"
 msgstr ""
 
@@ -12651,6 +12874,10 @@ msgstr "calibre-värd"
 
 msgid "Disconnect"
 msgstr "Koppla bort"
+
+#, fuzzy
+msgid "Search settings"
+msgstr "Sök resultat"
 
 #, fuzzy
 msgid "Wireless settings"
@@ -13665,6 +13892,9 @@ msgstr "Teckenstorlek inställt till %1."
 msgid "Strikeout"
 msgstr "Sätt tidsgränds"
 
+msgid "Markdown"
+msgstr "Markdown"
+
 #, fuzzy
 msgid "Export to Markdown"
 msgstr "Markdown"
@@ -13910,6 +14140,12 @@ msgstr "Sätt storlek"
 #, fuzzy
 msgid "Right side"
 msgstr "Nattläge"
+
+msgid "Diagonal"
+msgstr ""
+
+msgid "Long diagonal swipe"
+msgstr ""
 
 msgid "Short diagonal swipe"
 msgstr "Kort diagonal svepning"
@@ -14541,9 +14777,6 @@ msgstr "Skriv in ett kommando och tryck på \"Kör\""
 #, fuzzy
 msgid "Shortcuts"
 msgstr "Mappgenvägar"
-
-msgid "Name"
-msgstr ""
 
 msgid "Execute"
 msgstr "Kör"
@@ -16210,16 +16443,19 @@ msgstr "Systeminformation"
 msgid "  Number of processes"
 msgstr ""
 
+msgid "CPU"
+msgstr ""
+
 msgid "Number of processors"
 msgstr ""
 
 #. @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
-msgid "  Total ticks (million)"
-msgstr "  Ticks totalt (miljon)"
+msgid "Total ticks (million)"
+msgstr ""
 
 #. @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
-msgid "  Idle ticks (million)"
-msgstr "  Overksamma ticks (miljon)"
+msgid "Idle ticks (million)"
+msgstr ""
 
 msgid "1-min system workload"
 msgstr ""
@@ -16236,14 +16472,38 @@ msgstr ""
 msgid "Usage % since boot"
 msgstr ""
 
-msgid "  Total memory (MB)"
-msgstr "  Totalt minne (MB)"
+msgid "Memory (MB)"
+msgstr ""
 
-msgid "  Free memory (MB)"
-msgstr "  Ledigt minne (MB)"
+msgid "Total"
+msgstr "Totalt"
 
-msgid "  Available memory (MB)"
-msgstr "  Tillgängligt minne (MB)"
+msgid "Free"
+msgstr ""
+
+msgid "Available"
+msgstr ""
+
+msgid "%1 Rx"
+msgstr ""
+
+msgid "%1 Tx"
+msgstr ""
+
+msgid "Network interfaces"
+msgstr ""
+
+msgid "Rx since boot"
+msgstr ""
+
+msgid "Tx since boot"
+msgstr ""
+
+msgid "Rx since start"
+msgstr ""
+
+msgid "Tx since start"
+msgstr ""
 
 msgid "Process"
 msgstr "Bearbetning"
@@ -17156,6 +17416,9 @@ msgstr ""
 msgid "24 hour clock"
 msgstr ""
 
+msgid "Today's forecast"
+msgstr ""
+
 msgid "View weather forecast"
 msgstr ""
 
@@ -17259,6 +17522,71 @@ msgstr "Wallabag"
 #, fuzzy
 msgid "annotations"
 msgstr "Plats"
+
+#~ msgid "Convert %1 to:"
+#~ msgstr "Konvertera %1 till:"
+
+#~ msgid "HTML"
+#~ msgstr "HTML"
+
+#~ msgid "Overwrite existing HTML file?"
+#~ msgstr "Skriva över befintlig HTML-fil?"
+
+#, fuzzy
+#~ msgid "Toggle long-press on corners"
+#~ msgstr "Långt tryck för att välja"
+
+#, fuzzy
+#~ msgid "Ignore long-press on corners"
+#~ msgstr "Långt tryck för att välja"
+
+#~ msgid "Screen DPI"
+#~ msgstr "Skärm-DPI (punkter per tum)"
+
+#~ msgid "Auto DPI (%1)"
+#~ msgstr "Auto DPI (%1)"
+
+#~ msgid "Auto DPI"
+#~ msgstr "Automatisk DPI"
+
+#, fuzzy
+#~ msgid "Show random image from folder on sleep screen"
+#~ msgstr "Använd slumpmässig bild från mapp som skärmsläckare"
+
+#, fuzzy
+#~ msgid "Show reading progress on sleep screen"
+#~ msgstr "Använd läsnings framsteg som skärmsläckare"
+
+#, fuzzy
+#~ msgid "Show book status on sleep screen"
+#~ msgstr "Använd bokstatus som skärmsläckare"
+
+#, fuzzy
+#~ msgid "Choose image or document cover"
+#~ msgstr ""
+#~ "Skärmsläckarbild inställd till:\n"
+#~ "%1"
+
+#, fuzzy
+#~ msgid "Current image or document cover:"
+#~ msgstr ""
+#~ "Skärmsläckarbild inställd till:\n"
+#~ "%1"
+
+#~ msgid "  Total ticks (million)"
+#~ msgstr "  Ticks totalt (miljon)"
+
+#~ msgid "  Idle ticks (million)"
+#~ msgstr "  Overksamma ticks (miljon)"
+
+#~ msgid "  Total memory (MB)"
+#~ msgstr "  Totalt minne (MB)"
+
+#~ msgid "  Free memory (MB)"
+#~ msgstr "  Ledigt minne (MB)"
+
+#~ msgid "  Available memory (MB)"
+#~ msgstr "  Tillgängligt minne (MB)"
 
 #, fuzzy
 #~ msgid "Gesture position"
@@ -18457,9 +18785,6 @@ msgstr "Plats"
 #~ msgid "Pages: (%1) Time: %2"
 #~ msgstr "Sidor: (%1) Tid: %2"
 
-#~ msgid "Current"
-#~ msgstr "Aktuell"
-
 #~ msgid ""
 #~ "Read timer alarm\n"
 #~ "Time's up. It's %1 now."
@@ -18559,9 +18884,6 @@ msgstr "Plats"
 #, fuzzy
 #~ msgid "Horizontal paragraph margins"
 #~ msgstr "Ignorera horisontella marignaler"
-
-#~ msgid "Total"
-#~ msgstr "Totalt"
 
 #~ msgid "Use language defaults"
 #~ msgstr "Använd språkinställningar"
