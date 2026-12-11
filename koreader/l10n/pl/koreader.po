@@ -14,7 +14,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: KOReader\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-26 01:47-0800\n"
+"POT-Creation-Date: 2026-12-11 12:39-0800\n"
 "PO-Revision-Date: 2024-11-13 05:20+0000\n"
 "Last-Translator: Matthaiks <kitynska@gmail.com>\n"
 "Language-Team: Polish <https://hosted.weblate.org/projects/koreader/koreader/"
@@ -746,22 +746,6 @@ msgstr "Usuń"
 msgid "Collections…"
 msgstr "Kolekcje…"
 
-#. @translators See <https://en.wikipedia.org/wiki/Markdown>. In languages written in the Latin alphabet this is unlikely to change.
-msgid "Markdown"
-msgstr "Markdown (formatowanie tekstu)"
-
-msgid "Convert %1 to:"
-msgstr "Konwertuj %1 do:"
-
-msgid "HTML"
-msgstr "HTML"
-
-msgid "Overwrite existing HTML file?"
-msgstr "Nadpisać istniejący plik HTML?"
-
-msgid "Overwrite"
-msgstr "Nadpisz"
-
 msgid "Enter text to search for in filename"
 msgstr "Wprowadź tekst do wyszukania w nazwie pliku"
 
@@ -919,6 +903,9 @@ msgstr ""
 msgid "A previous history backup already exists. Overwrite it?"
 msgstr ""
 
+msgid "Overwrite"
+msgstr "Nadpisz"
+
 msgid "Last history view has been restored."
 msgstr ""
 
@@ -962,9 +949,6 @@ msgstr "Zmień nazwę"
 
 msgid "Open with…"
 msgstr "Otwórz za pomocą…"
-
-msgid "Convert"
-msgstr "Konwertuj"
 
 msgid "Set as HOME folder"
 msgstr "Ustaw jako folder domowy"
@@ -1853,9 +1837,6 @@ msgstr "Próg alarmu pamięci"
 
 msgid "Automatic restart"
 msgstr "Automatyczne ponowne uruchamianie"
-
-msgid "Search settings"
-msgstr "Ustawienia wyszukiwania"
 
 msgid "Dictionary lookup"
 msgstr "Wyszukaj w słowniku"
@@ -6022,9 +6003,6 @@ msgstr "Wyłącz"
 msgid "Exit KOReader"
 msgstr "Wyjdź z KOReadera"
 
-msgid "Toggle long-press on corners"
-msgstr "Przełącz przytrzymanie rogów"
-
 msgid "Enable touch input"
 msgstr "Włącz wprowadzanie dotykowe"
 
@@ -9004,9 +8982,6 @@ msgstr "Ekran"
 msgid "Taps and gestures"
 msgstr "Stuknięcia i gesty"
 
-msgid "Ignore long-press on corners"
-msgstr "Ignoruj przytrzymanie rogów"
-
 msgid "Disable out of order interactions"
 msgstr ""
 
@@ -9705,17 +9680,14 @@ msgstr "Ustaw DPI"
 msgid "Set custom screen DPI"
 msgstr "Ustaw niestandardowe DPI"
 
-msgid " (%1)"
+msgid "%1 (%2 DPI)"
 msgstr ""
 
-msgid "Screen DPI"
-msgstr "DPI ekranu"
+msgid "Size of user interface (Screen DPI)"
+msgstr ""
 
-msgid "Auto DPI (%1)"
-msgstr "Automatyczne DPI (%1)"
-
-msgid "Auto DPI"
-msgstr "Automatyczne DPI"
+msgid "Normal - Auto DPI (%1)"
+msgstr ""
 
 msgid ""
 "The DPI of your screen is automatically detected so items can be drawn with "
@@ -9729,6 +9701,21 @@ msgstr ""
 "sam rozmiar na różnych urządzeniach. Zwiększenie ustawienia DPI spowoduje, "
 "że tekst i ikony będą większe, a ustawienie niższego DPI, że będą mniejsze "
 "na ekranie."
+
+msgid "Small"
+msgstr ""
+
+msgid "Large"
+msgstr ""
+
+msgid "Extra Large"
+msgstr ""
+
+msgid "Extra-Extra Large"
+msgstr ""
+
+msgid "Extra-Extra-Extra Large"
+msgstr ""
 
 msgid "Custom DPI: %1 (hold to set)"
 msgstr "Niestandardowe DPI: %1 (przytrzymaj, aby ustawić)"
@@ -9829,20 +9816,25 @@ msgstr ""
 msgid "Wallpaper"
 msgstr "Tapeta"
 
-msgid "Show book cover on sleep screen"
-msgstr "Pokaż okładkę książki na ekranie uśpienia"
+msgid "Show book cover or fallback to custom images"
+msgstr ""
 
-msgid "Show custom image or cover on sleep screen"
-msgstr "Pokaż niestandardowy obraz lub okładkę na ekranie uśpienia"
+msgid ""
+"Falls back to the custom image, random image folder, or default KOReader "
+"logo if the book has no cover or is excluded."
+msgstr ""
 
-msgid "Show random image from folder on sleep screen"
-msgstr "Pokaż losowy obraz z folderu na ekranie uśpienia"
+msgid "Show one custom image"
+msgstr ""
 
-msgid "Show reading progress on sleep screen"
-msgstr "Pokaż postęp czytania na ekranie uśpienia"
+msgid "Show random image from folder"
+msgstr ""
 
-msgid "Show book status on sleep screen"
-msgstr "Pokaż status książki na ekranie uśpienia"
+msgid "Show reading progress"
+msgstr ""
+
+msgid "Show book status"
+msgstr ""
 
 msgid "Leave screen as-is"
 msgstr "Pozostaw ekran bez zmian"
@@ -9896,11 +9888,20 @@ msgstr "Do wykonania gestu „Opuść ekran uśpienia”"
 msgid "Custom images"
 msgstr "Niestandardowe obrazy"
 
-msgid "Choose image or document cover"
-msgstr "Wybierz obraz lub okładkę dokumentu"
+msgid "Choose one custom image"
+msgstr ""
+
+msgid ""
+"Also used as the first fallback when other wallpaper modes have no image to "
+"show or a book cover is excluded."
+msgstr ""
 
 msgid "Choose random image folder"
 msgstr "Wybierz folder losowych obrazów"
+
+msgid ""
+"Also used as a fallback when no book cover or custom image is available."
+msgstr ""
 
 msgid "Sleep screen message"
 msgstr "Komunikat na ekranie uśpienia"
@@ -10983,8 +10984,8 @@ msgstr "(Naciśnij F2, aby wznowić)"
 msgid "Current random image folder:"
 msgstr "Bieżący folder losowych obrazów:"
 
-msgid "Current image or document cover:"
-msgstr "Bieżący obraz lub okładka dokumentu:"
+msgid "Current custom image:"
+msgstr ""
 
 msgid ""
 "Enter a custom message to be displayed on the sleep screen. The following "
@@ -12440,6 +12441,237 @@ msgstr "Podczas wyodrębniania, jeśli plik już istnieje, zostanie nadpisany."
 msgid "Enables exploring the content of zip archives."
 msgstr "Umożliwia przeglądanie zawartości archiwów zip."
 
+msgid "You"
+msgstr ""
+
+msgid "Assistant"
+msgstr ""
+
+msgid "Error: %1"
+msgstr ""
+
+msgid "Ask %1"
+msgstr ""
+
+msgid "Annotation saved."
+msgstr ""
+
+msgid "Label and prompt are required."
+msgstr ""
+
+msgid "Edit quick prompt"
+msgstr ""
+
+msgid "Add quick prompt"
+msgstr ""
+
+msgid "Label"
+msgstr ""
+
+msgid "Reset to defaults"
+msgstr ""
+
+msgid "Providers"
+msgstr ""
+
+msgid "System prompt"
+msgstr ""
+
+msgid "Annotation summary prompt"
+msgstr ""
+
+msgid "Highlight quick prompts"
+msgstr ""
+
+msgid "Book quick prompts"
+msgstr ""
+
+msgid "Ask %1 about this book"
+msgstr ""
+
+msgid "Ask AI about this book"
+msgstr ""
+
+msgid "AI Assistant settings"
+msgstr ""
+
+msgid "AI Assistant"
+msgstr ""
+
+msgid "Ask an AI provider about selected text or books."
+msgstr ""
+
+msgid "Failed to parse API response."
+msgstr ""
+
+msgid "API response contained no answer text."
+msgstr ""
+
+msgid "Request failed."
+msgstr ""
+
+msgid "Failed to parse model list."
+msgstr ""
+
+msgid "No models returned by provider."
+msgstr ""
+
+msgid "Fetching models…"
+msgstr ""
+
+msgid "Current"
+msgstr "Aktualny"
+
+msgid "Select model"
+msgstr ""
+
+msgid "Testing connection…"
+msgstr ""
+
+msgid ""
+"Connection failed:\n"
+"%1"
+msgstr ""
+
+msgid ""
+"Connection succeeded:\n"
+"%1"
+msgstr ""
+
+msgid "Edit provider"
+msgstr ""
+
+msgid "Add provider"
+msgstr ""
+
+msgid "Name"
+msgstr "Nazwa"
+
+msgid "Protocol (openai, responses, anthropic, gemini)"
+msgstr ""
+
+msgid "Base URL"
+msgstr ""
+
+msgid "API key"
+msgstr ""
+
+msgid "API key (%1 — found; leave blank to keep)"
+msgstr ""
+
+msgid "API key (%1 — missing)"
+msgstr ""
+
+msgid "Model"
+msgstr ""
+
+msgid "Fetch models"
+msgstr ""
+
+msgid "Test"
+msgstr ""
+
+msgid "Failed to write API key file: %1"
+msgstr ""
+
+msgid "Saved provider: %1"
+msgstr ""
+
+msgid "Active"
+msgstr ""
+
+msgid "Set active"
+msgstr ""
+
+msgid "Active provider: %1"
+msgstr ""
+
+msgid "Model: %1"
+msgstr ""
+
+msgid "Test connection"
+msgstr ""
+
+msgid "Delete provider %1?"
+msgstr ""
+
+msgid "Background request failed unexpectedly."
+msgstr ""
+
+msgid "Request timed out."
+msgstr ""
+
+msgid "Save conversation as note"
+msgstr ""
+
+msgid "Ask…"
+msgstr ""
+
+msgid "Send"
+msgstr ""
+
+msgid "Please enter a question."
+msgstr ""
+
+msgid "You can tap %1 again to resend the request."
+msgstr ""
+
+msgid "Thinking…"
+msgstr ""
+
+msgid "Waiting for network…"
+msgstr ""
+
+msgid "Explain"
+msgstr ""
+
+msgid "Summarize"
+msgstr ""
+
+msgid "Themes"
+msgstr ""
+
+msgid "Provider name is required."
+msgstr ""
+
+msgid "Provider name must contain letters or digits."
+msgstr ""
+
+msgid "Provider name is too long."
+msgstr ""
+
+msgid "API key must not contain spaces."
+msgstr ""
+
+msgid "API key in %1 must not contain spaces."
+msgstr ""
+
+msgid ""
+"API key file not found or empty: %1\n"
+"\n"
+"Please create this file with your API key or enter the key in AI Assistant "
+"settings -> Providers, otherwise Ask will not work."
+msgstr ""
+
+msgid "Unsupported provider protocol."
+msgstr ""
+
+msgid "Base URL must start with http:// or https://."
+msgstr ""
+
+msgid "Model is required."
+msgstr ""
+
+msgid "Models URL must start with http:// or https://."
+msgstr ""
+
+msgid "A provider named \"%1\" already exists. Choose a different name."
+msgstr ""
+
+msgid ""
+"Provider name conflicts with \"%1\" (both use %2). Choose a different name."
+msgstr ""
+
 msgid "Automatic dimmer"
 msgstr "Automatyczny ściemniacz"
 
@@ -13044,6 +13276,9 @@ msgstr "Czy chcesz usunąć ten skrót?"
 msgid "This plugin allows adding a book shortcut to a gesture."
 msgstr "Ta wtyczka umożliwia dodanie gestu skrótu do książki."
 
+msgid "Convert"
+msgstr "Konwertuj"
+
 msgid "Power"
 msgstr ""
 
@@ -13152,6 +13387,9 @@ msgstr "Calibre"
 
 msgid "Disconnect"
 msgstr "Rozłącz"
+
+msgid "Search settings"
+msgstr "Ustawienia wyszukiwania"
 
 msgid "Wireless settings"
 msgstr "Ustawienia sieci bezprzewodowej"
@@ -14163,6 +14401,9 @@ msgstr "Styl formatowania dla %1"
 msgid "Strikeout"
 msgstr "Przekreślenie"
 
+msgid "Markdown"
+msgstr "Markdown (formatowanie tekstu)"
+
 msgid "Export to Markdown"
 msgstr "Eksportuj do Markdown"
 
@@ -14400,6 +14641,12 @@ msgstr "Lewa strona"
 
 msgid "Right side"
 msgstr "Prawa strona"
+
+msgid "Diagonal"
+msgstr ""
+
+msgid "Long diagonal swipe"
+msgstr ""
 
 msgid "Short diagonal swipe"
 msgstr "Krótkie ukośne przesunięcie"
@@ -15062,9 +15309,6 @@ msgstr "Wprowadź polecenie i naciśnij klawisz „Wykonaj”"
 
 msgid "Shortcuts"
 msgstr "Skróty"
-
-msgid "Name"
-msgstr "Nazwa"
 
 msgid "Execute"
 msgstr "Wykonaj"
@@ -16688,16 +16932,19 @@ msgstr "Informacja o systemie"
 msgid "  Number of processes"
 msgstr ""
 
+msgid "CPU"
+msgstr ""
+
 msgid "Number of processors"
 msgstr ""
 
 #. @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
-msgid "  Total ticks (million)"
-msgstr "  Łącznie cykli (w milionach)"
+msgid "Total ticks (million)"
+msgstr ""
 
 #. @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
-msgid "  Idle ticks (million)"
-msgstr "  Cykle bezczynności (w milionach)"
+msgid "Idle ticks (million)"
+msgstr ""
 
 msgid "1-min system workload"
 msgstr ""
@@ -16714,14 +16961,38 @@ msgstr ""
 msgid "Usage % since boot"
 msgstr ""
 
-msgid "  Total memory (MB)"
-msgstr "  Całkowita pamięć (MB)"
+msgid "Memory (MB)"
+msgstr ""
 
-msgid "  Free memory (MB)"
-msgstr "  Wolna pamięć (MB)"
+msgid "Total"
+msgstr "Łącznie"
 
-msgid "  Available memory (MB)"
-msgstr "  Dostępna pamięć (MB)"
+msgid "Free"
+msgstr ""
+
+msgid "Available"
+msgstr ""
+
+msgid "%1 Rx"
+msgstr ""
+
+msgid "%1 Tx"
+msgstr ""
+
+msgid "Network interfaces"
+msgstr ""
+
+msgid "Rx since boot"
+msgstr ""
+
+msgid "Tx since boot"
+msgstr ""
+
+msgid "Rx since start"
+msgstr ""
+
+msgid "Tx since start"
+msgstr ""
 
 msgid "Process"
 msgstr "Proces"
@@ -17610,6 +17881,9 @@ msgstr ""
 msgid "24 hour clock"
 msgstr ""
 
+msgid "Today's forecast"
+msgstr ""
+
 msgid "View weather forecast"
 msgstr ""
 
@@ -17721,6 +17995,66 @@ msgstr "wallabag"
 
 msgid "annotations"
 msgstr "adnotacje"
+
+#~ msgid "Convert %1 to:"
+#~ msgstr "Konwertuj %1 do:"
+
+#~ msgid "HTML"
+#~ msgstr "HTML"
+
+#~ msgid "Overwrite existing HTML file?"
+#~ msgstr "Nadpisać istniejący plik HTML?"
+
+#~ msgid "Toggle long-press on corners"
+#~ msgstr "Przełącz przytrzymanie rogów"
+
+#~ msgid "Ignore long-press on corners"
+#~ msgstr "Ignoruj przytrzymanie rogów"
+
+#~ msgid "Screen DPI"
+#~ msgstr "DPI ekranu"
+
+#~ msgid "Auto DPI (%1)"
+#~ msgstr "Automatyczne DPI (%1)"
+
+#~ msgid "Auto DPI"
+#~ msgstr "Automatyczne DPI"
+
+#~ msgid "Show book cover on sleep screen"
+#~ msgstr "Pokaż okładkę książki na ekranie uśpienia"
+
+#~ msgid "Show custom image or cover on sleep screen"
+#~ msgstr "Pokaż niestandardowy obraz lub okładkę na ekranie uśpienia"
+
+#~ msgid "Show random image from folder on sleep screen"
+#~ msgstr "Pokaż losowy obraz z folderu na ekranie uśpienia"
+
+#~ msgid "Show reading progress on sleep screen"
+#~ msgstr "Pokaż postęp czytania na ekranie uśpienia"
+
+#~ msgid "Show book status on sleep screen"
+#~ msgstr "Pokaż status książki na ekranie uśpienia"
+
+#~ msgid "Choose image or document cover"
+#~ msgstr "Wybierz obraz lub okładkę dokumentu"
+
+#~ msgid "Current image or document cover:"
+#~ msgstr "Bieżący obraz lub okładka dokumentu:"
+
+#~ msgid "  Total ticks (million)"
+#~ msgstr "  Łącznie cykli (w milionach)"
+
+#~ msgid "  Idle ticks (million)"
+#~ msgstr "  Cykle bezczynności (w milionach)"
+
+#~ msgid "  Total memory (MB)"
+#~ msgstr "  Całkowita pamięć (MB)"
+
+#~ msgid "  Free memory (MB)"
+#~ msgstr "  Wolna pamięć (MB)"
+
+#~ msgid "  Available memory (MB)"
+#~ msgstr "  Dostępna pamięć (MB)"
 
 #~ msgid "Gesture position"
 #~ msgstr "Pozycja gestu"
@@ -19555,9 +19889,6 @@ msgstr "adnotacje"
 #~ msgid "Pages: (%1) Time: %2"
 #~ msgstr "Stron: (%1) Czas: %2"
 
-#~ msgid "Current"
-#~ msgstr "Aktualny"
-
 #~ msgid ""
 #~ "Read timer alarm\n"
 #~ "Time's up. It's %1 now."
@@ -19764,9 +20095,6 @@ msgstr "adnotacje"
 #~ "\n"
 #~ "Aby uzyskać więcej informacji, odwiedź https://github.com/koreader/"
 #~ "koreader/wiki/Highlight-export."
-
-#~ msgid "Total"
-#~ msgstr "Łącznie"
 
 #~ msgid "Use language defaults"
 #~ msgstr "Użyj domyślnych ustawień językowych"
