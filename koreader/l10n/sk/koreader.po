@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: KOReader\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-26 01:47-0800\n"
+"POT-Creation-Date: 2026-12-11 12:39-0800\n"
 "PO-Revision-Date: 2024-11-14 04:33+0000\n"
 "Last-Translator: sonix-github <sonix.internet@gmail.com>\n"
 "Language-Team: Slovak <https://hosted.weblate.org/projects/koreader/koreader/"
@@ -749,22 +749,6 @@ msgstr "Odstrániť"
 msgid "Collections…"
 msgstr "Zbierky…"
 
-#. @translators See <https://en.wikipedia.org/wiki/Markdown>. In languages written in the Latin alphabet this is unlikely to change.
-msgid "Markdown"
-msgstr "Markdown"
-
-msgid "Convert %1 to:"
-msgstr "Konvertovať %1 do:"
-
-msgid "HTML"
-msgstr "HTML"
-
-msgid "Overwrite existing HTML file?"
-msgstr "Prepísať existujúci HTML súbor?"
-
-msgid "Overwrite"
-msgstr "Prepísať"
-
 msgid "Enter text to search for in filename"
 msgstr "Zadajte text, ktorý chcete vyhľadať v názve súboru"
 
@@ -922,6 +906,9 @@ msgstr ""
 msgid "A previous history backup already exists. Overwrite it?"
 msgstr ""
 
+msgid "Overwrite"
+msgstr "Prepísať"
+
 msgid "Last history view has been restored."
 msgstr ""
 
@@ -965,9 +952,6 @@ msgstr "Premenovať"
 
 msgid "Open with…"
 msgstr "Otvoriť v…"
-
-msgid "Convert"
-msgstr "Konvertovať"
 
 msgid "Set as HOME folder"
 msgstr "Nastaviť ako domovský priečinok"
@@ -1857,9 +1841,6 @@ msgstr "Upozornenia na hraničné úrovne pamäte"
 
 msgid "Automatic restart"
 msgstr "Automatický reštart"
-
-msgid "Search settings"
-msgstr "Nastavenia vyhľadávania"
 
 msgid "Dictionary lookup"
 msgstr "Hľadať v slovníku"
@@ -6035,9 +6016,6 @@ msgstr "Vypnúť zariadenie"
 msgid "Exit KOReader"
 msgstr "Ukončiť KOReader"
 
-msgid "Toggle long-press on corners"
-msgstr "Prepínať dlhé stlačenie v rohoch"
-
 msgid "Enable touch input"
 msgstr "Povoliť dotykový vstup"
 
@@ -9027,9 +9005,6 @@ msgstr "Obrazovka"
 msgid "Taps and gestures"
 msgstr "Ťuknutia a gestá"
 
-msgid "Ignore long-press on corners"
-msgstr "Ignorovať dlhé stlačenie v rohoch"
-
 msgid "Disable out of order interactions"
 msgstr ""
 
@@ -9733,17 +9708,14 @@ msgstr "Nastaviť DPI"
 msgid "Set custom screen DPI"
 msgstr "Nastaviť vlastné DPI obrazovky"
 
-msgid " (%1)"
+msgid "%1 (%2 DPI)"
 msgstr ""
 
-msgid "Screen DPI"
-msgstr "DPI obrazovky"
+msgid "Size of user interface (Screen DPI)"
+msgstr ""
 
-msgid "Auto DPI (%1)"
-msgstr "Automatické DPI (%1)"
-
-msgid "Auto DPI"
-msgstr "Automatické DPI"
+msgid "Normal - Auto DPI (%1)"
+msgstr ""
 
 msgid ""
 "The DPI of your screen is automatically detected so items can be drawn with "
@@ -9757,6 +9729,21 @@ msgstr ""
 "(približne) rovnakej veľkosti na rôznych zariadeniach pri zachovaní pôvodnej "
 "ostrosti. Zvýšenie nastavenia DPI bude mať za následok väčší text aj ikony, "
 "zatiaľ čo pri nižšom nastavení DPI to bude na obrazovke vyzerať menšie."
+
+msgid "Small"
+msgstr ""
+
+msgid "Large"
+msgstr ""
+
+msgid "Extra Large"
+msgstr ""
+
+msgid "Extra-Extra Large"
+msgstr ""
+
+msgid "Extra-Extra-Extra Large"
+msgstr ""
 
 msgid "Custom DPI: %1 (hold to set)"
 msgstr "Vlastné DPI: %1 (podržaním nastaviť)"
@@ -9855,21 +9842,25 @@ msgstr ""
 msgid "Wallpaper"
 msgstr "Pozadie obrazovky"
 
-msgid "Show book cover on sleep screen"
-msgstr "Zobraziť obálku knihy na obrazovke v režime spánku"
-
-msgid "Show custom image or cover on sleep screen"
+msgid "Show book cover or fallback to custom images"
 msgstr ""
-"Zobraziť vlastný obrázok alebo obálku knihy na obrazovke v režime spánku"
 
-msgid "Show random image from folder on sleep screen"
-msgstr "Na obrazovke v režime spánku použiť náhodný obrázok z priečinka"
+msgid ""
+"Falls back to the custom image, random image folder, or default KOReader "
+"logo if the book has no cover or is excluded."
+msgstr ""
 
-msgid "Show reading progress on sleep screen"
-msgstr "Zobraziť priebeh čítania knihy na obrazovke v režime spánku"
+msgid "Show one custom image"
+msgstr ""
 
-msgid "Show book status on sleep screen"
-msgstr "Zobraziť stav knihy na obrazovke v režime spánku"
+msgid "Show random image from folder"
+msgstr ""
+
+msgid "Show reading progress"
+msgstr ""
+
+msgid "Show book status"
+msgstr ""
 
 msgid "Leave screen as-is"
 msgstr "Ponechať obrazovku tak, ako je"
@@ -9923,11 +9914,20 @@ msgstr "Až do gesta \"Ukončiť režim spánku obrazovky\""
 msgid "Custom images"
 msgstr "Vlastné obrázky"
 
-msgid "Choose image or document cover"
-msgstr "Zvoľte si obrázok alebo knižný obal"
+msgid "Choose one custom image"
+msgstr ""
+
+msgid ""
+"Also used as the first fallback when other wallpaper modes have no image to "
+"show or a book cover is excluded."
+msgstr ""
 
 msgid "Choose random image folder"
 msgstr "Zvoľte si priečinok pre náhodný výber obrázku"
+
+msgid ""
+"Also used as a fallback when no book cover or custom image is available."
+msgstr ""
 
 msgid "Sleep screen message"
 msgstr "Správa na obrazovke v režime spánku"
@@ -11012,8 +11012,8 @@ msgstr "(Pre pokračovanie stlačte F2)"
 msgid "Current random image folder:"
 msgstr "Aktuálny priečinok pre náhodný výber obrázku:"
 
-msgid "Current image or document cover:"
-msgstr "Aktuálny obrázok alebo knižný obal:"
+msgid "Current custom image:"
+msgstr ""
 
 msgid ""
 "Enter a custom message to be displayed on the sleep screen. The following "
@@ -12463,6 +12463,237 @@ msgstr "Ak už súbor existuje, bude pri extrakcii prepísaný."
 msgid "Enables exploring the content of zip archives."
 msgstr "Umožní preskúmať obsah archívov zip."
 
+msgid "You"
+msgstr ""
+
+msgid "Assistant"
+msgstr ""
+
+msgid "Error: %1"
+msgstr ""
+
+msgid "Ask %1"
+msgstr ""
+
+msgid "Annotation saved."
+msgstr ""
+
+msgid "Label and prompt are required."
+msgstr ""
+
+msgid "Edit quick prompt"
+msgstr ""
+
+msgid "Add quick prompt"
+msgstr ""
+
+msgid "Label"
+msgstr ""
+
+msgid "Reset to defaults"
+msgstr ""
+
+msgid "Providers"
+msgstr ""
+
+msgid "System prompt"
+msgstr ""
+
+msgid "Annotation summary prompt"
+msgstr ""
+
+msgid "Highlight quick prompts"
+msgstr ""
+
+msgid "Book quick prompts"
+msgstr ""
+
+msgid "Ask %1 about this book"
+msgstr ""
+
+msgid "Ask AI about this book"
+msgstr ""
+
+msgid "AI Assistant settings"
+msgstr ""
+
+msgid "AI Assistant"
+msgstr ""
+
+msgid "Ask an AI provider about selected text or books."
+msgstr ""
+
+msgid "Failed to parse API response."
+msgstr ""
+
+msgid "API response contained no answer text."
+msgstr ""
+
+msgid "Request failed."
+msgstr ""
+
+msgid "Failed to parse model list."
+msgstr ""
+
+msgid "No models returned by provider."
+msgstr ""
+
+msgid "Fetching models…"
+msgstr ""
+
+msgid "Current"
+msgstr "Aktuálny"
+
+msgid "Select model"
+msgstr ""
+
+msgid "Testing connection…"
+msgstr ""
+
+msgid ""
+"Connection failed:\n"
+"%1"
+msgstr ""
+
+msgid ""
+"Connection succeeded:\n"
+"%1"
+msgstr ""
+
+msgid "Edit provider"
+msgstr ""
+
+msgid "Add provider"
+msgstr ""
+
+msgid "Name"
+msgstr ""
+
+msgid "Protocol (openai, responses, anthropic, gemini)"
+msgstr ""
+
+msgid "Base URL"
+msgstr ""
+
+msgid "API key"
+msgstr ""
+
+msgid "API key (%1 — found; leave blank to keep)"
+msgstr ""
+
+msgid "API key (%1 — missing)"
+msgstr ""
+
+msgid "Model"
+msgstr ""
+
+msgid "Fetch models"
+msgstr ""
+
+msgid "Test"
+msgstr ""
+
+msgid "Failed to write API key file: %1"
+msgstr ""
+
+msgid "Saved provider: %1"
+msgstr ""
+
+msgid "Active"
+msgstr ""
+
+msgid "Set active"
+msgstr ""
+
+msgid "Active provider: %1"
+msgstr ""
+
+msgid "Model: %1"
+msgstr ""
+
+msgid "Test connection"
+msgstr ""
+
+msgid "Delete provider %1?"
+msgstr ""
+
+msgid "Background request failed unexpectedly."
+msgstr ""
+
+msgid "Request timed out."
+msgstr ""
+
+msgid "Save conversation as note"
+msgstr ""
+
+msgid "Ask…"
+msgstr ""
+
+msgid "Send"
+msgstr ""
+
+msgid "Please enter a question."
+msgstr ""
+
+msgid "You can tap %1 again to resend the request."
+msgstr ""
+
+msgid "Thinking…"
+msgstr ""
+
+msgid "Waiting for network…"
+msgstr ""
+
+msgid "Explain"
+msgstr ""
+
+msgid "Summarize"
+msgstr ""
+
+msgid "Themes"
+msgstr ""
+
+msgid "Provider name is required."
+msgstr ""
+
+msgid "Provider name must contain letters or digits."
+msgstr ""
+
+msgid "Provider name is too long."
+msgstr ""
+
+msgid "API key must not contain spaces."
+msgstr ""
+
+msgid "API key in %1 must not contain spaces."
+msgstr ""
+
+msgid ""
+"API key file not found or empty: %1\n"
+"\n"
+"Please create this file with your API key or enter the key in AI Assistant "
+"settings -> Providers, otherwise Ask will not work."
+msgstr ""
+
+msgid "Unsupported provider protocol."
+msgstr ""
+
+msgid "Base URL must start with http:// or https://."
+msgstr ""
+
+msgid "Model is required."
+msgstr ""
+
+msgid "Models URL must start with http:// or https://."
+msgstr ""
+
+msgid "A provider named \"%1\" already exists. Choose a different name."
+msgstr ""
+
+msgid ""
+"Provider name conflicts with \"%1\" (both use %2). Choose a different name."
+msgstr ""
+
 msgid "Automatic dimmer"
 msgstr "Automatický stmievač"
 
@@ -13072,6 +13303,9 @@ msgstr "Prajete si odstrániť túto skratku?"
 msgid "This plugin allows adding a book shortcut to a gesture."
 msgstr "Tento doplnok umožňuje pomocou gesta pridať odkaz na knihu."
 
+msgid "Convert"
+msgstr "Konvertovať"
+
 msgid "Power"
 msgstr ""
 
@@ -13180,6 +13414,9 @@ msgstr "Calibre"
 
 msgid "Disconnect"
 msgstr "Odpojiť"
+
+msgid "Search settings"
+msgstr "Nastavenia vyhľadávania"
 
 msgid "Wireless settings"
 msgstr "Nastavenia bezdrôtového pripojenia"
@@ -14187,6 +14424,9 @@ msgstr "Štýl formátovania pre %1"
 msgid "Strikeout"
 msgstr "Prečiarknuť"
 
+msgid "Markdown"
+msgstr "Markdown"
+
 msgid "Export to Markdown"
 msgstr "Exportovať do Markdown"
 
@@ -14424,6 +14664,12 @@ msgstr "Ľavá strana"
 
 msgid "Right side"
 msgstr "Pravá strana"
+
+msgid "Diagonal"
+msgstr ""
+
+msgid "Long diagonal swipe"
+msgstr ""
 
 msgid "Short diagonal swipe"
 msgstr "Krátke šikmé potiahnutie"
@@ -15088,9 +15334,6 @@ msgstr "Zadajte príkaz a stlačte \"Vykonaj\""
 #, fuzzy
 msgid "Shortcuts"
 msgstr "Adresár skratiek"
-
-msgid "Name"
-msgstr ""
 
 msgid "Execute"
 msgstr "Vykonaj"
@@ -16725,16 +16968,19 @@ msgstr "Systémove informácie"
 msgid "  Number of processes"
 msgstr ""
 
+msgid "CPU"
+msgstr ""
+
 msgid "Number of processors"
 msgstr ""
 
 #. @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
-msgid "  Total ticks (million)"
-msgstr "  Celkovo tikov (miliónov)"
+msgid "Total ticks (million)"
+msgstr ""
 
 #. @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
-msgid "  Idle ticks (million)"
-msgstr "  Tiky nečinnosti (miliónov)"
+msgid "Idle ticks (million)"
+msgstr ""
 
 msgid "1-min system workload"
 msgstr ""
@@ -16751,14 +16997,38 @@ msgstr ""
 msgid "Usage % since boot"
 msgstr ""
 
-msgid "  Total memory (MB)"
-msgstr "  Celková pamäť (MB)"
+msgid "Memory (MB)"
+msgstr ""
 
-msgid "  Free memory (MB)"
-msgstr "  Voľná pamäť (MB)"
+msgid "Total"
+msgstr ""
 
-msgid "  Available memory (MB)"
-msgstr "  Dostupná pamäť (MB)"
+msgid "Free"
+msgstr ""
+
+msgid "Available"
+msgstr ""
+
+msgid "%1 Rx"
+msgstr ""
+
+msgid "%1 Tx"
+msgstr ""
+
+msgid "Network interfaces"
+msgstr ""
+
+msgid "Rx since boot"
+msgstr ""
+
+msgid "Tx since boot"
+msgstr ""
+
+msgid "Rx since start"
+msgstr ""
+
+msgid "Tx since start"
+msgstr ""
 
 msgid "Process"
 msgstr "Proces"
@@ -17646,6 +17916,9 @@ msgstr ""
 msgid "24 hour clock"
 msgstr ""
 
+msgid "Today's forecast"
+msgstr ""
+
 msgid "View weather forecast"
 msgstr ""
 
@@ -17759,6 +18032,67 @@ msgstr "wallabag"
 
 msgid "annotations"
 msgstr "komentáre"
+
+#~ msgid "Convert %1 to:"
+#~ msgstr "Konvertovať %1 do:"
+
+#~ msgid "HTML"
+#~ msgstr "HTML"
+
+#~ msgid "Overwrite existing HTML file?"
+#~ msgstr "Prepísať existujúci HTML súbor?"
+
+#~ msgid "Toggle long-press on corners"
+#~ msgstr "Prepínať dlhé stlačenie v rohoch"
+
+#~ msgid "Ignore long-press on corners"
+#~ msgstr "Ignorovať dlhé stlačenie v rohoch"
+
+#~ msgid "Screen DPI"
+#~ msgstr "DPI obrazovky"
+
+#~ msgid "Auto DPI (%1)"
+#~ msgstr "Automatické DPI (%1)"
+
+#~ msgid "Auto DPI"
+#~ msgstr "Automatické DPI"
+
+#~ msgid "Show book cover on sleep screen"
+#~ msgstr "Zobraziť obálku knihy na obrazovke v režime spánku"
+
+#~ msgid "Show custom image or cover on sleep screen"
+#~ msgstr ""
+#~ "Zobraziť vlastný obrázok alebo obálku knihy na obrazovke v režime spánku"
+
+#~ msgid "Show random image from folder on sleep screen"
+#~ msgstr "Na obrazovke v režime spánku použiť náhodný obrázok z priečinka"
+
+#~ msgid "Show reading progress on sleep screen"
+#~ msgstr "Zobraziť priebeh čítania knihy na obrazovke v režime spánku"
+
+#~ msgid "Show book status on sleep screen"
+#~ msgstr "Zobraziť stav knihy na obrazovke v režime spánku"
+
+#~ msgid "Choose image or document cover"
+#~ msgstr "Zvoľte si obrázok alebo knižný obal"
+
+#~ msgid "Current image or document cover:"
+#~ msgstr "Aktuálny obrázok alebo knižný obal:"
+
+#~ msgid "  Total ticks (million)"
+#~ msgstr "  Celkovo tikov (miliónov)"
+
+#~ msgid "  Idle ticks (million)"
+#~ msgstr "  Tiky nečinnosti (miliónov)"
+
+#~ msgid "  Total memory (MB)"
+#~ msgstr "  Celková pamäť (MB)"
+
+#~ msgid "  Free memory (MB)"
+#~ msgstr "  Voľná pamäť (MB)"
+
+#~ msgid "  Available memory (MB)"
+#~ msgstr "  Dostupná pamäť (MB)"
 
 #~ msgid "Gesture position"
 #~ msgstr "Poloha gesta"
@@ -19591,9 +19925,6 @@ msgstr "komentáre"
 
 #~ msgid "Pages: (%1) Time: %2"
 #~ msgstr "Strany: (%1) Čas: %2"
-
-#~ msgid "Current"
-#~ msgstr "Aktuálny"
 
 #~ msgid ""
 #~ "Read timer alarm\n"

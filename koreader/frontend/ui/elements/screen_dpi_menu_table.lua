@@ -50,17 +50,9 @@ local function spinWidgetSetDPI(menu)
   UIManager:show(items)
 end
 
-local dpi_auto = Screen.device.screen_dpi
-local dpi_small = 120
-local dpi_medium = 160
-local dpi_large = 240
-local dpi_xlarge = 320
-local dpi_xxlarge = 480
-local dpi_xxxlarge = 640
-
 local function predefined_dpi_menu_item(text, dpi_value, lower, upper)
   return {
-    text = T(gettext(text .. " (%1)"), dpi_value),
+    text = T(gettext("%1 (%2 DPI)"), text, dpi_value),
     checked_func = function()
       if isAutoDPI() then
         return false
@@ -76,11 +68,13 @@ local function predefined_dpi_menu_item(text, dpi_value, lower, upper)
 end
 
 return {
-  text = gettext("Screen DPI"),
+  text = gettext("Size of user interface (Screen DPI)"),
   sub_item_table = {
     {
-      text = dpi_auto and T(gettext("Auto DPI (%1)"), dpi_auto)
-        or gettext("Auto DPI"),
+      text = T(
+        gettext("Normal - Auto DPI (%1)"),
+        Device:getDeviceScreenDPI() or 160
+      ),
       help_text = gettext(
         "The DPI of your screen is automatically detected so items can be drawn with the right amount of pixels. This will usually display at (roughly) the same size on different devices, while remaining sharp. Increasing the DPI setting will result in larger text and icons, while a lower DPI setting will look smaller on the screen."
       ),
@@ -90,25 +84,22 @@ return {
       end,
       radio = true,
     },
-    predefined_dpi_menu_item("Small", dpi_small, 0, 140),
-    predefined_dpi_menu_item("Medium", dpi_medium, 140, 200),
-    predefined_dpi_menu_item("Large", dpi_large, 200, 280),
-    predefined_dpi_menu_item("Extra Large", dpi_xlarge, 280, 400),
-    predefined_dpi_menu_item("Extra-Extra Large", dpi_xxlarge, 400, 560),
+    predefined_dpi_menu_item(gettext("Small"), 120, 0, 140),
+    predefined_dpi_menu_item(gettext("Medium"), 160, 140, 200),
+    predefined_dpi_menu_item(gettext("Large"), 240, 200, 280),
+    predefined_dpi_menu_item(gettext("Extra Large"), 320, 280, 400),
+    predefined_dpi_menu_item(gettext("Extra-Extra Large"), 480, 400, 560),
     predefined_dpi_menu_item(
-      "Extra-Extra-Extra Large",
-      dpi_xxxlarge,
+      gettext("Extra-Extra-Extra Large"),
+      640,
       560,
       1000000000
     ),
     {
       text_func = function()
-        local custom_dpi = custom() or dpi_auto
+        local custom_dpi = custom()
         if custom_dpi then
-          return T(
-            gettext("Custom DPI: %1 (hold to set)"),
-            custom() or dpi_auto
-          )
+          return T(gettext("Custom DPI: %1 (hold to set)"), custom_dpi)
         else
           return gettext("Custom DPI")
         end
@@ -121,8 +112,9 @@ return {
         return _custom and _dpi == _custom
       end,
       callback = function(menu)
-        if custom() then
-          setDPI(custom() or dpi_auto)
+        local custom_dpi = custom()
+        if custom_dpi then
+          setDPI(custom_dpi)
         else
           spinWidgetSetDPI(menu)
         end
