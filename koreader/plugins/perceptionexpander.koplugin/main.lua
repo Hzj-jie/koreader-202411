@@ -88,10 +88,11 @@ function PerceptionExpander:createUI(readSettings)
   self.last_screen_mode = Screen:getScreenMode()
   local margin = self:getDisplayMargin()
 
+  local line_thickness = Screen:scaleByDPI(self.line_thickness)
   local line_widget = LineWidget:new({
     background = Blitbuffer.gray(self.line_color_intensity),
     dimen = Geom:new({
-      w = self.line_thickness,
+      w = line_thickness,
       h = line_height,
     }),
   })
@@ -100,7 +101,7 @@ function PerceptionExpander:createUI(readSettings)
     dimen = Geom:new({
       x = self.screen_width * margin,
       y = line_top_position,
-      w = self.line_thickness,
+      w = line_thickness,
       h = line_height,
     }),
     line_widget,
@@ -110,7 +111,7 @@ function PerceptionExpander:createUI(readSettings)
     dimen = Geom:new({
       x = self.screen_width - (self.screen_width * margin),
       y = line_top_position,
-      w = self.line_thickness,
+      w = line_thickness,
       h = line_height,
     }),
     line_widget,

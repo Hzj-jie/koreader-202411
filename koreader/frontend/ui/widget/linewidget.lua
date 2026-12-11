@@ -4,6 +4,7 @@ Widget that displays a line.
 
 local Blitbuffer = require("ffi/blitbuffer")
 local Widget = require("ui/widget/widget")
+local Screen = require("device").screen
 
 local LineWidget = Widget:extend({
   style = "solid",
@@ -20,8 +21,10 @@ function LineWidget:paintTo(bb, x, y)
     return
   end
   if self.style == "dashed" then
-    for i = 0, size.w - 20, 20 do
-      bb:paintRect(x + i, y, 16, size.h, self.background)
+    local dash_period = Screen:scaleByDPI(20)
+    local dash_width = Screen:scaleByDPI(16)
+    for i = 0, size.w - dash_period, dash_period do
+      bb:paintRect(x + i, y, dash_width, size.h, self.background)
     end
   else
     if self.empty_segments then

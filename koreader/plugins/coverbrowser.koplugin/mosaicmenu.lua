@@ -70,7 +70,7 @@ local FakeCover = FrameContainer:extend({
   title_add = nil,
   authors_add = nil,
   book_lang = nil,
-  -- these font sizes will be scaleBySize'd by Font:getFace()
+  -- these font sizes will be scaleByDPI'd by Font:getFace()
   authors_font_max = 20,
   authors_font_min = 6,
   title_font_max = 24,
@@ -79,7 +79,7 @@ local FakeCover = FrameContainer:extend({
   filename_font_min = 8,
   top_pad = Size.padding.default,
   bottom_pad = Size.padding.default,
-  sizedec_step = Screen:scaleBySize(2), -- speeds up a bit if we don't do all font sizes
+  sizedec_step = 2, -- speeds up a bit if we don't do all font sizes
   initial_sizedec = 0,
 })
 
@@ -395,7 +395,7 @@ function MosaicMenuItem:init()
   self[1] = self._underline_container
   -- (This MosaicMenuItem will be taller than self.height, but will be put
   -- in a Container with a fixed height=item_height, so it will overflow it
-  -- on the bottom, in the room made by item_margin=Screen:scaleBySize(10),
+  -- on the bottom, in the room made by item_margin=Screen:scaleByDPI(10),
   -- so we should ensure underline_h + underline_padding stays below that.)
 
   -- Remaining part of initialization is done in update(), because we may
@@ -435,8 +435,8 @@ function MosaicMenuItem:update()
   self.is_directory = not (self.entry.is_file or self.entry.file)
   if self.is_directory then
     -- Directory : rounded corners
-    local margin = Screen:scaleBySize(5) -- make directories less wide
-    local padding = Screen:scaleBySize(5)
+    local margin = Screen:scaleByDPI(5) -- make directories less wide
+    local padding = Screen:scaleByDPI(5)
     border_size = Size.border.thick -- make directories' borders larger
     local dimen_in = Geom:new({
       w = dimen.w - (margin + padding + border_size) * 2,
@@ -490,7 +490,7 @@ function MosaicMenuItem:update()
       margin = margin,
       padding = padding,
       bordersize = border_size,
-      radius = Screen:scaleBySize(10),
+      radius = Screen:scaleByDPI(10),
       OverlapGroup:new({
         dimen = dimen_in,
         CenterContainer:new({ dimen = dimen_in, directory }),
@@ -638,9 +638,9 @@ function MosaicMenuItem:update()
         end
         local bottom_pad = Size.padding.default
         if self.show_progress_bar and self.do_hint_opened then
-          bottom_pad = corner_mark_size + Screen:scaleBySize(2)
+          bottom_pad = corner_mark_size + Screen:scaleByDPI(2)
         elseif self.show_progress_bar then
-          bottom_pad = corner_mark_size - Screen:scaleBySize(2)
+          bottom_pad = corner_mark_size - Screen:scaleByDPI(2)
         end
         widget = CenterContainer:new({
           dimen = dimen,
@@ -823,7 +823,7 @@ function MosaicMenuItem:paintTo(bb, x, y)
     and not BookInfoManager:getSetting("no_hint_description")
   then
     -- On book's right (for similarity to ListMenuItem)
-    local d_w = Screen:scaleBySize(3)
+    local d_w = Screen:scaleByDPI(3)
     local d_h = math.ceil(target:getSize().h / 8)
     -- Paint it directly relative to target:getSize().x/y which has been computed at this point
     local ix
@@ -855,7 +855,7 @@ function MosaicMenuItem:paintTo(bb, x, y)
       target:getSize().y + iy,
       d_w,
       d_h,
-      1
+      Size.border.default
     )
   end
 end
@@ -920,7 +920,7 @@ function MosaicMenu:_recalculateDimen()
   end
 
   -- Set our items target size
-  self.item_margin = Screen:scaleBySize(10)
+  self.item_margin = Screen:scaleByDPI(10)
   self.item_height = math.floor(
     (
       self.inner_dimen.h
@@ -983,8 +983,8 @@ function MosaicMenu:_recalculateDimen()
       bgcolor = Blitbuffer.COLOR_WHITE,
       fillcolor = Blitbuffer.COLOR_BLACK,
       bordercolor = Blitbuffer.COLOR_BLACK,
-      height = Screen:scaleBySize(8),
-      margin_h = Screen:scaleBySize(1),
+      height = Screen:scaleByDPI(8),
+      margin_h = Screen:scaleByDPI(1),
       width = progress_bar_width,
       radius = Size.border.thin,
       bordersize = Size.border.default,

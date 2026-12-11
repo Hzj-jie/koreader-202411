@@ -13,7 +13,7 @@ local Widget = require("ui/widget/widget")
 local Screen = Device.screen
 
 local ScoreBoardWidget = Widget:extend({
-  width = Screen:scaleBySize(130),
+  width = math.min(Screen:scaleByDPI(130), Screen:getWidth()),
   face = Font:getFace("cfont", 20),
   show_parent = nil,
 

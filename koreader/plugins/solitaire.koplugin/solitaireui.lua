@@ -10,6 +10,7 @@ local GestureRange = require("ui/gesturerange")
 local InfoMessage = require("ui/widget/infomessage")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local LuaSettings = require("luasettings")
+local Size = require("ui/size")
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
@@ -40,7 +41,7 @@ function SolitaireUI:init()
 
   -- UI element heights
   self.status_bar_height = self.screen_height * 0.03
-  self.button_bar_height = 50
+  self.button_bar_height = Screen:scaleByDPI(50)
 
   -- Card dimensions
   self.card_width = math.floor(self.screen_width / 9)
@@ -242,16 +243,17 @@ function SolitaireUI:buildUI()
     time_str
   )
 
+  local status_padding = Screen:scaleByDPI(5)
   local status_bar = FrameContainer:new({
     width = self.screen_width,
     height = self.status_bar_height,
     bordersize = 0,
-    padding = 5,
+    padding = status_padding,
     background = Blitbuffer.COLOR_LIGHT_GRAY,
     CenterContainer:new({
       dimen = Geom:new({
-        w = self.screen_width - 10,
-        h = self.status_bar_height - 10,
+        w = self.screen_width - 2 * status_padding,
+        h = math.max(1, self.status_bar_height - 2 * status_padding),
       }),
       TextWidget:new({
         text = status_text,
@@ -327,7 +329,8 @@ function SolitaireUI:drawCard(
   is_stock
 )
   is_stock = is_stock or false
-  local border_width = highlighted and 3 or 1
+  local border_width = highlighted and Screen:scaleByDPI(3)
+    or Size.border.default
 
   bb:paintRect(x, y, self.card_width, self.card_height, Blitbuffer.COLOR_WHITE)
   bb:paintBorder(
@@ -349,7 +352,7 @@ function SolitaireUI:drawCard(
       text_color = Blitbuffer.COLOR_DARK_GRAY
     end
 
-    local padding = 3
+    local padding = Screen:scaleByDPI(3)
 
     local rank_widget = TextWidget:new({
       text = rank,
@@ -428,7 +431,7 @@ function SolitaireUI:drawEmptySlot(bb, x, y, label)
     y,
     self.card_width,
     self.card_height,
-    1,
+    Size.border.default,
     Blitbuffer.COLOR_GRAY
   )
 

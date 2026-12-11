@@ -40,8 +40,8 @@ rotate_bb = function(bb, center_x, center_y, angle_rad)
   return rot_bb
 end
 local ClockWidget = WidgetContainer:new({
-  width = Screen:scaleBySize(200),
-  height = Screen:scaleBySize(200),
+  width = math.min(Screen:scaleByDPI(200), Screen:getWidth()),
+  height = math.min(Screen:scaleByDPI(200), Screen:getHeight()),
   padding = Size.padding.large,
   scale_factor = 0,
   _hands = {},

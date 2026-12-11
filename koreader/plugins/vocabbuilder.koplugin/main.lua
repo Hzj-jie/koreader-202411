@@ -372,7 +372,7 @@ function MenuDialog:setupPluginMenu()
           background = Blitbuffer.COLOR_GRAY,
           dimen = Geom:new({
             w = width,
-            h = Screen:scaleBySize(1),
+            h = Screen:scaleByDPI(1),
           }),
         }),
 
@@ -703,7 +703,7 @@ function WordInfoDialog:init()
           background = Blitbuffer.COLOR_GRAY,
           dimen = Geom:new({
             w = width + self.padding + self.margin,
-            h = Screen:scaleBySize(1),
+            h = Screen:scaleByDPI(1),
           }),
         }),
         focus_button,
@@ -750,8 +750,8 @@ function WordInfoDialog:onTap(_, ges)
 end
 
 -- values useful for item cells
-local ellipsis_button_width = Screen:scaleBySize(34)
-local star_width = Screen:scaleBySize(25)
+local ellipsis_button_width = Screen:scaleByDPI(34)
+local star_width = Screen:scaleByDPI(25)
 
 local point_widget = TextWidget:new({
   text = " • ",
@@ -1735,7 +1735,7 @@ If no wildcard is used, the searched text will be enclosed with two %'s by defau
 end
 
 function VocabularyBuilderWidget:setupItemHeight()
-  local item_height = Screen:scaleBySize(self.is_edit_mode and 54 or 72)
+  local item_height = Screen:scaleByDPI(self.is_edit_mode and 54 or 72)
   self.item_height = item_height
   self.item_margin = math.floor(self.item_height / 8)
   local line_height = self.item_height + self.item_margin

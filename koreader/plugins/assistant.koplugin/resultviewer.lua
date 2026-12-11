@@ -93,8 +93,8 @@ function ResultViewer:init()
   local screen_w = Screen:getWidth()
   local screen_h = Screen:getHeight()
   self.region = Geom:new({ w = screen_w, h = screen_h })
-  self.width = self.width or (screen_w - Screen:scaleBySize(30))
-  self.height = self.height or (screen_h - Screen:scaleBySize(30))
+  self.width = self.width or (screen_w - Screen:scaleByDPI(30))
+  self.height = self.height or (screen_h - Screen:scaleByDPI(30))
   self.title = string.format("%s (%s)", self.provider.name, self.provider.model)
 
   self.key_events.Exit = { { Device.input.group.Back } }
@@ -229,7 +229,7 @@ function ResultViewer:buildScrollHtml(html_body)
   return ScrollHtmlWidget:new({
     html_body = html_body,
     css = CSS,
-    default_font_size = Screen:scaleBySize(20),
+    default_font_size = Screen:scaleByDPI(20),
     width = self._html_width,
     height = self._html_height,
     dialog = self,

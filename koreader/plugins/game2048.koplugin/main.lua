@@ -17,6 +17,7 @@ local Geom = require("ui/geometry")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
 local LuaSettings = require("luasettings")
+local Size = require("ui/size")
 local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
@@ -394,10 +395,18 @@ function Game2048Screen:init()
 
   -- Buttons
   do
+    local has_fl = Device:hasFrontlight()
+    local btn_count = has_fl and 4 or 3
+    local btn_scale = math.min(
+      1,
+      (self.dimen.w - (btn_count - 1) * Size.line.medium)
+        / Screen:scaleByDPI(has_fl and 440 or 360)
+    )
+    local small_btn_w = math.floor(Screen:scaleByDPI(80) * btn_scale)
     local buttons = {
       {
         text = gettext("New game"),
-        width = Screen:scaleBySize(200),
+        width = math.floor(Screen:scaleByDPI(200) * btn_scale),
         callback = function()
           UIManager:show(ConfirmBox:new({
             text = gettext("Start a new game?"),
@@ -412,7 +421,7 @@ function Game2048Screen:init()
         enabled_func = function()
           return self.state.history:canUndo()
         end,
-        width = Screen:scaleBySize(80),
+        width = small_btn_w,
         callback = function()
           self:onUndo()
         end,
@@ -422,16 +431,16 @@ function Game2048Screen:init()
         enabled_func = function()
           return self.state.history:canRedo()
         end,
-        width = Screen:scaleBySize(80),
+        width = small_btn_w,
         callback = function()
           self:onRedo()
         end,
       },
     }
-    if Device:hasFrontlight() then
+    if has_fl then
       table.insert(buttons, #buttons + 1, {
         icon = "appbar.contrast",
-        width = Screen:scaleBySize(80),
+        width = small_btn_w,
         callback = function()
           -- Stop the timer when changing backlight, it will start automatically after next move
           self.state.info:stop()
@@ -447,7 +456,11 @@ function Game2048Screen:init()
   end
   self:mergeLayoutInVertical(self._buttons)
 
-  local SCREEN_PADDING = Screen:scaleBySize(20)
+  local SCREEN_PADDING = Screen:scaleByDPI(20)
+  local scoreboard_width = math.min(
+    Screen:scaleByDPI(130),
+    math.floor((self.dimen.w - 4 * SCREEN_PADDING) / 3)
+  )
 
   self._body[#self._body + 1] = self._buttons
 
@@ -457,26 +470,31 @@ function Game2048Screen:init()
 
   self._info_board = {
     score = ScoreBoardWidget:new({
+      width = scoreboard_width,
       name = gettext("Score"),
       value = "",
       show_parent = self,
     }),
     best = ScoreBoardWidget:new({
+      width = scoreboard_width,
       name = gettext("Best Score"),
       value = "",
       show_parent = self,
     }),
     moves = ScoreBoardWidget:new({
+      width = scoreboard_width,
       name = gettext("Move"),
       value = "",
       show_parent = self,
     }),
     retries = ScoreBoardWidget:new({
+      width = scoreboard_width,
       name = gettext("Retries"),
       value = "",
       show_parent = self,
     }),
     timer = ScoreBoardWidget:new({
+      width = scoreboard_width,
       name = gettext("Timer"),
       value = "",
       show_parent = self,

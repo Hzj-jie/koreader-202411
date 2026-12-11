@@ -252,9 +252,9 @@ Clock = AlphaContainer:new({
 
   FrameContainer:new({
     background = Blitbuffer.COLOR_WHITE,
-    bordersize = Screen:scaleBySize(1),
+    bordersize = Screen:scaleByDPI(1),
     margin = 0,
-    padding = Screen:scaleBySize(1),
+    padding = Screen:scaleByDPI(1),
   }),
 })
 
@@ -288,7 +288,7 @@ end
 -----------------------------------------------------
 Quiz = ConfirmBox:new({
   text = "Tell me the truth, isn't it COOL?!",
-  width = Screen:scaleBySize(300),
+  width = Screen:scaleByDPI(300),
   ok_text = "Yes, of course.",
   cancel_text = "No, it's ugly.",
   cancel_callback = function()
@@ -326,8 +326,8 @@ menu_items = {
 M = Menu:new({
   title = "Test Menu",
   item_table = menu_items,
-  width = Screen:scaleBySize(500),
-  height = Screen:scaleBySize(600),
+  width = Screen:scaleByDPI(500),
+  height = Screen:scaleByDPI(600),
 })
 
 -----------------------------------------------------
@@ -417,7 +417,7 @@ touch_menu = TouchMenu:new({
 -- input box widget
 -----------------------------------------------------
 local TestInputText = InputText:new({
-  width = Screen:scaleBySize(400),
+  width = Screen:scaleByDPI(400),
   enter_callback = function()
     print("Entered")
   end,

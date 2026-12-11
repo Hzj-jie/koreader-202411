@@ -46,8 +46,6 @@ local BookInfoManager = require("plugins/coverbrowser.koplugin/bookinfomanager")
 local corner_mark_size = -1
 local corner_mark
 
-local scale_by_size = Screen:scaleBySize(1000000) * (1 / 1000000)
-
 -- Based on menu.lua's MenuItem
 local ListMenuItem = InputContainer:extend({
   entry = nil, -- hash, mandatory
@@ -144,7 +142,8 @@ function ListMenuItem:update()
   local function _fontSize(nominal, max)
     -- The nominal font size is based on 64px ListMenuItem height.
     -- Keep ratio of font size to item height
-    local font_size = math.floor(nominal * dimen.h * (1 / 64) / scale_by_size)
+    local font_size =
+      math.floor(nominal * dimen.h * (1 / 64) / (Screen:getDPI() / 160))
     -- But limit it to the provided max, to avoid huge font size when
     -- only 4-6 items per page
     if max and font_size >= max then
@@ -182,7 +181,7 @@ function ListMenuItem:update()
       face = Font:getFace("infont", _fontSize(14, 18)),
     })
     -- on the left, in between, and on the right
-    local pad_width = Screen:scaleBySize(10)
+    local pad_width = Screen:scaleByDPI(10)
     local wleft_width = dimen.w - wright:getWidth() - 3 * pad_width
     local wleft = TextBoxWidget:new({
       text = BD.directory(self.text),
@@ -455,17 +454,17 @@ function ListMenuItem:update()
           dimen = Geom:new({ w = wright_width, h = dimen.h }),
           VerticalGroup:new(wright_items),
         })
-        wright_right_padding = Screen:scaleBySize(10)
+        wright_right_padding = Screen:scaleByDPI(10)
       end
 
       -- Build the middle main widget, in the space available
-      local wmain_left_padding = Screen:scaleBySize(10)
+      local wmain_left_padding = Screen:scaleByDPI(10)
       if self.do_cover_image then
         -- we need less padding, as cover image, most often in
         -- portrait mode, will provide some padding
-        wmain_left_padding = Screen:scaleBySize(5)
+        wmain_left_padding = Screen:scaleByDPI(5)
       end
-      local wmain_right_padding = Screen:scaleBySize(10) -- used only for next calculation
+      local wmain_right_padding = Screen:scaleByDPI(10) -- used only for next calculation
       local wmain_width = dimen.w
         - wleft_width
         - wmain_left_padding
@@ -738,12 +737,12 @@ function ListMenuItem:update()
           dimen = Geom:new({ w = wright_width, h = dimen.h }),
           VerticalGroup:new({
             align = "right",
-            VerticalSpan:new({ height = Screen:scaleBySize(2) }),
+            VerticalSpan:new({ height = Screen:scaleByDPI(2) }),
             wfileinfo,
             wpageinfo,
           }),
         })
-        wright_right_padding = Screen:scaleBySize(10)
+        wright_right_padding = Screen:scaleByDPI(10)
       end
       -- A real simple widget, nothing fancy
       local hint = "…" -- display hint it's being loaded
@@ -761,7 +760,7 @@ function ListMenuItem:update()
           text = text .. hint,
           face = Font:getFace("cfont", fontsize_no_bookinfo),
           width = dimen.w
-            - 2 * Screen:scaleBySize(10)
+            - 2 * Screen:scaleByDPI(10)
             - wright_width
             - wright_right_padding,
           alignment = "left",
@@ -773,7 +772,7 @@ function ListMenuItem:update()
       widget = LeftContainer:new({
         dimen = dimen:copy(),
         HorizontalGroup:new({
-          HorizontalSpan:new({ width = Screen:scaleBySize(10) }),
+          HorizontalSpan:new({ width = Screen:scaleByDPI(10) }),
           text_widget,
         }),
       })
@@ -851,7 +850,7 @@ function ListMenuItem:paintTo(bb, x, y)
     and not BookInfoManager:getSetting("no_hint_description")
   then
     local target = self[1][1][2]
-    local d_w = Screen:scaleBySize(3)
+    local d_w = Screen:scaleByDPI(3)
     local d_h = math.ceil(target:getSize().h / 4)
     if self.do_cover_image and target[1][1][1] then
       -- it has an image, align it on image's framecontainer's right border
@@ -862,7 +861,7 @@ function ListMenuItem:paintTo(bb, x, y)
       else
         ix = target:getSize().x + target:getSize().w - 1
       end
-      bb:paintBorder(ix, target:getSize().y, d_w, d_h, 1)
+      bb:paintBorder(ix, target:getSize().y, d_w, d_h, Size.border.default)
     else
       -- no image, align it to the left border
       local ix
@@ -871,7 +870,7 @@ function ListMenuItem:paintTo(bb, x, y)
       else
         ix = x
       end
-      bb:paintBorder(ix, y, d_w, d_h, 1)
+      bb:paintBorder(ix, y, d_w, d_h, Size.border.default)
     end
   end
 end
@@ -937,7 +936,8 @@ function ListMenu:_recalculateDimen()
   if self.files_per_page == nil then -- first drawing
     -- Default perpage is computed from a base of 64px per ListMenuItem,
     -- which gives 10 items on kobo glo hd.
-    self.files_per_page = math.floor(available_height / scale_by_size / 64)
+    self.files_per_page =
+      math.floor(available_height / (Screen:getDPI() / 160) / 64)
     BookInfoManager:save("files_per_page", self.files_per_page)
   end
   self.perpage = self.files_per_page

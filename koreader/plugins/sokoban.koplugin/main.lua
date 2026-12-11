@@ -150,8 +150,8 @@ function Sokoban:_buildWidget()
   local sw = Screen:getWidth()
   local sh = Screen:getHeight()
 
-  local toolbar_h = Screen:scaleBySize(60)
-  local icon_size = Screen:scaleBySize(40)
+  local toolbar_h = Screen:scaleByDPI(60)
+  local icon_size = Screen:scaleByDPI(40)
 
   local game = self.game
 
@@ -203,11 +203,11 @@ function Sokoban:_buildWidget()
 
   local left_toolbar = HorizontalGroup:new({
     align = "center",
-    HorizontalSpan:new({ width = Screen:scaleBySize(20) }),
+    HorizontalSpan:new({ width = Screen:scaleByDPI(20) }),
     undo_btn,
-    HorizontalSpan:new({ width = Screen:scaleBySize(20) }),
+    HorizontalSpan:new({ width = Screen:scaleByDPI(20) }),
     restart_btn,
-    HorizontalSpan:new({ width = Screen:scaleBySize(20) }),
+    HorizontalSpan:new({ width = Screen:scaleByDPI(20) }),
     status_widget,
   })
   self._left_toolbar = left_toolbar
@@ -215,7 +215,7 @@ function Sokoban:_buildWidget()
   local right_toolbar = HorizontalGroup:new({
     align = "center",
     sel_btn,
-    HorizontalSpan:new({ width = Screen:scaleBySize(20) }),
+    HorizontalSpan:new({ width = Screen:scaleByDPI(20) }),
   })
 
   local flex_w =

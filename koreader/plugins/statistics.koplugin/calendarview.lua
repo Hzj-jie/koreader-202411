@@ -1257,7 +1257,7 @@ function CalendarView:init()
     bordersize = 0,
   })
   self.page_info_spacer = HorizontalSpan:new({
-    width = Screen:scaleBySize(32),
+    width = Screen:scaleByDPI(32),
   })
 
   self.page_info_text = Button:new({
