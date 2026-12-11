@@ -11,8 +11,7 @@ local Screen = Device.screen
 local ReaderDogear = WidgetContainer:extend({})
 
 function ReaderDogear:init()
-  -- This image could be scaled for DPI (with scale_for_dpi=true, scale_factor=0.7),
-  -- but it's as good to scale it to a fraction (1/32) of the screen size.
+  -- Scale it to a fraction (1/32) of the screen size.
   -- For CreDocument, we should additionally take care of not exceeding margins
   -- to not overwrite the book text.
   -- For other documents, there is no easy way to know if valuable content

@@ -31,9 +31,9 @@ describe("Framebuffer unit tests", function()
 
     it("should scale by DPI", function()
         fb:setDPI(167)
-        assert.are.equals(31, fb:scaleBySize(30))
+        assert.are.equals(32, fb:scaleByDPI(30))
 
         fb:setDPI(167 * 3)
-        assert.are.equals(62, fb:scaleBySize(30))
+        assert.are.equals(94, fb:scaleByDPI(30))
     end)
 end)

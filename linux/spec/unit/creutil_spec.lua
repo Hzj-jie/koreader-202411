@@ -13,15 +13,15 @@ describe("creutil", function()
   end)
 
   describe("font_size", function()
-    it("scales font size via Device.screen:scaleBySize", function()
-      local orig_scale = Device.screen.scaleBySize
+    it("scales font size via Device.screen:scaleByDPI", function()
+      local orig_scale = Device.screen.scaleByDPI
       local called_arg = nil
-      Device.screen.scaleBySize = function(self_s, px)
-        called_arg = px
-        return px * 2
+      Device.screen.scaleByDPI = function(self_s, dp)
+        called_arg = dp
+        return dp * 2
       end
       finally(function()
-        Device.screen.scaleBySize = orig_scale
+        Device.screen.scaleByDPI = orig_scale
       end)
 
       assert.are.equal(32, CreUtil.font_size(16))
@@ -34,14 +34,14 @@ describe("creutil", function()
     it(
       "falls back to CRE_HEADER_DEFAULT_SIZE when value is omitted or nil",
       function()
-        local orig_scale = Device.screen.scaleBySize
+        local orig_scale = Device.screen.scaleByDPI
         local called_arg = nil
-        Device.screen.scaleBySize = function(self_s, px)
-          called_arg = px
-          return px + 5
+        Device.screen.scaleByDPI = function(self_s, dp)
+          called_arg = dp
+          return dp + 5
         end
         finally(function()
-          Device.screen.scaleBySize = orig_scale
+          Device.screen.scaleByDPI = orig_scale
         end)
 
         assert.are.equal(25, CreUtil.font_size(nil))
@@ -52,11 +52,9 @@ describe("creutil", function()
       end
     )
 
-    it("scales using screen dimensions rather than raw DPI", function()
+    it("scales using DPI rather than screen dimensions", function()
       -- On a 1072x1448 screen with 300 DPI:
-      -- size_scale = min(1072, 1448) / 600 = 1072 / 600 ~ 1.78667
-      -- Without DPI override, scaleBySize(20) = ceil(20 * 1.78667) = 36
-      -- Raw DPI formula (20 * 300 / 160) = 37.5
+      -- scaleByDPI(20) = ceil(20 * 300 / 160) = 38
       local orig_screen = Device.screen
       local fake_screen = {
         getWidth = function()
@@ -65,15 +63,11 @@ describe("creutil", function()
         getHeight = function()
           return 1448
         end,
-        dpi_override = false,
         getDPI = function()
           return 300
         end,
-        scaleBySize = function(self_s, px)
-          local size_scale = math.min(self_s:getWidth(), self_s:getHeight())
-            / 600
-          local dpi_scale = size_scale
-          return math.ceil(px * (size_scale + dpi_scale) / 2)
+        scaleByDPI = function(self_s, dp)
+          return math.ceil(dp * self_s:getDPI() / 160)
         end,
       }
       Device.screen = fake_screen
@@ -81,8 +75,8 @@ describe("creutil", function()
         Device.screen = orig_screen
       end)
 
-      assert.are.equal(36, CreUtil.font_size(20))
-      assert.are.equal(36, CreUtil.font_size())
+      assert.are.equal(38, CreUtil.font_size(20))
+      assert.are.equal(38, CreUtil.font_size())
     end)
   end)
 end)

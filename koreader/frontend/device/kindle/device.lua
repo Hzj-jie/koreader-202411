@@ -944,6 +944,7 @@ local KindleDXG = Kindle:extend({
   canModifyFBInfo = util.no,
   canUseWAL = util.no, -- Kernel too old to support mmap'ed I/O on /mnt/us
   supportsScreensaver = util.yes, -- The first ad-supported device was the K3
+  display_dpi = 150,
 })
 
 local Kindle3 = Kindle:extend({

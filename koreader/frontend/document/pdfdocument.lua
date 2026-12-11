@@ -61,7 +61,7 @@ function PdfDocument:layoutDocument(font_size)
   self._document:layoutDocument(
     CanvasContext:getWidth(),
     CanvasContext:getHeight(),
-    CanvasContext:scaleBySize(self.reflowable_font_size)
+    CanvasContext:scaleByDPI(self.reflowable_font_size)
   )
 end
 

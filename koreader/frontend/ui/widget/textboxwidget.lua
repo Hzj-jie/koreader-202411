@@ -46,7 +46,7 @@ local TextBoxWidget = InputContainer:extend({
   line_height = 0.3, -- in em
   fgcolor = Blitbuffer.COLOR_BLACK,
   bgcolor = Blitbuffer.COLOR_WHITE,
-  width = Screen:scaleBySize(400), -- in pixels
+  width = math.min(Screen:scaleByDPI(400), Screen:getWidth()), -- in pixels
   height = nil, -- nil value indicates unscrollable text widget
   height_adjust = false, -- if true, reduce height to a multiple of line_height (for nicer centering)
   height_overflow_show_ellipsis = false, -- if height overflow, append ellipsis to last shown line
@@ -90,8 +90,8 @@ local TextBoxWidget = InputContainer:extend({
   --          The page will refresh itself when load_bb_func returns.
   images = nil, -- list of such images
   line_num_to_image = nil, -- will be filled by self:_splitToLines()
-  image_padding_left = Screen:scaleBySize(10),
-  image_padding_bottom = Screen:scaleBySize(3),
+  image_padding_left = Screen:scaleByDPI(10),
+  image_padding_bottom = Screen:scaleByDPI(3),
   image_alt_face = Font:getFace("xx_smallinfofont"),
   image_alt_fgcolor = Blitbuffer.COLOR_BLACK,
   scroll_force_to_page = false, -- will be forced to true if images
@@ -1350,9 +1350,8 @@ function TextBoxWidget:getFontSizeToFitHeight(
   -- We do the revert of what's done in :init():
   --   self.line_height_px = Math.round( (1 + self.line_height) * self.face.size )
   local face_size = height_px / nb_lines / (1 + line_height_em)
-  local font_size =
-    math.floor(face_size * 1000000 / Screen:scaleBySize(1000000)) -- invert scaleBySize
-  if Screen:scaleBySize(font_size) > face_size then -- be really sure we won't get it larger
+  local font_size = math.floor(face_size * 160 / Screen:getDPI()) -- invert scaleByDPI
+  if Screen:scaleByDPI(font_size) > face_size then -- be really sure we won't get it larger
     font_size = font_size - 1
   end
   -- Because of self.line_glyph_extra_height added to the final bb, the font_size we got
@@ -1364,7 +1363,7 @@ function TextBoxWidget:getFontSizeToFitHeight(
     while true do
       -- As done in TextBoxWidget:init():
       local line_height_px =
-        Math.round((1 + line_height_em) * Screen:scaleBySize(font_size))
+        Math.round((1 + line_height_em) * Screen:scaleByDPI(font_size))
       local face = Font:getFace(font_face, font_size)
       face = Font:getAdjustedFace(face, font_bold)
       local face_height = face.ftsize:getHeightAndAscender()

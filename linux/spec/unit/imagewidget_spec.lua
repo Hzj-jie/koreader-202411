@@ -59,14 +59,6 @@ describe("ImageWidget module", function()
     })
     img_stretch:_render()
     assert.is_not_nil(img_stretch._bb)
-
-    -- Scale for DPI
-    local img_dpi = ImageWidget:new({
-      file = "resources/koreader.png",
-      scale_for_dpi = true,
-    })
-    img_dpi:_render()
-    assert.is_not_nil(img_dpi._bb)
   end)
 
   it("handles memory Blitbuffer input and property configuration", function()
