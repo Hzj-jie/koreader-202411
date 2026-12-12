@@ -26,6 +26,8 @@ local MathPuzzleScreen = InputContainer:extend({
   plugin = nil,
   mode = nil,
   focused_idx = 1,
+  round_correct = 0,
+  round_wrong = 0,
 })
 
 function MathPuzzleScreen:init()
@@ -860,17 +862,31 @@ function MathPuzzleScreen:checkAnswers()
     self.columns_container:scheduleRepaint()
   end
 
-  self.plugin.session_correct = self.plugin.session_correct
-    + result.correct_count
-  self.plugin.session_wrong = self.plugin.session_wrong
-    + (result.total - result.correct_count)
+  local wrong_count = result.total - result.correct_count
+  if
+    result.correct_count ~= self.round_correct
+    or wrong_count ~= self.round_wrong
+  then
+    assert(self.plugin.session_correct >= self.round_correct)
+    assert(self.plugin.session_wrong >= self.round_wrong)
+    self.plugin.session_correct = self.plugin.session_correct
+      + result.correct_count
+      - self.round_correct
+    self.plugin.session_wrong = self.plugin.session_wrong
+      + wrong_count
+      - self.round_wrong
+    self.round_correct = result.correct_count
+    self.round_wrong = wrong_count
 
-  self.title_bar:setSubTitle(self:getHeaderStatsText(), true)
-  self.title_bar_container:scheduleRepaint()
+    self.title_bar:setSubTitle(self:getHeaderStatsText(), true)
+    self.title_bar_container:scheduleRepaint()
+  end
 end
 
 function MathPuzzleScreen:generateNewProblems()
   self.problems = Generator.generateProblems(self.mode)
+  self.round_correct = 0
+  self.round_wrong = 0
   self.focused_idx = 1
   self:_buildUI()
   self:scheduleRepaint()

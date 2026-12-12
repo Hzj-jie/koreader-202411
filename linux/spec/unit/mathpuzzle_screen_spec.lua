@@ -4,6 +4,7 @@ describe("MathPuzzle Screen and Plugin", function()
   local MathPuzzleScreen
   local Generator
   local UIManager
+  local gettext
 
   setup(function()
     require("commonrequire")
@@ -12,6 +13,7 @@ describe("MathPuzzle Screen and Plugin", function()
     Generator = require("plugins/mathpuzzle.koplugin/mathpuzzle_generator")
     MathPuzzleScreen = require("plugins/mathpuzzle.koplugin/mathpuzzle_screen")
     MathPuzzle = require("plugins/mathpuzzle.koplugin/main")
+    gettext = require("gettext")
   end)
 
   after_each(function()
@@ -826,37 +828,123 @@ describe("MathPuzzle Screen and Plugin", function()
   )
 
   it(
-    "should accumulate session correct and wrong counts on each check button click",
+    "should update session counts only for state transitions across re-checks and new rounds",
     function()
       local plugin = createMockPlugin()
       plugin:showPuzzle(Generator.getModeById("add_sub_100"))
+      local screen = plugin.screen
+      local stats_fmt = gettext("Correct: %d  ·  Wrong: %d  ·  Score: %s")
 
       for i = 1, 8 do
-        plugin.screen.input_buttons[i]:setText(
-          tostring(plugin.screen.problems[i].answer)
-        )
+        screen.input_buttons[i]:setText(tostring(screen.problems[i].answer))
       end
       for i = 9, 10 do
-        plugin.screen.input_buttons[i]:setText(
-          tostring(plugin.screen.problems[i].answer + 1)
-        )
+        screen.input_buttons[i]:setText(tostring(screen.problems[i].answer + 1))
       end
-      plugin.screen:checkAnswers()
 
+      -- First check on round (8 right, 2 wrong) -> (8, 2).
+      UIManager._dirty = {}
+      screen:checkAnswers()
       assert.are.equal(8, plugin.session_correct)
       assert.are.equal(2, plugin.session_wrong)
-
-      -- Change one wrong answer to correct and check again: results should accumulate
-      plugin.screen.input_buttons[9]:setText(
-        tostring(plugin.screen.problems[9].answer)
+      assert.are.equal(
+        string.format(stats_fmt, 8, 2, "80%"),
+        screen.title_bar.subtitle_widget.text
       )
-      plugin.screen:checkAnswers()
+      assert.is_true(UIManager._dirty[screen.title_bar_container])
 
-      -- Previous (8, 2) + new check (9, 1) = (17, 3)
-      assert.are.equal(17, plugin.session_correct)
-      assert.are.equal(3, plugin.session_wrong)
+      -- Re-check without edits -> unchanged (8, 2), no container repaints.
+      UIManager._dirty = {}
+      screen:checkAnswers()
+      assert.are.equal(8, plugin.session_correct)
+      assert.are.equal(2, plugin.session_wrong)
+      assert.is_nil(UIManager._dirty[screen.title_bar_container])
+      assert.is_nil(UIManager._dirty[screen.columns_container])
 
-      UIManager:close(plugin.screen)
+      -- Flip wrong -> right -> (9, 1), subtitle updated and dirty.
+      screen.input_buttons[9]:setText(tostring(screen.problems[9].answer))
+      UIManager._dirty = {}
+      screen:checkAnswers()
+      assert.are.equal(9, plugin.session_correct)
+      assert.are.equal(1, plugin.session_wrong)
+      assert.are.equal(
+        string.format(stats_fmt, 9, 1, "90%"),
+        screen.title_bar.subtitle_widget.text
+      )
+      assert.is_true(UIManager._dirty[screen.title_bar_container])
+
+      -- Flip right -> wrong -> (8, 2), subtitle updated and dirty.
+      screen.input_buttons[9]:setText(tostring(screen.problems[9].answer + 1))
+      UIManager._dirty = {}
+      screen:checkAnswers()
+      assert.are.equal(8, plugin.session_correct)
+      assert.are.equal(2, plugin.session_wrong)
+      assert.are.equal(
+        string.format(stats_fmt, 8, 2, "80%"),
+        screen.title_bar.subtitle_widget.text
+      )
+      assert.is_true(UIManager._dirty[screen.title_bar_container])
+
+      -- Edit wrong answer to a different wrong answer -> clears/restores mark,
+      -- keeps (8, 2) unchanged, and skips title bar repaint.
+      screen.input_buttons[9]:setText(tostring(screen.problems[9].answer + 2))
+      assert.are.equal("", screen.mark_widgets[9].text)
+      UIManager._dirty = {}
+      screen:checkAnswers()
+      assert.are.equal(8, plugin.session_correct)
+      assert.are.equal(2, plugin.session_wrong)
+      assert.are.equal(" ✗", screen.mark_widgets[9].text)
+      assert.is_true(UIManager._dirty[screen.columns_container])
+      assert.is_nil(UIManager._dirty[screen.title_bar_container])
+
+      -- Simultaneous swap (1 right -> wrong and 9 wrong -> right) -> stays (8, 2).
+      screen.input_buttons[1]:setText(tostring(screen.problems[1].answer + 1))
+      screen.input_buttons[9]:setText(tostring(screen.problems[9].answer))
+      UIManager._dirty = {}
+      screen:checkAnswers()
+      assert.are.equal(8, plugin.session_correct)
+      assert.are.equal(2, plugin.session_wrong)
+      assert.are.equal(" ✗", screen.mark_widgets[1].text)
+      assert.are.equal(" ✓", screen.mark_widgets[9].text)
+      assert.is_true(UIManager._dirty[screen.columns_container])
+      assert.is_nil(UIManager._dirty[screen.title_bar_container])
+
+      -- Next round via generateNewProblems resets round tracking cleanly.
+      screen:generateNewProblems()
+      for i = 1, 10 do
+        screen.input_buttons[i]:setText(tostring(screen.problems[i].answer))
+      end
+      screen:checkAnswers()
+      assert.are.equal(18, plugin.session_correct)
+      assert.are.equal(2, plugin.session_wrong)
+      assert.are.equal(
+        string.format(stats_fmt, 18, 2, "90%"),
+        screen.title_bar.subtitle_widget.text
+      )
+      screen:checkAnswers()
+      assert.are.equal(18, plugin.session_correct)
+      assert.are.equal(2, plugin.session_wrong)
+
+      -- Switching mode resets round tracking cleanly while keeping session stats.
+      screen:setMode(Generator.getModeById("add_sub_10"))
+      for i = 1, 5 do
+        screen.input_buttons[i]:setText(tostring(screen.problems[i].answer))
+      end
+      for i = 6, 10 do
+        screen.input_buttons[i]:setText(tostring(screen.problems[i].answer + 1))
+      end
+      screen:checkAnswers()
+      assert.are.equal(23, plugin.session_correct)
+      assert.are.equal(7, plugin.session_wrong)
+      assert.are.equal(
+        string.format(stats_fmt, 23, 7, "76%"),
+        screen.title_bar.subtitle_widget.text
+      )
+      screen:checkAnswers()
+      assert.are.equal(23, plugin.session_correct)
+      assert.are.equal(7, plugin.session_wrong)
+
+      UIManager:close(screen)
     end
   )
 
@@ -2028,16 +2116,18 @@ describe("MathPuzzle Screen and Plugin", function()
 
           screen:checkAnswers()
           assert.is_true(UIManager._dirty[screen.columns_container])
+          assert.is_true(UIManager._dirty[screen.title_bar_container])
           for _, mc in ipairs(screen.mark_containers) do
             assert.is_nil(UIManager._dirty[mc])
           end
           local sz = screen.columns_container:getSize()
           assert.is_true(sz.w * sz.h < Screen:getArea() * 0.5)
 
-          -- Re-checking without edits must not mark columns_container dirty again.
+          -- Re-checking without edits must not mark containers dirty again.
           UIManager._dirty = {}
           screen:checkAnswers()
           assert.is_nil(UIManager._dirty[screen.columns_container])
+          assert.is_nil(UIManager._dirty[screen.title_bar_container])
 
           UIManager:close(screen)
         end
