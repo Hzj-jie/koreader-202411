@@ -1,13 +1,17 @@
 describe("CalculatorConvertDialog widget", function()
-  local CalculatorConvertDialog, CalculatorUnitsDialog, Geom, UIManager
+  local ButtonDialog, CalculatorConvertDialog, Device, Event, Geom, Key, UIManager, gettext, logger
 
   setup(function()
     require("commonrequire")
     require("document/canvascontext"):init(require("device"))
+    ButtonDialog = require("ui/widget/buttondialog")
+    Device = require("device")
+    Event = require("ui/event")
     Geom = require("ui/geometry")
+    Key = require("device/key")
     UIManager = require("ui/uimanager")
-    CalculatorUnitsDialog =
-      require("plugins/calculator.koplugin/calculatorunitsdialog")
+    gettext = require("gettext")
+    logger = require("logger")
     CalculatorConvertDialog =
       require("plugins/calculator.koplugin/calculatorconvertdialog")
   end)
@@ -42,25 +46,23 @@ describe("CalculatorConvertDialog widget", function()
   end)
 
   it(
-    "should build 2-column ButtonDialog in self[1] with 10 unit categories and close button",
+    "should build 2-column ButtonDialog with 10 unit categories and close button",
     function()
-      local inserted
       local dialog = CalculatorConvertDialog:new({
-        insert_callback = function(val)
-          inserted = val
-        end,
+        insert_callback = function() end,
       })
 
       assert.is_table(dialog)
-      assert.is_table(dialog[1])
-      local button_dialog = dialog[1]
-      assert.is_table(button_dialog.buttons)
+      assert.are.equal(gettext("Convert"), dialog.title)
+      assert.are.equal("center", dialog.title_align)
+      assert.is_true(dialog.modal)
+      assert.is_table(dialog.buttons)
 
       -- 11 buttons arranged in 2-column rows -> 6 rows
-      assert.are.equal(6, #button_dialog.buttons)
+      assert.are.equal(6, #dialog.buttons)
 
       local button_texts = {}
-      for _, row in ipairs(button_dialog.buttons) do
+      for _, row in ipairs(dialog.buttons) do
         for _, btn in ipairs(row) do
           table.insert(button_texts, btn.text)
         end
@@ -89,7 +91,7 @@ describe("CalculatorConvertDialog widget", function()
       })
 
       -- Find Length button (Row 1, Column 1)
-      local length_btn = dialog[1].buttons[1][1]
+      local length_btn = dialog.buttons[1][1]
       assert.are.equal("Length", length_btn.text)
       length_btn.callback()
 
@@ -112,7 +114,7 @@ describe("CalculatorConvertDialog widget", function()
     })
 
     -- Close button is in Row 6, Column 1
-    local close_btn = dialog[1].buttons[6][1]
+    local close_btn = dialog.buttons[6][1]
     assert.are.equal("✕", close_btn.text)
     close_btn.callback()
 
@@ -153,10 +155,10 @@ describe("CalculatorConvertDialog widget", function()
 
       assert.is_nil(CalculatorConvertDialog.onShow)
       assert.is_nil(CalculatorConvertDialog.onClose)
-      assert.is_nil(CalculatorConvertDialog.onExit)
+      assert.are.equal(ButtonDialog.onExit, CalculatorConvertDialog.onExit)
 
       UIManager:clearRenderStack()
-      dialog[1].movable:setMovedOffset(Geom:new({ x = 0, y = -60 }))
+      dialog.movable:setMovedOffset(Geom:new({ x = 0, y = -60 }))
       UIManager:show(dialog)
       UIManager:forceRepaint()
       assert.are.equal(0, set_dirty_calls)
@@ -171,4 +173,93 @@ describe("CalculatorConvertDialog widget", function()
       assert.are.same(dialog:dirtyRegion(), scheduled[#scheduled].region)
     end
   )
+
+  describe("with real UIManager", function()
+    local warn_spy, open_widgets
+
+    local function show_convert_dialog()
+      local dialog = CalculatorConvertDialog:new({
+        insert_callback = function() end,
+      })
+      table.insert(open_widgets, dialog)
+      UIManager:show(dialog)
+      assert.is_true(UIManager:isWindowWidget(dialog))
+      return dialog
+    end
+
+    before_each(function()
+      UIManager.show = orig_show
+      UIManager.close = orig_close
+      UIManager.setDirty = orig_setDirty
+      UIManager:clearRenderStack()
+      open_widgets = {}
+      warn_spy = spy.on(logger, "warn")
+    end)
+
+    after_each(function()
+      warn_spy:revert()
+      for i = #open_widgets, 1, -1 do
+        if UIManager:isWindowWidget(open_widgets[i]) then
+          UIManager:close(open_widgets[i])
+        end
+      end
+      UIManager:clearRenderStack()
+    end)
+
+    it("closes cleanly on Dismiss key without FixMe warnings", function()
+      assert.is_true(#Device.input.group.Dismiss > 0)
+      local dialog = show_convert_dialog()
+
+      UIManager:userInput(
+        Event:new("KeyPress", Key:new(Device.input.group.Dismiss[1], {}))
+      )
+
+      assert.is_false(UIManager:isWindowWidget(dialog))
+      assert.spy(warn_spy).was_not_called()
+    end)
+
+    it("stays open on tap inside and closes on tap outside", function()
+      local dialog = show_convert_dialog()
+      UIManager:forceRepaint()
+
+      local moved = dialog.movable:getMovedDimen()
+      assert.is_table(moved)
+
+      local inside_pos = Geom:new({
+        x = moved.x + math.floor(moved.w / 2),
+        y = moved.y + 5,
+        w = 1,
+        h = 1,
+      })
+      assert.is_false(inside_pos:notIntersectWith(moved))
+      UIManager:userInput(
+        Event:new("Gesture", { ges = "tap", pos = inside_pos })
+      )
+      assert.is_true(UIManager:isWindowWidget(dialog))
+      assert.spy(warn_spy).was_not_called()
+
+      local outside_pos = Geom:new({ x = 0, y = 0, w = 1, h = 1 })
+      assert.is_true(outside_pos:notIntersectWith(moved))
+      UIManager:userInput(
+        Event:new("Gesture", { ges = "tap", pos = outside_pos })
+      )
+      assert.is_false(UIManager:isWindowWidget(dialog))
+      assert.spy(warn_spy).was_not_called()
+    end)
+
+    it("closes cleanly via X button and switches to units dialog", function()
+      local dialog = show_convert_dialog()
+      dialog.buttons[6][1].callback()
+      assert.is_false(UIManager:isWindowWidget(dialog))
+      assert.spy(warn_spy).was_not_called()
+
+      local next_dialog = show_convert_dialog()
+      next_dialog.buttons[1][1].callback()
+      table.insert(open_widgets, next_dialog.units_dialog)
+      assert.is_false(UIManager:isWindowWidget(next_dialog))
+      assert.is_true(UIManager:isWindowWidget(next_dialog.units_dialog))
+      assert.are.equal(next_dialog, next_dialog.units_dialog.parent)
+      assert.spy(warn_spy).was_not_called()
+    end)
+  end)
 end)

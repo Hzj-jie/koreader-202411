@@ -127,6 +127,46 @@ describe("Statistics plugin", function()
       assert.is_false(stats.is_doc_not_frozen)
     end)
 
+    it(
+      "toggles freeze_finished_books in FileManager mode without doc_settings",
+      function()
+        local gettext = require("gettext")
+        local stats = ReaderStatistics:new({
+          ui = {
+            menu = {
+              registerToMainMenu = function() end,
+            },
+          },
+        })
+        local orig_frozen = stats.settings.freeze_finished_books
+        finally(function()
+          stats.settings.freeze_finished_books = orig_frozen
+        end)
+
+        local menu_items = {}
+        stats:addToMainMenu(menu_items)
+        local settings_item, freeze_item
+        for _, item in ipairs(menu_items.statistics.sub_item_table) do
+          if item.text == gettext("Settings") then
+            settings_item = item
+            break
+          end
+        end
+        assert.is_table(settings_item)
+        for _, item in ipairs(settings_item.sub_item_table) do
+          if item.text == gettext("Freeze statistics of finished books") then
+            freeze_item = item
+            break
+          end
+        end
+        assert.is_table(freeze_item)
+
+        freeze_item.callback()
+        assert.are.equal(not orig_frozen, stats.settings.freeze_finished_books)
+        assert.is_falsy(stats:isEnabledAndNotFrozen())
+      end
+    )
+
     it("should toggle statistics state", function()
       local stats = ReaderStatistics:new(helper_create_stats_opts())
       stats.settings.is_enabled = true
