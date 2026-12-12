@@ -10,8 +10,6 @@ describe("Unsynced / Pending Documents Feature", function()
     require("commonrequire")
     test_utils = require("plugins/AnnotationSync.koplugin/test_utils")
     disable_plugins()
-    local plugin_path = "plugins/AnnotationSync.koplugin/?.lua"
-    package.path = plugin_path .. ";" .. package.path
 
     UIManager = require("ui/uimanager")
     SyncService = require("apps/cloudstorage/syncservice")

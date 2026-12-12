@@ -18,7 +18,7 @@ local ReaderFooter = require("apps/reader/modules/readerfooter")
 local ReaderProgress = require("plugins/statistics.koplugin/readerprogress")
 local SQ3 = require("lua-ljsqlite3/init")
 local Screensaver = require("ui/screensaver")
-local SyncService = require("frontend/apps/cloudstorage/syncservice")
+local SyncService = require("apps/cloudstorage/syncservice")
 local UIManager = require("ui/uimanager")
 local Widget = require("ui/widget/widget")
 local datetime = require("datetime")
@@ -1368,7 +1368,7 @@ function ReaderStatistics:addToMainMenu(menu_items)
               )
             end,
             callback = function(menu)
-              local DoubleSpinWidget = require("/ui/widget/doublespinwidget")
+              local DoubleSpinWidget = require("ui/widget/doublespinwidget")
               local durations_widget
               durations_widget = DoubleSpinWidget:new({
                 left_text = C_("Extrema", "Min"),
