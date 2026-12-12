@@ -28,6 +28,7 @@
 *   **Tracking Removed Files**: When deleting files from the repository that were previously present under `koreader/`, add their paths to [removed-files.txt](../koreader/data/removed-files.txt) (used by both `ko_update.sh` during in-app updates and [remove-removed-files.sh](../remove-removed-files.sh)) so they are cleaned up on target devices.
 *   **Related Documentation**:
     *   [testing.md](testing.md): Unit testing conventions, sandbox execution, mocking rules, and test isolation.
+    *   [ui-menu-walk.md](ui-menu-walk.md): Safe automated SDL UI menu-walk methodology via `HttpInspector`.
     *   [translations.md](translations.md): Internationalization (i18n), GNU gettext extraction, catalog merging, and parser invariants.
     *   [ui.md](ui.md): UI widget hierarchy, geometry, modality, and event loop lifecycles.
     *   [cache.md](cache.md): Persistent auxiliary cache storage architecture and bloat prevention.
