@@ -174,5 +174,34 @@ describe("Exporter Joplin target module", function()
       -- Valid port (<= 65535) is accepted
       assert.are.equal(65500, exp.settings.port)
     end)
+
+    it("closes IP/port and token dialogs on onCloseDialog", function()
+      local menu = create_mock_exporter():getMenuTable()
+      local orig_show = UIManager.show
+      local shown
+      UIManager.show = function(self_u, w)
+        if not shown then
+          shown = w
+        end
+        return orig_show(self_u, w)
+      end
+      finally(function()
+        UIManager.show = orig_show
+        if shown and UIManager:isWindowWidget(shown) then
+          UIManager:close(shown)
+        end
+        UIManager:clearRenderStack()
+      end)
+
+      for _, idx in ipairs({ 1, 2 }) do
+        shown = nil
+        menu.sub_item_table[idx].callback()
+        assert.is_table(shown)
+        assert.is_true(UIManager:isWindowWidget(shown))
+        assert.is_table(shown:button("close"))
+        assert.is_true(shown:onCloseDialog())
+        assert.is_false(UIManager:isWindowWidget(shown))
+      end
+    end)
   end)
 end)
