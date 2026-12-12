@@ -29,9 +29,9 @@ Query active widgets through `HttpInspector` JSON/HTML endpoints and tap live `d
 * Inspect visible menu slots under `/item_group/` (`TouchMenuItem`): read `item_frame/1/2/text`, `dimen`, `isEnabled/`, `page`, `page_num`, chevrons `page_info_left_chev/dimen` & `page_info_right_chev/dimen`, and footer Back `footer/1/1/dimen`.
 * Tap items at `x_ratio = 0.55` inside `dimen` so taps stay clear of `checkmark_tap_width` in both LTR and RTL layouts.
 
-### `FileManager:reinit()` Fallback & `Menu` Disambiguation
-* Probe `/koreader/ui/menu/menu_container/1/page_num` first.
-* After a `FileManager` rotation (`FileManager:reinit()` calls `setupLayout()`, replacing `self.menu` while `self[2]` keeps the initial `FileManagerMenu`), fall back down `/koreader/UIManager/_window_stack/{idx}/widget/1/bar/icon_widgets/1/dimen`.
+### `Menu` Discovery & Disambiguation
+* Probe `/koreader/ui/menu/menu_container/1/page_num` first (remains valid across `FileManager:reinit()` now that `FileManagerMenu` is instantiated only in `init()`).
+* If `menu_container` is unavailable (for example, on older unpatched baselines where `reinit()` replaced `self.menu`), fall back down `/koreader/UIManager/_window_stack/{idx}/widget/1/bar/icon_widgets/1/dimen`.
 * Match `bar/icon_widgets/...` rather than `page_num` or `item_table_stack` so paginated `Menu` dialogs (`Table of contents`, `History`, `Bookmarks`) are never misidentified as `TouchMenu`.
 
 ### Bottom `ConfigDialog`
@@ -71,14 +71,9 @@ Exclude items that terminate the emulator/server, block without an active PTY/UI
 
 ---
 
-## 5. Known Walk Quirks & Baseline Issues (On `dev` `a4fbeba59`)
+## 5. Known Walk Quirks & Baseline Issues
 
-These behaviors were observed during an automated regular SDL UI walk on `dev` (`a4fbeba59`) and may affect overlay dismissal, stack inspection, or log scanning until resolved:
+These remaining behaviors were observed during an automated regular SDL UI walk (originally on `dev` `a4fbeba59`) and may still affect log scanning until resolved:
 
-* **`statistics.koplugin`**: `FileManager > Tools > Reading statistics > Settings > Freeze statistics of finished books` indexes `self.ui.doc_settings` (`nil` in `FileManager` mode) and crashes.
-* **`FileManager:reinit()` (`Screen > Rotation`)**: `reinit()` calls `setupLayout()`, replacing `self.menu` while `self[2]` retains the original `FileManagerMenu` reference (`reinit` workaround in Section 2).
 * **`coverbrowser.koplugin`**: `Book info cache management` menu callbacks call `UIManager:close(self.file_dialog)` when `self.file_dialog` is `nil`, logging `WARN FixMe`.
-* **`calculator.koplugin` (`CalculatorConvertDialog`)**: stores a `ButtonDialog` in `self[1]`, so `Esc`/tap-outside runs `ButtonDialog:onExit()` (`UIManager:close(self[1])`) instead of closing `CalculatorConvertDialog` (`WARN FixMe: widget ... has been closed already` and a stuck dialog).
 * **`ConfirmBox` (`Trapper:confirm()`)**: pressing `Esc` (e.g. `News downloader > Delete all downloaded items`) invokes `cancel_callback()`, which closes the box before `ConfirmBox` also calls `UIManager:close(self)`, logging `WARN FixMe`.
-* **`exporter.koplugin` (`joplin.lua`)**: Joplin IP/Port `MultiInputDialog` Cancel buttons omit `id = "close"`, requiring button-text fallback matching when dismissing modals.
-* **`japanese.koplugin` (`deinflector.lua`)**: mutating `language_japanese_text_conversions` via `G_reader_settings:save(...)` logged `INFO FixMe` during the walk.

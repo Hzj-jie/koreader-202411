@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 12:39-0800\n"
+"POT-Creation-Date: 2026-12-12 08:14-0800\n"
 "PO-Revision-Date: 2024-11-13 05:20+0000\n"
 "Last-Translator: Chris Heywood <cheywood@users.noreply.hosted.weblate.org>\n"
 "Language-Team: English (United Kingdom) <https://hosted.weblate.org/projects/"
@@ -13093,9 +13093,6 @@ msgstr "Convert"
 msgid "Power"
 msgstr "Power"
 
-msgid "♺ Convert"
-msgstr "♺ Convert"
-
 msgid "Calculator settings"
 msgstr "Calculator settings"
 
@@ -17747,6 +17744,9 @@ msgstr "wallabag"
 
 msgid "annotations"
 msgstr "annotations"
+
+#~ msgid "♺ Convert"
+#~ msgstr "♺ Convert"
 
 #~ msgid "Convert %1 to:"
 #~ msgstr "Convert %1 to:"
