@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 12:39-0800\n"
+"POT-Creation-Date: 2026-12-12 08:14-0800\n"
 "PO-Revision-Date: 2024-01-13 01:11+0000\n"
 "Last-Translator: Arnab Wahid <arnabwahid@gmail.com>\n"
 "Language-Team: Bengali <https://hosted.weblate.org/projects/koreader/"
@@ -12011,9 +12011,6 @@ msgid "Convert"
 msgstr "রূপান্তর"
 
 msgid "Power"
-msgstr ""
-
-msgid "♺ Convert"
 msgstr ""
 
 msgid "Calculator settings"

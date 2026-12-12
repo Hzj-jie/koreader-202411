@@ -119,6 +119,60 @@ describe("Japanese plugin & Deinflector", function()
     end)
 
     it(
+      "persists toggles via real LuaSettings, prunes defaults, and avoids mutating defaults or logging FixMe",
+      function()
+        local logger = require("logger")
+        local info_spy = spy.on(logger, "info")
+        local key = "language_japanese_text_conversions"
+        local expected_defaults = {
+          halfwidth_to_fullwidth = true,
+          hiragana_to_katakana = false,
+          katakana_to_hiragana = true,
+          collapse_emphatic = false,
+        }
+        G_reader_settings:delete(key)
+        finally(function()
+          info_spy:revert()
+          G_reader_settings:delete(key)
+          _G.G_reader_settings = G_reader_settings_orig
+        end)
+
+        local d1 = Deinflector:new()
+        assert.are.same(expected_defaults, d1.enabled_text_conversions)
+
+        d1:genMenuItems()[1].sub_item_table[1].callback(nil)
+        assert.is_true(G_reader_settings:has(key))
+
+        local d2 = Deinflector:new()
+        assert.are.same(
+          d1.enabled_text_conversions,
+          d2.enabled_text_conversions
+        )
+        local items2 = d2:genMenuItems()[1].sub_item_table
+        items2[2].callback(nil)
+        assert.is_true(G_reader_settings:has(key))
+
+        -- Toggling back to defaults must prune the setting cleanly without FixMe
+        items2[2].callback(nil)
+        items2[1].callback(nil)
+        assert.is_false(G_reader_settings:has(key))
+
+        -- Mutating a defaults-initialized instance must never mutate shared defaults
+        d1 = Deinflector:new()
+        d1:genMenuItems()[1].sub_item_table[1].callback(nil)
+        G_reader_settings:delete(key)
+        assert.are.same(
+          expected_defaults,
+          Deinflector:new().enabled_text_conversions
+        )
+
+        for _, call in ipairs(info_spy.calls) do
+          assert.is_nil(tostring(call.vals[1]):find("FixMe", 1, true))
+        end
+      end
+    )
+
+    it(
       "should not drop unmapped dakuten/handakuten and produce plain kana in deinflect",
       function()
         local deinflector = Deinflector:new()
