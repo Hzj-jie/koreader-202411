@@ -16,7 +16,7 @@ local FeedView = require("plugins/newsdownloader.koplugin/feed_view")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
 local KeyValuePage = require("ui/widget/keyvaluepage")
-local LuaSettings = require("frontend/luasettings")
+local LuaSettings = require("luasettings")
 local MultiConfirmBox = require("ui/widget/multiconfirmbox")
 local NetworkMgr = require("ui/network/manager")
 local Notification = require("ui/widget/notification")
@@ -78,8 +78,7 @@ end
 
 local function getFeedConfigLocation()
   local settings = NewsDownloader.getSettings()
-  local download_dir =
-    settings:readStr(NewsDownloader.config_key_custom_dl_dir)
+  local download_dir = settings:readStr(NewsDownloader.config_key_custom_dl_dir)
   if not download_dir then
     download_dir = ("%s/%s/"):format(
       DataStorage:getFullDataDir(),
@@ -1054,10 +1053,7 @@ function NewsDownloader:updateFeedConfig(id, key, value)
   local feed_config, err = loadFeedConfig(self.feed_config_path)
   if not feed_config then
     UI:info(
-      T(
-        gettext("Invalid configuration file. Detailed error message:\n%1"),
-        err
-      )
+      T(gettext("Invalid configuration file. Detailed error message:\n%1"), err)
     )
     return
   end
@@ -1119,10 +1115,7 @@ function NewsDownloader:deleteFeed(id)
   local feed_config, err = loadFeedConfig(self.feed_config_path)
   if not feed_config then
     UI:info(
-      T(
-        gettext("Invalid configuration file. Detailed error message:\n%1"),
-        err
-      )
+      T(gettext("Invalid configuration file. Detailed error message:\n%1"), err)
     )
     return
   end
