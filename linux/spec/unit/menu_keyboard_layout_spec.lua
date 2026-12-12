@@ -168,6 +168,44 @@ describe("Menu Keyboard Layout element", function()
     VirtualKeyboard.lang_has_submenu = old_lang_has_submenu
   end)
 
+  it(
+    "should resolve full plugin module paths in layout-specific settings submenu",
+    function()
+      local gettext = require("gettext")
+      local specific_item = menu_keyboard_layout[2]
+      local plugin_layout =
+        "plugins/calculator.koplugin/ui/data/keyboardlayouts/calc_keyboard"
+      local old_lang_has_submenu = VirtualKeyboard.lang_has_submenu
+      local old_layout = VirtualKeyboard.lang_to_keyboard_layout["Calculator"]
+      local old_loaded = package.loaded[plugin_layout]
+      finally(function()
+        if package.loaded[plugin_layout] then
+          package.loaded[plugin_layout].genMenuItems = nil
+        end
+        VirtualKeyboard.lang_has_submenu = old_lang_has_submenu
+        VirtualKeyboard.lang_to_keyboard_layout["Calculator"] = old_layout
+        package.loaded[plugin_layout] = old_loaded
+      end)
+
+      package.loaded[plugin_layout] = nil
+      VirtualKeyboard.lang_has_submenu = { Calculator = true }
+      VirtualKeyboard.lang_to_keyboard_layout["Calculator"] = plugin_layout
+      G_reader_settings:save("keyboard_layouts", { "Calculator" })
+
+      local submenu = specific_item.sub_item_table_func()
+      assert.are.equal(1, #submenu)
+      local items = submenu[1].sub_item_table_func()
+      assert.are.equal(gettext("Not implemented"), items.text)
+
+      package.loaded[plugin_layout].genMenuItems = function()
+        return { { text = "Calculator Custom Setting" } }
+      end
+      items = submenu[1].sub_item_table_func()
+      assert.are.equal(1, #items)
+      assert.are.equal("Calculator Custom Setting", items[1].text)
+    end
+  )
+
   it("should handle 'Remember last layout' setting", function()
     local remember_item
     for _, item in ipairs(menu_keyboard_layout) do
