@@ -216,7 +216,7 @@ function ReaderDeviceStatus:addToMainMenu(menu_items)
       end,
       keep_menu_open = true,
       callback = function(menu)
-        local DoubleSpinWidget = require("/ui/widget/doublespinwidget")
+        local DoubleSpinWidget = require("ui/widget/doublespinwidget")
         local thresholds_widget
         thresholds_widget = DoubleSpinWidget:new({
           title_text = gettext("Battery level alert thresholds"),

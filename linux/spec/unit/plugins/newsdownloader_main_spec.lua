@@ -247,7 +247,7 @@ describe("NewsDownloader main plugin module", function()
       download_dir = tmp_dir .. "/",
       feed_config_path = tmp_dir .. "/feed_config.lua",
     })
-    inst.settings = require("frontend/luasettings"):open(tmp_dir .. "/settings.lua")
+    inst.settings = require("luasettings"):open(tmp_dir .. "/settings.lua")
 
     -- Save initial config
     local initial_config = {
@@ -318,7 +318,7 @@ describe("NewsDownloader main plugin module", function()
       download_dir = tmp_dir .. "/",
       feed_config_path = tmp_dir .. "/feed_config.lua",
     })
-    inst.settings = require("frontend/luasettings"):open(tmp_dir .. "/settings.lua")
+    inst.settings = require("luasettings"):open(tmp_dir .. "/settings.lua")
 
     -- 1. Non-existent / invalid feed config file
     local ok, err = xpcall(function()

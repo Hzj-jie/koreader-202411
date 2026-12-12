@@ -350,3 +350,110 @@ describe("PluginLoader module", function()
     )
   end)
 end)
+
+describe("ffi/loadlib integration", function()
+  local lfs, util
+  local cleanup_paths
+
+  local function write_file(path, content)
+    local f = assert(io.open(path, "w"))
+    f:write(content)
+    f:close()
+  end
+
+  local function rm_rf(dir)
+    if lfs.attributes(dir, "mode") ~= "directory" then
+      os.remove(dir)
+      return
+    end
+    for entry in lfs.dir(dir) do
+      if entry ~= "." and entry ~= ".." then
+        local child = dir .. "/" .. entry
+        if lfs.attributes(child, "mode") == "directory" then
+          rm_rf(child)
+        else
+          os.remove(child)
+        end
+      end
+    end
+    lfs.rmdir(dir)
+  end
+
+  setup(function()
+    require("commonrequire")
+    lfs = require("libs/libkoreader-lfs")
+    util = require("util")
+    cleanup_paths = {}
+  end)
+
+  after_each(function()
+    for i = #cleanup_paths, 1, -1 do
+      rm_rf(cleanup_paths[i])
+      cleanup_paths[i] = nil
+    end
+  end)
+
+  it(
+    "handles package.preload, nil module returns, syntax errors, and missing dotted/plain modules in require()",
+    function()
+      local cwd = lfs.currentdir()
+      assert.are.equal("/", cwd:sub(1, 1))
+      local tmp_dir = cwd .. "/test_loadlib_dir"
+      table.insert(cleanup_paths, tmp_dir)
+      local plug_dir = tmp_dir .. "/edge.koplugin"
+      util.makePath(plug_dir)
+
+      local nil_mod = "edge.koplugin/nil_ret"
+      local preload_mod = "edge.koplugin/from_preload"
+      local preload_nil_mod = "edge.koplugin/from_preload_nil"
+
+      write_file(
+        plug_dir .. "/nil_ret.lua",
+        "_G.__edge_nil_loads = (_G.__edge_nil_loads or 0) + 1\n"
+      )
+      write_file(plug_dir .. "/bad_syntax.lua", "return function(\n")
+
+      local orig_package_path = package.path
+      finally(function()
+        package.path = orig_package_path
+        package.preload[preload_mod] = nil
+        package.preload[preload_nil_mod] = nil
+        package.loaded[preload_mod] = nil
+        package.loaded[preload_nil_mod] = nil
+        package.loaded[nil_mod] = nil
+        _G.__edge_nil_loads = nil
+      end)
+
+      package.path = "common/?.lua;frontend/?.lua;" .. tmp_dir .. "/?.lua"
+      package.preload[preload_mod] = function()
+        return { preloaded = true }
+      end
+      package.preload[preload_nil_mod] = function() end
+      assert.are.same({ preloaded = true }, require(preload_mod))
+      assert.is_true(require(preload_nil_mod))
+
+      assert.is_true(require(nil_mod))
+      assert.is_true(require(nil_mod))
+      assert.are.equal(1, _G.__edge_nil_loads)
+
+      local ok_syntax, err_syntax = pcall(require, "edge.koplugin/bad_syntax")
+      assert.is_false(ok_syntax)
+      assert.is_nil(tostring(err_syntax):find("not found", 1, true))
+      assert.is_not_nil(tostring(err_syntax):find("bad_syntax.lua", 1, true))
+
+      local ok_dot, err_dot = pcall(require, "edge.koplugin/does_not_exist")
+      assert.is_false(ok_dot)
+      assert.is_not_nil(tostring(err_dot):find("not found", 1, true))
+
+      local ok_plain, err_plain =
+        pcall(require, "missing_plain_module_without_dot")
+      assert.is_false(ok_plain)
+      assert.is_not_nil(tostring(err_plain):find("not found", 1, true))
+      local lua_no_file_count = 0
+      for _ in tostring(err_plain):gmatch("no file '[^']*%.lua'") do
+        lua_no_file_count = lua_no_file_count + 1
+      end
+      assert.are.equal(3, lua_no_file_count)
+    end
+  )
+end)

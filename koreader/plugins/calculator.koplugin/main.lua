@@ -89,7 +89,8 @@ function Calculator:init()
 end
 
 function Calculator:addKeyboard()
-  VirtualKeyboard.lang_to_keyboard_layout["Calculator"] = "calc_keyboard"
+  VirtualKeyboard.lang_to_keyboard_layout["Calculator"] =
+    "plugins/calculator.koplugin/ui/data/keyboardlayouts/calc_keyboard"
   self.original_keyboard_layout = G_reader_settings:read("keyboard_layout")
   G_reader_settings:save("keyboard_layout", "Calculator")
 end

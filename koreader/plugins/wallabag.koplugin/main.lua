@@ -13,7 +13,7 @@ local FileManager = require("apps/filemanager/filemanager")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
 local JSON = require("json")
-local LuaSettings = require("frontend/luasettings")
+local LuaSettings = require("luasettings")
 local Math = require("optmath")
 local MultiConfirmBox = require("ui/widget/multiconfirmbox")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
@@ -127,7 +127,8 @@ function Wallabag:init()
   -- the parser is in newsdownloader.koplugin, check if it is available
   if not self.is_dateparser_checked then
     local res
-    res, self.dateparser = pcall(require, "lib.dateparser")
+    res, self.dateparser =
+      pcall(require, "plugins/newsdownloader.koplugin/lib/dateparser")
     if res then
       self.is_dateparser_available = true
     end

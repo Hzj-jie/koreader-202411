@@ -2,7 +2,7 @@ describe("luasettings module", function()
   local Settings
   setup(function()
     require("commonrequire")
-    Settings = require("frontend/luasettings"):open("this-is-not-a-valid-file")
+    Settings = require("luasettings"):open("this-is-not-a-valid-file")
   end)
 
   it("should handle undefined keys", function()
@@ -104,7 +104,7 @@ describe("luasettings module", function()
   end)
 
   it("should clear file on flush when all keys are deleted", function()
-    local LuaSettings = require("frontend/luasettings")
+    local LuaSettings = require("luasettings")
     local lfs = require("libs/libkoreader-lfs")
     local test_file = "test_flush_empty.lua"
 
@@ -130,7 +130,7 @@ describe("luasettings module", function()
   end)
 
   it("should fall back to an empty table when settings file is corrupted or non-table", function()
-    local LuaSettings = require("frontend/luasettings")
+    local LuaSettings = require("luasettings")
     local DataStorage = require("datastorage")
     local test_file = DataStorage:getSettingsDir() .. "/corrupt_luasettings_test.lua"
 

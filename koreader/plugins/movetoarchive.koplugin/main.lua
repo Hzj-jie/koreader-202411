@@ -6,11 +6,11 @@ local DocSettings = require("docsettings")
 local Event = require("ui/event")
 local FileManager = require("apps/filemanager/filemanager")
 local InfoMessage = require("ui/widget/infomessage")
-local LuaSettings = require("frontend/luasettings")
+local LuaSettings = require("luasettings")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local gettext = require("gettext")
-local util = require("frontend/util")
+local util = require("util")
 
 local MoveToArchive = WidgetContainer:extend({
   name = "movetoarchive",

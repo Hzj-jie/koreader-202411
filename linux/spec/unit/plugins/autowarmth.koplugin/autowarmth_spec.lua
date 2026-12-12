@@ -7,8 +7,6 @@ describe("AutoWarmth plugin tests", function()
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
 
-    package.path = "plugins/autowarmth.koplugin/?.lua;" .. package.path
-
     MockTime = require("mock_time")
     MockTime:install()
 
@@ -21,7 +19,7 @@ describe("AutoWarmth plugin tests", function()
       return original_os_date(format, time_val)
     end
 
-    SunTime = require("suntime")
+    SunTime = require("plugins/autowarmth.koplugin/suntime")
     stub(SunTime, "getTimezoneOffset")
     SunTime.getTimezoneOffset.returns(0)
   end)
