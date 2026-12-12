@@ -8,8 +8,6 @@ describe("AnnotationSync PDF Core Integration", function()
   local sample_pdf
   setup(function()
     require("commonrequire")
-    local plugin_path = "plugins/AnnotationSync.koplugin/?.lua"
-    package.path = plugin_path .. ";" .. package.path
 
     test_utils = require("plugins/AnnotationSync.koplugin/test_utils")
     disable_plugins()
@@ -508,7 +506,7 @@ describe("AnnotationSync PDF Core Integration", function()
         assert.is_true(ok2)
         assert.is_not_nil(res2)
 
-        local ds_mod = require("frontend/docsettings")
+        local ds_mod = require("docsettings")
         local sidecar = ds_mod:open(readerui.document.file).candidates[1].file
         local f = io.open(sidecar, "r")
         local content = f and f:read("*a")
