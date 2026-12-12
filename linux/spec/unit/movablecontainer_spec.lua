@@ -1994,7 +1994,7 @@ describe("MovableContainer widget", function()
           { kld, kld.movable },
           { calc_settings, calc_settings.movable },
           { calc_units, calc_units.movable },
-          { calc_conv, calc_conv[1].movable },
+          { calc_conv, calc_conv.movable },
           { tweak_info, tweak_info.movable },
           { word_info, word_info.movable },
         }
