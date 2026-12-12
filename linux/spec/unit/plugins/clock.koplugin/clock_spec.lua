@@ -38,7 +38,6 @@ describe("Clock plugin tests", function()
         }
       end),
     }
-    package.loaded["clockwidget"] = mock_clockwidget
     package.loaded["plugins/clock.koplugin/clockwidget"] = mock_clockwidget
   end)
 
@@ -51,7 +50,6 @@ describe("Clock plugin tests", function()
     UIManager.setDirty:revert()
     Dispatcher.registerAction:revert()
 
-    package.loaded["clockwidget"] = nil
     package.loaded["plugins/clock.koplugin/clockwidget"] = nil
     package.unload("plugins/clock.koplugin/main")
     PluginShare.pause_auto_suspend = nil

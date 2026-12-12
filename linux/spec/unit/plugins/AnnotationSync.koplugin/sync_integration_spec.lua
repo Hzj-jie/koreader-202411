@@ -8,8 +8,6 @@ describe("AnnotationSync Core Integration", function()
 
   setup(function()
     require("commonrequire")
-    local plugin_path = "plugins/AnnotationSync.koplugin/?.lua"
-    package.path = plugin_path .. ";" .. package.path
 
     test_utils = require("plugins/AnnotationSync.koplugin/test_utils")
     disable_plugins()
@@ -392,8 +390,7 @@ describe("AnnotationSync Core Integration", function()
     it("verifies sidecar directory creation for new books", function()
       local file = readerui.document.file
       sync_instance.manager:addToChangedDocumentsFile(file)
-      local sdr_dir =
-        require("frontend/docsettings"):open(file).candidates[1].dir
+      local sdr_dir = require("docsettings"):open(file).candidates[1].dir
       os.execute("rm -rf " .. sdr_dir)
 
       local lfs = require("libs/libkoreader-lfs")
@@ -438,7 +435,7 @@ describe("AnnotationSync Core Integration", function()
     "End-to-end sync with real SyncService.sync and mocked dropboxapi",
     function()
       local ffiutil = require("ffi/util")
-      local DocSettings = require("frontend/docsettings")
+      local DocSettings = require("docsettings")
       local remote_store, upload_code, uploads, shown
       local old_show, old_sync
 

@@ -156,10 +156,7 @@ local background_runner
 requireBackgroundRunner = function()
   require("pluginshare").stopBackgroundRunner = nil
   if background_runner == nil then
-    local package_path = package.path
-    package.path = "plugins/backgroundrunner.koplugin/?.lua;" .. package.path
     background_runner = dofile("plugins/backgroundrunner.koplugin/main.lua")
-    package.path = package_path
   end
   return background_runner
 end
