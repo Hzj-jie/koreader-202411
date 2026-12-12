@@ -105,6 +105,40 @@ describe("Nextcloud Exporter target module", function()
     end
   )
 
+  it(
+    "should close Nextcloud settings dialog cleanly on onCloseDialog",
+    function()
+      local orig_settings = NextcloudExporter.settings
+      local shown
+      NextcloudExporter.settings = {
+        host = "https://nextcloud.example.com",
+        username = "user1",
+        password = "secretpassword",
+      }
+      UIManager.show = function(self_u, w)
+        if not shown then
+          shown = w
+        end
+        return orig_show(self_u, w)
+      end
+      UIManager.close = orig_close
+      finally(function()
+        NextcloudExporter.settings = orig_settings
+        if shown and UIManager:isWindowWidget(shown) then
+          UIManager:close(shown)
+        end
+        UIManager:clearRenderStack()
+      end)
+
+      NextcloudExporter:getMenuTable().sub_item_table[1].callback()
+      assert.is_table(shown)
+      assert.is_true(UIManager:isWindowWidget(shown))
+      assert.is_table(shown:button("close"))
+      assert.is_true(shown:onCloseDialog())
+      assert.is_false(UIManager:isWindowWidget(shown))
+    end
+  )
+
   it("should handle export when not ready or when HTTP fails", function()
     NextcloudExporter.settings = {}
     assert.is_false(NextcloudExporter:export({}))
