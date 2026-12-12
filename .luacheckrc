@@ -25,6 +25,7 @@ globals = {
   "os.time",
   "package.reload",
   "package.replace",
+  "package.searchers",
   "package.unload",
   "package.unloadAll",
   "readerui",

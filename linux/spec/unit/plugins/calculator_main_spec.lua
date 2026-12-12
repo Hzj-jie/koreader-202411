@@ -28,12 +28,6 @@ describe("Calculator main plugin module", function()
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
 
-    package.preload["ui/data/keyboardlayouts/calc_keyboard"] = function()
-      return require(
-        "plugins/calculator.koplugin/ui/data/keyboardlayouts/calc_keyboard"
-      )
-    end
-
     Calculator = require("plugins/calculator.koplugin/main")
     Parser = require("plugins/calculator.koplugin/formulaparser/formulaparser")
     UIManager = require("ui/uimanager")
@@ -42,7 +36,6 @@ describe("Calculator main plugin module", function()
   end)
 
   teardown(function()
-    package.preload["ui/data/keyboardlayouts/calc_keyboard"] = nil
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
   end)
@@ -76,9 +69,12 @@ describe("Calculator main plugin module", function()
 
   it("should manage virtual keyboard layouts", function()
     local calc = create_mock_calc()
+    finally(function()
+      calc:restoreKeyboard()
+    end)
     calc:addKeyboard()
     assert.are.equal(
-      "calc_keyboard",
+      "plugins/calculator.koplugin/ui/data/keyboardlayouts/calc_keyboard",
       VirtualKeyboard.lang_to_keyboard_layout["Calculator"]
     )
     calc:restoreKeyboard()
@@ -189,17 +185,28 @@ describe("Calculator main plugin module", function()
     function()
       local orig_show = UIManager.show
       local orig_close = UIManager.close
+      local calc = create_mock_calc()
+      finally(function()
+        UIManager.show = orig_show
+        UIManager.close = orig_close
+        calc:restoreKeyboard()
+      end)
       local shown_widgets = {}
       UIManager.show = function(self_uim, w)
         table.insert(shown_widgets, w)
       end
       UIManager.close = function() end
 
-      local calc = create_mock_calc()
       calc:onCalculatorStart()
 
       assert.is_table(calc.input_dialog)
       local dlg = calc.input_dialog
+      assert.are.equal(
+        require(
+          "plugins/calculator.koplugin/ui/data/keyboardlayouts/calc_keyboard"
+        ).keys,
+        dlg._input_widget.keyboard.KEYS
+      )
       assert.is_table(dlg.buttons)
 
       -- Test gotoEnd
@@ -247,9 +254,6 @@ describe("Calculator main plugin module", function()
       local line, col = dlg.view_pos_callback()
       assert.are.equal(2, line)
       assert.are.equal(5, col)
-
-      UIManager.show = orig_show
-      UIManager.close = orig_close
     end
   )
 

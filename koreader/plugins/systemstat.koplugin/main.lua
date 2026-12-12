@@ -411,7 +411,8 @@ function SystemStat:appendCounters()
     end
   end
   self:put(bg_row)
-  local BookInfoManager = package.loaded["bookinfomanager"]
+  local BookInfoManager =
+    package.loaded["plugins/coverbrowser.koplugin/bookinfomanager"]
   if BookInfoManager then
     self:put({
       "  " .. gettext("Indexed files"),
