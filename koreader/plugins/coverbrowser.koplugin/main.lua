@@ -192,7 +192,7 @@ function CoverBrowser:addToMainMenu(menu_items)
         callback = function()
           local nb_cols = fc.nb_cols_portrait
           local nb_rows = fc.nb_rows_portrait
-          local DoubleSpinWidget = require("/ui/widget/doublespinwidget")
+          local DoubleSpinWidget = require("ui/widget/doublespinwidget")
           local widget = DoubleSpinWidget:new({
             title_text = gettext("Portrait mosaic mode"),
             width_factor = 0.6,
@@ -247,7 +247,7 @@ function CoverBrowser:addToMainMenu(menu_items)
         callback = function()
           local nb_cols = fc.nb_cols_landscape
           local nb_rows = fc.nb_rows_landscape
-          local DoubleSpinWidget = require("/ui/widget/doublespinwidget")
+          local DoubleSpinWidget = require("ui/widget/doublespinwidget")
           local widget = DoubleSpinWidget:new({
             title_text = gettext("Landscape mosaic mode"),
             width_factor = 0.6,

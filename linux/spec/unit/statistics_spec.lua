@@ -11,12 +11,13 @@ describe("Statistics plugin", function()
         getCurrentPage = function()
           return opts.curr_page or 1
         end,
-        doc_settings = opts.doc_settings or require("luasettings"):extend({
-          data = {
-            summary = opts.summary or { status = "complete" },
-            partial_md5_checksum = opts.doc_md5 or "dummy_md5",
-          },
-        }),
+        doc_settings = opts.doc_settings
+          or require("luasettings"):extend({
+            data = {
+              summary = opts.summary or { status = "complete" },
+              partial_md5_checksum = opts.doc_md5 or "dummy_md5",
+            },
+          }),
         doc_props = opts.doc_props or {
           display_title = "Test Book",
           authors = "Test Author",
@@ -1342,7 +1343,7 @@ describe("Statistics plugin", function()
 
         local UIManager = require("ui/uimanager")
         local NetworkMgr = require("ui/network/manager")
-        local SyncService = require("frontend/apps/cloudstorage/syncservice")
+        local SyncService = require("apps/cloudstorage/syncservice")
         local time = require("ui/time")
 
         local orig_timeSince = UIManager.timeSinceLastUserAction
