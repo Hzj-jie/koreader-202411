@@ -1,6 +1,6 @@
 # Testing Guidelines
 
-This document outlines key conventions, test execution environments, isolation practices, and mocking patterns for writing and running unit tests in KOReader.
+This document outlines key conventions, test execution environments, isolation practices, and mocking patterns for writing and running unit tests in KOReader. For live emulator UI menu traversal via `HttpInspector`, see [ui-menu-walk.md](ui-menu-walk.md).
 
 ---
 
