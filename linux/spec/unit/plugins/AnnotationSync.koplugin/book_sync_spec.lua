@@ -67,8 +67,6 @@ describe("AnnotationSync manager book sync engine", function()
 
   setup(function()
     require("commonrequire")
-    local plugin_path = "plugins/AnnotationSync.koplugin/?.lua"
-    package.path = plugin_path .. ";" .. package.path
 
     test_utils = require("plugins/AnnotationSync.koplugin/test_utils")
     disable_plugins()
@@ -81,7 +79,7 @@ describe("AnnotationSync manager book sync engine", function()
     NetworkMgr = require("ui/network/manager")
     SyncService = require("apps/cloudstorage/syncservice")
     DataStorage = require("datastorage")
-    docsettings = require("frontend/docsettings")
+    docsettings = require("docsettings")
     ConfirmBox = require("ui/widget/confirmbox")
     AnnotationSyncPlugin = require("plugins/AnnotationSync.koplugin/main")
 

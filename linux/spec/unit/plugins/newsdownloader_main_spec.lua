@@ -288,8 +288,7 @@ describe("NewsDownloader main plugin module", function()
       download_dir = tmp_dir .. "/",
       feed_config_path = tmp_dir .. "/feed_config.lua",
     })
-    inst.settings =
-      require("frontend/luasettings"):open(tmp_dir .. "/settings.lua")
+    inst.settings = require("luasettings"):open(tmp_dir .. "/settings.lua")
 
     -- Save initial config
     local initial_config = {
@@ -347,8 +346,7 @@ describe("NewsDownloader main plugin module", function()
       feed_config_path = tmp_dir .. "/feed_config.lua",
     })
     inst.initialized = true
-    inst.settings =
-      require("frontend/luasettings"):open(tmp_dir .. "/settings.lua")
+    inst.settings = require("luasettings"):open(tmp_dir .. "/settings.lua")
     inst.settings:save(NewsDownloader.config_key_custom_dl_dir, tmp_dir .. "/")
     stub(NewsDownloader, "getSettings").returns(inst.settings)
 
@@ -450,8 +448,7 @@ describe("NewsDownloader main plugin module", function()
         download_dir = tmp_dir .. "/",
         feed_config_path = tmp_dir .. "/feed_config.lua",
       })
-      inst.settings =
-        require("frontend/luasettings"):open(tmp_dir .. "/settings.lua")
+      inst.settings = require("luasettings"):open(tmp_dir .. "/settings.lua")
 
       -- Feed where include_images and filter_element are omitted
       local config = {
@@ -596,8 +593,7 @@ describe("NewsDownloader main plugin module", function()
         feed_config_path = tmp_dir .. "/feed_config.lua",
       })
       inst.initialized = true
-      inst.settings =
-        require("frontend/luasettings"):open(tmp_dir .. "/settings.lua")
+      inst.settings = require("luasettings"):open(tmp_dir .. "/settings.lua")
       inst.settings:save(
         NewsDownloader.config_key_custom_dl_dir,
         tmp_dir .. "/"
@@ -845,8 +841,7 @@ describe("NewsDownloader main plugin module", function()
       feed_config_path = tmp_dir .. "/feed_config.lua",
     })
     inst.initialized = true
-    inst.settings =
-      require("frontend/luasettings"):open(tmp_dir .. "/settings.lua")
+    inst.settings = require("luasettings"):open(tmp_dir .. "/settings.lua")
     inst.settings:save(NewsDownloader.config_key_custom_dl_dir, tmp_dir .. "/")
     stub(NewsDownloader, "getSettings").returns(inst.settings)
 
@@ -1134,8 +1129,7 @@ describe("NewsDownloader main plugin module", function()
         feed_config_path = tmp_dir .. "/feed_config.lua",
       })
       inst.initialized = true
-      inst.settings =
-        require("frontend/luasettings"):open(tmp_dir .. "/settings.lua")
+      inst.settings = require("luasettings"):open(tmp_dir .. "/settings.lua")
       inst.settings:save(
         NewsDownloader.config_key_custom_dl_dir,
         tmp_dir .. "/"
@@ -1270,9 +1264,11 @@ describe("NewsDownloader main plugin module", function()
         feed_config_path = tmp_dir .. "/feed_config.lua",
       })
       inst.initialized = true
-      inst.settings =
-        require("frontend/luasettings"):open(tmp_dir .. "/settings.lua")
-      inst.settings:save(NewsDownloader.config_key_custom_dl_dir, tmp_dir .. "/")
+      inst.settings = require("luasettings"):open(tmp_dir .. "/settings.lua")
+      inst.settings:save(
+        NewsDownloader.config_key_custom_dl_dir,
+        tmp_dir .. "/"
+      )
       inst.settings:save("auto_sync", true)
       stub(NewsDownloader, "getSettings").returns(inst.settings)
 
@@ -1371,14 +1367,16 @@ describe("NewsDownloader main plugin module", function()
             shown_widgets[1].text
           )
         else
-          assert.is_truthy(shown_widgets[1].text:find(
-            gettext("Invalid configuration file. Detailed error message:\n%1"):gsub(
-              "%%1.*",
-              ""
-            ),
-            1,
-            true
-          ))
+          assert.is_truthy(
+            shown_widgets[1].text:find(
+              gettext("Invalid configuration file. Detailed error message:\n%1"):gsub(
+                "%%1.*",
+                ""
+              ),
+              1,
+              true
+            )
+          )
         end
 
         -- 2. syncWhenIdle

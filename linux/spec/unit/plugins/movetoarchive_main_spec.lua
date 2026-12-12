@@ -67,7 +67,7 @@ describe("MoveToArchive main plugin module", function()
     instance.archive_dir_path = "/archive/"
 
     -- 2. Go to archive folder
-    local util = require("frontend/util")
+    local util = require("util")
     local orig_dir_exists = util.directoryExists
     util.directoryExists = function(p)
       return true

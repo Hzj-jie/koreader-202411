@@ -99,7 +99,8 @@ local function genLayoutSpecificSubmenu()
   for _, lang in ipairs(activated_keyboards) do
     if VirtualKeyboard.lang_has_submenu[lang] then
       local keyboard_layout = VirtualKeyboard.lang_to_keyboard_layout[lang]
-      local kb_pkg = "ui/data/keyboardlayouts/" .. keyboard_layout
+      local kb_pkg = keyboard_layout:find("/", 1, true) and keyboard_layout
+        or ("ui/data/keyboardlayouts/" .. keyboard_layout)
       table.insert(item_table, {
         text = T("%1 (%2)", Language:getLanguageName(lang), lang),
         sub_item_table_func = function()
