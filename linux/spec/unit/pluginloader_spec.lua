@@ -2,7 +2,7 @@ describe("PluginLoader module", function()
   local PluginLoader
   local lfs
   local orig_dir, orig_attributes, orig_dofile, orig_require
-  local orig_read, orig_readTableRef
+  local orig_read, orig_readTableRef, orig_package_path
   local mock_disabled_plugins = {}
   local mock_extra_paths = nil
 
@@ -157,6 +157,7 @@ describe("PluginLoader module", function()
 
   before_each(function()
     -- Reset PluginLoader state
+    orig_package_path = package.path
     PluginLoader.enabled_plugins = nil
     PluginLoader.disabled_plugins = nil
     PluginLoader.all_plugins = nil
@@ -165,6 +166,10 @@ describe("PluginLoader module", function()
     PluginLoader.plugins_disabled = nil
     mock_disabled_plugins = {}
     mock_extra_paths = nil
+  end)
+
+  after_each(function()
+    package.path = orig_package_path
   end)
 
   describe("loadPlugins", function()
@@ -241,6 +246,10 @@ describe("PluginLoader module", function()
         assert.is_not_nil(warned_path)
         assert.are.equal("/nonexistent/extra/plugins", warned_path)
         assert.is_not_nil(warned_err)
+        assert.is_nil(
+          package.path:find("/nonexistent/extra/plugins/?.lua", 1, true)
+        )
+        assert.is_not_nil(package.path:find("/extra/plugins/?.lua", 1, true))
 
         local found_extra = false
         for _, p in ipairs(enabled) do
@@ -623,8 +632,8 @@ describe("PluginLoader module", function()
   end)
 end)
 
-describe("ffi/loadlib integration", function()
-  local lfs, util
+describe("PluginLoader real require & ffi/loadlib integration", function()
+  local PluginLoader, DataStorage, lfs, util
   local cleanup_paths
 
   local function write_file(path, content)
@@ -653,6 +662,8 @@ describe("ffi/loadlib integration", function()
 
   setup(function()
     require("commonrequire")
+    PluginLoader = require("pluginloader")
+    DataStorage = require("datastorage")
     lfs = require("libs/libkoreader-lfs")
     util = require("util")
     cleanup_paths = {}
@@ -664,6 +675,250 @@ describe("ffi/loadlib integration", function()
       cleanup_paths[i] = nil
     end
   end)
+
+  it(
+    "loads plugins from data_dir/plugins and absolute/relative extra_plugin_paths with lazy submodule requires and deduplicated package.path",
+    function()
+      local cwd = lfs.currentdir()
+      assert.are.equal("/", cwd:sub(1, 1))
+      local tmp_data = cwd .. "/test_ext_plugins_data"
+      local tmp_abs = cwd .. "/test_ext_plugins_abs"
+      local tmp_rel = "test_ext_plugins_rel"
+      table.insert(cleanup_paths, tmp_data)
+      table.insert(cleanup_paths, tmp_abs)
+      table.insert(cleanup_paths, tmp_rel)
+
+      local data_plug = tmp_data .. "/plugins/ext_data_test.koplugin"
+      local abs_plug = tmp_abs .. "/ext_abs_test.koplugin"
+      local rel_plug = tmp_rel .. "/ext_rel_test.koplugin"
+      util.makePath(tmp_data .. "/cache")
+      util.makePath(tmp_data .. "/settings")
+      util.makePath(data_plug)
+      util.makePath(abs_plug)
+      util.makePath(rel_plug)
+      write_file(
+        data_plug .. "/_meta.lua",
+        'return { fullname = "Data Dir Test Plugin", description = "data" }\n'
+      )
+      write_file(
+        data_plug .. "/main.lua",
+        'return { name = "ext_data_test" }\n'
+      )
+      write_file(
+        abs_plug .. "/_meta.lua",
+        'return { fullname = "Abs Test Plugin", description = "abs" }\n'
+      )
+      write_file(abs_plug .. "/sub.lua", 'return { value = "sub_ok" }\n')
+      write_file(abs_plug .. "/lazy_sub.lua", 'return { value = "lazy_ok" }\n')
+      write_file(
+        abs_plug .. "/main.lua",
+        'local sub = require("ext_abs_test.koplugin/sub")\n'
+          .. 'local M = { name = "ext_abs_test", sub_value = sub.value }\n'
+          .. "function M:loadLazy()\n"
+          .. '  return require("ext_abs_test.koplugin/lazy_sub").value\n'
+          .. "end\n"
+          .. "return M\n"
+      )
+      write_file(
+        rel_plug .. "/_meta.lua",
+        'return { fullname = "Rel Test Plugin", description = "rel" }\n'
+      )
+      write_file(rel_plug .. "/main.lua", 'return { name = "ext_rel_test" }\n')
+
+      local orig_package_path = package.path
+      local orig_getDataDir = DataStorage.getDataDir
+      local orig_enabled = PluginLoader.enabled_plugins
+      local orig_disabled = PluginLoader.disabled_plugins
+      local orig_all = PluginLoader.all_plugins
+      local orig_plugins_disabled = PluginLoader.plugins_disabled
+      local orig_extra = G_reader_settings:read("extra_plugin_paths")
+      local loaded_keys = {
+        "ext_data_test.koplugin/main",
+        "ext_data_test.koplugin/_meta",
+        "ext_abs_test.koplugin/main",
+        "ext_abs_test.koplugin/_meta",
+        "ext_abs_test.koplugin/sub",
+        "ext_abs_test.koplugin/lazy_sub",
+        "ext_rel_test.koplugin/main",
+        "ext_rel_test.koplugin/_meta",
+      }
+      finally(function()
+        package.path = orig_package_path
+        DataStorage.getDataDir = orig_getDataDir
+        PluginLoader.enabled_plugins = orig_enabled
+        PluginLoader.disabled_plugins = orig_disabled
+        PluginLoader.all_plugins = orig_all
+        PluginLoader.plugins_disabled = orig_plugins_disabled
+        G_reader_settings:save("extra_plugin_paths", orig_extra)
+        for _, key in ipairs(loaded_keys) do
+          package.loaded[key] = nil
+        end
+      end)
+
+      package.path = "common/?.lua;frontend/?.lua;./?.lua"
+      DataStorage.getDataDir = function()
+        return tmp_data
+      end
+      PluginLoader.enabled_plugins = nil
+      PluginLoader.disabled_plugins = nil
+      PluginLoader.all_plugins = nil
+      PluginLoader.plugins_disabled = nil
+      G_reader_settings:save(
+        "extra_plugin_paths",
+        { tmp_abs .. "/", tmp_rel .. "/", tmp_abs .. "//" }
+      )
+
+      local enabled = PluginLoader:loadPlugins()
+      local by_name = {}
+      for _, p in ipairs(enabled) do
+        by_name[p.name] = p
+      end
+
+      assert.is_table(by_name["ext_data_test"])
+      assert.are.equal(
+        "Data Dir Test Plugin",
+        by_name["ext_data_test"].fullname
+      )
+      assert.are.equal(
+        tmp_data .. "/plugins/ext_data_test.koplugin",
+        by_name["ext_data_test"].path
+      )
+      assert.is_nil(by_name["ext_data_test"].path:find("//", 1, true))
+
+      assert.is_table(by_name["ext_abs_test"])
+      assert.are.equal("Abs Test Plugin", by_name["ext_abs_test"].fullname)
+      assert.are.equal("sub_ok", by_name["ext_abs_test"].sub_value)
+      assert.are.equal("lazy_ok", by_name["ext_abs_test"]:loadLazy())
+      assert.are.equal(
+        tmp_abs .. "/ext_abs_test.koplugin",
+        by_name["ext_abs_test"].path
+      )
+      assert.is_nil(by_name["ext_abs_test"].path:find("//", 1, true))
+
+      assert.is_table(by_name["ext_rel_test"])
+      assert.are.equal("Rel Test Plugin", by_name["ext_rel_test"].fullname)
+      assert.are.equal(
+        tmp_rel .. "/ext_rel_test.koplugin",
+        by_name["ext_rel_test"].path
+      )
+      assert.is_nil(by_name["ext_rel_test"].path:find("//", 1, true))
+
+      -- Repeated loadPlugins() and trailing-slash aliases must not duplicate package.path entries.
+      local path_after_first = package.path
+      PluginLoader.enabled_plugins = nil
+      PluginLoader.disabled_plugins = nil
+      PluginLoader:loadPlugins()
+      assert.are.equal(path_after_first, package.path)
+
+      local function count_exact_template(tmpl)
+        local padded = ";" .. package.path .. ";"
+        local needle = ";" .. tmpl .. ";"
+        local count, pos = 0, 1
+        while true do
+          local s, e = padded:find(needle, pos, true)
+          if not s then
+            break
+          end
+          count = count + 1
+          pos = e
+        end
+        return count
+      end
+
+      assert.are.equal(1, count_exact_template(tmp_data .. "/plugins/?.lua"))
+      assert.are.equal(1, count_exact_template(tmp_abs .. "/?.lua"))
+      assert.are.equal(1, count_exact_template(tmp_rel .. "/?.lua"))
+    end
+  )
+
+  it(
+    "skips duplicate plugin_code_name across lookup paths while keeping the first instance",
+    function()
+      local cwd = lfs.currentdir()
+      local dir_first = cwd .. "/test_dup_plugins_1"
+      local dir_second = cwd .. "/test_dup_plugins_2"
+      table.insert(cleanup_paths, dir_first)
+      table.insert(cleanup_paths, dir_second)
+
+      local plug_first = dir_first .. "/dup_test.koplugin"
+      local plug_second = dir_second .. "/dup_test.koplugin"
+      util.makePath(plug_first)
+      util.makePath(plug_second)
+      write_file(
+        plug_first .. "/_meta.lua",
+        'return { fullname = "First Dup", description = "first" }\n'
+      )
+      write_file(plug_first .. "/sub.lua", 'return { src = "first" }\n')
+      write_file(
+        plug_first .. "/main.lua",
+        'return { name = "dup_test", origin = "first" }\n'
+      )
+      write_file(
+        plug_second .. "/_meta.lua",
+        'return { fullname = "Second Dup", description = "second" }\n'
+      )
+      write_file(plug_second .. "/sub.lua", 'return { src = "second" }\n')
+      write_file(
+        plug_second .. "/main.lua",
+        '_G.__dup_second_loads = (_G.__dup_second_loads or 0) + 1\nreturn { name = "dup_test", origin = "second" }\n'
+      )
+
+      local orig_package_path = package.path
+      local orig_enabled = PluginLoader.enabled_plugins
+      local orig_disabled = PluginLoader.disabled_plugins
+      local orig_all = PluginLoader.all_plugins
+      local orig_plugins_disabled = PluginLoader.plugins_disabled
+      local orig_extra = G_reader_settings:read("extra_plugin_paths")
+      local logger = require("logger")
+      local warn_spy = spy.on(logger, "warn")
+      finally(function()
+        warn_spy:revert()
+        package.path = orig_package_path
+        PluginLoader.enabled_plugins = orig_enabled
+        PluginLoader.disabled_plugins = orig_disabled
+        PluginLoader.all_plugins = orig_all
+        PluginLoader.plugins_disabled = orig_plugins_disabled
+        G_reader_settings:save("extra_plugin_paths", orig_extra)
+        package.loaded["dup_test.koplugin/main"] = nil
+        package.loaded["dup_test.koplugin/_meta"] = nil
+        package.loaded["dup_test.koplugin/sub"] = nil
+        _G.__dup_second_loads = nil
+      end)
+
+      package.path = "common/?.lua;frontend/?.lua;./?.lua"
+      PluginLoader.enabled_plugins = nil
+      PluginLoader.disabled_plugins = nil
+      PluginLoader.all_plugins = nil
+      PluginLoader.plugins_disabled = nil
+      G_reader_settings:save("extra_plugin_paths", { dir_first, dir_second })
+
+      local enabled, disabled = PluginLoader:loadPlugins()
+      local dup_entries = {}
+      for _, p in ipairs(enabled) do
+        if p.code_name == "dup_test" then
+          table.insert(dup_entries, p)
+        end
+      end
+      for _, p in ipairs(disabled) do
+        if p.code_name == "dup_test" then
+          table.insert(dup_entries, p)
+        end
+      end
+
+      assert.are.equal(1, #dup_entries)
+      assert.are.equal("First Dup", dup_entries[1].fullname)
+      assert.are.equal("first", dup_entries[1].origin)
+      assert.are.equal(plug_first, dup_entries[1].path)
+      assert.is_nil(_G.__dup_second_loads)
+      assert.are.equal("first", require("dup_test.koplugin/sub").src)
+      assert.spy(warn_spy).was.called_with(
+        "Duplicate plugin",
+        "dup_test.koplugin",
+        "in",
+        dir_second .. ", skipping."
+      )
+    end
+  )
 
   it(
     "handles package.preload, nil module returns, syntax errors, and missing dotted/plain modules in require()",
