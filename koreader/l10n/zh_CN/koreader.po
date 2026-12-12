@@ -21,7 +21,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: KOReader\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 12:39-0800\n"
+"POT-Creation-Date: 2026-12-12 08:14-0800\n"
 "PO-Revision-Date: 2024-11-13 14:06+0000\n"
 "Last-Translator: cyanjiang <cyanjiang@163.com>\n"
 "Language-Team: Chinese (Simplified Han script) <https://hosted.weblate.org/"
@@ -12712,9 +12712,6 @@ msgstr "转换"
 msgid "Power"
 msgstr "功率"
 
-msgid "♺ Convert"
-msgstr "♺ 转换"
-
 msgid "Calculator settings"
 msgstr "计算器设置"
 
@@ -17264,6 +17261,9 @@ msgstr "Wallabag"
 
 msgid "annotations"
 msgstr "注释"
+
+#~ msgid "♺ Convert"
+#~ msgstr "♺ 转换"
 
 #~ msgid "Convert %1 to:"
 #~ msgstr "将 %1 转换为:"
