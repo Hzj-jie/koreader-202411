@@ -609,7 +609,8 @@ function Deinflector:genTextConversionMenuItems()
           not self.enabled_text_conversions[name]
         G_reader_settings:save(
           "language_japanese_text_conversions",
-          self.enabled_text_conversions
+          self.enabled_text_conversions,
+          DEFAULT_TEXT_CONVERSIONS
         )
         if menu then
           menu:updateItems()
@@ -678,7 +679,7 @@ end
 function Deinflector:init()
   self.enabled_text_conversions = self.enabled_text_conversions
     or G_reader_settings:readTable("language_japanese_text_conversions")
-    or DEFAULT_TEXT_CONVERSIONS
+    or util.tableDeepCopy(DEFAULT_TEXT_CONVERSIONS)
   if self.rules ~= nil then
     return
   end -- already loaded

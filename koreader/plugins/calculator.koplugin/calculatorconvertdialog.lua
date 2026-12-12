@@ -5,13 +5,9 @@ This widget displays the calculator convert menu
 local ButtonDialog = require("ui/widget/buttondialog")
 local CalculatorUnitsDialog =
   require("plugins/calculator.koplugin/calculatorunitsdialog")
-local Font = require("ui/font")
-local InputContainer = require("ui/widget/container/inputcontainer")
-local Size = require("ui/size")
 local UIManager = require("ui/uimanager")
-local gettext = require("gettext")
-local Screen = require("device").screen
 local ffiUtil = require("ffi/util")
+local gettext = require("gettext")
 
 local length_table = {
   { "Å", 10e-10 },
@@ -124,17 +120,10 @@ local temperature_table = {
   { "°F", "f2k" },
 }
 
-local CalculatorConvertDialog = InputContainer:new({
+local CalculatorConvertDialog = ButtonDialog:extend({
   title = gettext("Convert"),
+  title_align = "center",
   modal = true,
-  width = math.floor(Screen:getWidth() * 0.8),
-  face = Font:getFace("cfont", 22),
-  title_face = Font:getFace("x_smalltfont"),
-  title_padding = Size.padding.default,
-  title_margin = Size.margin.title,
-  text_face = Font:getFace("smallinfofont"),
-  button_padding = Size.padding.default,
-  border_size = Size.border.window,
 })
 
 function CalculatorConvertDialog:init()
@@ -272,11 +261,8 @@ function CalculatorConvertDialog:init()
     table.insert(highlight_buttons[#highlight_buttons], button)
   end
 
-  self[1] = ButtonDialog:new({
-    title = self.title or gettext("♺ Convert"),
-    title_align = "center",
-    buttons = highlight_buttons,
-  })
+  self.buttons = highlight_buttons
+  ButtonDialog.init(self)
 end
 
 return CalculatorConvertDialog

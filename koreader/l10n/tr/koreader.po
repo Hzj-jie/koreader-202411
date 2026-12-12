@@ -17,7 +17,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: KOReader\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 12:39-0800\n"
+"POT-Creation-Date: 2026-12-12 08:14-0800\n"
 "PO-Revision-Date: 2024-09-03 23:09+0000\n"
 "Last-Translator: Dogancan <dogancanyilmazer46@gmail.com>\n"
 "Language-Team: Turkish <https://hosted.weblate.org/projects/koreader/"
@@ -13202,9 +13202,6 @@ msgid "Convert"
 msgstr "Dönüştür"
 
 msgid "Power"
-msgstr ""
-
-msgid "♺ Convert"
 msgstr ""
 
 msgid "Calculator settings"
