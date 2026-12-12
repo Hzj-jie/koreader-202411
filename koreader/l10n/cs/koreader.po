@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 12:39-0800\n"
+"POT-Creation-Date: 2026-12-12 08:14-0800\n"
 "PO-Revision-Date: 2024-09-11 05:09+0000\n"
 "Last-Translator: Marek <marek@pavelka.xyz>\n"
 "Language-Team: Czech <https://hosted.weblate.org/projects/koreader/koreader/"
@@ -13000,9 +13000,6 @@ msgid "Convert"
 msgstr "Převést"
 
 msgid "Power"
-msgstr ""
-
-msgid "♺ Convert"
 msgstr ""
 
 msgid "Calculator settings"

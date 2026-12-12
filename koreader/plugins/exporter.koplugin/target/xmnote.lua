@@ -39,6 +39,7 @@ function XMNoteExporter:getMenuTable()
               {
                 {
                   text = gettext("Cancel"),
+                  id = "close",
                   callback = function()
                     UIManager:close(url_dialog)
                   end,
