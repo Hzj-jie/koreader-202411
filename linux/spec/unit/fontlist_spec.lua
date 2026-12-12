@@ -144,7 +144,7 @@ describe("FontList", function()
       os.getenv = original_getenv
       Persist.new = original_persist_new
       lfs.mkdir = original_mkdir
-      package.loaded["frontend/ui/elements/font_settings"] = nil
+      package.loaded["ui/elements/font_settings"] = nil
     end)
 
     it("reads from os.getenv when hasSystemFonts is false", function()
@@ -195,7 +195,7 @@ describe("FontList", function()
         return true
       end
 
-      package.loaded["frontend/ui/elements/font_settings"] = {
+      package.loaded["ui/elements/font_settings"] = {
         getPath = function()
           return "/mock/sys/fonts1;/mock/sys/fonts2"
         end,

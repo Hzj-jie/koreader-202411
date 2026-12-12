@@ -58,7 +58,7 @@ function PluginLoader:loadPlugins()
   local lookup_path_list = { DEFAULT_PLUGIN_PATH }
   local data_dir = require("datastorage"):getDataDir()
   if data_dir ~= "." then
-    local p = data_dir .. "/plugins/"
+    local p = data_dir .. "/plugins"
     if not util.arrayContains(lookup_path_list, p) then
       table.insert(lookup_path_list, p)
     end
@@ -82,14 +82,31 @@ function PluginLoader:loadPlugins()
   for entry in pairs(INVISIBLE_PLUGINS) do
     self:pluginsDisabled()[entry] = false
   end
+  local seen_plugins = {}
   for _, lookup_path in ipairs(lookup_path_list) do
+    local clean_lookup_path = lookup_path:gsub("(.)/+$", "%1")
+    local is_default_path = clean_lookup_path == DEFAULT_PLUGIN_PATH
     logger.info("Loading plugins from directory:", lookup_path)
     local iter, dir_obj, err = lfs.dir(lookup_path)
     if not iter then
       logger.warn("Failed to open plugin directory:", lookup_path, err)
     else
+      if not is_default_path then
+        local path_entry = clean_lookup_path .. "/?.lua"
+        if
+          not (";" .. package.path .. ";"):find(
+            ";" .. path_entry .. ";",
+            1,
+            true
+          )
+        then
+          package.path = (package.path == "" or package.path:sub(-1) == ";")
+              and (package.path .. path_entry)
+            or (package.path .. ";" .. path_entry)
+        end
+      end
       for entry in iter, dir_obj do
-        local plugin_root = lookup_path .. "/" .. entry
+        local plugin_root = clean_lookup_path .. "/" .. entry
         local plugin_code_name = entry:sub(1, -10)
         -- valid koreader plugin directory
         if
@@ -97,43 +114,52 @@ function PluginLoader:loadPlugins()
           and entry:find(".+%.koplugin$")
           and not OBSOLETE_PLUGINS[plugin_code_name]
         then
-          local mainfile = plugin_root .. "/main"
-          local metafile = plugin_root .. "/_meta"
-          if self:pluginsDisabled()[plugin_code_name] == nil then
-            if DEFAULT_DISABLED_PLUGINS[plugin_code_name] then
-              self:pluginsDisabled()[plugin_code_name] = true
-            end
-          end
+          local module_prefix = is_default_path and plugin_root or entry
           if
-            lfs.attributes(metafile .. ".lua", "mode") == "file"
-            and lfs.attributes(mainfile .. ".lua", "mode") == "file"
+            lfs.attributes(plugin_root .. "/_meta.lua", "mode") == "file"
+            and lfs.attributes(plugin_root .. "/main.lua", "mode") == "file"
           then
-            local plugin_module = require(mainfile)
-            assert(plugin_module ~= nil)
-            assert(
-              plugin_module.disabled == nil
-                or type(plugin_module.disabled) == "boolean"
-            )
-            if not plugin_module.disabled then
-              plugin_module.path = plugin_root
-              -- code_name: unique identifier matching the folder name (used for settings storage keys)
-              -- name: internally-used Lua class/module name of the plugin instance
-              plugin_module.code_name = plugin_code_name
-              plugin_module.name = plugin_module.name or plugin_code_name
-
-              local plugin_metamodule = require(metafile)
-              assert(plugin_metamodule)
-              for k, v in pairs(plugin_metamodule) do
-                plugin_module[k] = v
-              end
-
-              if self:pluginsDisabled()[plugin_code_name] then
-                table.insert(self.disabled_plugins, plugin_module)
-              else
-                table.insert(self.enabled_plugins, plugin_module)
-              end
+            if seen_plugins[plugin_code_name] then
+              logger.warn(
+                "Duplicate plugin",
+                entry,
+                "in",
+                clean_lookup_path .. ", skipping."
+              )
             else
-              logger.dbg("Plugin", entry, "has been disabled.")
+              seen_plugins[plugin_code_name] = true
+              if self:pluginsDisabled()[plugin_code_name] == nil then
+                if DEFAULT_DISABLED_PLUGINS[plugin_code_name] then
+                  self:pluginsDisabled()[plugin_code_name] = true
+                end
+              end
+              local plugin_module = require(module_prefix .. "/main")
+              assert(plugin_module ~= nil)
+              assert(
+                plugin_module.disabled == nil
+                  or type(plugin_module.disabled) == "boolean"
+              )
+              if not plugin_module.disabled then
+                plugin_module.path = plugin_root
+                -- code_name: unique identifier matching the folder name (used for settings storage keys)
+                -- name: internally-used Lua class/module name of the plugin instance
+                plugin_module.code_name = plugin_code_name
+                plugin_module.name = plugin_module.name or plugin_code_name
+
+                local plugin_metamodule = require(module_prefix .. "/_meta")
+                assert(plugin_metamodule)
+                for k, v in pairs(plugin_metamodule) do
+                  plugin_module[k] = v
+                end
+
+                if self:pluginsDisabled()[plugin_code_name] then
+                  table.insert(self.disabled_plugins, plugin_module)
+                else
+                  table.insert(self.enabled_plugins, plugin_module)
+                end
+              else
+                logger.dbg("Plugin", entry, "has been disabled.")
+              end
             end
           else
             logger.warn(

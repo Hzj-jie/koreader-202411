@@ -406,8 +406,7 @@ describe("VocabBuilder plugin", function()
 
   describe("Sync finish_cb and reloadItems contract", function()
     it("footer manual sync reloads only after DB.onSync has merged", function()
-      -- vocabbuilder requires this path: a separate package.loaded entry
-      local SyncService = require("frontend/apps/cloudstorage/syncservice")
+      local SyncService = require("apps/cloudstorage/syncservice")
       local settings = G_reader_settings:readTableRef("vocabulary_builder")
       local old_sync, old_on_sync, old_next_tick =
         SyncService.sync, DB.onSync, UIManager.nextTick

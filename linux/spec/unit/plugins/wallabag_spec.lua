@@ -8,7 +8,7 @@ describe("Wallabag plugin unit tests", function()
     require("document/canvascontext"):init(require("device"))
 
     DataStorage = require("datastorage")
-    LuaSettings = require("frontend/luasettings")
+    LuaSettings = require("luasettings")
     NetworkMgr = require("ui/network/manager")
     UIManager = require("ui/uimanager")
     socketutil = require("socketutil")
@@ -55,6 +55,24 @@ describe("Wallabag plugin unit tests", function()
       assert.is_false(wallabag_instance.is_auto_delete)
       assert.are.equal(wallabag_instance.articles_per_sync, 30)
       assert.spy(mock_ui.menu.registerToMainMenu).was_called()
+    end)
+
+    it("loads real dateparser module from newsdownloader.koplugin", function()
+      local mod = "plugins/newsdownloader.koplugin/lib/dateparser"
+      local orig_dp = package.loaded[mod]
+      finally(function()
+        package.loaded[mod] = orig_dp
+      end)
+
+      package.loaded[mod] = nil
+      local inst = Wallabag:new({
+        ui = mock_ui,
+        path = "plugins/wallabag.koplugin",
+      })
+      assert.is_true(inst.is_dateparser_available)
+      assert.is_table(inst.dateparser)
+      assert.is_function(inst.dateparser.parse)
+      assert.is_number(inst.dateparser.parse("2024-05-15T12:34:56Z", "W3CDTF"))
     end)
 
     it("should open editServerSettings dialog and trigger buttons", function()
