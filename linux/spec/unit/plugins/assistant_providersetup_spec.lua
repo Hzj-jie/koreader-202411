@@ -624,7 +624,7 @@ describe("assistant.koplugin provider setup", function()
   it(
     "renders ProviderSetup.showMenu safely when assistant.lua contains corrupted providers",
     function()
-      local LuaSettings = require("frontend/luasettings")
+      local LuaSettings = require("luasettings")
       local store = LuaSettings:open(settings_file)
       store:save("active_provider", 123)
       store:save("providers", {

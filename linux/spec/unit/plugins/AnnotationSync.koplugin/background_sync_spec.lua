@@ -8,8 +8,6 @@ describe("Background Sync Behavior", function()
 
   setup(function()
     require("commonrequire")
-    local plugin_path = "plugins/AnnotationSync.koplugin/?.lua"
-    package.path = plugin_path .. ";" .. package.path
 
     test_utils = require("plugins/AnnotationSync.koplugin/test_utils")
     disable_plugins()
@@ -1957,7 +1955,7 @@ describe("Background Sync Behavior", function()
       BackgroundJobs = require("background_jobs")
       old_insertKeyed = BackgroundJobs.insertKeyed
       ffiutil = require("ffi/util")
-      DocSettings = require("frontend/docsettings")
+      DocSettings = require("docsettings")
 
       old_sync = SyncService.sync
       SyncService.sync = real_sync

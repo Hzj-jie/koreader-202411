@@ -9,8 +9,6 @@ describe("AnnotationSync Sync Protection & Regressions", function()
   setup(function()
     require("commonrequire")
     gettext = require("gettext")
-    local plugin_path = "plugins/AnnotationSync.koplugin/?.lua"
-    package.path = plugin_path .. ";" .. package.path
 
     test_utils = require("plugins/AnnotationSync.koplugin/test_utils")
     disable_plugins()
@@ -151,8 +149,8 @@ describe("AnnotationSync Sync Protection & Regressions", function()
       }
 
       -- 1. Mock the dependency
-      local old_ds_module = package.loaded["frontend/docsettings"]
-      package.loaded["frontend/docsettings"] = mock_ds
+      local old_ds_module = package.loaded["docsettings"]
+      package.loaded["docsettings"] = mock_ds
 
       -- 2. Load Manager directly (bypassing Plugin/Main)
       -- We must force a reload of manager to pick up the new docsettings mock
@@ -173,7 +171,7 @@ describe("AnnotationSync Sync Protection & Regressions", function()
       assert.is_equal("test_page", result[1].page)
 
       -- 5. Cleanup
-      package.loaded["frontend/docsettings"] = old_ds_module
+      package.loaded["docsettings"] = old_ds_module
       package.loaded["plugins/AnnotationSync.koplugin/manager"] = old_manager
     end
   )
@@ -567,7 +565,7 @@ describe("AnnotationSync Sync Protection & Regressions", function()
   it(
     "returns nil in getSyncCachePath when getCustomLocationCandidate returns nil",
     function()
-      local docsettings = require("frontend/docsettings")
+      local docsettings = require("docsettings")
       local orig_getCustomLocationCandidate =
         docsettings.getCustomLocationCandidate
       docsettings.getCustomLocationCandidate = function()
