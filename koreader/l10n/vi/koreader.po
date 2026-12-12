@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: KOReader\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 12:39-0800\n"
+"POT-Creation-Date: 2026-12-12 08:14-0800\n"
 "PO-Revision-Date: 2024-07-03 19:59+0000\n"
 "Last-Translator: Tình <ddtinh2503@gmail.com>\n"
 "Language-Team: Vietnamese <https://hosted.weblate.org/projects/koreader/"
@@ -12724,9 +12724,6 @@ msgid "Convert"
 msgstr "Chuyển đổi"
 
 msgid "Power"
-msgstr ""
-
-msgid "♺ Convert"
 msgstr ""
 
 msgid "Calculator settings"
