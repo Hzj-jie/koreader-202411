@@ -11,8 +11,6 @@ describe("AnnotationSync Mixed Documents & Offline Sync All", function()
 
   setup(function()
     require("commonrequire")
-    local plugin_path = "plugins/AnnotationSync.koplugin/?.lua"
-    package.path = plugin_path .. ";" .. package.path
 
     test_utils = require("plugins/AnnotationSync.koplugin/test_utils")
     disable_plugins()
@@ -167,7 +165,7 @@ describe("AnnotationSync Mixed Documents & Offline Sync All", function()
 
       -- 2. Prepare PDF (Inactive)
       -- We need to manually add it to changed docs and put something in its sidecar
-      local ds_pdf = require("frontend/docsettings"):open(doc_pdf)
+      local ds_pdf = require("docsettings"):open(doc_pdf)
       local ann_pdf_l = {
         drawer = "lighten",
         page = 10,
@@ -239,7 +237,7 @@ describe("AnnotationSync Mixed Documents & Offline Sync All", function()
       assert.is_equal(2, #readerui.annotation.annotations)
 
       -- 6. Verify PDF (Sidecar updated)
-      local ds_pdf_after = require("frontend/docsettings"):open(doc_pdf)
+      local ds_pdf_after = require("docsettings"):open(doc_pdf)
       local ann_pdf_after = ds_pdf_after:readTableRef("annotations")
       assert.is_equal(2, #ann_pdf_after)
 

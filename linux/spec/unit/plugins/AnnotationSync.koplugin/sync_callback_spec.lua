@@ -9,8 +9,6 @@ describe("AnnotationSync sync_callback (7-case 3-way merge)", function()
 
   setup(function()
     require("commonrequire")
-    local plugin_path = "plugins/AnnotationSync.koplugin/?.lua"
-    package.path = plugin_path .. ";" .. package.path
 
     annotations_mod = require("plugins/AnnotationSync.koplugin/annotations")
     utils_mod = require("plugins/AnnotationSync.koplugin/utils")
