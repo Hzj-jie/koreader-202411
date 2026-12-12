@@ -857,7 +857,10 @@ function VirtualKeyboard:init()
   local lang = self:getKeyboardLayout()
   local keyboard_layout = self.lang_to_keyboard_layout[lang]
     or self.lang_to_keyboard_layout["en"]
-  local keyboard = require("ui/data/keyboardlayouts/" .. keyboard_layout)
+  local keyboard = require(
+    keyboard_layout:find("/", 1, true) and keyboard_layout
+      or ("ui/data/keyboardlayouts/" .. keyboard_layout)
+  )
   self.KEYS = keyboard.keys or {}
   self.shiftmode_keys = keyboard.shiftmode_keys or {}
   self.symbolmode_keys = keyboard.symbolmode_keys or {}

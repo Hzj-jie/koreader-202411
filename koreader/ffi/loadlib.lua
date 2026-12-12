@@ -179,33 +179,17 @@ log("lib_search_path: " .. lib_search_path)
 log("lib_basic_format: " .. lib_basic_format)
 log("lib_version_format: " .. lib_version_format)
 
--- Override standard require to intercept paths starting with "plugins/*.koplugin/" and bypass dot-to-slash replacement.
-local orig_require = _G.require
-_G.require = function(name)
-  assert(type(name) == "string", "wanna string for the name")
-  if package.loaded[name] ~= nil then
-    return package.loaded[name]
+-- Fallback searcher for module paths containing literal dots (e.g. "*.koplugin/...").
+table.insert(package.searchers or package.loaders, 3, function(name)
+  if not name:find(".", 1, true) then
+    return
   end
-  if not name:find("^plugins/[^/]+%.koplugin/") then
-    return orig_require(name)
+  local file_path, err = package.searchpath(name, package.path, "/", "/")
+  if not file_path then
+    return err
   end
-
-  local loaded_module = nil
-  for template in package.path:gmatch("[^;]+") do
-    local file_path = template:gsub("%?", name)
-    local file = io.open(file_path, "r")
-    if file then
-      file:close()
-      loaded_module = assert(loadfile(file_path))()
-      break
-    end
-  end
-  if loaded_module == nil then
-    error("module '" .. name .. "' not found")
-  end
-  package.loaded[name] = loaded_module
-  return loaded_module
-end
+  return assert(loadfile(file_path)), file_path
+end)
 
 -- Wrap libs/libkoreader-lfs to ensure lfs.dir returns (iter, dir_obj) on success, or (nil, nil, err) on failure.
 do
