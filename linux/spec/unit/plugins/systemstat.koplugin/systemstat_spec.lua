@@ -45,7 +45,8 @@ describe("systemstat", function()
         return 123
       end),
     }
-    package.loaded["bookinfomanager"] = mock_bookinfomanager
+    package.loaded["plugins/coverbrowser.koplugin/bookinfomanager"] =
+      mock_bookinfomanager
 
     -- Load SystemStatWidget using dofile to avoid path resolution issues in tests
     SystemStatWidget = dofile("plugins/systemstat.koplugin/main.lua")
@@ -56,7 +57,7 @@ describe("systemstat", function()
     Device.getPowerDevice = orig_getPowerDevice
     local UIManager = require("ui/uimanager")
     UIManager.show = orig_uimanager_show
-    package.loaded["bookinfomanager"] = nil
+    package.loaded["plugins/coverbrowser.koplugin/bookinfomanager"] = nil
   end)
 
   it("shows indexed files count in statistics", function()
@@ -1195,5 +1196,35 @@ describe("systemstat", function()
         assert.is_nil(widget:onResume())
       end
     )
+  end)
+
+  it("ignores legacy short bookinfomanager package key", function()
+    local orig_full =
+      package.loaded["plugins/coverbrowser.koplugin/bookinfomanager"]
+    local orig_short = package.loaded["bookinfomanager"]
+    finally(function()
+      package.loaded["plugins/coverbrowser.koplugin/bookinfomanager"] =
+        orig_full
+      package.loaded["bookinfomanager"] = orig_short
+    end)
+
+    package.loaded["plugins/coverbrowser.koplugin/bookinfomanager"] = nil
+    package.loaded["bookinfomanager"] = {
+      getBookCount = function()
+        return 999
+      end,
+    }
+    local before_calls = #spy_uimanager_show.calls
+    local widget = SystemStatWidget:new({
+      ui = { menu = { registerToMainMenu = function() end } },
+    })
+    widget:onShowSysStatistics()
+    assert.are.equal(before_calls + 1, #spy_uimanager_show.calls)
+    local kvp = spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
+    local gettext = require("gettext")
+    local label = "  " .. gettext("Indexed files")
+    for _, pair in ipairs(kvp.kv_pairs) do
+      assert.are_not.equal(label, pair[1])
+    end
   end)
 end)

@@ -9,8 +9,6 @@ describe("Merge Logic Tie-Break (Issue #39)", function()
 
   setup(function()
     require("commonrequire")
-    local plugin_path = "plugins/AnnotationSync.koplugin/?.lua"
-    package.path = plugin_path .. ";" .. package.path
 
     annotations_mod = require("plugins/AnnotationSync.koplugin/annotations")
     test_utils = require("plugins/AnnotationSync.koplugin/test_utils")
