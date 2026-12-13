@@ -1670,7 +1670,18 @@ function BB_mt.__index:blitFrom(
   if not setter then
     setter = self.setPixel
   end
-  if self:canUseCbbTogether(source) and setter == self.setPixel then
+  local can_cbb_together = self:canUseCbbTogether(source)
+  if
+    setter == self.setPixel
+    and (
+      can_cbb_together
+      or (
+        use_cblitbuffer
+        and self:getType() ~= TYPE_BB4
+        and source:getType() ~= TYPE_BB4
+      )
+    )
+  then
     cblitbuffer.BB_blit_to(
       ffi.cast(P_BlitBuffer_ROData, source),
       ffi.cast(P_BlitBuffer, self),
@@ -1681,6 +1692,17 @@ function BB_mt.__index:blitFrom(
       width,
       height
     )
+    if not can_cbb_together then
+      -- BB_invert_blit_from drops BB8A alpha and exit(1)s on cross-type blits;
+      -- call BB_invert_rect directly so dst_inv == 1 Night-mode repaints use C too.
+      cblitbuffer.BB_invert_rect(
+        ffi.cast(P_BlitBuffer, self),
+        dest_x,
+        dest_y,
+        width,
+        height
+      )
+    end
   else
     source[self.blitfunc](
       source,
