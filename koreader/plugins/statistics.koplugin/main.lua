@@ -1689,25 +1689,7 @@ Time is in hours and minutes.]]),
         text = gettext("Reading progress"),
         keep_menu_open = true,
         callback = function()
-          self:insertDB()
-          local current_duration, current_pages = self:getCurrentBookStats()
-          local today_duration, today_pages = self:getTodayBookStats()
-          local dates_stats = self:getReadingProgressStats(7)
-          if dates_stats then
-            UIManager:show(ReaderProgress:new({
-              dates = dates_stats,
-              current_duration = current_duration,
-              current_pages = current_pages,
-              today_duration = today_duration,
-              today_pages = today_pages,
-            }))
-          else
-            UIManager:show(InfoMessage:new({
-              text = gettext(
-                "Reading progress is not available.\nThere is no data for the last week."
-              ),
-            }))
-          end
+          self:onShowReaderProgress()
         end,
       },
       {
@@ -3816,18 +3798,23 @@ function ReaderStatistics:onShowReaderProgress()
   local current_duration, current_pages = self:getCurrentBookStats()
   local today_duration, today_pages = self:getTodayBookStats()
   local dates_stats = self:getReadingProgressStats(7)
-  local readingprogress
   if dates_stats then
-    readingprogress = ReaderProgress:new({
+    UIManager:show(ReaderProgress:new({
       dates = dates_stats,
       current_duration = current_duration,
       current_pages = current_pages,
       today_duration = today_duration,
       today_pages = today_pages,
       --readonly = true,
-    })
+    }))
+  else
+    UIManager:show(InfoMessage:new({
+      text = gettext(
+        "Reading progress is not available.\nThere is no data for the last week."
+      ),
+    }))
   end
-  UIManager:show(readingprogress)
+  return true
 end
 
 function ReaderStatistics:onShowBookStats()
