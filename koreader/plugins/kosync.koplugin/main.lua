@@ -632,16 +632,53 @@ function KOSync:_isCurrentDocument(doc_digest)
   return self:_getDocumentDigest() == doc_digest
 end
 
-function KOSync:_syncToProgress(progress)
-  logger.dbg("KOSync: [Sync] progress to", progress)
+local function isFiniteNumber(v)
+  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+local function isValidPercentage(v)
+  return isFiniteNumber(v) and v >= 0 and v <= 1
+end
+
+local function isXPointerProgress(v)
+  if type(v) ~= "string" or tonumber(v) ~= nil then
+    return false
+  end
+  local trimmed = v:match("^%s*(.-)%s*$"):lower()
+  return trimmed ~= ""
+    and not trimmed:match("^[+-]?nan$")
+    and not trimmed:match("^[+-]?inf$")
+    and not trimmed:match("^[+-]?infinity$")
+end
+
+function KOSync:_syncToProgress(progress, percentage)
+  assert(
+    isValidPercentage(percentage),
+    "KOSync: percentage must be a finite number in [0, 1]"
+  )
+  logger.dbg("KOSync: [Sync] progress to", progress, percentage)
   if self.ui.document == nil then
     return
   end
 
   if self.ui.document.info.has_pages then
-    UIManager:broadcastEvent(Event:new("GotoPage", tonumber(progress)))
+    local page = tonumber(progress)
+    if
+      page
+      and page >= 1
+      and page ~= math.huge
+      and math.floor(page) == page
+    then
+      UIManager:broadcastEvent(Event:new("GotoPage", page))
+    else
+      UIManager:broadcastEvent(Event:new("GotoPercent", percentage * 100))
+    end
   else
-    UIManager:broadcastEvent(Event:new("GotoXPointer", progress))
+    if isXPointerProgress(progress) then
+      UIManager:broadcastEvent(Event:new("GotoXPointer", progress))
+    else
+      UIManager:broadcastEvent(Event:new("GotoPercent", percentage * 100))
+    end
   end
 end
 
@@ -672,6 +709,15 @@ function KOSync:_applyPullUI(ok, body, doc_digest, interactive)
     end
     return
   end
+  assert(type(body) == "table", "KOSync: pull body must be a table")
+  assert(
+    body.percentage == nil or isValidPercentage(body.percentage),
+    "KOSync: pull percentage must be nil or a finite number in [0, 1]"
+  )
+  assert(
+    body.timestamp == nil or isFiniteNumber(body.timestamp),
+    "KOSync: pull timestamp must be nil or a finite number"
+  )
 
   local function showInfo(msg)
     if interactive then
@@ -695,14 +741,14 @@ function KOSync:_applyPullUI(ok, body, doc_digest, interactive)
   local remote_percentage = Math.roundPercent(body.percentage)
   if
     self:_getLastPercent() == remote_percentage
-    or body.progress == self:_getLastProgress()
+    or (body.progress ~= nil and body.progress == self:_getLastProgress())
   then
     showInfo(gettext("The progress has already been synchronized."))
     return
   end
 
   if interactive then
-    self:_syncToProgress(body.progress)
+    self:_syncToProgress(body.progress, body.percentage)
     showSyncedMessage()
     return
   end
@@ -719,30 +765,21 @@ function KOSync:_applyPullUI(ok, body, doc_digest, interactive)
     or self.settings.sync_backward
 
   if strategy == SYNC_STRATEGY.SILENT then
-    self:_syncToProgress(body.progress)
+    self:_syncToProgress(body.progress, body.percentage)
     showSyncedMessage()
   elseif strategy == SYNC_STRATEGY.PROMPT then
-    local prompt_text
-    if is_newer then
-      prompt_text = T(
-        gettext("Sync to latest location %1% from device '%2'?"),
-        Math.round(remote_percentage * 100),
-        body.device
-      )
-    else
-      prompt_text = T(
-        gettext("Sync to previous location %1% from device '%2'?"),
-        Math.round(remote_percentage * 100),
-        body.device
-      )
-    end
     UIManager:show(ConfirmBox:new({
-      text = prompt_text,
+      text = T(
+        is_newer and gettext("Sync to latest location %1% from device '%2'?")
+          or gettext("Sync to previous location %1% from device '%2'?"),
+        Math.round(remote_percentage * 100),
+        body.device or ""
+      ),
       ok_callback = function()
         if not self:_isCurrentDocument(doc_digest) then
           return
         end
-        self:_syncToProgress(body.progress)
+        self:_syncToProgress(body.progress, body.percentage)
       end,
     }))
   end
@@ -857,26 +894,32 @@ function KOSync:_getProgress(interactive)
     local ok, body = client:get_progress(username, userkey, doc_digest)
     if ok and type(body) == "table" then
       local sanitized_body = {}
-      for _, k in ipairs({
-        "percentage",
-        "progress",
-        "device",
-        "device_id",
-        "timestamp",
-      }) do
-        local v = body[k]
-        if
-          type(v) == "number"
-          or type(v) == "string"
-          or type(v) == "boolean"
-        then
-          sanitized_body[k] = v
+      if isValidPercentage(body.percentage) then
+        sanitized_body.percentage = body.percentage
+      end
+      if
+        (type(body.progress) == "string" and body.progress ~= "")
+        or isFiniteNumber(body.progress)
+      then
+        sanitized_body.progress = body.progress
+      end
+      for _, k in ipairs({ "device", "device_id" }) do
+        if type(body[k]) == "string" then
+          sanitized_body[k] = body[k]
         end
       end
+      if isFiniteNumber(body.timestamp) then
+        sanitized_body.timestamp = body.timestamp
+      end
       body = sanitized_body
-    elseif not ok and type(body) == "table" then
+    elseif ok then
+      ok = false
+      body = nil
+    elseif type(body) == "table" then
       body =
         { message = type(body.message) == "string" and body.message or nil }
+    elseif type(body) ~= "string" then
+      body = nil
     end
     return { ok = ok, body = body }
   end
