@@ -1811,6 +1811,14 @@ describe("KOSync plugin tests", function()
           assert.are.equal(75, ev.args[1])
         end
 
+        for _, bound_pct in ipairs({ 0, 1 }) do
+          UIManager.broadcastEvent:clear()
+          kosync:_syncToProgress(nil, bound_pct)
+          local bound_ev = UIManager.broadcastEvent.calls[1].refs[2]
+          assert.are.equal("onGotoPercent", bound_ev.handler)
+          assert.are.equal(bound_pct * 100, bound_ev.args[1])
+        end
+
         UIManager.broadcastEvent:clear()
         kosync:_syncToProgress(nil, 0.75)
         local nil_ev = UIManager.broadcastEvent.calls[1].refs[2]
@@ -2031,6 +2039,7 @@ describe("KOSync plugin tests", function()
         -- Direct _applyPullUI invariant assertions reject unsanitized internal callers
         local doc_digest = kosync:_getDocumentDigest()
         for _, bad_internal in ipairs({
+          "raw",
           42,
           { percentage = 1.5 },
           { percentage = 0.5, timestamp = "200" },
@@ -2065,26 +2074,50 @@ describe("KOSync plugin tests", function()
           .stub(kosync._syncToProgress)
           .was_called_with(match.is_table(), nil, 0.8)
 
-        kosync._syncToProgress:clear()
-        mock_client.get_progress = function()
-          return true,
-            {
-              percentage = 0.9,
-              progress = 0 / 0,
-              timestamp = math.huge,
-              device = "OtherDevice",
-              device_id = "other_id",
-            }
+        for _, bad_num in ipairs({ 0 / 0, math.huge, -math.huge }) do
+          kosync._syncToProgress:clear()
+          mock_client.get_progress = function()
+            return true,
+              {
+                percentage = 0.9,
+                progress = bad_num,
+                timestamp = bad_num,
+                device = "OtherDevice",
+                device_id = "other_id",
+              }
+          end
+          kosync.pull_timestamp = 0
+          assert.has_no.errors(function()
+            kosync:_getProgress(false)
+          end)
+          assert.is_nil(captured_body.progress)
+          assert.is_nil(captured_body.timestamp)
+          assert
+            .stub(kosync._syncToProgress)
+            .was_called_with(match.is_table(), nil, 0.9)
         end
-        kosync.pull_timestamp = 0
-        assert.has_no.errors(function()
-          kosync:_getProgress(false)
-        end)
-        assert.is_nil(captured_body.progress)
-        assert.is_nil(captured_body.timestamp)
-        assert
-          .stub(kosync._syncToProgress)
-          .was_called_with(match.is_table(), nil, 0.9)
+
+        for _, bound_pct in ipairs({ 0, 1 }) do
+          kosync._syncToProgress:clear()
+          mock_client.get_progress = function()
+            return true,
+              {
+                percentage = bound_pct,
+                progress = nil,
+                timestamp = 200,
+                device = "OtherDevice",
+                device_id = "other_id",
+              }
+          end
+          kosync.pull_timestamp = 0
+          assert.has_no.errors(function()
+            kosync:_getProgress(true)
+          end)
+          assert.are.equal(bound_pct, captured_body.percentage)
+          assert
+            .stub(kosync._syncToProgress)
+            .was_called_with(match.is_table(), nil, bound_pct)
+        end
       end
     )
   end)
