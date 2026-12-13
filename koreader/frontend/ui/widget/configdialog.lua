@@ -1146,35 +1146,36 @@ function ConfigDialog:onConfigEvent(
   return true
 end
 
-local function setupDelayedRefresh(dialog, hide_on_apply, refresh_dialog_func)
-  local guarded_refresh = function(...)
-    if dialog._closed then
-      return
-    end
-    return refresh_dialog_func(...)
-  end
+function ConfigDialog:_setupDelayedRefresh(hide_on_apply, refresh_dialog_func)
   if type(hide_on_apply) == "number" then -- timeout
-    if dialog._refresh_func then
-      UIManager:unschedule(dialog._refresh_func)
+    if self._refresh_func then
+      UIManager:unschedule(self._refresh_func)
     end
     local scheduled_refresh
     scheduled_refresh = function(...)
-      if dialog._refresh_func == scheduled_refresh then
-        dialog._refresh_func = nil
+      if self._refresh_func == scheduled_refresh then
+        self._refresh_func = nil
       end
-      return guarded_refresh(...)
+      if self._closed then
+        return
+      end
+      return refresh_dialog_func(...)
     end
-    dialog._refresh_func = scheduled_refresh
+    self._refresh_func = scheduled_refresh
     UIManager:scheduleIn(hide_on_apply, scheduled_refresh)
-    dialog.skip_paint = true
+    self.skip_paint = true
   elseif hide_on_apply then -- anything but nil or false: provide a callback
     -- This needs the config option to have an "event" key
     -- The event handler is responsible for calling this callback when
     -- it considers it appropriate
-    dialog.skip_paint = true
-    return guarded_refresh, guarded_refresh
+    self.skip_paint = true
+    return function(...)
+      if self._closed then
+        return
+      end
+      return refresh_dialog_func(...)
+    end
   end
-  return nil, guarded_refresh
 end
 
 function ConfigDialog:onConfigChoose(
@@ -1189,17 +1190,15 @@ function ConfigDialog:onConfigChoose(
     if self._closed then
       return
     end
+    local function refresh_dialog_func()
+      self.skip_paint = nil
+      UIManager:setDirty(self, function()
+        return "ui", self.dialog_frame.dimen
+      end)
+    end
     -- Repainting may be delayed depending on options
-    local when_applied_callback, refresh_dialog_func = setupDelayedRefresh(
-      self,
-      hide_on_apply,
-      function()
-        self.skip_paint = nil
-        UIManager:setDirty(self, function()
-          return "ui", self.dialog_frame.dimen
-        end)
-      end
-    )
+    local when_applied_callback =
+      self:_setupDelayedRefresh(hide_on_apply, refresh_dialog_func)
     self.config_options[name]:apply(position, when_applied_callback)
     if self._closed then
       return
@@ -1229,17 +1228,15 @@ function ConfigDialog:onConfigFineTuneChoose(
     if self._closed then
       return
     end
+    local function refresh_dialog_func()
+      self.skip_paint = nil
+      UIManager:setDirty(self, function()
+        return "ui", self.dialog_frame.dimen
+      end)
+    end
     -- Repainting may be delayed depending on options
-    local when_applied_callback, refresh_dialog_func = setupDelayedRefresh(
-      self,
-      hide_on_apply,
-      function()
-        self.skip_paint = nil
-        UIManager:setDirty(self, function()
-          return "ui", self.dialog_frame.dimen
-        end)
-      end
-    )
+    local when_applied_callback =
+      self:_setupDelayedRefresh(hide_on_apply, refresh_dialog_func)
     if values then
       local value
       local step = params and params.value_step or 1
@@ -1332,31 +1329,29 @@ function ConfigDialog:onConfigMoreChoose(
     if self._closed then
       return
     end
-    -- Repainting may be delayed depending on options
-    local when_applied_callback, refresh_dialog_func = setupDelayedRefresh(
-      self,
-      hide_on_apply,
-      function(keep_skip_paint)
-        if self.skip_paint and not keep_skip_paint then
-          self.skip_paint = nil
-        end
-        if self.skip_paint then
-          -- Redraw anything below the now hidden ConfigDialog
-          UIManager:setDirty("all", function()
-            return "partial", self.dialog_frame.dimen
-          end)
-        else
-          UIManager:setDirty(self, function()
-            return "ui", self.dialog_frame.dimen
-          end)
-          -- FocusManager loses its marbles (we can only navigate on the row of the selected option) if we don't update the widget *again*...
-          -- (possibly because of the layout nastiness happening in ConfigOption:init)
-          if Device:hasDPad() then
-            self:update()
-          end
+    local function refresh_dialog_func(keep_skip_paint)
+      if self.skip_paint and not keep_skip_paint then
+        self.skip_paint = nil
+      end
+      if self.skip_paint then
+        -- Redraw anything below the now hidden ConfigDialog
+        UIManager:setDirty("all", function()
+          return "partial", self.dialog_frame.dimen
+        end)
+      else
+        UIManager:setDirty(self, function()
+          return "ui", self.dialog_frame.dimen
+        end)
+        -- FocusManager loses its marbles (we can only navigate on the row of the selected option) if we don't update the widget *again*...
+        -- (possibly because of the layout nastiness happening in ConfigOption:init)
+        if Device:hasDPad() then
+          self:update()
         end
       end
-    )
+    end
+    -- Repainting may be delayed depending on options
+    local when_applied_callback =
+      self:_setupDelayedRefresh(hide_on_apply, refresh_dialog_func)
     if values and event then
       if more_options_param.name then
         name = more_options_param.name

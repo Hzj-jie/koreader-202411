@@ -42,7 +42,7 @@ local Terminal = WidgetContainer:new({
 function Terminal:onDispatcherRegisterActions()
   Dispatcher:registerAction("show_terminal", {
     category = "none",
-    event = "LegacyTerminalStart",
+    event = "TerminalStart",
     title = gettext("Show terminal"),
     general = true,
   })
@@ -329,7 +329,7 @@ function Terminal:deleteShortcut(item)
   self:manageShortcuts()
 end
 
-function Terminal:onLegacyTerminalStart()
+function Terminal:onTerminalStart()
   if
     (self.input and UIManager:isWindowWidget(self.input))
     or (
@@ -552,7 +552,7 @@ function Terminal:addToMainMenu(menu_items)
     text = gettext("Legacy terminal emulator"),
     keep_menu_open = true,
     callback = function()
-      self:onLegacyTerminalStart()
+      self:onTerminalStart()
     end,
   }
 end
