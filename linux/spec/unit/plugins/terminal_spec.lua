@@ -1468,5 +1468,50 @@ describe("Terminal plugin button tap integration", function()
         assert.are.equal(dialog, terminal.input_dialog)
       end
     )
+
+    it(
+      "marks shell_dialog Cancel as close without tagging fullscreen terminal Exit",
+      function()
+        local filemanager = FileManager:new({
+          dimen = Screen:getSize(),
+          root_path = "spec/unit/data",
+        })
+        local terminal = filemanager.terminal
+        assert.is_not_nil(terminal)
+
+        while #UIManager._window_stack > 1 do
+          UIManager:close(
+            UIManager._window_stack[#UIManager._window_stack].widget
+          )
+        end
+
+        terminal.spawnShell = function(self)
+          self.is_shell_open = true
+          return true
+        end
+        terminal.receive = function()
+          return ""
+        end
+        terminal.transmit = function() end
+        terminal.refresh = function() end
+
+        terminal:onTerminalStart(filemanager.menu)
+        assert.is_nil(terminal.input_dialog.button_table:getButtonById("close"))
+        UIManager:close(terminal.input_dialog)
+
+        local menu_items = {}
+        terminal:addToMainMenu(menu_items)
+        menu_items.terminal.sub_item_table[6].callback({
+          updateItems = function() end,
+        })
+        assert.is_not_nil(terminal.shell_dialog)
+        assert.is_true(UIManager:isWindowWidget(terminal.shell_dialog))
+        assert.is_not_nil(
+          terminal.shell_dialog.button_table:getButtonById("close")
+        )
+        assert.is_true(terminal.shell_dialog:onCloseDialog())
+        assert.is_false(UIManager:isWindowWidget(terminal.shell_dialog))
+      end
+    )
   end)
 end)
