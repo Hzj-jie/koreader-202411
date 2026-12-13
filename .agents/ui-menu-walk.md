@@ -9,12 +9,12 @@ This document summarizes the verified methodology for running an automated UI me
 Run emulator walks in a `/tmp` archive copy rather than a checked-out git working tree so settings mutations and sidecars stay isolated:
 
 1. Export the target branch: `git archive <branch> | tar -x -C /tmp/<walk_dir>`.
-2. Seed `linux/settings.reader.lua` with `httpinspector_port = 0` and `httpinspector_autostart = true`.
+2. Seed `linux/settings.reader.lua` with `httpinspector_host = "127.0.0.1"`, `httpinspector_port = 0`, and `httpinspector_autostart = true`.
 3. Leave `KO_MONKEY_TEST` unset and launch `./luajit reader.lua -d` inside the archived `linux/` directory with:
    ```bash
    SDL_VIDEODRIVER=dummy EMULATE_READER_W=600 EMULATE_READER_H=800 ./luajit reader.lua -d
    ```
-4. Read the bound ephemeral port from `linux/httpinspector.port` once `HttpInspector` starts.
+4. Read the bound ephemeral port from `linux/httpinspector.port` once `HttpInspector` starts, and connect exclusively over `http://127.0.0.1:<port>/koreader/...`.
 5. Capture rendered framebuffer screenshots on demand via `/koreader/device/screen/bb` alongside emulator stdout/stderr logs.
 
 ---
