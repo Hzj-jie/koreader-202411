@@ -1404,7 +1404,7 @@ describe("Terminal plugin button tap integration", function()
     )
 
     it(
-      "consumes TerminalStart in modern terminal without invoking legacy_terminal or re-opening",
+      "consumes TerminalStart without propagating downstream or re-opening",
       function()
         local Event = require("ui/event")
         local filemanager = FileManager:new({
@@ -1412,7 +1412,6 @@ describe("Terminal plugin button tap integration", function()
           root_path = "spec/unit/data",
         })
         local terminal = filemanager.terminal
-        local legacy = filemanager.legacy_terminal
 
         while #UIManager._window_stack > 1 do
           UIManager:close(
@@ -1433,20 +1432,39 @@ describe("Terminal plugin button tap integration", function()
         terminal.refresh = function() end
 
         assert.is_not_nil(terminal)
-        assert.is_not_nil(legacy)
-        assert.is_nil(legacy.onTerminalStart)
+        -- Isolate modern terminal from legacy_terminal (desktop loads both,
+        -- while devices running modern terminal exclude legacy_terminal via lns.sh)
+        for i = #filemanager, 1, -1 do
+          if filemanager[i] == filemanager.legacy_terminal then
+            table.remove(filemanager, i)
+            break
+          end
+        end
+        local downstream_calls = 0
+        table.insert(
+          filemanager,
+          require("ui/widget/container/widgetcontainer"):new({
+            onTerminalStart = function()
+              downstream_calls = downstream_calls + 1
+            end,
+          })
+        )
 
-        assert.is_true(filemanager:handleEvent(Event:new("TerminalStart")))
+        assert.is_true(
+          filemanager:handleEvent(Event:new("TerminalStart"):asUserInput())
+        )
         assert.are.equal(1, spawn_calls)
+        assert.are.equal(0, downstream_calls)
         local dialog = terminal.input_dialog
         assert.is_not_nil(dialog)
         assert.is_true(UIManager:isWindowWidget(dialog))
-        assert.is_nil(legacy.input)
-        assert.is_nil(legacy.shortcuts_dialog)
 
         -- Second TerminalStart while dialog is already open is a safe no-op
-        assert.is_true(filemanager:handleEvent(Event:new("TerminalStart")))
+        assert.is_true(
+          filemanager:handleEvent(Event:new("TerminalStart"):asUserInput())
+        )
         assert.are.equal(1, spawn_calls)
+        assert.are.equal(0, downstream_calls)
         assert.are.equal(dialog, terminal.input_dialog)
       end
     )

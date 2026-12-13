@@ -160,7 +160,7 @@ describe("Legacy Terminal plugin main module", function()
       end
 
       Terminal.shortcuts = {}
-      assert.is_true(Terminal:onLegacyTerminalStart()) -- Should call terminal() when shortcuts is empty
+      assert.is_true(Terminal:onTerminalStart()) -- Should call terminal() when shortcuts is empty
 
       local term_dialog = Terminal.input
       assert.is_table(term_dialog)
@@ -367,24 +367,50 @@ describe("Legacy Terminal plugin main module", function()
 
       -- Branch 1: no shortcuts -> opens input, second call is ignored
       Terminal.shortcuts = {}
-      assert.is_true(Terminal:onLegacyTerminalStart())
+      assert.is_true(Terminal:onTerminalStart())
       assert.are.equal(1, terminal_calls)
       assert.are.equal(0, manage_calls)
       assert.is_true(UIManager:isWindowWidget(Terminal.input))
-      assert.is_true(Terminal:onLegacyTerminalStart())
+      assert.is_true(Terminal:onTerminalStart())
       assert.are.equal(1, terminal_calls)
       assert.are.equal(0, manage_calls)
 
       -- Branch 2: shortcuts present -> opens shortcuts_dialog, second call is ignored
       clearStack()
       Terminal.shortcuts = { { text = "Say Hi", commands = "echo hi" } }
-      assert.is_true(Terminal:onLegacyTerminalStart())
+      assert.is_true(Terminal:onTerminalStart())
       assert.are.equal(1, terminal_calls)
       assert.are.equal(1, manage_calls)
       assert.is_true(UIManager:isWindowWidget(Terminal.shortcuts_dialog))
-      assert.is_true(Terminal:onLegacyTerminalStart())
+      assert.is_true(Terminal:onTerminalStart())
       assert.are.equal(1, terminal_calls)
       assert.are.equal(1, manage_calls)
+
+      -- Event dispatch via WidgetContainer consumes TerminalStart and stops propagation
+      clearStack()
+      local Event = require("ui/event")
+      local WidgetContainer = require("ui/widget/container/widgetcontainer")
+      local downstream_calls = 0
+      local container = WidgetContainer:new({
+        Terminal,
+        WidgetContainer:new({
+          onTerminalStart = function()
+            downstream_calls = downstream_calls + 1
+          end,
+        }),
+      })
+      Terminal.shortcuts = {}
+      assert.is_true(
+        container:handleEvent(Event:new("TerminalStart"):asUserInput())
+      )
+      assert.are.equal(2, terminal_calls)
+      assert.are.equal(0, downstream_calls)
+      assert.is_true(UIManager:isWindowWidget(Terminal.input))
+      assert.is_true(
+        container:handleEvent(Event:new("TerminalStart"):asUserInput())
+      )
+      assert.are.equal(2, terminal_calls)
+      assert.are.equal(0, downstream_calls)
     end
   )
 end)
