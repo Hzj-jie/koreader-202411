@@ -108,6 +108,71 @@ describe("DjvuDocument", function()
         doc.is_open = false
       end
     )
+
+    it(
+      "should support foreground and background precache reflow via KoptInterface",
+      function()
+        local DocCache = require("document/doccache")
+        local Document = require("document/document")
+        local KoptInterface = require("document/koptinterface")
+        local doc = DjvuDocument:new({ file = sample_djvu })
+        finally(function()
+          DocCache:clear()
+          if doc and doc.is_open then
+            doc._document:close()
+            doc.is_open = false
+          end
+        end)
+
+        doc.configurable.text_wrap = 1
+        DocCache:clear()
+        local native_dim = Document.getNativePageDimensions(doc, 1)
+        local expected_zoom = (
+          1.5
+          * doc.configurable.font_size
+          * doc.configurable.quality
+          * CanvasContext:getSize().w
+        ) / native_dim.w
+
+        -- Foreground reflow path (getCachedContext)
+        local rdim = doc:getPageDimensions(1, 1, 0)
+        assert.is_table(rdim)
+        assert.is_true(rdim.w > 0)
+        assert.is_true(rdim.h > 0)
+
+        local kc_fg = KoptInterface:getCachedContext(doc, 1)
+        assert.is.near(expected_zoom, kc_fg:getZoom(), 1e-6)
+        assert.is_true(kc_fg.src.width > 0 and kc_fg.src.width < native_dim.w)
+        assert.is_true(kc_fg.dst.width > 0 and kc_fg.dst.height > 0)
+
+        local rbb = doc:renderPage(
+          1,
+          { x = 0, y = 0, w = math.min(rdim.w, 100), h = math.min(rdim.h, 100) },
+          1,
+          0,
+          1.0
+        )
+        assert.is_not_nil(rbb)
+
+        local rtext = doc:getPageTextBoxes(1)
+        assert.is_table(rtext)
+        assert.is_true(#rtext > 0)
+
+        -- Background precache reflow path (hintReflowedPage -> waitForContext)
+        DocCache:clear()
+        doc:hintPage(1, 1, 0, 1.0)
+        local kc = KoptInterface:getCachedContext(doc, 1)
+        assert.is_not_nil(kc)
+        assert.are.equal(0, kc:isPreCache())
+        assert.is_nil(KoptInterface.bg_thread)
+        assert.is.near(expected_zoom, kc:getZoom(), 1e-6)
+        assert.is_true(kc.src.width > 0 and kc.src.width < native_dim.w)
+        assert.is_true(kc.dst.width > 0 and kc.dst.height > 0)
+        local fullw, fullh = kc:getPageDim()
+        assert.is_true(fullw > 0)
+        assert.is_true(fullh > 0)
+      end
+    )
   end)
 
   describe("Provider Registration", function()

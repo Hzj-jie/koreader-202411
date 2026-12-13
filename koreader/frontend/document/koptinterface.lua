@@ -295,6 +295,17 @@ function KoptInterface:getSemiAutoBBox(doc, pageno)
   end
 end
 
+local function reflowPage(doc, page, kc, pageno)
+  if page.reflow then
+    page:reflow(kc, doc.render_mode)
+  else
+    kc.zoom = (1.5 * kc.zoom * kc.quality * kc.dev_width)
+      / Document.getNativePageDimensions(doc, pageno).w
+    page:getPagePix(kc, doc.render_mode)
+    kc:reflow()
+  end
+end
+
 --[[--
 Get cached koptcontext for a certain page.
 
@@ -314,7 +325,7 @@ function KoptInterface:getCachedContext(doc, pageno)
     logger.dbg("reflowing page", pageno, "in foreground")
     -- reflow page
     --local secs, usecs = FFIUtil.gettime()
-    page:reflow(kc, doc.render_mode)
+    reflowPage(doc, page, kc, pageno)
     page:close()
     --local nsecs, nusecs = FFIUtil.gettime()
     --local dur = nsecs - secs + (nusecs - usecs) / 1000000
@@ -558,7 +569,7 @@ function KoptInterface:hintReflowedPage(
     -- reflow will return immediately and running in background thread
     kc:setPreCache()
     self.bg_thread = true
-    page:reflow(kc, doc.render_mode)
+    reflowPage(doc, page, kc, pageno)
     page:close()
     DocCache:insert(
       hash,
