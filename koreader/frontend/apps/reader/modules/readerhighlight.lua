@@ -1530,6 +1530,11 @@ function ReaderHighlight:onShowHighlightDialog(index)
     anchor = function()
       return MovableContainer.boxesAnchor(self:_getHighlightScreenBoxes(item))
     end,
+    onClose = function(dialog)
+      if self.edit_highlight_dialog == dialog then
+        self.edit_highlight_dialog = nil
+      end
+    end,
   })
   self.ui.annotation:trackChangingWidget(self.edit_highlight_dialog)
   self:showWidget(self.edit_highlight_dialog)
@@ -1588,6 +1593,11 @@ function ReaderHighlight:onShowHighlightMenu(index)
     end,
     tap_close_callback = function()
       self:onTap()
+    end,
+    onClose = function(dialog)
+      if self.highlight_dialog == dialog then
+        self.highlight_dialog = nil
+      end
     end,
   })
   if index then

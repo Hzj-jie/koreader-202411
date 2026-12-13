@@ -40,7 +40,7 @@ describe("Legacy Terminal plugin main module", function()
 
       LegacyTerminal:onDispatcherRegisterActions()
       assert.is_not_nil(registered["show_terminal"])
-      assert.are.equal("TerminalStart", registered["show_terminal"].event)
+      assert.are.equal("LegacyTerminalStart", registered["show_terminal"].event)
     end)
 
     it("should populate main menu items", function()
@@ -55,6 +55,14 @@ describe("Legacy Terminal plugin main module", function()
       local menu_items = {}
       term:addToMainMenu(menu_items)
       assert.is_table(menu_items)
+      assert.is_table(menu_items.legacy_terminal)
+
+      local called = 0
+      term.onLegacyTerminalStart = function()
+        called = called + 1
+      end
+      menu_items.legacy_terminal.callback()
+      assert.are.equal(1, called)
     end)
   end)
 
