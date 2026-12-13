@@ -74,6 +74,7 @@ require("ffi/leptonica_h")
 local Blitbuffer = require("ffi/blitbuffer")
 local leptonica = ffi.loadlib("leptonica", "6")
 local k2pdfopt = ffi.loadlib("k2pdfopt", "2")
+local cached_pthread
 
 local KOPTContext = {
   k2pdfopt = k2pdfopt, -- offer the libraries' functions to other users
@@ -262,8 +263,56 @@ end
 function KOPTContext_mt.__index:setCJKChar()
   self.cjkchar = 1
 end
+local function get_pthread()
+  if cached_pthread then
+    return cached_pthread
+  end
+
+  require("ffi/pthread_h")
+
+  local ok
+  if ffi.os == "Windows" then
+    cached_pthread = ffi.load("libwinpthread-1.dll")
+    return cached_pthread
+  elseif require("ffi/util").isAndroid() then
+    -- pthread directives are in Bionic library on Android
+    ok, cached_pthread = pcall(ffi.load, "libc.so")
+    if ok then
+      return cached_pthread
+    end
+  else
+    -- Kobo devices strangely have no libpthread.so in LD_LIBRARY_PATH
+    -- so we hardcode the libpthread.so.0 here just for Kobo.
+    for _, libname in ipairs({ "pthread", "libpthread.so.0" }) do
+      ok, cached_pthread = pcall(ffi.load, libname)
+      if ok then
+        return cached_pthread
+      end
+    end
+  end
+end
+
 function KOPTContext_mt.__index:setPreCache()
   self.precache = 1
+end
+
+function KOPTContext_mt.__index:reflow()
+  if self.precache ~= 0 then
+    local pthread = get_pthread()
+    local rf_thread = ffi.new("pthread_t[1]")
+    local attr = ffi.new("pthread_attr_t[1]")
+    pthread.pthread_attr_init(attr)
+    pthread.pthread_attr_setdetachstate(attr, pthread.PTHREAD_CREATE_DETACHED)
+    pthread.pthread_create(
+      rf_thread,
+      attr,
+      k2pdfopt.k2pdfopt_reflow_bmp,
+      ffi.cast("void*", self)
+    )
+    pthread.pthread_attr_destroy(attr)
+  else
+    k2pdfopt.k2pdfopt_reflow_bmp(self)
+  end
 end
 
 function KOPTContext_mt.__index:getTrim()

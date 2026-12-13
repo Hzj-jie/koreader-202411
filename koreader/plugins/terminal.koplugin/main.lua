@@ -608,6 +608,9 @@ function Terminal:onClose()
 end
 
 function Terminal:onTerminalStart(menu)
+  if self.input_dialog and UIManager:isWindowWidget(self.input_dialog) then
+    return true
+  end
   self.menu = menu
 
   self.input_face = Font:getFace(
@@ -659,6 +662,7 @@ function Terminal:onTerminalStart(menu)
     UIManager:show(self.input_dialog)
     UIManager:scheduleIn(0.25, Terminal.refresh, self, true)
   end
+  return true
 end
 
 function Terminal:addToMainMenu(menu_items)
