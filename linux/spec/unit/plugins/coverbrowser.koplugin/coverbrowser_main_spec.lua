@@ -405,7 +405,7 @@ describe("CoverBrowser plugin main module", function()
             if widget.left_value and widget.right_value then
               widget.callback(4, 5)
             elseif widget.value then
-              widget.callback({ value = 12 })
+              widget.callback({ value = 15 })
             end
           end
           if widget.close_callback then
@@ -479,7 +479,7 @@ describe("CoverBrowser plugin main module", function()
         assert.are.equal(5, mock_fc.nb_rows_portrait)
         assert.are.equal(4, mock_fc.nb_cols_landscape)
         assert.are.equal(5, mock_fc.nb_rows_landscape)
-        assert.are.equal(12, mock_fc.files_per_page)
+        assert.are.equal(15, mock_fc.files_per_page)
         assert.is_true(db_deleted)
         assert.is_true(drained_tasks >= 2)
         assert.is_true(#shown_widgets >= 8)
@@ -496,6 +496,109 @@ describe("CoverBrowser plugin main module", function()
         assert.are_equal("list", mock_menu_grid.display_mode_type)
 
         CoverBrowser.initGrid(nil, "mosaic_image") -- nil safe
+      end
+    )
+
+    it(
+      "uses dynamic portrait default for list SpinWidget and clears files_per_page on reset",
+      function()
+        local Device = require("device")
+        local ListMenu = require("plugins/coverbrowser.koplugin/listmenu")
+        local Menu = require("ui/widget/menu")
+        local Screen = Device.screen
+        local saved = snapshotState()
+        local orig_show = UIManager.show
+        local orig_w = Screen.getWidth
+        local orig_h = Screen.getHeight
+        local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+        local orig_fc_fpp = FileChooser.files_per_page
+        finally(function()
+          UIManager.show = orig_show
+          Screen.getWidth = orig_w
+          Screen.getHeight = orig_h
+          Screen:setDPI(orig_dpi)
+          FileChooser.files_per_page = orig_fc_fpp
+          restoreState(saved)
+        end)
+
+        BookInfoManager:save("files_per_page", nil)
+        FileChooser.files_per_page = nil
+        Screen:setDPI(160)
+        -- Simulate landscape screen while setting is unset
+        Screen.getWidth = function()
+          return 1600
+        end
+        Screen.getHeight = function()
+          return 1200
+        end
+
+        local fc = setmetatable({
+          display_mode_type = "list",
+          is_borderless = true,
+          others_height = 60,
+          updateItems = function() end,
+        }, { __index = FileChooser })
+        local cb = CoverBrowser:new({
+          ui = {
+            file_chooser = fc,
+            menu = { registerToMainMenu = function() end },
+          },
+        })
+        local menu_items = {
+          filebrowser_settings = { sub_item_table = { {}, {}, {}, {}, {} } },
+        }
+        cb:addToMainMenu(menu_items)
+
+        local gettext = require("gettext")
+        local T = require("ffi/util").template
+        local list_entry = menu_items.filebrowser_settings.sub_item_table[5].sub_item_table[3]
+        local expected_default = math.floor((1600 - 60 - 1) / 64)
+        assert.are.equal(
+          expected_default,
+          ListMenu.getDefaultFilesPerPage(fc)
+        )
+        assert.are.equal(
+          T(
+            gettext("Items per page in portrait list mode: %1"),
+            expected_default
+          ),
+          list_entry.text_func()
+        )
+
+        local shown_spin
+        UIManager.show = function(_self_u, widget)
+          shown_spin = widget
+        end
+
+        -- Opening and closing without change preserves nil setting
+        list_entry.callback()
+        assert.are.equal(#Menu.ITEM_SHORTCUTS, shown_spin.value_max)
+        assert.are.equal(expected_default, shown_spin.default_value)
+        assert.are.equal(expected_default, shown_spin.value)
+        shown_spin.callback({ value = expected_default })
+        shown_spin.close_callback()
+        assert.is_nil(BookInfoManager:getSetting("files_per_page"))
+        assert.is_nil(FileChooser.files_per_page)
+        assert.is_nil(fc.files_per_page)
+
+        -- Setting custom value persists across SQLite, class, and instance
+        list_entry.callback()
+        shown_spin.callback({ value = 22 })
+        shown_spin.close_callback()
+        assert.are.equal(22, BookInfoManager:getSetting("files_per_page"))
+        assert.are.equal(22, FileChooser.files_per_page)
+        assert.are.equal(22, fc.files_per_page)
+
+        -- Resetting to default clears SQLite, FileChooser, and instance without shadowing
+        list_entry.callback()
+        assert.are.equal(22, shown_spin.value)
+        assert.are.equal(expected_default, shown_spin.default_value)
+        shown_spin.callback({ value = expected_default })
+        shown_spin.close_callback()
+        assert.is_nil(BookInfoManager:getSetting("files_per_page"))
+        assert.is_nil(FileChooser.files_per_page)
+        assert.is_nil(rawget(fc, "files_per_page"))
+        assert.is_nil(fc.files_per_page)
       end
     )
   end)

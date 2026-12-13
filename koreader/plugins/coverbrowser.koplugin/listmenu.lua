@@ -904,21 +904,46 @@ end
 -- in the real Menu class or instance
 local ListMenu = {}
 
+local function calculate_others_height(menu)
+  local others_height = 0
+  if menu.title_bar then -- Menu:init() has been done
+    if not menu.is_borderless then
+      others_height = others_height + 2
+    end
+    if not menu.no_title then
+      others_height = others_height + menu.title_bar:getSize().h
+    end
+    if menu.page_info then
+      others_height = others_height + menu.page_info:getSize().h
+    end
+  end
+  return others_height
+end
+
+function ListMenu.getDefaultFilesPerPage(menu, available_height)
+  if not available_height then
+    local border_size = menu
+        and (menu.border_size or (menu.is_borderless and 0 or Size.border.window))
+      or 0
+    available_height = math.max(Screen:getWidth(), Screen:getHeight())
+      - 2 * border_size
+      - (menu and (menu.others_height or calculate_others_height(menu)) or 0)
+      - Size.line.thin
+  end
+  return math.max(
+    1,
+    math.min(
+      #Menu.ITEM_SHORTCUTS,
+      math.floor(available_height / Screen:scaleByDPI(64))
+    )
+  )
+end
+
 function ListMenu:_recalculateDimen()
   self.portrait_mode = Screen:getWidth() <= Screen:getHeight()
   -- Find out available height from other UI elements made in Menu
-  self.others_height = 0
-  if self.title_bar then -- Menu:init() has been done
-    if not self.is_borderless then
-      self.others_height = self.others_height + 2
-    end
-    if not self.no_title then
-      self.others_height = self.others_height + self.title_bar:getSize().h
-    end
-    if self.page_info then
-      self.others_height = self.others_height + self.page_info:getSize().h
-    end
-  else
+  self.others_height = calculate_others_height(self)
+  if not self.title_bar then
     -- Menu:init() not yet done: other elements used to calculate self.others_heights
     -- are not yet defined, so next calculations will be wrong, and we may get
     -- a self.perpage higher than it should be: Menu:init() will set a wrong self.page.
@@ -933,26 +958,30 @@ function ListMenu:_recalculateDimen()
     - self.others_height
     - Size.line.thin
 
-  if self.files_per_page == nil then -- first drawing
-    -- Default perpage is computed from a base of 64px per ListMenuItem,
-    -- which gives 10 items on kobo glo hd.
-    self.files_per_page =
-      math.floor(available_height / (Screen:getDPI() / 160) / 64)
-    BookInfoManager:save("files_per_page", self.files_per_page)
-  end
-  self.perpage = self.files_per_page
-  if not self.portrait_mode then
-    -- When in landscape mode, adjust perpage so items get a chance
-    -- to have about the same height as when in portrait mode.
-    -- This computation is not strictly correct, as "others_height" would
-    -- have a different value in portrait mode. But let's go with that.
-    local portrait_available_height = Screen:getWidth()
-      - self.others_height
-      - Size.line.thin
-    local portrait_item_height = math.floor(
-      portrait_available_height / self.perpage
-    ) - Size.line.thin
-    self.perpage = Math.round(available_height / portrait_item_height)
+  if self.files_per_page == nil then
+    self.perpage = ListMenu.getDefaultFilesPerPage(self, available_height)
+  else
+    self.perpage = self.files_per_page
+    if not self.portrait_mode then
+      -- When in landscape mode, adjust perpage so items get a chance
+      -- to have about the same height as when in portrait mode.
+      -- This computation is not strictly correct, as "others_height" would
+      -- have a different value in portrait mode. But let's go with that.
+      local portrait_available_height = Screen:getWidth()
+        - self.others_height
+        - Size.line.thin
+      local portrait_item_height = math.max(
+        1,
+        math.floor(portrait_available_height / self.perpage) - Size.line.thin
+      )
+      self.perpage = math.max(
+        1,
+        math.min(
+          #Menu.ITEM_SHORTCUTS,
+          Math.round(available_height / portrait_item_height)
+        )
+      )
+    end
   end
 
   self.page_num = math.ceil(#self.item_table / self.perpage)

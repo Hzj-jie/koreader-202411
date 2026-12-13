@@ -295,38 +295,51 @@ function CoverBrowser:addToMainMenu(menu_items)
       },
       {
         text_func = function()
-          -- default files_per_page should be calculated by ListMenu on the first drawing,
-          -- use 10 if ListMenu has not been drawn yet
           return T(
             gettext("Items per page in portrait list mode: %1"),
-            fc.files_per_page or 10
+            fc.files_per_page
+              or require("plugins/coverbrowser.koplugin/listmenu").getDefaultFilesPerPage(
+                fc
+              )
           )
         end,
         callback = function()
-          local files_per_page = fc.files_per_page or 10
           local SpinWidget = require("ui/widget/spinwidget")
+          local orig_value = fc.files_per_page
+          local selected = orig_value
+          local default_value = require(
+            "plugins/coverbrowser.koplugin/listmenu"
+          ).getDefaultFilesPerPage(fc)
           local widget = SpinWidget:new({
             title_text = gettext("Portrait list mode"),
-            value = files_per_page,
+            value = orig_value or default_value,
             value_min = 4,
-            value_max = 20,
-            default_value = 10,
+            value_max = #require("ui/widget/menu").ITEM_SHORTCUTS,
+            default_value = default_value,
             keep_shown_on_apply = true,
             callback = function(spin)
-              fc.files_per_page = spin.value
+              selected = spin.value ~= default_value and spin.value or nil
+              FileChooser.files_per_page = selected
+              fc.files_per_page = selected
               if fc.display_mode_type == "list" then
                 fc.no_refresh_covers = true
                 fc:updateItems()
               end
             end,
             close_callback = function()
-              if fc.files_per_page ~= files_per_page then
-                BookInfoManager:save("files_per_page", fc.files_per_page)
-                FileChooser.files_per_page = fc.files_per_page
+              if selected ~= orig_value then
+                BookInfoManager:save("files_per_page", selected)
+                FileChooser.files_per_page = selected
+                fc.files_per_page = selected
                 if fc.display_mode_type == "list" then
                   fc.no_refresh_covers = nil
                   fc:updateItems()
                 end
+              elseif
+                fc.no_refresh_covers and fc.display_mode_type == "list"
+              then
+                fc.no_refresh_covers = nil
+                fc:updateItems()
               end
             end,
           })
