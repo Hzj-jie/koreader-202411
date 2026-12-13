@@ -439,6 +439,50 @@ describe("HttpInspector plugin tests", function()
       assert.is_not_nil(sent_data:find("Static file not found"))
     end)
 
+    it(
+      "rejects static file traversal outside web root with 403 Forbidden",
+      function()
+        stub(io, "open")
+        finally(function()
+          io.open:revert()
+        end)
+
+        for _, bad_uri in ipairs({
+          "/%2e%2e/settings.reader.lua",
+          "/foo/../bar",
+          "/..",
+          "/%2e%2e%5cfoo",
+          "/%00",
+          "relative",
+        }) do
+          sent_data = nil
+          io.open:clear()
+          HttpInspector:_processRequest(
+            "GET " .. bad_uri .. " HTTP/1.1\r\n\r\n",
+            12
+          )
+          assert.is_not_nil(sent_data:find("HTTP/1.0 403 Forbidden", 1, true))
+          assert.stub(io.open).was_not_called()
+        end
+
+        -- Double-dot filenames, leading dotfiles, and nested paths remain allowed
+        for _, good_uri in ipairs({
+          "/foo..bar.js",
+          "/..hidden.js",
+          "/js/app.js",
+        }) do
+          sent_data = nil
+          io.open:clear()
+          HttpInspector:_processRequest(
+            "GET " .. good_uri .. " HTTP/1.1\r\n\r\n",
+            12
+          )
+          assert.is_not_nil(sent_data:find("HTTP/1.0 404 Not Found", 1, true))
+          assert.stub(io.open).was_called_with("web" .. good_uri, "rb")
+        end
+      end
+    )
+
     it("returns 200 HTML home page for /koreader/", function()
       HttpInspector:_processRequest("GET /koreader/ HTTP/1.1\r\n\r\n", 13)
       assert.is_not_nil(sent_data:find("HTTP/1.0 200 OK"))
