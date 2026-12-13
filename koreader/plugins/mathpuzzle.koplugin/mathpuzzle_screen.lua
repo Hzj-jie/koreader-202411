@@ -102,13 +102,21 @@ function MathPuzzleScreen:_updateInputButton(idx)
   local is_focused = (idx == self.focused_idx)
   local val = btn:getText()
   local display_text = val ~= "" and val or (is_focused and "_" or " ")
+  local border = is_focused and Size.border.thick or Size.border.thin
+  local pad_delta = Size.border.thick - border
 
   Button.setText(btn, display_text, btn.width)
-  btn.bordersize = is_focused and Size.border.bold or Size.border.thin
+  btn.bordersize = border
+  btn.padding_h = btn.base_padding_h + pad_delta
+  btn.padding_v = btn.base_padding_v + pad_delta
   btn.background = is_focused and Blitbuffer.COLOR_LIGHT_GRAY
     or Blitbuffer.COLOR_WHITE
   if btn.frame then
     btn.frame.bordersize = btn.bordersize
+    btn.frame.padding_left = btn.padding_h
+    btn.frame.padding_right = btn.padding_h
+    btn.frame.padding_top = btn.padding_v
+    btn.frame.padding_bottom = btn.padding_v
     btn.frame.background = btn.background
   end
   btn:scheduleRepaint()
@@ -287,15 +295,18 @@ function MathPuzzleScreen:_buildUI()
     local is_focused = (btn_idx == self.focused_idx)
     local val = blank_idx and prob.user_answers[blank_idx] or prob.user_answer
 
+    local border = is_focused and Size.border.thick or Size.border.thin
+    local pad_delta = Size.border.thick - border
+
     local input_btn = Button:new({
       text = val ~= "" and val or (is_focused and "_" or " "),
       width = width,
       height = height,
-      bordersize = is_focused and Size.border.bold or Size.border.thin,
+      bordersize = border,
       background = is_focused and Blitbuffer.COLOR_LIGHT_GRAY
         or Blitbuffer.COLOR_WHITE,
-      padding_v = pad_v,
-      padding_h = pad_h,
+      padding_v = pad_v + pad_delta,
+      padding_h = pad_h + pad_delta,
       margin = 0,
       feedback_highlight = false,
       callback = function()
@@ -303,6 +314,8 @@ function MathPuzzleScreen:_buildUI()
       end,
     })
 
+    input_btn.base_padding_v = pad_v
+    input_btn.base_padding_h = pad_h
     input_btn.prob_id = i
     input_btn.blank_idx = blank_idx
     input_btn.getText = function()
@@ -544,8 +557,10 @@ function MathPuzzleScreen:_buildUI()
             height = node_h,
             bordersize = Size.border.thin,
             background = Blitbuffer.COLOR_WHITE,
-            padding_v = Screen:scaleBySize(2),
-            padding_h = Screen:scaleBySize(2),
+            padding_v = Screen:scaleBySize(2)
+              + (Size.border.thick - Size.border.thin),
+            padding_h = Screen:scaleBySize(2)
+              + (Size.border.thick - Size.border.thin),
             margin = 0,
           }),
         }) or step_slots[p - 1])
