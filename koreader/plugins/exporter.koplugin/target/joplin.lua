@@ -254,6 +254,7 @@ function JoplinExporter:getMenuTable()
               {
                 {
                   text = gettext("Cancel"),
+                  id = "close",
                   callback = function()
                     UIManager:close(url_dialog)
                   end,
@@ -292,6 +293,7 @@ function JoplinExporter:getMenuTable()
               {
                 {
                   text = gettext("Cancel"),
+                  id = "close",
                   callback = function()
                     UIManager:close(auth_dialog)
                   end,

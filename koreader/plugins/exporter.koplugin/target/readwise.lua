@@ -74,6 +74,7 @@ function ReadwiseExporter:getMenuTable()
               {
                 {
                   text = gettext("Cancel"),
+                  id = "close",
                   callback = function()
                     UIManager:close(auth_dialog)
                   end,

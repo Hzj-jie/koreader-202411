@@ -109,4 +109,32 @@ describe("XMNote Exporter plugin target", function()
 
     http.request = old_request
   end)
+
+  it("should close XMNote IP dialog cleanly on onCloseDialog", function()
+    local UIManager = require("ui/uimanager")
+    local exporter = XMNoteExporter:new({ name = "xmnote" })
+    exporter.settings.ip = "192.168.1.100"
+    local orig_show = UIManager.show
+    local shown
+    UIManager.show = function(self_u, w)
+      if not shown then
+        shown = w
+      end
+      return orig_show(self_u, w)
+    end
+    finally(function()
+      UIManager.show = orig_show
+      if shown and UIManager:isWindowWidget(shown) then
+        UIManager:close(shown)
+      end
+      UIManager:clearRenderStack()
+    end)
+
+    exporter:getMenuTable().sub_item_table[1].callback()
+    assert.is_table(shown)
+    assert.is_true(UIManager:isWindowWidget(shown))
+    assert.is_table(shown:button("close"))
+    assert.is_true(shown:onCloseDialog())
+    assert.is_false(UIManager:isWindowWidget(shown))
+  end)
 end)
