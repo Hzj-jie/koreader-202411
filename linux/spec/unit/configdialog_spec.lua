@@ -1166,7 +1166,7 @@ describe("ConfigDialog", function()
       function()
         withFixMeSpy(function(fixme_msgs)
           local custom_options = {
-            prefix = "test_wave26_guards",
+            prefix = "test_close_guards",
             {
               icon = "appbar.crop",
               options = {
@@ -1216,13 +1216,16 @@ describe("ConfigDialog", function()
             end
           end
           finally(function()
+            if dialog._refresh_func then
+              UIManager:unschedule(dialog._refresh_func)
+            end
             if UIManager:isWindowWidget(dialog) then
               dialog:closeDialog()
             end
             UIManager:forceRepaint()
           end)
 
-          -- CD6: onConfigFineTuneChoose closed before tick (F1-neutral)
+          -- onConfigFineTuneChoose closed before tick
           UIManager:show(dialog)
           UIManager:forceRepaint()
           dialog:onConfigFineTuneChoose(
@@ -1231,16 +1234,18 @@ describe("ConfigDialog", function()
             "SetFineOpt",
             nil,
             "+",
-            nil,
+            0.5,
             {}
           )
           dialog:closeDialog()
           UIManager:_checkTasks()
           UIManager:_checkTasks()
+          assert.is_nil(dialog._refresh_func)
+          assert.is_nil(dialog.skip_paint)
           assert.are.equal(0, update_calls)
           assert.are.same({}, fixme_msgs)
 
-          -- CD7: onConfigFineTuneChoose closed inside onConfigChoice
+          -- onConfigFineTuneChoose closed inside onConfigChoice
           UIManager:show(dialog)
           UIManager:forceRepaint()
           close_on_choice = true
@@ -1260,7 +1265,7 @@ describe("ConfigDialog", function()
           assert.are.equal(0, update_calls)
           assert.are.same({}, fixme_msgs)
 
-          -- CD9: onConfigMoreChoose closed before tick
+          -- onConfigMoreChoose closed before tick
           captured_spin = nil
           UIManager:show(dialog)
           UIManager:forceRepaint()
@@ -1280,7 +1285,7 @@ describe("ConfigDialog", function()
           assert.is_nil(captured_spin)
           assert.are.same({}, fixme_msgs)
 
-          -- CD10: onConfigMoreChoose option_callback returns early if widget:onExit closes dialog
+          -- onConfigMoreChoose option_callback returns early if widget:onExit closes dialog
           UIManager:show(dialog)
           UIManager:forceRepaint()
           dialog:onConfigMoreChoose(
@@ -1311,7 +1316,7 @@ describe("ConfigDialog", function()
           assert.are.equal(0, reopen_calls)
           assert.are.same({}, fixme_msgs)
 
-          -- CD11: onConfigMoreChoose closed inside showWidget skips final refresh
+          -- onConfigMoreChoose closed inside showWidget skips final refresh
           captured_spin = nil
           UIManager:show(dialog)
           UIManager:forceRepaint()
