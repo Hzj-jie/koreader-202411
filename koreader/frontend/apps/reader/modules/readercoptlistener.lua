@@ -243,6 +243,10 @@ function ReaderCoptListener:onBookMetadataChanged(prop_updated)
 end
 
 function ReaderCoptListener:onConfigChange(option_name, option_value)
+  local default_value = self.document.configurable.defaults[option_name]
+  if default_value == nil or type(option_value) ~= type(default_value) then
+    return
+  end
   -- font_size and line_spacing are historically and sadly shared by both mupdf and cre reader modules,
   -- but fortunately they can be distinguished by their different ranges
   if
