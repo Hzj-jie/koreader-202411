@@ -333,5 +333,71 @@ describe("SpinWidget", function()
       assert.is_true(spin:onTapClose(nil, outside_ev))
       assert.is_true(closed)
     end)
+
+    it(
+      "does not orphan NumberPickerWidget in _dirty or refocus parent twice on update",
+      function()
+        local logger = require("logger")
+        local orig_warn = logger.warn
+        local warnings = {}
+        logger.warn = function(...)
+          table.insert(warnings, table.concat({ ... }, " "))
+          return orig_warn(...)
+        end
+        UIManager.setDirty = orig_setDirty
+        UIManager.show = orig_show
+        UIManager.close = orig_close
+        local spin
+        local orig_refocus
+        finally(function()
+          logger.warn = orig_warn
+          if spin and orig_refocus then
+            spin.refocusWidget = orig_refocus
+          end
+          if spin and UIManager:isWindowWidget(spin) then
+            orig_close(UIManager, spin)
+          end
+          UIManager._window_stack = {}
+          UIManager._dirty = {}
+          UIManager._task_queue = {}
+        end)
+
+        spin = SpinWidget:new({
+          title_text = "Font size",
+          value = 14,
+          value_min = 8,
+          value_max = 30,
+          default_value = 14,
+        })
+        local refocus_calls = 0
+        orig_refocus = spin.refocusWidget
+        spin.refocusWidget = function(self_s, ...)
+          refocus_calls = refocus_calls + 1
+          return orig_refocus(self_s, ...)
+        end
+
+        UIManager:show(spin)
+        UIManager:forceRepaint()
+
+        local initial_picker = spin.vgroup[2][1][1]
+        refocus_calls = 0
+        initial_picker.frame[1][1][1].callback()
+        assert.are.equal(1, refocus_calls)
+        assert.is_nil(UIManager._dirty[initial_picker])
+        assert.is_true(UIManager._dirty[spin])
+        UIManager:forceRepaint()
+
+        local second_picker = spin.vgroup[2][1][1]
+        assert.is_not_equal(initial_picker, second_picker)
+        refocus_calls = 0
+        spin.vgroup[3][1].buttons[1][1].callback()
+        assert.are.equal(1, refocus_calls)
+        assert.is_nil(UIManager._dirty[second_picker])
+        assert.is_true(UIManager._dirty[spin])
+        UIManager:forceRepaint()
+
+        assert.are.same({}, warnings)
+      end
+    )
   end)
 end)

@@ -254,5 +254,77 @@ describe("DoubleSpinWidget", function()
       assert.is_true(dspin:onTapClose(nil, outside_ev))
       assert.is_true(closed)
     end)
+
+    it(
+      "does not orphan pickers in _dirty or double-rebuild on Default values",
+      function()
+        local logger = require("logger")
+        local orig_warn = logger.warn
+        local warnings = {}
+        logger.warn = function(...)
+          table.insert(warnings, table.concat({ ... }, " "))
+          return orig_warn(...)
+        end
+        UIManager.setDirty = orig_setDirty
+        UIManager.show = orig_show
+        UIManager.close = orig_close
+        local dspin
+        local orig_update
+        finally(function()
+          logger.warn = orig_warn
+          if dspin and orig_update then
+            dspin.update = orig_update
+          end
+          if dspin and UIManager:isWindowWidget(dspin) then
+            orig_close(UIManager, dspin)
+          end
+          UIManager._window_stack = {}
+          UIManager._dirty = {}
+          UIManager._task_queue = {}
+        end)
+
+        dspin = DoubleSpinWidget:new({
+          title_text = "Margins",
+          left_value = 3,
+          right_value = 7,
+          left_default = 5,
+          right_default = 10,
+        })
+        local update_calls = 0
+        orig_update = dspin.update
+        dspin.update = function(self_d, ...)
+          update_calls = update_calls + 1
+          return orig_update(self_d, ...)
+        end
+
+        UIManager:show(dspin)
+        UIManager:forceRepaint()
+
+        local widget_group = dspin.widget_frame[1][2][1]
+        local left_picker = widget_group[1][1][2]
+        update_calls = 0
+        left_picker.frame[1][1][1].callback()
+        assert.are.equal(1, update_calls)
+        assert.is_nil(UIManager._dirty[left_picker])
+        assert.is_true(UIManager._dirty[dspin])
+        UIManager:forceRepaint()
+
+        widget_group = dspin.widget_frame[1][2][1]
+        local cur_left = widget_group[1][1][2]
+        local cur_right = widget_group[3][1][2]
+        update_calls = 0
+        dspin.widget_frame[1][3][1].buttons[1][1].callback()
+        assert.are.equal(1, update_calls)
+        assert.is_nil(UIManager._dirty[cur_left])
+        assert.is_nil(UIManager._dirty[cur_right])
+        assert.is_true(UIManager._dirty[dspin])
+        UIManager:forceRepaint()
+
+        local new_group = dspin.widget_frame[1][2][1]
+        assert.are.equal(5, new_group[1][1][2]:getValue())
+        assert.are.equal(10, new_group[3][1][2]:getValue())
+        assert.are.same({}, warnings)
+      end
+    )
   end)
 end)
