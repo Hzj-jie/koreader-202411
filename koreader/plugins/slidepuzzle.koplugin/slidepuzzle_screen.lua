@@ -155,15 +155,15 @@ function Screen:buildLayout()
     align = "center",
     VerticalSpan:new({ height = Size.span.vertical_default }),
     self.header_text,
-    VerticalSpan:new({ height = Size.span.vertical_small }),
+    VerticalSpan:new({ height = Size.span.vertical_default }),
     self.best_text,
     VerticalSpan:new({ height = Size.span.vertical_default }),
     board_frame,
-    VerticalSpan:new({ height = Size.span.vertical_small }),
+    VerticalSpan:new({ height = Size.span.vertical_default }),
     self.message_text,
-    VerticalSpan:new({ height = Size.span.vertical_small }),
+    VerticalSpan:new({ height = Size.span.vertical_default }),
     button_table,
-    VerticalSpan:new({ height = Size.span.vertical_small }),
+    VerticalSpan:new({ height = Size.span.vertical_default }),
   })
   self[1] = self.layout
 end

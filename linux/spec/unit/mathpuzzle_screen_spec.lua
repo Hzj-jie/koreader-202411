@@ -2133,5 +2133,49 @@ describe("MathPuzzle Screen and Plugin", function()
         end
       end
     )
+
+    it(
+      "uses thick border for the focused input button on init and focus changes",
+      function()
+        local Size = require("ui/size")
+        local screen = createScreen(nil, "add_sub_100")
+        UIManager:show(screen)
+
+        local initial_size = {
+          w = screen.input_buttons[1].dimen.w,
+          h = screen.input_buttons[1].dimen.h,
+        }
+        assert.are.same(initial_size, {
+          w = screen.input_buttons[2].dimen.w,
+          h = screen.input_buttons[2].dimen.h,
+        })
+
+        assert.is_true(Size.border.thick > Size.border.thin)
+        assert.are.equal(Size.border.thick, screen.input_buttons[1].bordersize)
+        assert.are.equal(
+          Size.border.thick,
+          screen.input_buttons[1].frame.bordersize
+        )
+        assert.are.equal(Size.border.thin, screen.input_buttons[2].bordersize)
+        assert.are.equal(
+          Size.border.thin,
+          screen.input_buttons[2].frame.bordersize
+        )
+
+        screen:selectField(2)
+        assert.are.equal(Size.border.thin, screen.input_buttons[1].bordersize)
+        assert.are.equal(
+          Size.border.thin,
+          screen.input_buttons[1].frame.bordersize
+        )
+        assert.are.equal(Size.border.thick, screen.input_buttons[2].bordersize)
+        assert.are.equal(
+          Size.border.thick,
+          screen.input_buttons[2].frame.bordersize
+        )
+        assert.are.same(initial_size, screen.input_buttons[1].frame:getSize())
+        assert.are.same(initial_size, screen.input_buttons[2].frame:getSize())
+      end
+    )
   end)
 end)
