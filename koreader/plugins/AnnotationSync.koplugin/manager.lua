@@ -787,7 +787,11 @@ function SyncManager:parseSettingKey(key)
     return nil
   end
   local domain, full_key = key:match("^([^:]+):(.*)$")
-  if not domain or not full_key:find("[^.]") then
+  if not domain then
+    return nil
+  end
+  local parts = utils.split_setting_path(full_key)
+  if not parts or #parts == 0 then
     return nil
   end
   if domain == "reader" or domain == "defaults" then
@@ -873,7 +877,7 @@ end
 function SyncManager:writeLocalSettingValue(key, value)
   local domain, full_key = assert(self:parseSettingKey(key))
 
-  local parts = utils.split_setting_path(full_key)
+  local parts = assert(utils.split_setting_path(full_key))
 
   if domain == "reader" then
     save_nested_setting(G_reader_settings, parts, value)
