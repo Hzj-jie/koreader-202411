@@ -408,7 +408,7 @@ function UIBenchmark.benchBlitbufferOps(env, max_secs)
     math.floor(ph * 0.1),
     math.max(1, math.floor(pw * 0.8)),
     math.max(1, math.floor(ph * 0.8)),
-    Blitbuffer.COLOR_GRAY_8
+    Blitbuffer.COLOR_DARK_GRAY
   )
 
   return UIBenchmark.measurePhase(
