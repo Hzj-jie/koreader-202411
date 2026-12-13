@@ -217,6 +217,7 @@ end
 function ReaderStatistics:_updateFrozen()
   self.is_doc_not_finished = (
     self.ui
+    and self.ui.doc_settings
     and self.ui.doc_settings:readTableRef("summary").status ~= "complete"
   )
   self.is_doc_not_frozen = self.is_doc
