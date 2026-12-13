@@ -401,4 +401,22 @@ describe("Terminal Aliases plugin module", function()
 
     assert.is_true(found)
   end)
+
+  it("closes editAlias dialog cleanly via onCloseDialog", function()
+    local inst = {
+      kv_pairs = {
+        { "Create a new alias", "" },
+        "---",
+        { "gs", "git status" },
+      },
+    }
+    setmetatable(inst, { __index = Aliases })
+
+    inst:editAlias("gs", "git status")
+    local dialog = shown_widgets[1]
+    assert.is_not_nil(dialog)
+    assert.is_not_nil(dialog.button_table:getButtonById("close"))
+    assert.is_true(dialog:onCloseDialog())
+    assert.are.same({ dialog }, closed_widgets)
+  end)
 end)
