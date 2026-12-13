@@ -613,7 +613,6 @@ local Menu = FocusManager:extend({
   page_info = nil,
   page_return = nil,
 
-  items_per_page_default = 14,
   items_per_page = nil,
   items_font_size = nil,
   items_mandatory_font_size = nil,
@@ -641,10 +640,10 @@ local Menu = FocusManager:extend({
 function Menu:_calculateLayout()
   local perpage = self.items_per_page
     or G_reader_settings:readInt("items_per_page")
-    or self.items_per_page_default
+    or Menu.getDefaultItemsPerPage(self.height)
   local font_size = self.items_font_size
     or G_reader_settings:readInt("items_font_size")
-    or Menu.getItemFontSize(perpage)
+    or Menu.getItemFontSize(perpage, self.height)
   if self.perpage ~= perpage or self.font_size ~= font_size then
     self.perpage = perpage
     assert(self.perpage <= #ITEM_SHORTCUTS)
@@ -1620,10 +1619,38 @@ function Menu:getFirstVisibleItemIndex()
   return self.item_group[1] and self.item_group[1].idx or 1
 end
 
-function Menu.getItemFontSize(perpage)
-  -- Get adjusted font size for the given nb of items per page:
-  -- item font size between 14 and 24 for better matching
-  return math.floor(24 - ((perpage - 6) * (1 / 18)) * 10)
+function Menu.getDefaultItemsPerPage(height)
+  return math.max(
+    6,
+    math.min(
+      #ITEM_SHORTCUTS,
+      Math.round(14 * (height or Screen:getHeight()) / Screen:scaleByDPI(800))
+    )
+  )
+end
+
+function Menu.getItemFontSize(perpage, height)
+  -- Get adjusted font size for the given nb of items per page, normalizing
+  -- perpage to the 800dp reference height so dynamically scaled screens
+  -- preserve the default item font size (between 10 and 24).
+  return math.max(
+    10,
+    math.min(
+      24,
+      math.floor(
+        24
+          - (
+              (
+                perpage
+                  * Screen:scaleByDPI(800)
+                  / (height or Screen:getHeight())
+                - 6
+              ) * (1 / 18)
+            )
+            * 10
+      )
+    )
+  )
 end
 
 --- Adds > to touch menu items with a submenu

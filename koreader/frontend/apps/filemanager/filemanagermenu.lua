@@ -209,7 +209,7 @@ function FileManagerMenu:setUpdateItemTable()
                 gettext("Items per page: %1"),
                 G_reader_settings:readInt(
                   "items_per_page",
-                  FileChooser.items_per_page_default
+                  require("ui/widget/menu").getDefaultItemsPerPage()
                 )
               )
             end,
@@ -219,7 +219,8 @@ function FileManagerMenu:setUpdateItemTable()
 - File and folder selection
 - Calibre and OPDS browsers/search results]]),
             callback = function(menu)
-              local default_value = FileChooser.items_per_page_default
+              local Menu = require("ui/widget/menu")
+              local default_value = Menu.getDefaultItemsPerPage()
               local current_value = G_reader_settings:readInt(
                 "items_per_page",
                 default_value
@@ -228,7 +229,7 @@ function FileManagerMenu:setUpdateItemTable()
                 title_text = gettext("Items per page"),
                 value = current_value,
                 value_min = 6,
-                value_max = 30,
+                value_max = #Menu.ITEM_SHORTCUTS,
                 default_value = default_value,
                 keep_shown_on_apply = true,
                 callback = function(spin)
@@ -253,7 +254,7 @@ function FileManagerMenu:setUpdateItemTable()
               local default_value = FileChooser.getItemFontSize(
                 G_reader_settings:readInt(
                   "items_per_page",
-                  FileChooser.items_per_page_default
+                  require("ui/widget/menu").getDefaultItemsPerPage()
                 )
               )
               local widget = SpinWidget:new({

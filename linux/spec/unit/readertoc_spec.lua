@@ -683,5 +683,91 @@ describe("Readertoc module", function()
         menu.close_callback()
       end
     end)
+
+    it(
+      "keeps toc_items_per_page unset on init, scales dynamically, and clears back to nil on reset",
+      function()
+        local Menu = require("ui/widget/menu")
+        local ReaderToc = require("apps/reader/modules/readertoc")
+        local UIManager = require("ui/uimanager")
+        local orig_w = Screen.getWidth
+        local orig_h = Screen.getHeight
+        local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+        local orig_ipp = G_reader_settings:read("items_per_page")
+        local orig_ifs = G_reader_settings:read("items_font_size")
+        local orig_toc_ipp = G_reader_settings:read("toc_items_per_page")
+        local orig_toc_fs = G_reader_settings:read("toc_items_font_size")
+        local orig_show = UIManager.show
+        finally(function()
+          UIManager.show = orig_show
+          Screen.getWidth = orig_w
+          Screen.getHeight = orig_h
+          Screen:setDPI(orig_dpi)
+          G_reader_settings:save("items_per_page", orig_ipp)
+          G_reader_settings:save("items_font_size", orig_ifs)
+          G_reader_settings:save("toc_items_per_page", orig_toc_ipp)
+          G_reader_settings:save("toc_items_font_size", orig_toc_fs)
+          if
+            helper_toc.toc_menu
+            and UIManager:isWindowWidget(helper_toc.toc_menu)
+          then
+            UIManager:close(helper_toc.toc_menu)
+          end
+        end)
+
+        Screen:setDPI(160)
+        Screen.getWidth = function()
+          return 1200
+        end
+        Screen.getHeight = function()
+          return 1600
+        end
+        G_reader_settings:delete("items_per_page")
+        G_reader_settings:delete("items_font_size")
+        G_reader_settings:delete("toc_items_per_page")
+        G_reader_settings:delete("toc_items_font_size")
+
+        local fresh_toc = ReaderToc:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+        fresh_toc:init()
+        assert.is_false(G_reader_settings:has("toc_items_per_page"))
+        assert.is_false(G_reader_settings:has("toc_items_font_size"))
+        assert.are.equal(28, ReaderToc.getItemsPerPage())
+        assert.are.equal(19, ReaderToc.getItemFontSize())
+
+        -- Inherits user items_per_page override without persisting toc_items_per_page
+        G_reader_settings:save("items_per_page", 20)
+        assert.are.equal(20, ReaderToc.getItemsPerPage())
+        assert.is_false(G_reader_settings:has("toc_items_per_page"))
+
+        G_reader_settings:delete("items_per_page")
+        local shown_spin
+        UIManager.show = function(self_u, w)
+          shown_spin = w
+          return orig_show(self_u, w)
+        end
+        local menu_items = {}
+        helper_toc:addToMainMenu(menu_items)
+
+        menu_items.toc_items_per_page.callback()
+        assert.are.equal(#Menu.ITEM_SHORTCUTS, shown_spin.value_max)
+        assert.are.equal(28, shown_spin.default_value)
+        assert.are.equal(28, shown_spin.value)
+        shown_spin.callback({ value = 25 })
+        assert.are.equal(25, G_reader_settings:readInt("toc_items_per_page"))
+        shown_spin.callback({ value = 28 })
+        assert.is_false(G_reader_settings:has("toc_items_per_page"))
+        UIManager:close(shown_spin)
+
+        menu_items.toc_items_font_size.callback()
+        assert.are.equal(19, shown_spin.default_value)
+        shown_spin.callback({ value = 22 })
+        assert.are.equal(22, G_reader_settings:readInt("toc_items_font_size"))
+        shown_spin.callback({ value = 19 })
+        assert.is_false(G_reader_settings:has("toc_items_font_size"))
+        UIManager:close(shown_spin)
+      end
+    )
   end)
 end)

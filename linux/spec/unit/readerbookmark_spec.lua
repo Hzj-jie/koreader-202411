@@ -1836,5 +1836,81 @@ describe("ReaderBookmark module", function()
         }, seen)
       end
     )
+
+    it(
+      "scales default bookmarks_items_per_page dynamically and clears back to nil on reset",
+      function()
+        local Menu = require("ui/widget/menu")
+        local bookmark_mod = readerui.bookmark
+        local orig_w = Screen.getWidth
+        local orig_h = Screen.getHeight
+        local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+        local orig_showWidget = bookmark_mod.showWidget
+        local orig_ipp = G_reader_settings:read("items_per_page")
+        local orig_bm_ipp = G_reader_settings:read("bookmarks_items_per_page")
+        local orig_bm_fs = G_reader_settings:read("bookmarks_items_font_size")
+        local shown_widget
+        finally(function()
+          bookmark_mod.showWidget = orig_showWidget
+          Screen.getWidth = orig_w
+          Screen.getHeight = orig_h
+          Screen:setDPI(orig_dpi)
+          G_reader_settings:save("items_per_page", orig_ipp)
+          G_reader_settings:save("bookmarks_items_per_page", orig_bm_ipp)
+          G_reader_settings:save("bookmarks_items_font_size", orig_bm_fs)
+        end)
+
+        Screen:setDPI(160)
+        Screen.getWidth = function()
+          return 1200
+        end
+        Screen.getHeight = function()
+          return 1600
+        end
+        G_reader_settings:delete("items_per_page")
+        G_reader_settings:delete("bookmarks_items_per_page")
+        G_reader_settings:delete("bookmarks_items_font_size")
+
+        local menu_items = {}
+        bookmark_mod:addToMainMenu(menu_items)
+        local bm_sub = menu_items.bookmarks_settings.sub_item_table
+        local dummy_menu = { updateItems = function() end }
+        bookmark_mod.showWidget = function(_self, w)
+          shown_widget = w
+        end
+
+        bm_sub[2].callback(dummy_menu)
+        assert.is_table(shown_widget)
+        assert.are.equal(#Menu.ITEM_SHORTCUTS, shown_widget.value_max)
+        assert.are.equal(28, shown_widget.default_value)
+        assert.are.equal(28, shown_widget.value)
+
+        shown_widget.callback({ value = 25 })
+        assert.are.equal(
+          25,
+          G_reader_settings:readInt("bookmarks_items_per_page")
+        )
+        shown_widget.callback({ value = 28 })
+        assert.is_false(G_reader_settings:has("bookmarks_items_per_page"))
+
+        -- Preserves items_per_page fallback as SpinWidget default and clears to nil
+        G_reader_settings:save("items_per_page", 20)
+        bm_sub[2].callback(dummy_menu)
+        assert.are.equal(20, shown_widget.default_value)
+        assert.are.equal(20, shown_widget.value)
+        shown_widget.callback({ value = 25 })
+        assert.are.equal(
+          25,
+          G_reader_settings:readInt("bookmarks_items_per_page")
+        )
+        shown_widget.callback({ value = 20 })
+        assert.is_false(G_reader_settings:has("bookmarks_items_per_page"))
+
+        -- Font size default stays normalized on tall screens
+        G_reader_settings:delete("items_per_page")
+        bm_sub[3].callback(dummy_menu)
+        assert.are.equal(19, shown_widget.default_value)
+      end
+    )
   end)
 end)

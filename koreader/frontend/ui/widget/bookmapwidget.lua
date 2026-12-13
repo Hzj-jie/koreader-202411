@@ -13,8 +13,8 @@ local HorizontalSpan = require("ui/widget/horizontalspan")
 local InfoMessage = require("ui/widget/infomessage")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local LeftContainer = require("ui/widget/container/leftcontainer")
-local Menu = require("ui/widget/menu")
 local OverlapGroup = require("ui/widget/overlapgroup")
+local ReaderToc = require("apps/reader/modules/readertoc")
 local RenderText = require("ui/rendertext")
 local ScrollableContainer = require("ui/widget/container/scrollablecontainer")
 local Size = require("ui/size")
@@ -827,11 +827,7 @@ function BookMapWidget:init()
   test_w:free()
 
   -- Reference font size for flat TOC items, as set (or default) in ReaderToc
-  self.reader_toc_font_size = G_reader_settings:readInt("toc_items_font_size")
-    or Menu.getItemFontSize(
-      G_reader_settings:readInt("toc_items_per_page")
-        or self.ui.toc.toc_items_per_page_default
-    )
+  self.reader_toc_font_size = ReaderToc.getItemFontSize()
 
   self.ten_pages_markers =
     G_reader_settings:readInt("book_map_ten_pages_markers") or 0

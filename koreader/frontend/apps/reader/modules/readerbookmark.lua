@@ -23,17 +23,21 @@ local util = require("util")
 local Screen = require("device").screen
 local T = require("ffi/util").template
 
+local function get_default_bookmarks_items_per_page()
+  return G_reader_settings:readInt("items_per_page")
+    or Menu.getDefaultItemsPerPage()
+end
+
 local function get_bookmarks_items_per_page()
   return G_reader_settings:readInt("bookmarks_items_per_page")
-    or G_reader_settings:readInt("items_per_page")
-    or Menu.items_per_page_default
+    or get_default_bookmarks_items_per_page()
 end
 
 local function save_bookmarks_items_per_page(value)
   return G_reader_settings:save(
     "bookmarks_items_per_page",
     value,
-    G_reader_settings:readInt("items_per_page") or Menu.items_per_page_default
+    get_default_bookmarks_items_per_page()
   )
 end
 
@@ -185,8 +189,8 @@ function ReaderBookmark:addToMainMenu(menu_items)
             title_text = gettext("Bookmarks per page"),
             value = curr_perpage,
             value_min = 6,
-            value_max = 24,
-            default_value = Menu.items_per_page_default,
+            value_max = #Menu.ITEM_SHORTCUTS,
+            default_value = get_default_bookmarks_items_per_page(),
             callback = function(spin)
               save_bookmarks_items_per_page(spin.value)
               menu:updateItems()

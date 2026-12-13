@@ -29,29 +29,31 @@ local ReaderToc = InputContainer:extend({
   collapsed_toc = nil, -- table
   collapse_depth = 2,
   expanded_nodes = nil, -- table
-  toc_items_per_page_default = 14,
   alt_toc_symbol = "\u{E298}", -- two-folders in circle (custom toc uses a pen in square symbol)
 })
 
+function ReaderToc.getDefaultItemsPerPage()
+  return G_reader_settings:readInt("items_per_page")
+    or Menu.getDefaultItemsPerPage()
+end
+
+function ReaderToc.getItemsPerPage()
+  return G_reader_settings:readInt("toc_items_per_page")
+    or ReaderToc.getDefaultItemsPerPage()
+end
+
+function ReaderToc.getDefaultItemFontSize(perpage)
+  return G_reader_settings:readInt("items_font_size")
+    or Menu.getItemFontSize(perpage or ReaderToc.getItemsPerPage())
+end
+
+function ReaderToc.getItemFontSize(perpage)
+  return G_reader_settings:readInt("toc_items_font_size")
+    or ReaderToc.getDefaultItemFontSize(perpage)
+end
+
 function ReaderToc:init()
   self:registerKeyEvents()
-
-  if G_reader_settings:hasNot("toc_items_per_page") then
-    -- The TOC items per page and items' font size can now be
-    -- configured. Previously, the ones set for the file browser
-    -- were used. Initialize them from these ones.
-    local items_per_page = G_reader_settings:readInt("items_per_page")
-      or self.toc_items_per_page_default
-    G_reader_settings:save("toc_items_per_page", items_per_page)
-    local items_font_size = G_reader_settings:readInt("items_font_size")
-    if
-      items_font_size
-      and items_font_size ~= Menu.getItemFontSize(items_per_page)
-    then
-      -- Keep the user items font size if it's not the default for items_per_page
-      G_reader_settings:save("toc_items_font_size", items_font_size)
-    end
-  end
 
   self:resetToc()
   self.ui.menu:registerToMainMenu(self)
@@ -774,10 +776,8 @@ function ReaderToc:onShowToc()
     BD.invert()
   end
 
-  local items_per_page = G_reader_settings:readInt("toc_items_per_page")
-    or self.toc_items_per_page_default
-  local items_font_size = G_reader_settings:readInt("toc_items_font_size")
-    or Menu.getItemFontSize(items_per_page)
+  local items_per_page = ReaderToc.getItemsPerPage()
+  local items_font_size = ReaderToc.getItemFontSize(items_per_page)
   local items_show_chapter_length =
     G_reader_settings:isTrue("toc_items_show_chapter_length")
   local items_with_dots = G_reader_settings:nilOrTrue("toc_items_with_dots")
@@ -1298,16 +1298,19 @@ Enabling this option will restrict display to the chapter titles of progress bar
     keep_menu_open = true,
     callback = function()
       local SpinWidget = require("ui/widget/spinwidget")
-      local curr_perpage = G_reader_settings:readInt("toc_items_per_page")
-        or self.toc_items_per_page_default
+      local default_perpage = ReaderToc.getDefaultItemsPerPage()
       local items = SpinWidget:new({
-        value = curr_perpage,
+        value = ReaderToc.getItemsPerPage(),
         value_min = 6,
-        value_max = 24,
-        default_value = self.toc_items_per_page_default,
+        value_max = #Menu.ITEM_SHORTCUTS,
+        default_value = default_perpage,
         title_text = gettext("ToC entries per page"),
         callback = function(spin)
-          G_reader_settings:save("toc_items_per_page", spin.value)
+          G_reader_settings:save(
+            "toc_items_per_page",
+            spin.value,
+            default_perpage
+          )
           -- We need to reset the TOC so cached expand/collapsed icons
           -- instances (as item.state), which were sized for a previous
           -- value or items_per_page, are forgotten.
@@ -1322,19 +1325,19 @@ Enabling this option will restrict display to the chapter titles of progress bar
     keep_menu_open = true,
     callback = function()
       local SpinWidget = require("ui/widget/spinwidget")
-      local curr_perpage = G_reader_settings:readInt("toc_items_per_page")
-        or self.toc_items_per_page_default
-      local default_font_size = Menu.getItemFontSize(curr_perpage)
-      local curr_font_size = G_reader_settings:readInt("toc_items_font_size")
-        or default_font_size
+      local default_font_size = ReaderToc.getDefaultItemFontSize()
       local items_font = SpinWidget:new({
-        value = curr_font_size,
+        value = ReaderToc.getItemFontSize(),
         value_min = 10,
         value_max = 72,
         default_value = default_font_size,
         title_text = gettext("ToC entry font size"),
         callback = function(spin)
-          G_reader_settings:save("toc_items_font_size", spin.value)
+          G_reader_settings:save(
+            "toc_items_font_size",
+            spin.value,
+            default_font_size
+          )
         end,
       })
       self:showWidget(items_font)
