@@ -87,8 +87,8 @@ do
     IS_LOCAL_IP = false
     if config.port then
       PORT = config.port
-      BASE_URL = string.format("http://localhost:%d/koreader", PORT)
-      print(string.format("[*] Target Mode: Local Emulator with static port (localhost:%d)", PORT))
+      BASE_URL = string.format("http://127.0.0.1:%d/koreader", PORT)
+      print(string.format("[*] Target Mode: Local Emulator with static port (127.0.0.1:%d)", PORT))
     else
       PORT = nil
       BASE_URL = nil
@@ -149,6 +149,7 @@ return {
   ["debug"] = true,
   ["debug_verbose"] = true,
   ["httpinspector_autostart"] = true,
+  ["httpinspector_host"] = "127.0.0.1",
   ["httpinspector_port"] = %d,
   ["quickstart_shown_version"] = 2999010100,
   ["plugins_disabled"] = {
@@ -214,7 +215,7 @@ local function wait_for_ready()
         pf:close()
         if val then
           PORT = tonumber(val)
-          BASE_URL = string.format("http://localhost:%d/koreader", PORT)
+          BASE_URL = string.format("http://127.0.0.1:%d/koreader", PORT)
           print(string.format("[*] Dynamically detected emulator port: %d", PORT))
         end
       end
