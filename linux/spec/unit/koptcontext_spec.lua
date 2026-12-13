@@ -81,4 +81,68 @@ describe("ffi/koptcontext module", function()
     local mismatch_restored = KOPTContext.fromtable(tbl)
     assert.is_nil(mismatch_restored)
   end)
+
+  it(
+    "reflows source bitmap synchronously and asynchronously with precache",
+    function()
+      local ffiUtil = require("ffi/util")
+      local k2pdfopt = KOPTContext.k2pdfopt
+      local buf = ffi.new("uint8_t[?]", 100 * 100 * 2)
+      ffi.fill(buf, 100 * 100 * 2, 0xFF)
+
+      local function initContext()
+        local kc = KOPTContext.new()
+        kc:setLanguage("eng")
+        kc:setDeviceDim(200, 300)
+        kc:setDeviceDPI(150)
+        kc:setBBox(0, 0, 100, 100)
+        kc.src.width = 100
+        kc.src.height = 100
+        k2pdfopt.pixmap_to_bmp(kc.src, buf, 2)
+        return kc
+      end
+
+      local sync_kc, bg_kc
+      finally(function()
+        if sync_kc then
+          sync_kc:free()
+        end
+        if bg_kc then
+          while bg_kc:isPreCache() ~= 0 do
+            ffiUtil.usleep(1000)
+          end
+          bg_kc:free()
+        end
+      end)
+
+      sync_kc = initContext()
+      sync_kc:reflow()
+      assert.is_true(sync_kc.dst.width > 0)
+      assert.is_true(sync_kc.dst.height > 0)
+      assert.is_true(sync_kc.dst.data ~= nil)
+      local sync_bb = sync_kc:dstToBlitBuffer()
+      assert.is_not_nil(sync_bb)
+      sync_bb:free()
+      local sw, sh = sync_kc:getPageDim()
+      assert.is_true(sw > 0)
+      assert.is_true(sh > 0)
+
+      bg_kc = initContext()
+      bg_kc:setPreCache()
+      bg_kc:reflow()
+      while bg_kc:isPreCache() ~= 0 do
+        ffiUtil.usleep(1000)
+      end
+      assert.is_true(bg_kc.dst.width > 0)
+      assert.is_true(bg_kc.dst.height > 0)
+      assert.is_true(bg_kc.dst.data ~= nil)
+      local bg_bb = bg_kc:dstToBlitBuffer()
+      assert.is_not_nil(bg_bb)
+      bg_bb:free()
+      local bw, bh = bg_kc:getPageDim()
+      assert.are.equal(0, bg_kc:isPreCache())
+      assert.is_true(bw > 0)
+      assert.is_true(bh > 0)
+    end
+  )
 end)
