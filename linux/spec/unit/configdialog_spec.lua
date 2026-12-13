@@ -846,10 +846,11 @@ describe("ConfigDialog", function()
       end
     end
 
-    local function countDialogTasks(dialog)
+    local function countTask(fn)
+      assert.is_not_nil(fn)
       local n = 0
       for _, task in ipairs(UIManager._task_queue) do
-        if task.action == dialog._refresh_func and dialog._refresh_func then
+        if task.action == fn then
           n = n + 1
         end
       end
@@ -963,11 +964,19 @@ describe("ConfigDialog", function()
           UIManager:_checkTasks()
           UIManager:_checkTasks()
           assert.is_nil(captured_cb)
-          assert.is_not_nil(dialog._refresh_func)
-          assert.are.equal(1, countDialogTasks(dialog))
+          local refresh_func = dialog._refresh_func
+          assert.is_not_nil(refresh_func)
+          assert.are.equal(1, countTask(refresh_func))
+          dialog:onConfigChoose(nil, "opt_text", nil, nil, 1, 0.5)
+          UIManager:_checkTasks()
+          UIManager:_checkTasks()
+          local latest_refresh_func = dialog._refresh_func
+          assert.is_not_nil(latest_refresh_func)
+          assert.are.equal(0, countTask(refresh_func))
+          assert.are.equal(1, countTask(latest_refresh_func))
           dialog:closeDialog()
           assert.is_nil(dialog._refresh_func)
-          assert.are.equal(0, countDialogTasks(dialog))
+          assert.are.equal(0, countTask(latest_refresh_func))
           assert.are.same({}, fixme_msgs)
 
           -- Boolean hide_on_apply callback fired after dialog closes does not setDirty
@@ -1056,9 +1065,11 @@ describe("ConfigDialog", function()
           )
           UIManager:_checkTasks()
           UIManager:_checkTasks()
-          assert.are.equal(1, countDialogTasks(dialog))
+          local more_refresh_func = dialog._refresh_func
+          assert.is_not_nil(more_refresh_func)
+          assert.are.equal(1, countTask(more_refresh_func))
           dialog:closeDialog()
-          assert.are.equal(0, countDialogTasks(dialog))
+          assert.are.equal(0, countTask(more_refresh_func))
           assert.is_not_nil(captured_spin)
           assert.are.same({}, fixme_msgs)
 
@@ -1147,6 +1158,185 @@ describe("ConfigDialog", function()
         scheduled()
         cb_results[1]()
         assert.are.equal(1, calls)
+      end
+    )
+
+    it(
+      "skips onConfigFineTuneChoose and onConfigMoreChoose work after close across remaining guards",
+      function()
+        withFixMeSpy(function(fixme_msgs)
+          local custom_options = {
+            prefix = "test_close_guards",
+            {
+              icon = "appbar.crop",
+              options = {
+                {
+                  name = "fine_opt",
+                  name_text = "Fine Opt",
+                  values = { 10, 20, 30 },
+                  default_value = 20,
+                  event = "SetFineOpt",
+                  more_options_param = {
+                    other_button = {
+                      text = "Other",
+                      other_option = "fine_opt",
+                    },
+                  },
+                },
+              },
+            },
+          }
+          OptionsUtil.initOptions(custom_options)
+          local dialog = ConfigDialog:new({
+            config_options = custom_options,
+            configurable = { fine_opt = 20 },
+          })
+          local update_calls, event_calls = 0, 0
+          local close_on_choice, close_on_show = false, false
+          local orig_update = dialog.update
+          dialog.update = function(d, ...)
+            update_calls = update_calls + 1
+            return orig_update(d, ...)
+          end
+          local orig_choice = dialog.onConfigChoice
+          dialog.onConfigChoice = function(d, ...)
+            if close_on_choice then
+              d:closeDialog()
+            end
+            return orig_choice(d, ...)
+          end
+          dialog.onConfigEvent = function()
+            event_calls = event_calls + 1
+          end
+          local captured_spin
+          dialog.showWidget = function(d, w)
+            captured_spin = w
+            if close_on_show then
+              d:closeDialog()
+            end
+          end
+          finally(function()
+            if dialog._refresh_func then
+              UIManager:unschedule(dialog._refresh_func)
+            end
+            if UIManager:isWindowWidget(dialog) then
+              dialog:closeDialog()
+            end
+            UIManager:forceRepaint()
+          end)
+
+          -- onConfigFineTuneChoose closed before tick
+          UIManager:show(dialog)
+          UIManager:forceRepaint()
+          dialog:onConfigFineTuneChoose(
+            { 10, 20, 30 },
+            "fine_opt",
+            "SetFineOpt",
+            nil,
+            "+",
+            0.5,
+            {}
+          )
+          dialog:closeDialog()
+          UIManager:_checkTasks()
+          UIManager:_checkTasks()
+          assert.is_nil(dialog._refresh_func)
+          assert.is_nil(dialog.skip_paint)
+          assert.are.equal(0, update_calls)
+          assert.are.same({}, fixme_msgs)
+
+          -- onConfigFineTuneChoose closed inside onConfigChoice
+          UIManager:show(dialog)
+          UIManager:forceRepaint()
+          close_on_choice = true
+          dialog:onConfigFineTuneChoose(
+            { 10, 20, 30 },
+            "fine_opt",
+            "SetFineOpt",
+            nil,
+            "+",
+            nil,
+            {}
+          )
+          UIManager:_checkTasks()
+          UIManager:_checkTasks()
+          close_on_choice = false
+          assert.are.equal(0, event_calls)
+          assert.are.equal(0, update_calls)
+          assert.are.same({}, fixme_msgs)
+
+          -- onConfigMoreChoose closed before tick
+          captured_spin = nil
+          UIManager:show(dialog)
+          UIManager:forceRepaint()
+          dialog:onConfigMoreChoose(
+            { 10, 20, 30 },
+            20,
+            "fine_opt",
+            "SetFineOpt",
+            nil,
+            "Fine Opt",
+            {},
+            nil
+          )
+          dialog:closeDialog()
+          UIManager:_checkTasks()
+          UIManager:_checkTasks()
+          assert.is_nil(captured_spin)
+          assert.are.same({}, fixme_msgs)
+
+          -- onConfigMoreChoose option_callback returns early if widget:onExit closes dialog
+          UIManager:show(dialog)
+          UIManager:forceRepaint()
+          dialog:onConfigMoreChoose(
+            { 10, 20, 30 },
+            20,
+            "fine_opt",
+            "SetFineOpt",
+            nil,
+            "Fine Opt",
+            custom_options[1].options[1].more_options_param,
+            nil
+          )
+          UIManager:_checkTasks()
+          UIManager:_checkTasks()
+          assert.is_not_nil(captured_spin)
+          assert.is_function(captured_spin.option_callback)
+          local orig_more = dialog.onConfigMoreChoose
+          local reopen_calls = 0
+          dialog.onConfigMoreChoose = function(...)
+            reopen_calls = reopen_calls + 1
+            return orig_more(...)
+          end
+          captured_spin.onExit = function()
+            dialog:closeDialog()
+          end
+          captured_spin.option_callback()
+          dialog.onConfigMoreChoose = orig_more
+          assert.are.equal(0, reopen_calls)
+          assert.are.same({}, fixme_msgs)
+
+          -- onConfigMoreChoose closed inside showWidget skips final refresh
+          captured_spin = nil
+          UIManager:show(dialog)
+          UIManager:forceRepaint()
+          close_on_show = true
+          dialog:onConfigMoreChoose(
+            { 10, 20, 30 },
+            20,
+            "fine_opt",
+            "SetFineOpt",
+            nil,
+            "Fine Opt",
+            {},
+            nil
+          )
+          UIManager:_checkTasks()
+          UIManager:_checkTasks()
+          close_on_show = false
+          assert.is_not_nil(captured_spin)
+          assert.are.same({}, fixme_msgs)
+        end)
       end
     )
   end)
