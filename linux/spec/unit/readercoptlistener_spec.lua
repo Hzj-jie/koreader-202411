@@ -90,6 +90,7 @@ describe("ReaderCoptListener module", function()
   it("should test getAltStatusBarMenu items and callbacks", function()
     local sample_epub = "spec/front/unit/data/leaves.epub"
     local doc = DocumentRegistry:openDocument(sample_epub)
+    doc.configurable:loadDefaults(require("ui/data/creoptions"))
     local listener = ReaderCoptListener:new({
       document = doc,
       view = { view_mode = "page" },
@@ -241,6 +242,81 @@ describe("ReaderCoptListener module", function()
 
       readerui:onExit()
       assert.is_false(UIManager:isWindowWidget(spinner))
+    end
+  )
+
+  it(
+    "ignores foreign and type-mismatched ConfigChange values before ConfigDialog opens",
+    function()
+      local base = os.tmpname()
+      os.remove(base)
+      local epub_copy = base .. ".epub"
+      require("ffi/util").copyFile(
+        "spec/front/unit/data/leaves.epub",
+        epub_copy
+      )
+
+      local readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(epub_copy),
+      })
+      local UIManager = require("ui/uimanager")
+      local broadcast_spy =
+        require("luassert.spy").on(UIManager, "broadcastEvent")
+      finally(function()
+        broadcast_spy:revert()
+        if UIManager:isWindowWidget(readerui) then
+          readerui:onExit()
+        end
+        require("docsettings"):open(epub_copy):purge()
+        os.remove(epub_copy)
+      end)
+
+      local orig_word_spacing = require("util").tableDeepCopy(
+        readerui.document.configurable.word_spacing
+      )
+      assert.is_table(orig_word_spacing)
+
+      broadcast_spy:clear()
+      assert.is_nil(readerui.crelistener:onConfigChange("word_spacing", 0.375))
+      assert.is_nil(readerui.crelistener:onConfigChange("text_wrap", 1))
+      assert.is_nil(readerui.crelistener:onConfigChange("render_dpi", "96"))
+      assert.is_nil(readerui.crelistener:onConfigChange("font_size", "20"))
+      assert.are.same(
+        orig_word_spacing,
+        readerui.document.configurable.word_spacing
+      )
+      assert.are.equal(
+        readerui.document.configurable.defaults.font_size,
+        readerui.document.configurable.font_size
+      )
+      assert.is_nil(readerui.document.configurable.text_wrap)
+      for _, call in ipairs(broadcast_spy.calls) do
+        assert.are_not.equal(
+          "onStartActivityIndicator",
+          call.vals[2] and call.vals[2].handler
+        )
+      end
+
+      assert.is_true(
+        readerui.crelistener:onConfigChange("word_spacing", { 75, 50 })
+      )
+      assert.are.same({ 75, 50 }, readerui.document.configurable.word_spacing)
+      local saw_indicator = false
+      for _, call in ipairs(broadcast_spy.calls) do
+        if
+          call.vals[2] and call.vals[2].handler == "onStartActivityIndicator"
+        then
+          saw_indicator = true
+          break
+        end
+      end
+      assert.is_true(saw_indicator)
+
+      assert.is_true(readerui.config:onShowConfigMenu())
+      for i = 1, #readerui.config.options do
+        assert.is_true(readerui.config.config_dialog:showConfigPanel(i))
+      end
     end
   )
 end)

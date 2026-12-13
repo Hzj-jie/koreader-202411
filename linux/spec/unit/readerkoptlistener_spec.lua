@@ -57,4 +57,76 @@ describe("ReaderKoptListener module", function()
     readerui:onExit()
     readerui:onClose()
   end)
+
+  it(
+    "ignores foreign and type-mismatched ConfigChange values before ConfigDialog opens",
+    function()
+      local UIManager = require("ui/uimanager")
+      local base = os.tmpname()
+      os.remove(base)
+      local pdf_copy = base .. ".pdf"
+      require("ffi/util").copyFile("spec/front/unit/data/sample.pdf", pdf_copy)
+
+      local readerui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(pdf_copy),
+      })
+      local broadcast_spy =
+        require("luassert.spy").on(UIManager, "broadcastEvent")
+      finally(function()
+        broadcast_spy:revert()
+        if UIManager:isWindowWidget(readerui) then
+          readerui:onExit()
+        end
+        require("docsettings"):open(pdf_copy):purge()
+        os.remove(pdf_copy)
+      end)
+
+      local orig_word_spacing = readerui.document.configurable.word_spacing
+      assert.is_number(orig_word_spacing)
+
+      broadcast_spy:clear()
+      assert.is_nil(
+        readerui.koptlistener:onConfigChange("word_spacing", { 95, 75 })
+      )
+      assert.is_nil(readerui.koptlistener:onConfigChange("view_mode", 0))
+      assert.is_nil(readerui.koptlistener:onConfigChange("contrast", "1.2"))
+      assert.is_nil(readerui.koptlistener:onConfigChange("font_size", "1.5"))
+      assert.are.equal(
+        orig_word_spacing,
+        readerui.document.configurable.word_spacing
+      )
+      assert.are.equal(
+        readerui.document.configurable.defaults.font_size,
+        readerui.document.configurable.font_size
+      )
+      assert.is_nil(readerui.document.configurable.view_mode)
+      for _, call in ipairs(broadcast_spy.calls) do
+        assert.are_not.equal(
+          "onStartActivityIndicator",
+          call.vals[2] and call.vals[2].handler
+        )
+      end
+
+      assert.is_true(
+        readerui.koptlistener:onConfigChange("word_spacing", 0.375)
+      )
+      assert.are.equal(0.375, readerui.document.configurable.word_spacing)
+      local saw_indicator = false
+      for _, call in ipairs(broadcast_spy.calls) do
+        if
+          call.vals[2] and call.vals[2].handler == "onStartActivityIndicator"
+        then
+          saw_indicator = true
+          break
+        end
+      end
+      assert.is_true(saw_indicator)
+
+      assert.is_true(readerui.config:onShowConfigMenu())
+      for i = 1, #readerui.config.options do
+        assert.is_true(readerui.config.config_dialog:showConfigPanel(i))
+      end
+    end
+  )
 end)
