@@ -284,6 +284,21 @@ describe("CoverBrowser ListMenu plugin module", function()
         -- Portrait default helper still uses portrait height while screen is landscape
         assert.are.equal(expected_p, ListMenu.getDefaultFilesPerPage(menu))
 
+        -- Live title_bar/page_info overrides cached/pre-init others_height = 0
+        Screen.getWidth = function()
+          return 600
+        end
+        Screen.getHeight = function()
+          return 800
+        end
+        local stale_menu = create_mock_list_menu(600, 800)
+        stale_menu.is_borderless = true
+        stale_menu.others_height = 0
+        assert.are.equal(
+          math.floor((800 - 40 - 20 - Size.line.thin) / 64),
+          ListMenu.getDefaultFilesPerPage(stale_menu)
+        )
+
         -- Ultra-tall and ultra-short screens clamp to 1..#Menu.ITEM_SHORTCUTS
         Screen.getWidth = function()
           return 2400

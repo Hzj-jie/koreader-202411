@@ -1847,6 +1847,7 @@ describe("ReaderBookmark module", function()
         local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
         local orig_showWidget = bookmark_mod.showWidget
         local orig_ipp = G_reader_settings:read("items_per_page")
+        local orig_ifs = G_reader_settings:read("items_font_size")
         local orig_bm_ipp = G_reader_settings:read("bookmarks_items_per_page")
         local orig_bm_fs = G_reader_settings:read("bookmarks_items_font_size")
         local shown_widget
@@ -1856,6 +1857,7 @@ describe("ReaderBookmark module", function()
           Screen.getHeight = orig_h
           Screen:setDPI(orig_dpi)
           G_reader_settings:save("items_per_page", orig_ipp)
+          G_reader_settings:save("items_font_size", orig_ifs)
           G_reader_settings:save("bookmarks_items_per_page", orig_bm_ipp)
           G_reader_settings:save("bookmarks_items_font_size", orig_bm_fs)
         end)
@@ -1868,6 +1870,7 @@ describe("ReaderBookmark module", function()
           return 1600
         end
         G_reader_settings:delete("items_per_page")
+        G_reader_settings:delete("items_font_size")
         G_reader_settings:delete("bookmarks_items_per_page")
         G_reader_settings:delete("bookmarks_items_font_size")
 
@@ -1906,10 +1909,22 @@ describe("ReaderBookmark module", function()
         shown_widget.callback({ value = 20 })
         assert.is_false(G_reader_settings:has("bookmarks_items_per_page"))
 
-        -- Font size default stays normalized on tall screens
+        -- Font size default stays normalized on tall screens and shares items_font_size fallback
         G_reader_settings:delete("items_per_page")
         bm_sub[3].callback(dummy_menu)
         assert.are.equal(19, shown_widget.default_value)
+
+        G_reader_settings:save("items_font_size", 22)
+        bm_sub[3].callback(dummy_menu)
+        assert.are.equal(22, shown_widget.default_value)
+        assert.are.equal(22, shown_widget.value)
+        shown_widget.callback({ value = 25 })
+        assert.are.equal(
+          25,
+          G_reader_settings:readInt("bookmarks_items_font_size")
+        )
+        shown_widget.callback({ value = 22 })
+        assert.is_false(G_reader_settings:has("bookmarks_items_font_size"))
       end
     )
   end)

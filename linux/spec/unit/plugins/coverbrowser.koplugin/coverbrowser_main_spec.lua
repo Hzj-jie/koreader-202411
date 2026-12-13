@@ -597,11 +597,28 @@ describe("CoverBrowser plugin main module", function()
         assert.are.equal(22, shown_spin.value)
         assert.are.equal(expected_default, shown_spin.default_value)
         shown_spin.callback({ value = expected_default })
+        -- Live preview immediately clears FileChooser and instance fields before close
+        assert.is_nil(FileChooser.files_per_page)
+        assert.is_nil(rawget(fc, "files_per_page"))
+        assert.is_nil(fc.files_per_page)
         shown_spin.close_callback()
         assert.is_nil(BookInfoManager:getSetting("files_per_page"))
         assert.is_nil(FileChooser.files_per_page)
         assert.is_nil(rawget(fc, "files_per_page"))
         assert.is_nil(fc.files_per_page)
+
+        -- Small/high-DPI screen where default < 4 still allows resetting via value_min <= default_value
+        Screen:setDPI(320)
+        Screen.getWidth = function()
+          return 400
+        end
+        Screen.getHeight = function()
+          return 300
+        end
+        fc.others_height = 60
+        list_entry.callback()
+        assert.are.equal(2, shown_spin.default_value)
+        assert.are.equal(2, shown_spin.value_min)
       end
     )
 
@@ -718,6 +735,9 @@ describe("CoverBrowser plugin main module", function()
         assert.are.equal(6, shown_spin.left_value)
         assert.are.equal(5, shown_spin.right_value)
         shown_spin.callback(6, 6)
+        assert.is_nil(FileChooser.nb_rows_portrait)
+        assert.is_nil(rawget(fc, "nb_rows_portrait"))
+        assert.is_nil(fc.nb_rows_portrait)
         shown_spin.close_callback()
         assert.is_nil(BookInfoManager:getSetting("nb_rows_portrait"))
         assert.is_nil(FileChooser.nb_rows_portrait)
@@ -737,6 +757,12 @@ describe("CoverBrowser plugin main module", function()
 
         landscape_entry.callback()
         shown_spin.callback(8, 5)
+        assert.is_nil(FileChooser.nb_cols_landscape)
+        assert.is_nil(FileChooser.nb_rows_landscape)
+        assert.is_nil(rawget(fc, "nb_cols_landscape"))
+        assert.is_nil(rawget(fc, "nb_rows_landscape"))
+        assert.is_nil(fc.nb_cols_landscape)
+        assert.is_nil(fc.nb_rows_landscape)
         shown_spin.close_callback()
         assert.is_nil(BookInfoManager:getSetting("nb_cols_landscape"))
         assert.is_nil(BookInfoManager:getSetting("nb_rows_landscape"))

@@ -922,12 +922,9 @@ end
 
 function ListMenu.getDefaultFilesPerPage(menu, available_height)
   if not available_height then
-    local border_size = menu
-        and (menu.border_size or (menu.is_borderless and 0 or Size.border.window))
-      or 0
     available_height = math.max(Screen:getWidth(), Screen:getHeight())
-      - 2 * border_size
-      - (menu and (menu.others_height or calculate_others_height(menu)) or 0)
+      - 2 * (menu and (menu.border_size or (menu.is_borderless and 0 or Size.border.window)) or 0)
+      - (menu and (menu.title_bar and calculate_others_height(menu) or menu.others_height) or 0)
       - Size.line.thin
   end
   return math.max(

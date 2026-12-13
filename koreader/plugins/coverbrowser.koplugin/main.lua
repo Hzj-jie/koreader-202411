@@ -242,10 +242,6 @@ function CoverBrowser:addToMainMenu(menu_items)
               if selected_rows ~= orig_rows then
                 BookInfoManager:save(rows_key, selected_rows)
               end
-              FileChooser[cols_key] = selected_cols
-              FileChooser[rows_key] = selected_rows
-              fc[cols_key] = selected_cols
-              fc[rows_key] = selected_rows
               if in_active_orientation() then
                 fc.no_refresh_covers = nil
                 fc:updateItems()
@@ -276,16 +272,15 @@ function CoverBrowser:addToMainMenu(menu_items)
           )
         end,
         callback = function()
-          local SpinWidget = require("ui/widget/spinwidget")
           local orig_value = fc.files_per_page
           local selected = orig_value
           local default_value = require(
             "plugins/coverbrowser.koplugin/listmenu"
           ).getDefaultFilesPerPage(fc)
-          local widget = SpinWidget:new({
+          UIManager:show(require("ui/widget/spinwidget"):new({
             title_text = gettext("Portrait list mode"),
             value = orig_value or default_value,
-            value_min = 4,
+            value_min = math.min(4, default_value),
             value_max = #require("ui/widget/menu").ITEM_SHORTCUTS,
             default_value = default_value,
             keep_shown_on_apply = true,
@@ -301,8 +296,6 @@ function CoverBrowser:addToMainMenu(menu_items)
             close_callback = function()
               if selected ~= orig_value then
                 BookInfoManager:save("files_per_page", selected)
-                FileChooser.files_per_page = selected
-                fc.files_per_page = selected
                 if fc.display_mode_type == "list" then
                   fc.no_refresh_covers = nil
                   fc:updateItems()
@@ -314,8 +307,7 @@ function CoverBrowser:addToMainMenu(menu_items)
                 fc:updateItems()
               end
             end,
-          })
-          UIManager:show(widget)
+          }))
         end,
         separator = true,
       },

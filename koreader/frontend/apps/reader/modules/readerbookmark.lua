@@ -42,13 +42,12 @@ local function save_bookmarks_items_per_page(value)
 end
 
 local function get_default_bookmarks_font_size()
-  local perpage = get_bookmarks_items_per_page()
-  return Menu.getItemFontSize(perpage)
+  return G_reader_settings:readInt("items_font_size")
+    or Menu.getItemFontSize(get_bookmarks_items_per_page())
 end
 
 local function get_bookmarks_items_font_size()
   return G_reader_settings:readInt("bookmarks_items_font_size")
-    or G_reader_settings:readInt("items_font_size")
     or get_default_bookmarks_font_size()
 end
 
@@ -56,8 +55,7 @@ local function save_bookmarks_items_font_size(value)
   return G_reader_settings:save(
     "bookmarks_items_font_size",
     value,
-    G_reader_settings:readInt("items_font_size")
-      or get_default_bookmarks_font_size()
+    get_default_bookmarks_font_size()
   )
 end
 
@@ -201,20 +199,19 @@ function ReaderBookmark:addToMainMenu(menu_items)
       },
       {
         text_func = function()
-          local curr_font_size = get_bookmarks_items_font_size()
-          return T(gettext("Bookmark font size: %1"), curr_font_size)
+          return T(
+            gettext("Bookmark font size: %1"),
+            get_bookmarks_items_font_size()
+          )
         end,
         keep_menu_open = true,
         callback = function(menu)
-          local curr_perpage = get_bookmarks_items_per_page()
-          local default_font_size = Menu.getItemFontSize(curr_perpage)
-          local curr_font_size = get_bookmarks_items_font_size()
           local items_font = SpinWidget:new({
             title_text = gettext("Bookmark font size"),
-            value = curr_font_size,
+            value = get_bookmarks_items_font_size(),
             value_min = 10,
             value_max = 72,
-            default_value = default_font_size,
+            default_value = get_default_bookmarks_font_size(),
             callback = function(spin)
               save_bookmarks_items_font_size(spin.value)
               menu:updateItems()

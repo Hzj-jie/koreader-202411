@@ -893,10 +893,24 @@ local MosaicMenu = {}
 function MosaicMenu.getDefaultGrid(portrait)
   local short_side = math.min(Screen:getWidth(), Screen:getHeight())
   local long_side = math.max(Screen:getWidth(), Screen:getHeight())
-  local w = portrait and short_side or long_side
-  local h = portrait and long_side or short_side
-  return math.max(2, math.min(8, Math.round(3 * w / Screen:scaleByDPI(600)))),
-    math.max(2, math.min(8, Math.round(3 * h / Screen:scaleByDPI(800))))
+  return math.max(
+    2,
+    math.min(
+      8,
+      Math.round(
+        3 * (portrait and short_side or long_side) / Screen:scaleByDPI(600)
+      )
+    )
+  ),
+    math.max(
+      2,
+      math.min(
+        8,
+        Math.round(
+          3 * (portrait and long_side or short_side) / Screen:scaleByDPI(800)
+        )
+      )
+    )
 end
 
 function MosaicMenu:_recalculateDimen()

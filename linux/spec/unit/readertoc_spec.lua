@@ -698,7 +698,11 @@ describe("Readertoc module", function()
         local orig_toc_ipp = G_reader_settings:read("toc_items_per_page")
         local orig_toc_fs = G_reader_settings:read("toc_items_font_size")
         local orig_show = UIManager.show
+        local shown_spin
         finally(function()
+          if shown_spin and UIManager:isWindowWidget(shown_spin) then
+            UIManager:close(shown_spin)
+          end
           UIManager.show = orig_show
           Screen.getWidth = orig_w
           Screen.getHeight = orig_h
@@ -727,10 +731,9 @@ describe("Readertoc module", function()
         G_reader_settings:delete("toc_items_per_page")
         G_reader_settings:delete("toc_items_font_size")
 
-        local fresh_toc = ReaderToc:new({
+        ReaderToc:new({
           ui = { menu = { registerToMainMenu = function() end } },
         })
-        fresh_toc:init()
         assert.is_false(G_reader_settings:has("toc_items_per_page"))
         assert.is_false(G_reader_settings:has("toc_items_font_size"))
         assert.are.equal(28, ReaderToc.getItemsPerPage())
@@ -742,7 +745,6 @@ describe("Readertoc module", function()
         assert.is_false(G_reader_settings:has("toc_items_per_page"))
 
         G_reader_settings:delete("items_per_page")
-        local shown_spin
         UIManager.show = function(self_u, w)
           shown_spin = w
           return orig_show(self_u, w)
