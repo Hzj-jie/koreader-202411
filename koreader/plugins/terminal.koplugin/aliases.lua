@@ -117,6 +117,7 @@ function Aliases:editAlias(alias_name, alias_command)
       {
         {
           text = gettext("Cancel"),
+          id = "close",
           callback = function()
             UIManager:close(alias_input)
           end,

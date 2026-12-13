@@ -232,10 +232,7 @@ function DoubleSpinWidget:update(
             separator
           ),
         callback = function()
-          left_widget.value = self.left_default
-          right_widget.value = self.right_default
-          left_widget:update()
-          right_widget:update()
+          self:update(self.left_default, self.right_default)
         end,
       },
     })
