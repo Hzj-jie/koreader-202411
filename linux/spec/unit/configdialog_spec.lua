@@ -822,4 +822,289 @@ describe("ConfigDialog", function()
       assert.are.equal(2, G_reader_settings:read("kopt_zoom_range_number"))
     end
   )
+
+  describe("deferred refresh guards after close", function()
+    local logger
+
+    setup(function()
+      logger = require("logger")
+    end)
+
+    local function withFixMeSpy(fn)
+      local fixme_msgs = {}
+      local orig_warn = logger.warn
+      logger.warn = function(first, ...)
+        if type(first) == "string" and first:find("FixMe:", 1, true) then
+          table.insert(fixme_msgs, first)
+        end
+        return orig_warn(first, ...)
+      end
+      local ok, err = pcall(fn, fixme_msgs)
+      logger.warn = orig_warn
+      if not ok then
+        error(err, 0)
+      end
+    end
+
+    local function countDialogTasks(dialog)
+      local n = 0
+      for _, task in ipairs(UIManager._task_queue) do
+        if task.action == dialog._refresh_func and dialog._refresh_func then
+          n = n + 1
+        end
+      end
+      return n
+    end
+
+    it(
+      "skips onConfigChoose update and setDirty when closed before tick or during apply",
+      function()
+        withFixMeSpy(function(fixme_msgs)
+          local dialog = ConfigDialog:new({
+            config_options = mock_options,
+            configurable = mock_configurable,
+          })
+          local close_on_apply = false
+          local orig_broadcast = UIManager.broadcastEvent
+          UIManager.broadcastEvent = function(_self, ev)
+            if ev.handler == "onConfigChange" then
+              mock_configurable[ev.args[1]] = ev.args[2]
+              if close_on_apply then
+                dialog:closeDialog()
+              end
+            end
+          end
+
+          finally(function()
+            UIManager.broadcastEvent = orig_broadcast
+            if UIManager:isWindowWidget(dialog) then
+              dialog:closeDialog()
+            end
+            UIManager:forceRepaint()
+          end)
+
+          -- 1. Close before tickAfterNext fires
+          UIManager:show(dialog)
+          UIManager:forceRepaint()
+          dialog:onConfigChoose(nil, "opt_text", nil, nil, 3, nil)
+          dialog:closeDialog()
+          UIManager:_checkTasks()
+          UIManager:_checkTasks()
+          assert.are.equal("s", mock_configurable.opt_text)
+          assert.are.same({}, fixme_msgs)
+
+          -- 2. Re-show clears closed state, and closing inside apply prevents update/setDirty
+          UIManager:show(dialog)
+          UIManager:forceRepaint()
+          close_on_apply = true
+          local update_calls = 0
+          local orig_update = dialog.update
+          dialog.update = function(d, ...)
+            update_calls = update_calls + 1
+            return orig_update(d, ...)
+          end
+          dialog:onConfigChoose(nil, "opt_text", nil, nil, 2, nil)
+          UIManager:_checkTasks()
+          UIManager:_checkTasks()
+          assert.are.equal("m", mock_configurable.opt_text)
+          assert.are.equal(0, update_calls)
+          assert.are.same({}, fixme_msgs)
+        end)
+      end
+    )
+
+    it(
+      "unschedules hide_on_apply timer and ignores late callback after close",
+      function()
+        withFixMeSpy(function(fixme_msgs)
+          local captured_cb
+          local custom_options = {
+            prefix = "test_close_timer",
+            {
+              icon = "appbar.settings",
+              options = {
+                {
+                  name = "opt_text",
+                  name_text = "Text Option",
+                  item_text = { "A", "B" },
+                  values = { 1, 2 },
+                  args = { "a1", "a2" },
+                  default_pos = 1,
+                  event = "CustomTimerEvt",
+                },
+              },
+            },
+          }
+          OptionsUtil.initOptions(custom_options)
+          local custom_cfg = { opt_text = 1 }
+          local dialog = ConfigDialog:new({
+            config_options = custom_options,
+            configurable = custom_cfg,
+          })
+          local orig_broadcast = UIManager.broadcastEvent
+          UIManager.broadcastEvent = function(_self, ev)
+            if ev.handler == "onCustomTimerEvt" then
+              captured_cb = ev.args[2]
+            end
+          end
+          finally(function()
+            UIManager.broadcastEvent = orig_broadcast
+            if UIManager:isWindowWidget(dialog) then
+              dialog:closeDialog()
+            end
+            UIManager:forceRepaint()
+          end)
+
+          -- Numeric hide_on_apply schedules UIManager:scheduleIn and unschedules on close
+          UIManager:show(dialog)
+          UIManager:forceRepaint()
+          dialog:onConfigChoose(nil, "opt_text", nil, nil, 2, 0.5)
+          UIManager:_checkTasks()
+          UIManager:_checkTasks()
+          assert.is_not_nil(dialog._refresh_func)
+          assert.are.equal(1, countDialogTasks(dialog))
+          dialog:closeDialog()
+          assert.is_nil(dialog._refresh_func)
+          assert.are.equal(0, countDialogTasks(dialog))
+          assert.are.same({}, fixme_msgs)
+
+          -- Boolean hide_on_apply callback fired after dialog closes does not setDirty
+          UIManager:show(dialog)
+          UIManager:forceRepaint()
+          dialog:onConfigChoose(nil, "opt_text", nil, nil, 1, true)
+          UIManager:_checkTasks()
+          UIManager:_checkTasks()
+          assert.is_function(captured_cb)
+          dialog:closeDialog()
+          captured_cb()
+          assert.are.same({}, fixme_msgs)
+        end)
+      end
+    )
+
+    it(
+      "guards onConfigFineTuneChoose and onConfigMoreChoose across close",
+      function()
+        withFixMeSpy(function(fixme_msgs)
+          local custom_options = {
+            prefix = "test_finetune_more",
+            {
+              icon = "appbar.crop",
+              options = {
+                {
+                  name = "fine_opt",
+                  name_text = "Fine Opt",
+                  values = { 10, 20, 30 },
+                  default_value = 20,
+                  event = "SetFineOpt",
+                },
+              },
+            },
+          }
+          OptionsUtil.initOptions(custom_options)
+          local custom_cfg = { fine_opt = 20 }
+          local dialog = ConfigDialog:new({
+            config_options = custom_options,
+            configurable = custom_cfg,
+          })
+          local captured_spin
+          dialog.showWidget = function(_self, w)
+            captured_spin = w
+          end
+          dialog.onConfigEvent = function(_self, _event, _arg, cb)
+            if cb == dialog._refresh_func or not cb then
+              dialog:closeDialog()
+            end
+          end
+          finally(function()
+            if UIManager:isWindowWidget(dialog) then
+              dialog:closeDialog()
+            end
+            UIManager:forceRepaint()
+          end)
+
+          -- onConfigFineTuneChoose closed inside onConfigEvent
+          UIManager:show(dialog)
+          UIManager:forceRepaint()
+          dialog:onConfigFineTuneChoose(
+            { 10, 20, 30 },
+            "fine_opt",
+            "SetFineOpt",
+            nil,
+            "+",
+            nil,
+            {}
+          )
+          UIManager:_checkTasks()
+          UIManager:_checkTasks()
+          assert.are.same({}, fixme_msgs)
+
+          -- onConfigMoreChoose with numeric hide_on_apply unschedules timer on close
+          UIManager:show(dialog)
+          UIManager:forceRepaint()
+          dialog:onConfigMoreChoose(
+            { 10, 20, 30 },
+            20,
+            "fine_opt",
+            "SetFineOpt",
+            nil,
+            "Fine Opt",
+            {},
+            0.5
+          )
+          UIManager:_checkTasks()
+          UIManager:_checkTasks()
+          assert.are.equal(1, countDialogTasks(dialog))
+          dialog:closeDialog()
+          assert.are.equal(0, countDialogTasks(dialog))
+          assert.is_not_nil(captured_spin)
+          assert.are.same({}, fixme_msgs)
+
+          -- Normal refresh fire clears _refresh_func
+          UIManager:show(dialog)
+          UIManager:forceRepaint()
+          dialog:onConfigMoreChoose(
+            { 10, 20, 30 },
+            20,
+            "fine_opt",
+            "SetFineOpt",
+            nil,
+            "Fine Opt",
+            {},
+            0.5
+          )
+          UIManager:_checkTasks()
+          UIManager:_checkTasks()
+          local scheduled_refresh = dialog._refresh_func
+          assert.is_function(scheduled_refresh)
+          scheduled_refresh(true)
+          assert.is_nil(dialog._refresh_func)
+          dialog:closeDialog()
+
+          -- onConfigMoreChoose with hide_on_apply = true wires SpinWidget close_callback
+          -- that becomes a safe no-op after ConfigDialog closes
+          captured_spin = nil
+          UIManager:show(dialog)
+          UIManager:forceRepaint()
+          dialog:onConfigMoreChoose(
+            { 10, 20, 30 },
+            20,
+            "fine_opt",
+            "SetFineOpt",
+            nil,
+            "Fine Opt",
+            {},
+            true
+          )
+          UIManager:_checkTasks()
+          UIManager:_checkTasks()
+          assert.is_not_nil(captured_spin)
+          assert.is_function(captured_spin.close_callback)
+          dialog:closeDialog()
+          captured_spin.close_callback()
+          assert.are.same({}, fixme_msgs)
+        end)
+      end
+    )
+  end)
 end)
