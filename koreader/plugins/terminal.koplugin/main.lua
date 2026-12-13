@@ -795,6 +795,7 @@ Aliases (shortcuts) to frequently used commands can be placed in:
               {
                 {
                   text = gettext("Cancel"),
+                  id = "close",
                   callback = function()
                     UIManager:close(self.shell_dialog)
                   end,

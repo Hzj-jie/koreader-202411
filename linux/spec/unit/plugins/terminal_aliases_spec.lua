@@ -60,4 +60,36 @@ describe("Terminal Aliases plugin module", function()
 
     os.remove(tmp_file)
   end)
+
+  it("closes editAlias dialog cleanly via onCloseDialog", function()
+    local UIManager = require("ui/uimanager")
+    finally(function()
+      while #UIManager._window_stack > 0 do
+        UIManager:close(
+          UIManager._window_stack[#UIManager._window_stack].widget
+        )
+      end
+    end)
+
+    local inst = {
+      kv_pairs = {
+        { "Create a new alias", "" },
+        "---",
+        { "gs", "git status" },
+      },
+    }
+    setmetatable(inst, { __index = Aliases })
+
+    inst:editAlias("gs", "git status")
+    local dialog
+    for _, entry in ipairs(UIManager._window_stack) do
+      if entry.widget.button_table then
+        dialog = entry.widget
+      end
+    end
+    assert.is_not_nil(dialog)
+    assert.is_not_nil(dialog.button_table:getButtonById("close"))
+    assert.is_true(dialog:onCloseDialog())
+    assert.is_false(UIManager:isWindowWidget(dialog))
+  end)
 end)
