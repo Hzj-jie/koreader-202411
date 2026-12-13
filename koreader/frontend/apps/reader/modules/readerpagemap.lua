@@ -9,6 +9,7 @@ local GestureRange = require("ui/gesturerange")
 local Menu = require("ui/widget/menu")
 local MultiConfirmBox = require("ui/widget/multiconfirmbox")
 local OverlapGroup = require("ui/widget/overlapgroup")
+local ReaderToc = require("apps/reader/modules/readertoc")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
@@ -221,9 +222,8 @@ function ReaderPageMap:onShowPageList()
   end
 
   -- We use the per-page and font-size settings set for the ToC
-  local items_per_page = G_reader_settings:readInt("toc_items_per_page") or 14
-  local items_font_size = G_reader_settings:readInt("toc_items_font_size")
-    or Menu.getItemFontSize(items_per_page)
+  local items_per_page = ReaderToc.getItemsPerPage()
+  local items_font_size = ReaderToc.getItemFontSize(items_per_page)
   local items_with_dots = G_reader_settings:nilOrTrue("toc_items_with_dots")
 
   local pl_menu = Menu:new({

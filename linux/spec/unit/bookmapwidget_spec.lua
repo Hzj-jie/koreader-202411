@@ -1161,5 +1161,47 @@ describe("BookMapWidget widget", function()
         assert.is_true(updated_editable)
       end
     )
+
+    it(
+      "resolves normalized reader_toc_font_size without requiring toc_items_per_page_default on ui.toc",
+      function()
+        local Screen = require("device").screen
+        local orig_w = Screen.getWidth
+        local orig_h = Screen.getHeight
+        local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+        local orig_toc_ipp = G_reader_settings:read("toc_items_per_page")
+        local orig_toc_fs = G_reader_settings:read("toc_items_font_size")
+        local orig_ipp = G_reader_settings:read("items_per_page")
+        local orig_toc_default = mock_ui.toc.toc_items_per_page_default
+        finally(function()
+          Screen.getWidth = orig_w
+          Screen.getHeight = orig_h
+          Screen:setDPI(orig_dpi)
+          G_reader_settings:save("toc_items_per_page", orig_toc_ipp)
+          G_reader_settings:save("toc_items_font_size", orig_toc_fs)
+          G_reader_settings:save("items_per_page", orig_ipp)
+          mock_ui.toc.toc_items_per_page_default = orig_toc_default
+        end)
+
+        Screen:setDPI(160)
+        Screen.getWidth = function()
+          return 1200
+        end
+        Screen.getHeight = function()
+          return 1600
+        end
+        G_reader_settings:delete("toc_items_per_page")
+        G_reader_settings:delete("toc_items_font_size")
+        G_reader_settings:delete("items_per_page")
+        mock_ui.toc.toc_items_per_page_default = nil
+
+        local widget = BookMapWidget:new({ ui = mock_ui })
+        assert.are.equal(19, widget.reader_toc_font_size)
+
+        G_reader_settings:save("toc_items_font_size", 21)
+        widget = BookMapWidget:new({ ui = mock_ui })
+        assert.are.equal(21, widget.reader_toc_font_size)
+      end
+    )
   end)
 end)

@@ -11,10 +11,111 @@ describe("Menu widget", function()
 
   describe("Static helper functions", function()
     it("should calculate item font size correctly based on perpage", function()
+      local Device = require("device")
+      local Screen = Device.screen
+      local orig_w = Screen.getWidth
+      local orig_h = Screen.getHeight
+      local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+      finally(function()
+        Screen.getWidth = orig_w
+        Screen.getHeight = orig_h
+        Screen:setDPI(orig_dpi)
+      end)
+
       assert.are.equal(24, Menu.getItemFontSize(6))
       assert.are.equal(19, Menu.getItemFontSize(14))
       assert.are.equal(14, Menu.getItemFontSize(24))
+
+      -- Large screen keeps ~19pt at default row density and clamps [10, 24]
+      Screen:setDPI(160)
+      Screen.getWidth = function()
+        return 1200
+      end
+      Screen.getHeight = function()
+        return 1600
+      end
+      assert.are.equal(19, Menu.getItemFontSize(28))
+      assert.are.equal(24, Menu.getItemFontSize(6))
+
+      -- Explicit height overrides Screen:getHeight() and landscape caps min 10pt
+      assert.are.equal(19, Menu.getItemFontSize(28, 1600))
+      Screen.getWidth = function()
+        return 800
+      end
+      Screen.getHeight = function()
+        return 600
+      end
+      assert.are.equal(10, Menu.getItemFontSize(30))
     end)
+
+    it(
+      "scales default items per page across screen heights and DPIs within 6..ITEM_SHORTCUTS",
+      function()
+        local Device = require("device")
+        local Screen = Device.screen
+        local orig_w = Screen.getWidth
+        local orig_h = Screen.getHeight
+        local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+        finally(function()
+          Screen.getWidth = orig_w
+          Screen.getHeight = orig_h
+          Screen:setDPI(orig_dpi)
+        end)
+
+        Screen:setDPI(160)
+        Screen.getWidth = function()
+          return 600
+        end
+        Screen.getHeight = function()
+          return 800
+        end
+        assert.are.equal(14, Menu.getDefaultItemsPerPage())
+        assert.are.equal(28, Menu.getDefaultItemsPerPage(1600))
+
+        Screen.getWidth = function()
+          return 1200
+        end
+        Screen.getHeight = function()
+          return 1600
+        end
+        assert.are.equal(28, Menu.getDefaultItemsPerPage())
+
+        Screen.getHeight = function()
+          return 2400
+        end
+        assert.are.equal(#Menu.ITEM_SHORTCUTS, Menu.getDefaultItemsPerPage())
+
+        Screen.getHeight = function()
+          return 200
+        end
+        assert.are.equal(6, Menu.getDefaultItemsPerPage())
+
+        Screen:setDPI(300)
+        Screen.getWidth = function()
+          return 1072
+        end
+        Screen.getHeight = function()
+          return 1448
+        end
+        assert.are.equal(14, Menu.getDefaultItemsPerPage())
+
+        Screen.getWidth = function()
+          return 1264
+        end
+        Screen.getHeight = function()
+          return 1680
+        end
+        assert.are.equal(16, Menu.getDefaultItemsPerPage())
+
+        Screen.getWidth = function()
+          return 1440
+        end
+        Screen.getHeight = function()
+          return 1920
+        end
+        assert.are.equal(18, Menu.getDefaultItemsPerPage())
+      end
+    )
 
     it("should format menu text correctly", function()
       -- Plain text item
@@ -859,6 +960,63 @@ describe("Menu widget", function()
         km:paintTo(bb, 5, 10)
         assert.is_false(kitem:unpainted())
         assert.is_false(shortcut_icon:unpainted())
+      end
+    )
+
+    it(
+      "scales unset items_per_page dynamically while preserving explicit and saved overrides",
+      function()
+        local Device = require("device")
+        local Screen = Device.screen
+        local orig_w = Screen.getWidth
+        local orig_h = Screen.getHeight
+        local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+        local orig_ipp = G_reader_settings:read("items_per_page")
+        finally(function()
+          Screen.getWidth = orig_w
+          Screen.getHeight = orig_h
+          Screen:setDPI(orig_dpi)
+          G_reader_settings:save("items_per_page", orig_ipp)
+        end)
+
+        Screen:setDPI(160)
+        Screen.getWidth = function()
+          return 1200
+        end
+        Screen.getHeight = function()
+          return 1600
+        end
+        G_reader_settings:delete("items_per_page")
+
+        local dynamic_menu = Menu:new({
+          title = "Dynamic Menu",
+          item_table = {},
+        })
+        assert.are.equal(28, dynamic_menu.perpage)
+        assert.are.equal(19, dynamic_menu.font_size)
+        assert.is_nil(G_reader_settings:read("items_per_page"))
+
+        local custom_height_menu = Menu:new({
+          title = "Sized Menu",
+          height = 800,
+          item_table = {},
+        })
+        assert.are.equal(14, custom_height_menu.perpage)
+        assert.are.equal(19, custom_height_menu.font_size)
+
+        local explicit_menu = Menu:new({
+          title = "Explicit Menu",
+          items_per_page = 11,
+          item_table = {},
+        })
+        assert.are.equal(11, explicit_menu.perpage)
+
+        G_reader_settings:save("items_per_page", 9)
+        local saved_menu = Menu:new({
+          title = "Saved Menu",
+          item_table = {},
+        })
+        assert.are.equal(9, saved_menu.perpage)
       end
     )
   end)

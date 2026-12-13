@@ -404,5 +404,53 @@ describe("ReaderPageMap module", function()
         assert.is_true(pagemap.has_pagemap)
       end
     )
+
+    it(
+      "uses dynamic ToC items_per_page and normalized font size in onShowPageList",
+      function()
+        local readerui = createReaderUI()
+        local orig_w = Screen.getWidth
+        local orig_h = Screen.getHeight
+        local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+        local orig_toc_ipp = G_reader_settings:read("toc_items_per_page")
+        local orig_toc_fs = G_reader_settings:read("toc_items_font_size")
+        local orig_ipp = G_reader_settings:read("items_per_page")
+        finally(function()
+          Screen.getWidth = orig_w
+          Screen.getHeight = orig_h
+          Screen:setDPI(orig_dpi)
+          G_reader_settings:save("toc_items_per_page", orig_toc_ipp)
+          G_reader_settings:save("toc_items_font_size", orig_toc_fs)
+          G_reader_settings:save("items_per_page", orig_ipp)
+          if readerui.pagemap.pagelist_menu then
+            UIManager:close(readerui.pagemap.pagelist_menu)
+          end
+          readerui:onExit()
+          readerui:onClose()
+        end)
+
+        Screen:setDPI(160)
+        Screen.getWidth = function()
+          return 1200
+        end
+        Screen.getHeight = function()
+          return 1600
+        end
+        G_reader_settings:delete("toc_items_per_page")
+        G_reader_settings:delete("toc_items_font_size")
+        G_reader_settings:delete("items_per_page")
+
+        assert.is_true(readerui.pagemap:onShowPageList())
+        local pl_menu = readerui.pagemap.pagelist_menu[1]
+        assert.are.equal(28, pl_menu.perpage)
+        assert.are.equal(19, pl_menu.font_size)
+
+        UIManager:close(readerui.pagemap.pagelist_menu)
+        readerui.pagemap.pagelist_menu = nil
+        G_reader_settings:save("toc_items_per_page", 12)
+        assert.is_true(readerui.pagemap:onShowPageList())
+        assert.are.equal(12, readerui.pagemap.pagelist_menu[1].perpage)
+      end
+    )
   end)
 end)

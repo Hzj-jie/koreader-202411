@@ -875,5 +875,56 @@ describe("filemanagermenu", function()
       menu:setUpdateItemTable()
       assert.is_nil(menu.menu_items.cloud_storage)
     end)
+
+    it(
+      "scales items_per_page dynamically and clears back to nil on default reset",
+      function()
+        local gettext = require("gettext")
+        local T = require("ffi/util").template
+        local LuaSettings = require("luasettings")
+        local orig_settings = _G.G_reader_settings
+        local settings = LuaSettings:extend({ data = {} })
+        _G.G_reader_settings = settings
+        local Menu = require("ui/widget/menu")
+        finally(function()
+          _G.G_reader_settings = orig_settings
+        end)
+        mock_device.screen.getHeight = function()
+          return 1600
+        end
+        mock_ui.file_chooser.getItemFontSize = function(perpage, height)
+          return Menu.getItemFontSize(perpage, height)
+        end
+
+        local shown_spin
+        local menu = FileManagerMenu:new({ ui = mock_ui })
+        menu.showWidget = function(_self, w)
+          shown_spin = w
+        end
+        menu:setUpdateItemTable()
+
+        local classic_items =
+          menu.menu_items.filebrowser_settings.sub_item_table[4].sub_item_table
+        assert.are.equal(
+          T(gettext("Items per page: %1"), 28),
+          classic_items[1].text_func()
+        )
+        classic_items[1].callback({ updateItems = function() end })
+        assert.is_table(shown_spin)
+        assert.are.equal(#Menu.ITEM_SHORTCUTS, shown_spin.value_max)
+        assert.are.equal(28, shown_spin.default_value)
+        assert.are.equal(28, shown_spin.value)
+
+        shown_spin.callback({ value = 20 })
+        assert.are.equal(20, settings:readInt("items_per_page"))
+
+        shown_spin.callback({ value = 28 })
+        assert.is_false(settings:has("items_per_page"))
+        assert.is_nil(settings:read("items_per_page"))
+
+        classic_items[2].callback({ updateItems = function() end })
+        assert.are.equal(19, shown_spin.default_value)
+      end
+    )
   end)
 end)
