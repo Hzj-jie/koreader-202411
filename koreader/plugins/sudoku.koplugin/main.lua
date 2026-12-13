@@ -789,7 +789,7 @@ function SudokuBoardWidget:paintTo(bb, x, y)
           color = Blitbuffer.COLOR_GRAY_2
         end
         if self.board:isConflict(row, col) then
-          color = Blitbuffer.COLOR_RED
+          color = Blitbuffer.colorFromName("red")
         end
         local text = tostring(value)
         local cell_padding = self.number_cell_padding or 0
