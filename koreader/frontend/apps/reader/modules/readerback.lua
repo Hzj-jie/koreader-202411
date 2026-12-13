@@ -88,6 +88,10 @@ function ReaderBack:onReadSettings(_config)
   self.cur_location = nil
 end
 
+function ReaderBack:onCloseDocument()
+  UIManager:unschedule(self._addPreviousLocationToStackCallback)
+end
+
 function ReaderBack:_onViewPossiblyUpdated()
   if G_named_settings.back_in_reader() == "previous_read_page" then
     -- As multiple modules will have their :onPageUpdate()/... called,
