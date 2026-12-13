@@ -745,18 +745,18 @@ describe("KOSync plugin tests", function()
 
       -- Paged document
       mock_ui.document.info.has_pages = true
-      kosync:_syncToProgress("10")
+      kosync:_syncToProgress("10", 0.1)
       assert.stub(UIManager.broadcastEvent).was_called()
 
       -- Rolling document
       UIManager.broadcastEvent:clear()
       mock_ui.document.info.has_pages = false
-      kosync:_syncToProgress("/xpointer(2)")
+      kosync:_syncToProgress("/xpointer(2)", 0.2)
       assert.stub(UIManager.broadcastEvent).was_called()
 
       -- When document is nil
       mock_ui.document = nil
-      kosync:_syncToProgress("10")
+      kosync:_syncToProgress("10", 0.1)
     end)
   end)
 
@@ -1264,7 +1264,7 @@ describe("KOSync plugin tests", function()
       kosync:_getProgress(true)
       assert
         .stub(kosync._syncToProgress)
-        .was_called_with(match.is_table(), "80")
+        .was_called_with(match.is_table(), "80", 0.8)
 
       kosync._syncToProgress:revert()
     end)
@@ -1322,7 +1322,7 @@ describe("KOSync plugin tests", function()
         assert.stub(kosync._syncToProgress).was_called(1)
         assert
           .stub(kosync._syncToProgress)
-          .was_called_with(match.is_table(), "80")
+          .was_called_with(match.is_table(), "80", 0.8)
 
         -- Forward sync strategy: PROMPT
         UIManager.show:clear()
@@ -1338,7 +1338,7 @@ describe("KOSync plugin tests", function()
         assert.stub(kosync._syncToProgress).was_called(1)
         assert
           .stub(kosync._syncToProgress)
-          .was_called_with(match.is_table(), "80")
+          .was_called_with(match.is_table(), "80", 0.8)
 
         -- Backward sync strategy: SILENT
         kosync._syncToProgress:clear()
@@ -1359,7 +1359,7 @@ describe("KOSync plugin tests", function()
         assert.stub(kosync._syncToProgress).was_called(1)
         assert
           .stub(kosync._syncToProgress)
-          .was_called_with(match.is_table(), "20")
+          .was_called_with(match.is_table(), "20", 0.2)
 
         -- Backward sync strategy: PROMPT
         UIManager.show:clear()
@@ -1375,7 +1375,7 @@ describe("KOSync plugin tests", function()
         assert.stub(kosync._syncToProgress).was_called(1)
         assert
           .stub(kosync._syncToProgress)
-          .was_called_with(match.is_table(), "20")
+          .was_called_with(match.is_table(), "20", 0.2)
 
         -- When timestamp is nil (legacy server), uses percentage comparison
         kosync._syncToProgress:clear()
@@ -1395,7 +1395,7 @@ describe("KOSync plugin tests", function()
         assert.stub(kosync._syncToProgress).was_called(1)
         assert
           .stub(kosync._syncToProgress)
-          .was_called_with(match.is_table(), "80")
+          .was_called_with(match.is_table(), "80", 0.8)
 
         -- Error during get_progress
         UIManager.show:clear()
@@ -1510,7 +1510,7 @@ describe("KOSync plugin tests", function()
       assert.spy(mock_client.get_progress).was_called()
       assert
         .stub(kosync._syncToProgress)
-        .was_called_with(match.is_table(), "90")
+        .was_called_with(match.is_table(), "90", 0.9)
 
       kosync._syncToProgress:revert()
       BackgroundJobs.insertKeyed:revert()
@@ -1581,7 +1581,7 @@ describe("KOSync plugin tests", function()
         assert.is_nil(executed_result.body.unknown_field)
         assert
           .stub(kosync._syncToProgress)
-          .was_called_with(match.is_table(), "85")
+          .was_called_with(match.is_table(), "85", 0.85)
 
         kosync._syncToProgress:revert()
         BackgroundJobs.insertKeyed:revert()
@@ -1760,6 +1760,333 @@ describe("KOSync plugin tests", function()
 
       kosync._syncToProgress:revert()
     end)
+
+    it(
+      "falls back to GotoPercent on cross-engine, empty, nil, or non-integer progress across pull paths",
+      function()
+        local orig_paging_progress = mock_ui.paging.getLastProgress
+        local orig_paging_percent = mock_ui.paging.getLastPercent
+        local orig_rolling_progress = mock_ui.rolling.getLastProgress
+        local orig_rolling_percent = mock_ui.rolling.getLastPercent
+        finally(function()
+          mock_ui.paging.getLastProgress = orig_paging_progress
+          mock_ui.paging.getLastPercent = orig_paging_percent
+          mock_ui.rolling.getLastProgress = orig_rolling_progress
+          mock_ui.rolling.getLastPercent = orig_rolling_percent
+        end)
+
+        kosync:init()
+        kosync.settings.username = "user"
+        kosync.settings.userkey = "key"
+
+        -- Invalid percentage invariants fail fast in _syncToProgress
+        for _, bad_pct in ipairs({ -0.1, 1.5, 0 / 0 }) do
+          assert.has_error(function()
+            kosync:_syncToProgress("10", bad_pct)
+          end)
+        end
+        assert.has_error(function()
+          kosync:_syncToProgress("10", nil)
+        end)
+
+        -- Paged document receiving xpointer / null / invalid page strings falls back to GotoPercent
+        mock_ui.document.info.has_pages = true
+        for _, bad_page in ipairs({
+          "/body/DocFragment[2]/body/p[1].0",
+          "",
+          "nan",
+          "inf",
+          "-inf",
+          "0",
+          "-5",
+          "12.5",
+          math.huge,
+          -math.huge,
+          0 / 0,
+        }) do
+          UIManager.broadcastEvent:clear()
+          kosync:_syncToProgress(bad_page, 0.75)
+          local ev = UIManager.broadcastEvent.calls[1].refs[2]
+          assert.are.equal("onGotoPercent", ev.handler)
+          assert.are.equal(75, ev.args[1])
+        end
+
+        UIManager.broadcastEvent:clear()
+        kosync:_syncToProgress(nil, 0.75)
+        local nil_ev = UIManager.broadcastEvent.calls[1].refs[2]
+        assert.are.equal("onGotoPercent", nil_ev.handler)
+        assert.are.equal(75, nil_ev.args[1])
+
+        -- Valid integer page (string or number) dispatches GotoPage on paged documents
+        for _, good_page in ipairs({ "10", 10 }) do
+          UIManager.broadcastEvent:clear()
+          kosync:_syncToProgress(good_page, 0.5)
+          local ev = UIManager.broadcastEvent.calls[1].refs[2]
+          assert.are.equal("onGotoPage", ev.handler)
+          assert.are.equal(10, ev.args[1])
+        end
+
+        -- Remote nil progress does not match local nil progress as already synchronized
+        mock_ui.paging.getLastProgress = function()
+          return nil
+        end
+        mock_ui.paging.getLastPercent = function()
+          return 0.2
+        end
+        mock_client.get_progress = function()
+          return true,
+            {
+              percentage = 0.75,
+              progress = nil,
+              timestamp = 200,
+              device = "OtherDevice",
+              device_id = "other_id",
+            }
+        end
+        UIManager.broadcastEvent:clear()
+        kosync:init()
+        kosync.settings.username = "user"
+        kosync.settings.userkey = "key"
+        kosync.settings.sync_forward = 2 -- SILENT
+        kosync.pull_timestamp = 0
+        kosync:_getProgress(false)
+        assert.are.equal(
+          "onGotoPercent",
+          UIManager.broadcastEvent.calls[1].refs[2].handler
+        )
+        assert.are.equal(75, UIManager.broadcastEvent.calls[1].refs[2].args[1])
+
+        -- Rolling document receiving numeric page strings / non-finite strings / nil falls back cleanly
+        mock_ui.document.info.has_pages = false
+        for _, cross_prog in ipairs({
+          "12",
+          12,
+          "",
+          "   ",
+          "nan",
+          "inf",
+          "-inf",
+          "+infinity",
+        }) do
+          UIManager.broadcastEvent:clear()
+          kosync:_syncToProgress(cross_prog, 0.4)
+          local ev = UIManager.broadcastEvent.calls[1].refs[2]
+          assert.are.equal("onGotoPercent", ev.handler)
+          assert.are.equal(40, ev.args[1])
+        end
+        UIManager.broadcastEvent:clear()
+        kosync:_syncToProgress(nil, 0.4)
+        local rolling_nil_ev = UIManager.broadcastEvent.calls[1].refs[2]
+        assert.are.equal("onGotoPercent", rolling_nil_ev.handler)
+        assert.are.equal(40, rolling_nil_ev.args[1])
+
+        -- Valid CREngine xpointer still dispatches GotoXPointer
+        UIManager.broadcastEvent:clear()
+        kosync:_syncToProgress("/body/DocFragment[2]/body/p[1].0", 0.4)
+        local xptr_ev = UIManager.broadcastEvent.calls[1].refs[2]
+        assert.are.equal("onGotoXPointer", xptr_ev.handler)
+        assert.are.equal("/body/DocFragment[2]/body/p[1].0", xptr_ev.args[1])
+
+        -- Interactive, SILENT, and PROMPT (forward & backward) with nil/stripped device fallback
+        local T = require("ffi/util").template
+        mock_client.get_progress = function()
+          return true,
+            {
+              percentage = 0.4,
+              progress = "12",
+              timestamp = 500,
+              device = 123,
+              device_id = "other_id",
+            }
+        end
+        kosync.settings.sync_forward = 1 -- PROMPT
+        kosync.pull_timestamp = 0
+        UIManager.show:clear()
+        UIManager.broadcastEvent:clear()
+        kosync:_getProgress(false)
+        assert.stub(UIManager.broadcastEvent).was_not_called()
+        local prompt = UIManager.show.calls[#UIManager.show.calls].refs[2]
+          or UIManager.show.calls[#UIManager.show.calls].refs[1]
+        assert.are.equal(
+          T(gettext("Sync to latest location %1% from device '%2'?"), 40, ""),
+          prompt.text
+        )
+        prompt.ok_callback()
+        assert.are.equal(
+          "onGotoPercent",
+          UIManager.broadcastEvent.calls[1].refs[2].handler
+        )
+        assert.are.equal(40, UIManager.broadcastEvent.calls[1].refs[2].args[1])
+
+        -- Backward PROMPT also falls back to empty string for nil/stripped device
+        kosync.last_page_turn_timestamp = 1000
+        kosync.settings.sync_backward = 1 -- PROMPT
+        kosync.pull_timestamp = 0
+        UIManager.show:clear()
+        UIManager.broadcastEvent:clear()
+        kosync:_getProgress(false)
+        assert.stub(UIManager.broadcastEvent).was_not_called()
+        local backward_prompt = UIManager.show.calls[#UIManager.show.calls].refs[2]
+          or UIManager.show.calls[#UIManager.show.calls].refs[1]
+        assert.are.equal(
+          T(gettext("Sync to previous location %1% from device '%2'?"), 40, ""),
+          backward_prompt.text
+        )
+        backward_prompt.ok_callback()
+        assert.are.equal(
+          "onGotoPercent",
+          UIManager.broadcastEvent.calls[1].refs[2].handler
+        )
+        assert.are.equal(40, UIManager.broadcastEvent.calls[1].refs[2].args[1])
+
+        UIManager.broadcastEvent:clear()
+        kosync:_getProgress(true)
+        assert.are.equal(
+          "onGotoPercent",
+          UIManager.broadcastEvent.calls[1].refs[2].handler
+        )
+        assert.are.equal(40, UIManager.broadcastEvent.calls[1].refs[2].args[1])
+      end
+    )
+
+    it(
+      "rejects malformed percentage and strips non-finite or wrong-typed server payload fields",
+      function()
+        kosync:init()
+        kosync.settings.username = "user"
+        kosync.settings.userkey = "key"
+        stub(kosync, "_syncToProgress")
+        local captured_body
+        local orig_apply = kosync._applyPullUI
+        stub(kosync, "_applyPullUI", function(self_k, ok, body, digest, inter)
+          captured_body = body
+          return orig_apply(self_k, ok, body, digest, inter)
+        end)
+        finally(function()
+          kosync._syncToProgress:revert()
+          kosync._applyPullUI:revert()
+        end)
+
+        -- Invalid percentages abort pull cleanly without syncing
+        for _, bad_pct in ipairs({ -0.1, 1.5, 0 / 0, math.huge, "0.5", true }) do
+          kosync._syncToProgress:clear()
+          UIManager.show:clear()
+          mock_client.get_progress = function()
+            return true,
+              {
+                percentage = bad_pct,
+                progress = "80",
+                timestamp = 200,
+                device = "OtherDevice",
+                device_id = "other_id",
+              }
+          end
+          kosync.pull_timestamp = 0
+          assert.has_no.errors(function()
+            kosync:_getProgress(true)
+          end)
+          assert.stub(kosync._syncToProgress).was_not_called()
+          assert.are.equal(
+            gettext("No progress found for this document."),
+            (
+              UIManager.show.calls[#UIManager.show.calls].refs[2]
+              or UIManager.show.calls[#UIManager.show.calls].refs[1]
+            ).text
+          )
+        end
+
+        -- Non-table ok = true response becomes error, resets pull_timestamp, and shows sync error
+        for _, bad_body in ipairs({ 42, true, "raw-string" }) do
+          kosync._syncToProgress:clear()
+          UIManager.show:clear()
+          mock_client.get_progress = function()
+            return true, bad_body
+          end
+          kosync.pull_timestamp = 12345
+          assert.has_no.errors(function()
+            kosync:_getProgress(true)
+          end)
+          assert.is_nil(captured_body)
+          assert.are.equal(0, kosync.pull_timestamp)
+          assert.stub(kosync._syncToProgress).was_not_called()
+          assert.are.equal(
+            gettext(
+              "Something went wrong when syncing progress, please check your network connection and try again later."
+            ),
+            (
+              UIManager.show.calls[#UIManager.show.calls].refs[2]
+              or UIManager.show.calls[#UIManager.show.calls].refs[1]
+            ).text
+          )
+        end
+
+        -- Non-ok non-string, non-table body normalizes to nil
+        mock_client.get_progress = function()
+          return false, 42
+        end
+        kosync.pull_timestamp = 0
+        kosync:_getProgress(false)
+        assert.is_nil(captured_body)
+
+        -- Direct _applyPullUI invariant assertions reject unsanitized internal callers
+        local doc_digest = kosync:_getDocumentDigest()
+        for _, bad_internal in ipairs({
+          42,
+          { percentage = 1.5 },
+          { percentage = 0.5, timestamp = "200" },
+        }) do
+          assert.has_error(function()
+            orig_apply(kosync, true, bad_internal, doc_digest, true)
+          end)
+        end
+
+        -- Malformed timestamp / device / device_id / empty progress / non-finite numeric progress are stripped safely
+        kosync.settings.sync_forward = 2 -- SILENT
+        kosync.last_page_turn_timestamp = 100
+        mock_client.get_progress = function()
+          return true,
+            {
+              percentage = 0.8,
+              progress = "",
+              timestamp = "200",
+              device = true,
+              device_id = 999,
+            }
+        end
+        kosync.pull_timestamp = 0
+        assert.has_no.errors(function()
+          kosync:_getProgress(false)
+        end)
+        assert.is_nil(captured_body.progress)
+        assert.is_nil(captured_body.timestamp)
+        assert.is_nil(captured_body.device)
+        assert.is_nil(captured_body.device_id)
+        assert
+          .stub(kosync._syncToProgress)
+          .was_called_with(match.is_table(), nil, 0.8)
+
+        kosync._syncToProgress:clear()
+        mock_client.get_progress = function()
+          return true,
+            {
+              percentage = 0.9,
+              progress = 0 / 0,
+              timestamp = math.huge,
+              device = "OtherDevice",
+              device_id = "other_id",
+            }
+        end
+        kosync.pull_timestamp = 0
+        assert.has_no.errors(function()
+          kosync:_getProgress(false)
+        end)
+        assert.is_nil(captured_body.progress)
+        assert.is_nil(captured_body.timestamp)
+        assert
+          .stub(kosync._syncToProgress)
+          .was_called_with(match.is_table(), nil, 0.9)
+      end
+    )
   end)
 
   describe("Event Handlers", function()
@@ -1999,4 +2326,188 @@ describe("KOSync plugin tests", function()
       end
     )
   end)
+end)
+
+describe("KOSync end-to-end cross-engine pull", function()
+  local DataStorage, Device, DocumentRegistry, NetworkMgr, ReaderUI, Screen, UIManager
+  local KOSyncClient, BackgroundJobs, lfs, ffiutil
+  local created_paths = {}
+
+  setup(function()
+    require("commonrequire")
+    DataStorage = require("datastorage")
+    Device = require("device")
+    DocumentRegistry = require("document/documentregistry")
+    NetworkMgr = require("ui/network/manager")
+    ReaderUI = require("apps/reader/readerui")
+    Screen = Device.screen
+    UIManager = require("ui/uimanager")
+    KOSyncClient = require("plugins/kosync.koplugin/KOSyncClient")
+    BackgroundJobs = require("background_jobs")
+    lfs = require("libs/libkoreader-lfs")
+    ffiutil = require("ffi/util")
+  end)
+
+  local function removeTree(path)
+    if lfs.attributes(path, "mode") == "directory" then
+      for entry in lfs.dir(path) do
+        if entry ~= "." and entry ~= ".." then
+          removeTree(path .. "/" .. entry)
+        end
+      end
+      lfs.rmdir(path)
+    elseif lfs.attributes(path, "mode") then
+      os.remove(path)
+    end
+  end
+
+  local function openTempReader(src_rel, tmp_name)
+    local dst_path = DataStorage:getTmpDir() .. "/" .. tmp_name
+    table.insert(created_paths, dst_path)
+    table.insert(created_paths, dst_path:gsub("%.[^.]+$", "") .. ".sdr")
+    assert.is_nil(ffiutil.copyFile(src_rel, dst_path))
+    return ReaderUI:new({
+      dimen = Screen:getSize(),
+      document = assert(DocumentRegistry:openDocument(dst_path)),
+    })
+  end
+
+  it(
+    "navigates real ReaderPaging and CreDocument cleanly on cross-engine and nil progress pulls",
+    function()
+      local readerui
+      local mock_response
+      local orig_online = NetworkMgr.isOnline
+      local orig_run_online = NetworkMgr.runWhenOnline
+      local orig_client_new = KOSyncClient.new
+      local orig_insert = BackgroundJobs.insertKeyed
+      created_paths = {}
+      finally(function()
+        NetworkMgr.isOnline = orig_online
+        NetworkMgr.runWhenOnline = orig_run_online
+        KOSyncClient.new = orig_client_new
+        BackgroundJobs.insertKeyed = orig_insert
+        if ReaderUI.instance then
+          ReaderUI.instance:onExit(true)
+        end
+        while #UIManager._window_stack > 0 do
+          UIManager:close(
+            UIManager._window_stack[#UIManager._window_stack].widget
+          )
+        end
+        UIManager._dirty = {}
+        UIManager._task_queue = {}
+        G_reader_settings:delete("kosync")
+        for _, p in ipairs(created_paths) do
+          removeTree(p)
+        end
+      end)
+
+      NetworkMgr.isOnline = function()
+        return true
+      end
+      NetworkMgr.runWhenOnline = function(_, cb)
+        cb()
+        return true
+      end
+      KOSyncClient.new = function()
+        return {
+          get_progress = function()
+            return true, mock_response
+          end,
+        }
+      end
+      BackgroundJobs.insertKeyed = function(job)
+        local ok, ret = pcall(job.action)
+        job.result = ok and ret or false
+        job.callback(job)
+        return true
+      end
+
+      -- 1. Paged PDF receiving CREngine xpointer & nil progress
+      readerui = openTempReader(
+        "spec/front/unit/data/sample.pdf",
+        "kosync_e2e_sample.pdf"
+      )
+      local total_pages = readerui.document:getPageCount()
+      assert.is_true(total_pages > 2)
+      local plugin = readerui.kosync
+      plugin.settings.username = "user"
+      plugin.settings.userkey = "key"
+      plugin.settings.sync_forward = 2 -- SILENT
+
+      mock_response = {
+        percentage = 0.5,
+        progress = "/body/DocFragment[2]/body/p[1].0",
+        timestamp = 9999999999,
+        device = "CREDevice",
+        device_id = "cre_1",
+      }
+      plugin.pull_timestamp = 0
+      plugin:_getProgress(true)
+      assert.are.equal(
+        math.floor(total_pages * 0.5),
+        readerui.paging.current_page
+      )
+
+      -- PROMPT path with nil progress on paged PDF
+      plugin.settings.sync_forward = 1 -- PROMPT
+      mock_response = {
+        percentage = 0.25,
+        progress = nil,
+        timestamp = 9999999999,
+        device = "CREDevice",
+        device_id = "cre_1",
+      }
+      plugin.pull_timestamp = 0
+      plugin:_getProgress(false)
+      local confirm = UIManager._window_stack[#UIManager._window_stack].widget
+      assert.is_function(confirm.ok_callback)
+      confirm.ok_callback()
+      assert.are.equal(
+        math.floor(total_pages * 0.25),
+        readerui.paging.current_page
+      )
+
+      readerui:onExit(true)
+      while #UIManager._window_stack > 0 do
+        UIManager:close(
+          UIManager._window_stack[#UIManager._window_stack].widget
+        )
+      end
+      assert.is_nil(ReaderUI.instance)
+
+      -- 2. CREngine EPUB receiving MuPDF numeric page string & nil progress
+      readerui = openTempReader(
+        "spec/front/unit/data/leaves.epub",
+        "kosync_e2e_leaves.epub"
+      )
+      plugin = readerui.kosync
+      plugin.settings.username = "user"
+      plugin.settings.userkey = "key"
+      plugin.settings.sync_forward = 2 -- SILENT
+
+      mock_response = {
+        percentage = 0.5,
+        progress = "3",
+        timestamp = 9999999999,
+        device = "PDFDevice",
+        device_id = "pdf_1",
+      }
+      plugin.pull_timestamp = 0
+      plugin:_getProgress(true)
+      assert.is_true(plugin:_getLastPercent() >= 0.45)
+
+      mock_response = {
+        percentage = 0.75,
+        progress = nil,
+        timestamp = 9999999999,
+        device = "PDFDevice",
+        device_id = "pdf_1",
+      }
+      plugin.pull_timestamp = 0
+      plugin:_getProgress(false)
+      assert.is_true(plugin:_getLastPercent() >= 0.7)
+    end
+  )
 end)
