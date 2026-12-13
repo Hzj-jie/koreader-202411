@@ -465,8 +465,12 @@ describe("HttpInspector plugin tests", function()
           assert.stub(io.open).was_not_called()
         end
 
-        -- Double-dot in filenames or leading dotfiles inside web root remain allowed
-        for _, good_uri in ipairs({ "/foo..bar.js", "/..hidden.js" }) do
+        -- Double-dot filenames, leading dotfiles, and nested paths remain allowed
+        for _, good_uri in ipairs({
+          "/foo..bar.js",
+          "/..hidden.js",
+          "/js/app.js",
+        }) do
           sent_data = nil
           io.open:clear()
           HttpInspector:_processRequest(
