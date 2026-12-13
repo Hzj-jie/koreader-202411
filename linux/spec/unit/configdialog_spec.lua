@@ -958,9 +958,11 @@ describe("ConfigDialog", function()
           -- Numeric hide_on_apply schedules UIManager:scheduleIn and unschedules on close
           UIManager:show(dialog)
           UIManager:forceRepaint()
+          captured_cb = false
           dialog:onConfigChoose(nil, "opt_text", nil, nil, 2, 0.5)
           UIManager:_checkTasks()
           UIManager:_checkTasks()
+          assert.is_nil(captured_cb)
           assert.is_not_nil(dialog._refresh_func)
           assert.are.equal(1, countDialogTasks(dialog))
           dialog:closeDialog()
@@ -1104,6 +1106,47 @@ describe("ConfigDialog", function()
           captured_spin.close_callback()
           assert.are.same({}, fixme_msgs)
         end)
+      end
+    )
+
+    it(
+      "returns a callback from _setupDelayedRefresh only for non-numeric hide_on_apply",
+      function()
+        local dialog = ConfigDialog:new({
+          config_options = mock_options,
+          configurable = mock_configurable,
+        })
+        finally(function()
+          if UIManager:isWindowWidget(dialog) then
+            dialog:closeDialog()
+          end
+          UIManager:forceRepaint()
+        end)
+
+        local calls = 0
+        local function refresh()
+          calls = calls + 1
+        end
+
+        UIManager:show(dialog)
+        UIManager:forceRepaint()
+
+        assert.are.same({}, { dialog:_setupDelayedRefresh(nil, refresh) })
+        assert.are.same({}, { dialog:_setupDelayedRefresh(false, refresh) })
+        assert.are.same({}, { dialog:_setupDelayedRefresh(0.5, refresh) })
+        local scheduled = dialog._refresh_func
+        assert.is_function(scheduled)
+
+        local cb_results = { dialog:_setupDelayedRefresh(true, refresh) }
+        assert.are.equal(1, #cb_results)
+        assert.is_function(cb_results[1])
+        cb_results[1]()
+        assert.are.equal(1, calls)
+
+        dialog:closeDialog()
+        scheduled()
+        cb_results[1]()
+        assert.are.equal(1, calls)
       end
     )
   end)
