@@ -45,14 +45,25 @@ function M.show_msg(msg)
 end
 
 -- A setting id is "<domain>:<path>", the path joining the setting's keys with
--- ".". "%" and "." inside a key are percent-encoded, so a key that holds a dot,
--- such as a book shortcut to a file, stays one key.
+-- ".". "%" and "." inside a key are percent-encoded, and numeric keys are
+-- tagged with "%#" so integer indices such as footer.order[0] round-trip
+-- without colliding with strings.
 function M.join_setting_path(keys)
   local parts = {}
   for i, key in ipairs(keys) do
-    parts[i] = tostring(key):gsub("[%%.]", function(c)
-      return string.format("%%%02X", c:byte())
-    end)
+    if type(key) == "number" then
+      assert(key == key and math.abs(key) ~= math.huge)
+      if key == 0 then
+        key = 0
+      end
+      parts[i] = "%#"
+    else
+      parts[i] = ""
+    end
+    parts[i] = parts[i]
+      .. tostring(key):gsub("[%%.]", function(c)
+        return string.format("%%%02X", c:byte())
+      end)
   end
   return table.concat(parts, ".")
 end
@@ -60,9 +71,28 @@ end
 function M.split_setting_path(path)
   local keys = {}
   for part in path:gmatch("[^.]+") do
-    table.insert(keys, (part:gsub("%%(%x%x)", function(hex)
-      return string.char(tonumber(hex, 16))
-    end)))
+    local is_num = part:sub(1, 2) == "%#"
+    local decoded = (is_num and part:sub(3) or part):gsub(
+      "%%(%x%x)",
+      function(hex)
+        return string.char(tonumber(hex, 16))
+      end
+    )
+    if is_num then
+      if decoded:find("%s") then
+        return nil
+      end
+      local num = tonumber(decoded)
+      if not num or num ~= num or math.abs(num) == math.huge then
+        return nil
+      end
+      if num == 0 then
+        num = 0
+      end
+      table.insert(keys, num)
+    else
+      table.insert(keys, decoded)
+    end
   end
   return keys
 end
@@ -71,8 +101,12 @@ function M.get_nested_value(tbl, path_str)
   if not tbl then
     return nil
   end
+  local parts = M.split_setting_path(path_str)
+  if not parts or #parts == 0 then
+    return nil
+  end
   local current = tbl
-  for __, part in ipairs(M.split_setting_path(path_str)) do
+  for __, part in ipairs(parts) do
     if type(current) ~= "table" then
       return nil
     end
