@@ -14,14 +14,16 @@ local spawned_pid = nil
 
 -- Check if we need to start a local emulator
 if ip == "127.0.0.1" or ip == "localhost" then
+  ip = "127.0.0.1"
   -- Clean up any old httpinspector.port files
   os.remove("httpinspector.port")
 
   print(string.format("[*] Starting local emulator (%s)...", headless and "headless" or "headful"))
   
-  -- Setup settings.reader.lua to use port 0 (auto-assign) and autostart
+  -- Setup settings.reader.lua to use loopback host, port 0 (auto-assign), and autostart
   local luasettings = require("luasettings")
   local settings = luasettings:open("settings.reader.lua")
+  settings:save("httpinspector_host", "127.0.0.1")
   settings:save("httpinspector_port", 0)
   settings:save("httpinspector_autostart", true)
   settings:flush()
