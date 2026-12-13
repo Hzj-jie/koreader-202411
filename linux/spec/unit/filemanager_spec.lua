@@ -1060,4 +1060,39 @@ describe("FileManager module", function()
       assert.is_nil(rawget(FileManagerShortcuts, "_shown_widgets"))
     end)
   end)
+
+  it(
+    "preserves FileManager.menu identity and registered_widgets across reinit()",
+    function()
+      local filemanager = FileManager:new({
+        dimen = Screen:getSize(),
+        root_path = "spec/unit/data",
+      })
+      finally(function()
+        filemanager:onExit()
+        UIManager:clearRenderStack()
+      end)
+
+      local orig_menu = filemanager.menu
+      assert.are.equal(orig_menu, filemanager[3])
+      assert.are.equal("filemanagermenu", orig_menu.name)
+      local base_count = #orig_menu.registered_widgets
+      assert.is_true(base_count > 0)
+
+      local sentinel = { addToMainMenu = function() end }
+      orig_menu:registerToMainMenu(sentinel)
+      assert.are.equal(base_count + 1, #orig_menu.registered_widgets)
+
+      filemanager:reinit()
+
+      assert.are.equal(orig_menu, filemanager.menu)
+      assert.are.equal(filemanager.menu, filemanager[3])
+      assert.are.equal("filemanagermenu", filemanager.menu.name)
+      assert.are.equal(base_count + 1, #filemanager.menu.registered_widgets)
+      assert.are.equal(
+        sentinel,
+        filemanager.menu.registered_widgets[#filemanager.menu.registered_widgets]
+      )
+    end
+  )
 end)

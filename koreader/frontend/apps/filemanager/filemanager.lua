@@ -389,10 +389,6 @@ function FileManager:setupLayout()
 
   self[1] = fm_ui
 
-  self.menu = FileManagerMenu:new({
-    ui = self,
-  })
-
   -- No need to reinvent the wheel, use FileChooser's layout
   self.layout = file_chooser.layout
 
@@ -448,7 +444,7 @@ function FileManager:init()
     })
   )
 
-  self:registerModule("menu", self.menu)
+  self:registerModule("menu", FileManagerMenu:new({ ui = self }))
   self:registerModule("history", FileManagerHistory:new({ ui = self }))
   self:registerModule("bookinfo", FileManagerBookInfo:new({ ui = self }))
   self:registerModule("collections", FileManagerCollection:new({ ui = self }))
