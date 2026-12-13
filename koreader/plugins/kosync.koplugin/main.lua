@@ -630,16 +630,53 @@ function KOSync:_getDocumentDigest()
   return md5(file_name)
 end
 
-function KOSync:_syncToProgress(progress)
-  logger.dbg("KOSync: [Sync] progress to", progress)
+local function isFiniteNumber(v)
+  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+local function isValidPercentage(v)
+  return isFiniteNumber(v) and v >= 0 and v <= 1
+end
+
+local function isXPointerProgress(v)
+  if type(v) ~= "string" or tonumber(v) ~= nil then
+    return false
+  end
+  local trimmed = v:match("^%s*(.-)%s*$"):lower()
+  return trimmed ~= ""
+    and not trimmed:match("^[+-]?nan$")
+    and not trimmed:match("^[+-]?inf$")
+    and not trimmed:match("^[+-]?infinity$")
+end
+
+function KOSync:_syncToProgress(progress, percentage)
+  assert(
+    isValidPercentage(percentage),
+    "KOSync: percentage must be a finite number in [0, 1]"
+  )
+  logger.dbg("KOSync: [Sync] progress to", progress, percentage)
   if self.ui.document == nil then
     return
   end
 
   if self.ui.document.info.has_pages then
-    UIManager:broadcastEvent(Event:new("GotoPage", tonumber(progress)))
+    local page = tonumber(progress)
+    if
+      page
+      and page >= 1
+      and page ~= math.huge
+      and math.floor(page) == page
+    then
+      UIManager:broadcastEvent(Event:new("GotoPage", page))
+    else
+      UIManager:broadcastEvent(Event:new("GotoPercent", percentage * 100))
+    end
   else
-    UIManager:broadcastEvent(Event:new("GotoXPointer", progress))
+    if isXPointerProgress(progress) then
+      UIManager:broadcastEvent(Event:new("GotoXPointer", progress))
+    else
+      UIManager:broadcastEvent(Event:new("GotoPercent", percentage * 100))
+    end
   end
 end
 
@@ -763,14 +800,14 @@ function KOSync:_getProgress(interactive)
       function(ok, body)
         logger.dbg("KOSync: [Pull] progress for", self.ui.view.document.file)
         logger.dbg("KOSync: ok:", ok, "body:", body)
-        if not ok or not body then
+        if not ok or type(body) ~= "table" then
           if interactive then
             showSyncError()
           end
           return
         end
 
-        if not body.percentage then
+        if not isValidPercentage(body.percentage) then
           if interactive then
             UIManager:show(InfoMessage:new({
               text = gettext("No progress found for this document."),
@@ -790,7 +827,7 @@ function KOSync:_getProgress(interactive)
           return
         end
 
-        body.percentage = Math.roundPercent(body.percentage)
+        local remote_percentage = Math.roundPercent(body.percentage)
         local progress = self:_getLastProgress()
         local percentage = self:_getLastPercent()
         logger.dbg(
@@ -800,7 +837,10 @@ function KOSync:_getProgress(interactive)
           progress
         )
 
-        if percentage == body.percentage or body.progress == progress then
+        if
+          percentage == remote_percentage
+          or (body.progress ~= nil and body.progress == progress)
+        then
           if interactive then
             UIManager:show(InfoMessage:new({
               text = gettext("The progress has already been synchronized."),
@@ -814,50 +854,36 @@ function KOSync:_getProgress(interactive)
         if interactive then
           -- If user actively pulls progress from other devices,
           -- we always update the progress without further confirmation.
-          self:_syncToProgress(body.progress)
+          self:_syncToProgress(body.progress, body.percentage)
           showSyncedMessage()
           return
         end
 
         local self_older
-        if body.timestamp ~= nil then
+        if isFiniteNumber(body.timestamp) then
           self_older = (body.timestamp > self.last_page_turn_timestamp)
         else
           -- If we are working with an old sync server, we can only use the percentage field.
-          self_older = (body.percentage > percentage)
+          self_older = (remote_percentage > percentage)
         end
-        if self_older then
-          if self.settings.sync_forward == SYNC_STRATEGY.SILENT then
-            self:_syncToProgress(body.progress)
-            showSyncedMessage()
-          elseif self.settings.sync_forward == SYNC_STRATEGY.PROMPT then
-            UIManager:show(ConfirmBox:new({
-              text = T(
-                gettext("Sync to latest location %1% from device '%2'?"),
-                Math.round(body.percentage * 100),
-                body.device
-              ),
-              ok_callback = function()
-                self:_syncToProgress(body.progress)
-              end,
-            }))
-          end
-        else -- if not self_older then
-          if self.settings.sync_backward == SYNC_STRATEGY.SILENT then
-            self:_syncToProgress(body.progress)
-            showSyncedMessage()
-          elseif self.settings.sync_backward == SYNC_STRATEGY.PROMPT then
-            UIManager:show(ConfirmBox:new({
-              text = T(
-                gettext("Sync to previous location %1% from device '%2'?"),
-                Math.round(body.percentage * 100),
-                body.device
-              ),
-              ok_callback = function()
-                self:_syncToProgress(body.progress)
-              end,
-            }))
-          end
+        local strategy = self_older and self.settings.sync_forward
+          or self.settings.sync_backward
+        if strategy == SYNC_STRATEGY.SILENT then
+          self:_syncToProgress(body.progress, body.percentage)
+          showSyncedMessage()
+        elseif strategy == SYNC_STRATEGY.PROMPT then
+          UIManager:show(ConfirmBox:new({
+            text = T(
+              self_older
+                  and gettext("Sync to latest location %1% from device '%2'?")
+                or gettext("Sync to previous location %1% from device '%2'?"),
+              Math.round(remote_percentage * 100),
+              type(body.device) == "string" and body.device or ""
+            ),
+            ok_callback = function()
+              self:_syncToProgress(body.progress, body.percentage)
+            end,
+          }))
         end
       end
     )
