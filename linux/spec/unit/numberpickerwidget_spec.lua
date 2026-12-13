@@ -241,4 +241,138 @@ describe("NumberPickerWidget module", function()
       UIManager.close = orig_close
     end
   )
+
+  it(
+    "does not orphan NumberPickerWidget in _dirty or refocus parent twice on SpinWidget update",
+    function()
+      local SpinWidget = require("ui/widget/spinwidget")
+      local UIManager = require("ui/uimanager")
+      local logger = require("logger")
+      local orig_warn = logger.warn
+      local warnings = {}
+      logger.warn = function(...)
+        table.insert(warnings, table.concat({ ... }, " "))
+        return orig_warn(...)
+      end
+      local spin, orig_refocus
+      finally(function()
+        logger.warn = orig_warn
+        if spin and orig_refocus then
+          spin.refocusWidget = orig_refocus
+        end
+        if spin and UIManager:isWindowWidget(spin) then
+          UIManager:close(spin)
+        end
+        UIManager._window_stack = {}
+        UIManager._dirty = {}
+        UIManager._task_queue = {}
+      end)
+
+      spin = SpinWidget:new({
+        title_text = "Font size",
+        value = 14,
+        value_min = 8,
+        value_max = 30,
+        default_value = 14,
+      })
+      local refocus_calls = 0
+      orig_refocus = spin.refocusWidget
+      spin.refocusWidget = function(self_s, ...)
+        refocus_calls = refocus_calls + 1
+        return orig_refocus(self_s, ...)
+      end
+
+      UIManager:show(spin)
+      UIManager:forceRepaint()
+
+      local initial_picker = spin.vgroup[2][1][1]
+      refocus_calls = 0
+      initial_picker.frame[1][1][1].callback()
+      assert.are.equal(1, refocus_calls)
+      assert.is_nil(UIManager._dirty[initial_picker])
+      assert.is_true(UIManager._dirty[spin])
+      UIManager:forceRepaint()
+
+      local second_picker = spin.vgroup[2][1][1]
+      assert.is_not_equal(initial_picker, second_picker)
+      refocus_calls = 0
+      spin.vgroup[3][1].buttons[1][1].callback()
+      assert.are.equal(1, refocus_calls)
+      assert.is_nil(UIManager._dirty[second_picker])
+      assert.is_true(UIManager._dirty[spin])
+      UIManager:forceRepaint()
+
+      assert.are.same({}, warnings)
+    end
+  )
+
+  it(
+    "does not orphan pickers in _dirty or double-rebuild DoubleSpinWidget on Default values",
+    function()
+      local DoubleSpinWidget = require("ui/widget/doublespinwidget")
+      local UIManager = require("ui/uimanager")
+      local logger = require("logger")
+      local orig_warn = logger.warn
+      local warnings = {}
+      logger.warn = function(...)
+        table.insert(warnings, table.concat({ ... }, " "))
+        return orig_warn(...)
+      end
+      local dspin, orig_update
+      finally(function()
+        logger.warn = orig_warn
+        if dspin and orig_update then
+          dspin.update = orig_update
+        end
+        if dspin and UIManager:isWindowWidget(dspin) then
+          UIManager:close(dspin)
+        end
+        UIManager._window_stack = {}
+        UIManager._dirty = {}
+        UIManager._task_queue = {}
+      end)
+
+      dspin = DoubleSpinWidget:new({
+        title_text = "Margins",
+        left_value = 3,
+        right_value = 7,
+        left_default = 5,
+        right_default = 10,
+      })
+      local update_calls = 0
+      orig_update = dspin.update
+      dspin.update = function(self_d, ...)
+        update_calls = update_calls + 1
+        return orig_update(self_d, ...)
+      end
+
+      UIManager:show(dspin)
+      UIManager:forceRepaint()
+
+      local widget_group = dspin.widget_frame[1][2][1]
+      local left_picker = widget_group[1][1][2]
+      update_calls = 0
+      left_picker.frame[1][1][1].callback()
+      assert.are.equal(1, update_calls)
+      assert.is_nil(UIManager._dirty[left_picker])
+      assert.is_true(UIManager._dirty[dspin])
+      UIManager:forceRepaint()
+
+      widget_group = dspin.widget_frame[1][2][1]
+      local cur_left = widget_group[1][1][2]
+      local cur_right = widget_group[3][1][2]
+      update_calls = 0
+      dspin.widget_frame[1][3][1].buttons[1][1].callback()
+      assert.are.equal(1, update_calls)
+      assert.is_nil(UIManager._dirty[cur_left])
+      assert.is_nil(UIManager._dirty[cur_right])
+      assert.is_true(UIManager._dirty[dspin])
+      UIManager:forceRepaint()
+
+      local new_group = dspin.widget_frame[1][2][1]
+      assert.are.equal(5, new_group[1][1][2]:getValue())
+      assert.are.equal(10, new_group[3][1][2]:getValue())
+      assert.are.same({}, warnings)
+    end
+  )
 end)

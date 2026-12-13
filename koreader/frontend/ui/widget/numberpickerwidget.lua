@@ -347,10 +347,12 @@ function NumberPickerWidget:update()
 
   self.text_value:setText(tostring(self.formatted_value), self.width)
 
-  self:refocusWidget()
-  self:scheduleRepaint()
   if self.picker_updated_callback then
     self.picker_updated_callback(self.value, self.value_index)
+  end
+  if not self.picker_updated_callback or self:isInWindowStack() then
+    self:refocusWidget()
+    self:scheduleRepaint()
   end
 end
 
