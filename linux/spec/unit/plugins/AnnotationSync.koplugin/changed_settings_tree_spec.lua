@@ -310,4 +310,54 @@ describe("AnnotationSync changed settings tree", function()
     assert.is_not_nil(found_item)
     assert.is_truthy(found_item.text_func():find("[] -> false", 1, true))
   end)
+
+  it(
+    "sorts mixed string and numeric setting keys without crashing and lists numbers before strings",
+    function()
+      G_reader_settings:save("footer", {
+        order = {
+          [0] = "off",
+          [2] = "time",
+          [10] = "percentage",
+          ["0"] = "str0",
+          ["3"] = "str3",
+        },
+      })
+
+      local root_menu, shown_menus, cleanup = open_tree()
+      finally(function()
+        cleanup()
+        G_reader_settings:delete("footer")
+      end)
+
+      local function open_branch(menu, label)
+        for _, item in ipairs(menu.item_table) do
+          if item.text_func and item.text_func():find(label, 1, true) then
+            item.callback()
+            return shown_menus[#shown_menus]
+          end
+        end
+      end
+
+      local footer_menu = open_branch(root_menu, "[reader] footer >")
+      assert.is_not_nil(footer_menu)
+
+      local order_menu = open_branch(footer_menu, "[reader] footer.order >")
+      assert.is_not_nil(order_menu)
+
+      local leaf_ids = {}
+      for _, item in ipairs(order_menu.item_table) do
+        if item.setting_id then
+          table.insert(leaf_ids, item.setting_id)
+        end
+      end
+      assert.are.same({
+        "reader:footer.order.%#0",
+        "reader:footer.order.%#2",
+        "reader:footer.order.%#10",
+        "reader:footer.order.0",
+        "reader:footer.order.3",
+      }, leaf_ids)
+    end
+  )
 end)

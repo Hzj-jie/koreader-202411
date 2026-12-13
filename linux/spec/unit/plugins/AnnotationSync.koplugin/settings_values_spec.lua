@@ -771,4 +771,100 @@ describe("AnnotationSync settings values and pull menus", function()
       )
     end
   )
+
+  it(
+    "encodes and decodes numeric path segments distinctly from strings and rejects malformed tags",
+    function()
+      assert.are.equal(
+        "footer.order.%#0",
+        utils.join_setting_path({ "footer", "order", 0 })
+      )
+      assert.are.equal(
+        "neg.%#-1.%#1%2E5.%#0",
+        utils.join_setting_path({ "neg", -1, 1.5, -0.0 })
+      )
+      assert.are.equal(
+        "mix.0.%#0.%25#0",
+        utils.join_setting_path({ "mix", "0", 0, "%#0" })
+      )
+
+      assert.has_error(function()
+        utils.join_setting_path({ 0 / 0 })
+      end)
+      assert.has_error(function()
+        utils.join_setting_path({ math.huge })
+      end)
+      assert.has_error(function()
+        utils.join_setting_path({ -math.huge })
+      end)
+
+      local num_parts = utils.split_setting_path("neg.%#-1.%#1%2E5.%#0")
+      assert.are.same({ "neg", -1, 1.5, 0 }, num_parts)
+      assert.are.equal("number", type(num_parts[2]))
+      assert.are.equal("number", type(num_parts[3]))
+      assert.are.equal("number", type(num_parts[4]))
+
+      local mix_parts = utils.split_setting_path("mix.0.%#0.%25#0")
+      assert.are.same({ "mix", "0", 0, "%#0" }, mix_parts)
+      assert.are.equal("string", type(mix_parts[2]))
+      assert.are.equal("number", type(mix_parts[3]))
+      assert.are.equal("string", type(mix_parts[4]))
+
+      local mixed_tbl = {
+        [0] = "int0",
+        ["0"] = "str0",
+        ["%#0"] = "esc0",
+      }
+      assert.are.equal("int0", utils.get_nested_value(mixed_tbl, "%#0"))
+      assert.are.equal("str0", utils.get_nested_value(mixed_tbl, "0"))
+      assert.are.equal("esc0", utils.get_nested_value(mixed_tbl, "%25#0"))
+      assert.is_nil(utils.get_nested_value(mixed_tbl, ""))
+
+      for _, bad in ipairs({
+        "%#",
+        "%#bad",
+        "%#nan",
+        "%#inf",
+        "%#-inf",
+        "%# 0",
+        "%#0%0A",
+        "footer.%#nan",
+      }) do
+        assert.is_nil(utils.split_setting_path(bad))
+        assert.is_nil(utils.get_nested_value(mixed_tbl, bad))
+        assert.is_nil(manager:parseSettingKey("reader:" .. bad))
+      end
+
+      local domain, parsed_path =
+        manager:parseSettingKey("reader:footer.order.%#0")
+      assert.are.equal("reader", domain)
+      assert.are.equal("footer.order.%#0", parsed_path)
+
+      local old_show = UIManager.show
+      local shown_menu
+      UIManager.show = function(ui_mgr, widget)
+        if widget and widget.item_table then
+          shown_menu = widget
+        else
+          old_show(ui_mgr, widget)
+        end
+      end
+      finally(function()
+        UIManager.show = old_show
+        G_reader_settings:delete("test_valid_after_bad_tag")
+      end)
+
+      menus.show_differing_settings_menu(sync_instance, "Other", {
+        ["reader:footer.order.%#nan"] = "x",
+        ["reader:test_valid_after_bad_tag"] = 7,
+      }, nil)
+      assert.is_not_nil(shown_menu)
+      assert.are.equal(4, #shown_menu.item_table)
+      assert.truthy(
+        shown_menu.item_table[4]
+          .text_func()
+          :find("test_valid_after_bad_tag", 1, true)
+      )
+    end
+  )
 end)
