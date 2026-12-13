@@ -453,7 +453,40 @@ describe("ffi/blitbuffer module", function()
       dst32_l:blitFrom(bb4)
       Blitbuffer:enableCBB(true)
       dst32_c:blitFrom(bb4)
-      assertBuffersMatch(dst32_c, dst32_l, 0)
+      assertBuffersMatch(dst32_c, dst32_l, 0, "bb4->rgb32")
+
+      for _, inv_pair in ipairs(inv_pairs) do
+        for _, src_type in ipairs({
+          Blitbuffer.TYPE_BBRGB32,
+          Blitbuffer.TYPE_BB8,
+        }) do
+          local src = Blitbuffer.new(8, 8, src_type)
+          local bb4_c = Blitbuffer.new(8, 8, Blitbuffer.TYPE_BB4)
+          local bb4_l = Blitbuffer.new(8, 8, Blitbuffer.TYPE_BB4)
+          table.insert(allocs, src)
+          table.insert(allocs, bb4_c)
+          table.insert(allocs, bb4_l)
+          Blitbuffer:enableCBB(false)
+          fillPattern(src)
+          src:setInverse(inv_pair[1])
+          bb4_c:setInverse(inv_pair[2])
+          bb4_l:setInverse(inv_pair[2])
+          bb4_l:blitFrom(src)
+          Blitbuffer:enableCBB(true)
+          bb4_c:blitFrom(src)
+          assertBuffersMatch(
+            bb4_c,
+            bb4_l,
+            0,
+            string.format(
+              "%d->bb4 inv=(%d->%d)",
+              src_type,
+              inv_pair[1],
+              inv_pair[2]
+            )
+          )
+        end
+      end
     end)
 
     it(
