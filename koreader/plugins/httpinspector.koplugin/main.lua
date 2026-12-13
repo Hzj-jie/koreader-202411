@@ -34,11 +34,9 @@ local HttpInspector = {
 
 function HttpInspector:init()
   self.port = G_reader_settings:readInt("httpinspector_port") or DEFAULT_PORT
-  local host = G_reader_settings:readStr("httpinspector_host")
-  if host then
-    host = util.trim(host)
-  end
-  self.host = (host and host ~= "") and host or DEFAULT_HOST
+  local host =
+    util.trim(G_reader_settings:readStr("httpinspector_host") or DEFAULT_HOST)
+  self.host = host ~= "" and host or DEFAULT_HOST
   if should_run then
     -- Delay this until after all plugins are loaded
     UIManager:nextTick(function()
