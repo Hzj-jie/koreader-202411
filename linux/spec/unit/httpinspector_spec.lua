@@ -193,6 +193,7 @@ describe("HttpInspector plugin tests", function()
     HttpInspector = getHttpInspector(HttpInspectorWidget)
 
     assert.are.equal(8080, HttpInspector.port)
+    assert.are.equal("127.0.0.1", HttpInspector.host)
   end)
 
   it("reads custom port from G_reader_settings", function()
@@ -227,6 +228,9 @@ describe("HttpInspector plugin tests", function()
 
     local ServerClass = require("ui/message/simpletcpserver")
     stub(ServerClass, "new").returns(mock_socket)
+    finally(function()
+      ServerClass.new:revert()
+    end)
 
     HttpInspector:start()
 
@@ -238,8 +242,6 @@ describe("HttpInspector plugin tests", function()
 
     assert.is_false(HttpInspector:isRunning())
     assert.spy(mock_socket.stop).was_called()
-
-    ServerClass.new:revert()
   end)
 
   it(
@@ -463,12 +465,17 @@ describe("HttpInspector plugin tests", function()
           assert.stub(io.open).was_not_called()
         end
 
-        -- Double-dot in filename inside web root remains allowed
-        sent_data = nil
-        io.open:clear()
-        HttpInspector:_processRequest("GET /foo..bar.js HTTP/1.1\r\n\r\n", 12)
-        assert.is_not_nil(sent_data:find("HTTP/1.0 404 Not Found", 1, true))
-        assert.stub(io.open).was_called_with("web/foo..bar.js", "rb")
+        -- Double-dot in filenames or leading dotfiles inside web root remain allowed
+        for _, good_uri in ipairs({ "/foo..bar.js", "/..hidden.js" }) do
+          sent_data = nil
+          io.open:clear()
+          HttpInspector:_processRequest(
+            "GET " .. good_uri .. " HTTP/1.1\r\n\r\n",
+            12
+          )
+          assert.is_not_nil(sent_data:find("HTTP/1.0 404 Not Found", 1, true))
+          assert.stub(io.open).was_called_with("web" .. good_uri, "rb")
+        end
       end
     )
 
@@ -981,6 +988,16 @@ describe("HttpInspector plugin tests", function()
     end)
 
     it("tests main menu help text and callbacks", function()
+      local ServerClass = require("ui/message/simpletcpserver")
+      stub(ServerClass, "new").returns({
+        port = 8080,
+        start = function() end,
+        stop = function() end,
+      })
+      finally(function()
+        ServerClass.new:revert()
+      end)
+
       local menu_items = {}
       HttpInspectorWidget:addToMainMenu(menu_items)
 
@@ -990,7 +1007,7 @@ describe("HttpInspector plugin tests", function()
         httpremote.help_text_func():find("192.168.1.100", 1, true)
       )
 
-      -- Loopback bind displays HttpInspector.host instead of LAN IP
+      -- Loopback bind displays HttpInspector.host instead of LAN IP (stopped & running)
       HttpInspector.host = "127.0.0.1"
       assert.is_not_nil(httpremote.help_text_func():find("127.0.0.1", 1, true))
       assert.is_nil(httpremote.help_text_func():find("192.168.1.100", 1, true))
@@ -1000,16 +1017,24 @@ describe("HttpInspector plugin tests", function()
       )
       HttpInspector.host = "*"
 
-      -- Offline mode help text
-      NetworkMgr.isOnline.returns(false)
-      assert.is_string(httpremote.help_text_func())
-
-      -- Sub item 1: Start/stop toggle
+      -- Sub item 1: Start/stop toggle + running help text
       local sub1 = httpremote.sub_item_table[1]
       assert.is_string(sub1.text_func())
       local mock_menu = { updateItems = spy.new(function() end) }
       sub1.callback(mock_menu) -- toggles start
       assert.spy(mock_menu.updateItems).was_called()
+      assert.is_true(HttpInspector:isRunning())
+      HttpInspector.host = "127.0.0.1"
+      assert.is_not_nil(httpremote.help_text_func():find("127.0.0.1", 1, true))
+      assert.is_nil(httpremote.help_text_func():find("192.168.1.100", 1, true))
+      HttpInspector.host = "*"
+      assert.is_not_nil(
+        httpremote.help_text_func():find("192.168.1.100", 1, true)
+      )
+
+      -- Offline mode help text
+      NetworkMgr.isOnline.returns(false)
+      assert.is_string(httpremote.help_text_func())
 
       -- Sub item 2: Auto start toggle
       local sub2 = httpremote.sub_item_table[2]
