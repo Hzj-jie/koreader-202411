@@ -1431,5 +1431,58 @@ describe("Statistics plugin", function()
         assert.is_nil(sync_silent_arg)
       end
     )
+
+    it(
+      "shows InfoMessage and returns true in onShowReaderProgress when no weekly data exists",
+      function()
+        local UIManager = require("ui/uimanager")
+        local InfoMessage = require("ui/widget/infomessage")
+        local gettext = require("gettext")
+        local stats = ReaderStatistics:new(helper_create_stats_opts())
+        stats.getReadingProgressStats = function()
+          return nil
+        end
+
+        local shown = {}
+        local orig_show = UIManager.show
+        UIManager.show = function(_self, widget)
+          table.insert(shown, widget)
+        end
+        finally(function()
+          UIManager.show = orig_show
+        end)
+
+        local ret = stats:onShowReaderProgress()
+        assert.is_true(ret)
+        assert.are.equal(1, #shown)
+        assert.is_table(shown[1])
+        assert.are.equal(InfoMessage, getmetatable(shown[1]).__index)
+        assert.are.equal(
+          gettext(
+            "Reading progress is not available.\nThere is no data for the last week."
+          ),
+          shown[1].text
+        )
+
+        local menu_items = {}
+        stats:addToMainMenu(menu_items)
+        local progress_item
+        for _, item in ipairs(menu_items.statistics.sub_item_table) do
+          if item.text == gettext("Reading progress") then
+            progress_item = item
+            break
+          end
+        end
+        assert.is_table(progress_item)
+
+        local delegated = 0
+        stats.onShowReaderProgress = function()
+          delegated = delegated + 1
+          return true
+        end
+        progress_item.callback()
+        assert.are.equal(1, delegated)
+      end
+    )
   end)
 end)
