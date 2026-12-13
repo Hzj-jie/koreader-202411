@@ -804,6 +804,11 @@ describe("AnnotationSync settings values and pull menus", function()
       assert.are.equal("number", type(num_parts[3]))
       assert.are.equal("number", type(num_parts[4]))
 
+      local zero_parts = utils.split_setting_path("%#-0%2E0")
+      assert.are.same({ 0 }, zero_parts)
+      assert.are.equal("0", tostring(zero_parts[1]))
+      assert.is_true(1 / zero_parts[1] > 0)
+
       local mix_parts = utils.split_setting_path("mix.0.%#0.%25#0")
       assert.are.same({ "mix", "0", 0, "%#0" }, mix_parts)
       assert.are.equal("string", type(mix_parts[2]))
@@ -826,6 +831,8 @@ describe("AnnotationSync settings values and pull menus", function()
         "%#nan",
         "%#inf",
         "%#-inf",
+        "%#1e309",
+        "%#-1e309",
         "%# 0",
         "%#0%0A",
         "footer.%#nan",
