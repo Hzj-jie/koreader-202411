@@ -219,5 +219,126 @@ describe("CoverBrowser MosaicMenu plugin module", function()
         )
       end
     )
+
+    it(
+      "scales default mosaic grid by screen size and DPI while honoring per-axis overrides",
+      function()
+        local orig_w = Screen.getWidth
+        local orig_h = Screen.getHeight
+        local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+        finally(function()
+          Screen.getWidth = orig_w
+          Screen.getHeight = orig_h
+          Screen:setDPI(orig_dpi)
+        end)
+
+        -- 600x800 @ 160 -> 3x3 portrait, 4x2 landscape
+        Screen:setDPI(160)
+        Screen.getWidth = function()
+          return 600
+        end
+        Screen.getHeight = function()
+          return 800
+        end
+        local cp, rp = MosaicMenu.getDefaultGrid(true)
+        local cl, rl = MosaicMenu.getDefaultGrid(false)
+        assert.are.same({ 3, 3 }, { cp, rp })
+        assert.are.same({ 4, 2 }, { cl, rl })
+
+        -- 1072x1448 @ 300 -> 3x3 portrait, 4x2 landscape (DPI-normalized)
+        Screen:setDPI(300)
+        Screen.getWidth = function()
+          return 1072
+        end
+        Screen.getHeight = function()
+          return 1448
+        end
+        cp, rp = MosaicMenu.getDefaultGrid(true)
+        cl, rl = MosaicMenu.getDefaultGrid(false)
+        assert.are.same({ 3, 3 }, { cp, rp })
+        assert.are.same({ 4, 2 }, { cl, rl })
+
+        -- 1200x1600 @ 160 -> 6x6 portrait, 8x5 landscape
+        Screen:setDPI(160)
+        Screen.getWidth = function()
+          return 1200
+        end
+        Screen.getHeight = function()
+          return 1600
+        end
+        cp, rp = MosaicMenu.getDefaultGrid(true)
+        cl, rl = MosaicMenu.getDefaultGrid(false)
+        assert.are.same({ 6, 6 }, { cp, rp })
+        assert.are.same({ 8, 5 }, { cl, rl })
+
+        -- 1920x1080 @ 160 -> 5x7 portrait, 8x4 landscape (clamped at 8)
+        Screen.getWidth = function()
+          return 1920
+        end
+        Screen.getHeight = function()
+          return 1080
+        end
+        cp, rp = MosaicMenu.getDefaultGrid(true)
+        cl, rl = MosaicMenu.getDefaultGrid(false)
+        assert.are.same({ 5, 7 }, { cp, rp })
+        assert.are.same({ 8, 4 }, { cl, rl })
+
+        -- 240x320 @ 160 -> clamped to 2x2
+        Screen.getWidth = function()
+          return 240
+        end
+        Screen.getHeight = function()
+          return 320
+        end
+        cp, rp = MosaicMenu.getDefaultGrid(true)
+        cl, rl = MosaicMenu.getDefaultGrid(false)
+        assert.are.same({ 2, 2 }, { cp, rp })
+        assert.are.same({ 2, 2 }, { cl, rl })
+
+        -- Unset axes adapt across resizes without mutating fields; partial overrides hold per axis
+        local menu = create_mock_mosaic_menu(1200, 1600)
+        menu.nb_cols_portrait = nil
+        menu.nb_rows_portrait = nil
+        menu.nb_cols_landscape = nil
+        menu.nb_rows_landscape = nil
+
+        Screen.getWidth = function()
+          return 1200
+        end
+        Screen.getHeight = function()
+          return 1600
+        end
+        menu:_recalculateDimen()
+        assert.are.same({ 6, 6 }, { menu.nb_cols, menu.nb_rows })
+        assert.is_nil(menu.nb_cols_portrait)
+        assert.is_nil(menu.nb_rows_portrait)
+
+        -- Resize to landscape with partial row override
+        Screen.getWidth = function()
+          return 1600
+        end
+        Screen.getHeight = function()
+          return 1200
+        end
+        menu.inner_dimen = Geom:new({ w = 1600, h = 1200 })
+        menu.nb_rows_landscape = 3
+        menu:_recalculateDimen()
+        assert.are.same({ 8, 3 }, { menu.nb_cols, menu.nb_rows })
+        assert.is_nil(menu.nb_cols_landscape)
+
+        -- Explicit overrides remain invariant across screen size changes
+        menu.nb_cols_landscape = 3
+        menu.nb_rows_landscape = 4
+        Screen.getWidth = function()
+          return 800
+        end
+        Screen.getHeight = function()
+          return 600
+        end
+        menu.inner_dimen = Geom:new({ w = 800, h = 600 })
+        menu:_recalculateDimen()
+        assert.are.same({ 3, 4 }, { menu.nb_cols, menu.nb_rows })
+      end
+    )
   end)
 end)

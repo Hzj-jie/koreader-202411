@@ -477,7 +477,7 @@ describe("CoverBrowser plugin main module", function()
 
         assert.are.equal(4, mock_fc.nb_cols_portrait)
         assert.are.equal(5, mock_fc.nb_rows_portrait)
-        assert.are.equal(4, mock_fc.nb_cols_landscape)
+        assert.is_nil(mock_fc.nb_cols_landscape)
         assert.are.equal(5, mock_fc.nb_rows_landscape)
         assert.are.equal(15, mock_fc.files_per_page)
         assert.is_true(db_deleted)
@@ -486,11 +486,14 @@ describe("CoverBrowser plugin main module", function()
 
         cb:refreshFileManagerInstance()
 
-        -- Test initGrid
-        local mock_menu_grid = {}
+        -- Test initGrid leaves unset mosaic settings nil
+        local mock_menu_grid = { nb_cols_portrait = 7 }
         CoverBrowser.initGrid(mock_menu_grid, "mosaic_image")
         assert.are_equal("mosaic", mock_menu_grid.display_mode_type)
-        assert.is_number(mock_menu_grid.nb_cols_portrait)
+        assert.is_nil(mock_menu_grid.nb_cols_portrait)
+        assert.is_nil(mock_menu_grid.nb_rows_portrait)
+        assert.is_nil(mock_menu_grid.nb_cols_landscape)
+        assert.is_nil(mock_menu_grid.nb_rows_landscape)
 
         CoverBrowser.initGrid(mock_menu_grid, "list_only_meta")
         assert.are_equal("list", mock_menu_grid.display_mode_type)
@@ -599,6 +602,150 @@ describe("CoverBrowser plugin main module", function()
         assert.is_nil(FileChooser.files_per_page)
         assert.is_nil(rawget(fc, "files_per_page"))
         assert.is_nil(fc.files_per_page)
+      end
+    )
+
+    it(
+      "uses dynamic mosaic defaults in DoubleSpinWidgets and clears reset axes without shadowing",
+      function()
+        local Device = require("device")
+        local MosaicMenu = require("plugins/coverbrowser.koplugin/mosaicmenu")
+        local Screen = Device.screen
+        local gettext = require("gettext")
+        local T = require("ffi/util").template
+        local saved = snapshotState()
+        local orig_show = UIManager.show
+        local orig_w = Screen.getWidth
+        local orig_h = Screen.getHeight
+        local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+        local orig_fc_cols_p = FileChooser.nb_cols_portrait
+        local orig_fc_rows_p = FileChooser.nb_rows_portrait
+        local orig_fc_cols_l = FileChooser.nb_cols_landscape
+        local orig_fc_rows_l = FileChooser.nb_rows_landscape
+        finally(function()
+          UIManager.show = orig_show
+          Screen.getWidth = orig_w
+          Screen.getHeight = orig_h
+          Screen:setDPI(orig_dpi)
+          FileChooser.nb_cols_portrait = orig_fc_cols_p
+          FileChooser.nb_rows_portrait = orig_fc_rows_p
+          FileChooser.nb_cols_landscape = orig_fc_cols_l
+          FileChooser.nb_rows_landscape = orig_fc_rows_l
+          restoreState(saved)
+        end)
+
+        BookInfoManager:save("nb_cols_portrait", nil)
+        BookInfoManager:save("nb_rows_portrait", nil)
+        BookInfoManager:save("nb_cols_landscape", nil)
+        BookInfoManager:save("nb_rows_landscape", nil)
+        FileChooser.nb_cols_portrait = nil
+        FileChooser.nb_rows_portrait = nil
+        FileChooser.nb_cols_landscape = nil
+        FileChooser.nb_rows_landscape = nil
+        Screen:setDPI(160)
+        Screen.getWidth = function()
+          return 1200
+        end
+        Screen.getHeight = function()
+          return 1600
+        end
+
+        local fc = setmetatable({
+          display_mode_type = "mosaic",
+          portrait_mode = true,
+          updateItems = function() end,
+        }, { __index = FileChooser })
+        CoverBrowser.initGrid(FileChooser, "mosaic_image")
+        assert.is_nil(FileChooser.nb_cols_portrait)
+        assert.is_nil(fc.nb_cols_portrait)
+
+        local cb = CoverBrowser:new({
+          ui = {
+            file_chooser = fc,
+            menu = { registerToMainMenu = function() end },
+          },
+        })
+        local menu_items = {
+          filebrowser_settings = { sub_item_table = { {}, {}, {}, {}, {} } },
+        }
+        cb:addToMainMenu(menu_items)
+
+        local mosaic_sub = menu_items.filebrowser_settings.sub_item_table[5].sub_item_table
+        local portrait_entry = mosaic_sub[1]
+        local landscape_entry = mosaic_sub[2]
+        assert.are.same({ 6, 6 }, { MosaicMenu.getDefaultGrid(true) })
+        assert.are.same({ 8, 5 }, { MosaicMenu.getDefaultGrid(false) })
+        assert.are.equal(
+          T(gettext("Items per page in portrait mosaic mode: %1 × %2"), 6, 6),
+          portrait_entry.text_func()
+        )
+        assert.are.equal(
+          T(gettext("Items per page in landscape mosaic mode: %1 × %2"), 8, 5),
+          landscape_entry.text_func()
+        )
+
+        local shown_spin
+        UIManager.show = function(_self_u, widget)
+          shown_spin = widget
+        end
+
+        -- Portrait: opening and closing at default preserves nil
+        portrait_entry.callback()
+        assert.are.equal(6, shown_spin.left_default)
+        assert.are.equal(6, shown_spin.right_default)
+        assert.are.equal(6, shown_spin.left_value)
+        assert.are.equal(6, shown_spin.right_value)
+        shown_spin.callback(6, 6)
+        shown_spin.close_callback()
+        assert.is_nil(BookInfoManager:getSetting("nb_cols_portrait"))
+        assert.is_nil(BookInfoManager:getSetting("nb_rows_portrait"))
+        assert.is_nil(FileChooser.nb_cols_portrait)
+        assert.is_nil(fc.nb_cols_portrait)
+
+        -- Portrait partial override: cols == default (6), rows == 5 -> saves only rows
+        portrait_entry.callback()
+        shown_spin.callback(6, 5)
+        shown_spin.close_callback()
+        assert.is_nil(BookInfoManager:getSetting("nb_cols_portrait"))
+        assert.are.equal(5, BookInfoManager:getSetting("nb_rows_portrait"))
+        assert.is_nil(FileChooser.nb_cols_portrait)
+        assert.are.equal(5, FileChooser.nb_rows_portrait)
+        assert.is_nil(fc.nb_cols_portrait)
+        assert.are.equal(5, fc.nb_rows_portrait)
+
+        -- Portrait reset clears rows back to nil without __index shadowing
+        portrait_entry.callback()
+        assert.are.equal(6, shown_spin.left_value)
+        assert.are.equal(5, shown_spin.right_value)
+        shown_spin.callback(6, 6)
+        shown_spin.close_callback()
+        assert.is_nil(BookInfoManager:getSetting("nb_rows_portrait"))
+        assert.is_nil(FileChooser.nb_rows_portrait)
+        assert.is_nil(rawget(fc, "nb_rows_portrait"))
+        assert.is_nil(fc.nb_rows_portrait)
+
+        -- Landscape custom save & reset
+        landscape_entry.callback()
+        assert.are.equal(8, shown_spin.left_default)
+        assert.are.equal(5, shown_spin.right_default)
+        shown_spin.callback(5, 3)
+        shown_spin.close_callback()
+        assert.are.equal(5, BookInfoManager:getSetting("nb_cols_landscape"))
+        assert.are.equal(3, BookInfoManager:getSetting("nb_rows_landscape"))
+        assert.are.equal(5, FileChooser.nb_cols_landscape)
+        assert.are.equal(3, FileChooser.nb_rows_landscape)
+
+        landscape_entry.callback()
+        shown_spin.callback(8, 5)
+        shown_spin.close_callback()
+        assert.is_nil(BookInfoManager:getSetting("nb_cols_landscape"))
+        assert.is_nil(BookInfoManager:getSetting("nb_rows_landscape"))
+        assert.is_nil(FileChooser.nb_cols_landscape)
+        assert.is_nil(FileChooser.nb_rows_landscape)
+        assert.is_nil(rawget(fc, "nb_cols_landscape"))
+        assert.is_nil(rawget(fc, "nb_rows_landscape"))
+        assert.is_nil(fc.nb_cols_landscape)
+        assert.is_nil(fc.nb_rows_landscape)
       end
     )
   end)

@@ -15,6 +15,7 @@ local ImageWidget = require("ui/widget/imagewidget")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local ItemShortCutIcon = require("ui/widget/itemshortcuticon")
 local LeftContainer = require("ui/widget/container/leftcontainer")
+local Math = require("optmath")
 local Menu = require("ui/widget/menu")
 local OverlapGroup = require("ui/widget/overlapgroup")
 local ProgressWidget = require("ui/widget/progresswidget")
@@ -889,14 +890,25 @@ end
 -- in the real Menu class or instance
 local MosaicMenu = {}
 
+function MosaicMenu.getDefaultGrid(portrait)
+  local short_side = math.min(Screen:getWidth(), Screen:getHeight())
+  local long_side = math.max(Screen:getWidth(), Screen:getHeight())
+  local w = portrait and short_side or long_side
+  local h = portrait and long_side or short_side
+  return math.max(2, math.min(8, Math.round(3 * w / Screen:scaleByDPI(600)))),
+    math.max(2, math.min(8, Math.round(3 * h / Screen:scaleByDPI(800))))
+end
+
 function MosaicMenu:_recalculateDimen()
   self.portrait_mode = Screen:getWidth() <= Screen:getHeight()
+  local default_cols, default_rows =
+    MosaicMenu.getDefaultGrid(self.portrait_mode)
   if self.portrait_mode then
-    self.nb_cols = self.nb_cols_portrait
-    self.nb_rows = self.nb_rows_portrait
+    self.nb_cols = self.nb_cols_portrait or default_cols
+    self.nb_rows = self.nb_rows_portrait or default_rows
   else
-    self.nb_cols = self.nb_cols_landscape
-    self.nb_rows = self.nb_rows_landscape
+    self.nb_cols = self.nb_cols_landscape or default_cols
+    self.nb_rows = self.nb_rows_landscape or default_rows
   end
   self.perpage = self.nb_rows * self.nb_cols
   self.page_num = math.ceil(#self.item_table / self.perpage)

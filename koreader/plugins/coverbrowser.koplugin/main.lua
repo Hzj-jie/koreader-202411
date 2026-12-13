@@ -176,123 +176,95 @@ function CoverBrowser:addToMainMenu(menu_items)
     return
   end
   local fc = self.ui.file_chooser
+  local function build_mosaic_grid_item(is_portrait)
+    local cols_key = is_portrait and "nb_cols_portrait" or "nb_cols_landscape"
+    local rows_key = is_portrait and "nb_rows_portrait" or "nb_rows_landscape"
+    local function in_active_orientation()
+      return fc.display_mode_type == "mosaic"
+        and (not not fc.portrait_mode) == is_portrait
+    end
+    return {
+      text_func = function()
+        local default_cols, default_rows = require(
+          "plugins/coverbrowser.koplugin/mosaicmenu"
+        ).getDefaultGrid(is_portrait)
+        return T(
+          is_portrait
+              and gettext("Items per page in portrait mosaic mode: %1 × %2")
+            or gettext("Items per page in landscape mosaic mode: %1 × %2"),
+          fc[cols_key] or default_cols,
+          fc[rows_key] or default_rows
+        )
+      end,
+      -- Best to not "keep_menu_open = true", to see how this apply on the full view
+      callback = function()
+        local orig_cols = fc[cols_key]
+        local orig_rows = fc[rows_key]
+        local selected_cols = orig_cols
+        local selected_rows = orig_rows
+        local default_cols, default_rows = require(
+          "plugins/coverbrowser.koplugin/mosaicmenu"
+        ).getDefaultGrid(is_portrait)
+        UIManager:show(require("ui/widget/doublespinwidget"):new({
+          title_text = is_portrait and gettext("Portrait mosaic mode")
+            or gettext("Landscape mosaic mode"),
+          width_factor = 0.6,
+          left_text = gettext("Columns"),
+          left_value = orig_cols or default_cols,
+          left_min = 2,
+          left_max = 8,
+          left_default = default_cols,
+          left_precision = "%01d",
+          right_text = gettext("Rows"),
+          right_value = orig_rows or default_rows,
+          right_min = 2,
+          right_max = 8,
+          right_default = default_rows,
+          right_precision = "%01d",
+          keep_shown_on_apply = true,
+          callback = function(left_value, right_value)
+            selected_cols = left_value ~= default_cols and left_value or nil
+            selected_rows = right_value ~= default_rows and right_value or nil
+            FileChooser[cols_key] = selected_cols
+            FileChooser[rows_key] = selected_rows
+            fc[cols_key] = selected_cols
+            fc[rows_key] = selected_rows
+            if in_active_orientation() then
+              fc.no_refresh_covers = true
+              fc:updateItems()
+            end
+          end,
+          close_callback = function()
+            if selected_cols ~= orig_cols or selected_rows ~= orig_rows then
+              if selected_cols ~= orig_cols then
+                BookInfoManager:save(cols_key, selected_cols)
+              end
+              if selected_rows ~= orig_rows then
+                BookInfoManager:save(rows_key, selected_rows)
+              end
+              FileChooser[cols_key] = selected_cols
+              FileChooser[rows_key] = selected_rows
+              fc[cols_key] = selected_cols
+              fc[rows_key] = selected_rows
+              if in_active_orientation() then
+                fc.no_refresh_covers = nil
+                fc:updateItems()
+              end
+            elseif fc.no_refresh_covers and in_active_orientation() then
+              fc.no_refresh_covers = nil
+              fc:updateItems()
+            end
+          end,
+        }))
+      end,
+    }
+  end
   table.insert(menu_items.filebrowser_settings.sub_item_table, 5, {
     text = gettext("Mosaic and detailed list settings"),
     separator = true,
     sub_item_table = {
-      {
-        text_func = function()
-          return T(
-            gettext("Items per page in portrait mosaic mode: %1 × %2"),
-            fc.nb_cols_portrait,
-            fc.nb_rows_portrait
-          )
-        end,
-        -- Best to not "keep_menu_open = true", to see how this apply on the full view
-        callback = function()
-          local nb_cols = fc.nb_cols_portrait
-          local nb_rows = fc.nb_rows_portrait
-          local DoubleSpinWidget = require("ui/widget/doublespinwidget")
-          local widget = DoubleSpinWidget:new({
-            title_text = gettext("Portrait mosaic mode"),
-            width_factor = 0.6,
-            left_text = gettext("Columns"),
-            left_value = nb_cols,
-            left_min = 2,
-            left_max = 8,
-            left_default = 3,
-            left_precision = "%01d",
-            right_text = gettext("Rows"),
-            right_value = nb_rows,
-            right_min = 2,
-            right_max = 8,
-            right_default = 3,
-            right_precision = "%01d",
-            keep_shown_on_apply = true,
-            callback = function(left_value, right_value)
-              fc.nb_cols_portrait = left_value
-              fc.nb_rows_portrait = right_value
-              if fc.display_mode_type == "mosaic" and fc.portrait_mode then
-                fc.no_refresh_covers = true
-                fc:updateItems()
-              end
-            end,
-            close_callback = function()
-              if
-                fc.nb_cols_portrait ~= nb_cols
-                or fc.nb_rows_portrait ~= nb_rows
-              then
-                BookInfoManager:save("nb_cols_portrait", fc.nb_cols_portrait)
-                BookInfoManager:save("nb_rows_portrait", fc.nb_rows_portrait)
-                FileChooser.nb_cols_portrait = fc.nb_cols_portrait
-                FileChooser.nb_rows_portrait = fc.nb_rows_portrait
-                if fc.display_mode_type == "mosaic" and fc.portrait_mode then
-                  fc.no_refresh_covers = nil
-                  fc:updateItems()
-                end
-              end
-            end,
-          })
-          UIManager:show(widget)
-        end,
-      },
-      {
-        text_func = function()
-          return T(
-            gettext("Items per page in landscape mosaic mode: %1 × %2"),
-            fc.nb_cols_landscape,
-            fc.nb_rows_landscape
-          )
-        end,
-        callback = function()
-          local nb_cols = fc.nb_cols_landscape
-          local nb_rows = fc.nb_rows_landscape
-          local DoubleSpinWidget = require("ui/widget/doublespinwidget")
-          local widget = DoubleSpinWidget:new({
-            title_text = gettext("Landscape mosaic mode"),
-            width_factor = 0.6,
-            left_text = gettext("Columns"),
-            left_value = nb_cols,
-            left_min = 2,
-            left_max = 8,
-            left_default = 4,
-            left_precision = "%01d",
-            right_text = gettext("Rows"),
-            right_value = nb_rows,
-            right_min = 2,
-            right_max = 8,
-            right_default = 2,
-            right_precision = "%01d",
-            keep_shown_on_apply = true,
-            callback = function(left_value, right_value)
-              fc.nb_cols_landscape = left_value
-              fc.nb_rows_landscape = right_value
-              if fc.display_mode_type == "mosaic" and not fc.portrait_mode then
-                fc.no_refresh_covers = true
-                fc:updateItems()
-              end
-            end,
-            close_callback = function()
-              if
-                fc.nb_cols_landscape ~= nb_cols
-                or fc.nb_rows_landscape ~= nb_rows
-              then
-                BookInfoManager:save("nb_cols_landscape", fc.nb_cols_landscape)
-                BookInfoManager:save("nb_rows_landscape", fc.nb_rows_landscape)
-                FileChooser.nb_cols_landscape = fc.nb_cols_landscape
-                FileChooser.nb_rows_landscape = fc.nb_rows_landscape
-                if
-                  fc.display_mode_type == "mosaic" and not fc.portrait_mode
-                then
-                  fc.no_refresh_covers = nil
-                  fc:updateItems()
-                end
-              end
-            end,
-          })
-          UIManager:show(widget)
-        end,
-      },
+      build_mosaic_grid_item(true),
+      build_mosaic_grid_item(false),
       {
         text_func = function()
           return T(
@@ -586,16 +558,11 @@ function CoverBrowser.initGrid(menu, display_mode)
   if menu == nil then
     return
   end
-  if menu.nb_cols_portrait == nil then
-    menu.nb_cols_portrait = BookInfoManager:getSetting("nb_cols_portrait") or 3
-    menu.nb_rows_portrait = BookInfoManager:getSetting("nb_rows_portrait") or 3
-    menu.nb_cols_landscape = BookInfoManager:getSetting("nb_cols_landscape")
-      or 4
-    menu.nb_rows_landscape = BookInfoManager:getSetting("nb_rows_landscape")
-      or 2
-    -- initial List mode files_per_page will be calculated and saved by ListMenu on the first drawing
-    menu.files_per_page = BookInfoManager:getSetting("files_per_page")
-  end
+  menu.nb_cols_portrait = BookInfoManager:getSetting("nb_cols_portrait")
+  menu.nb_rows_portrait = BookInfoManager:getSetting("nb_rows_portrait")
+  menu.nb_cols_landscape = BookInfoManager:getSetting("nb_cols_landscape")
+  menu.nb_rows_landscape = BookInfoManager:getSetting("nb_rows_landscape")
+  menu.files_per_page = BookInfoManager:getSetting("files_per_page")
   menu.display_mode_type = display_mode and display_mode:gsub("_.*", "") -- "mosaic" or "list"
 end
 
