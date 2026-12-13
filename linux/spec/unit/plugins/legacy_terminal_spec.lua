@@ -160,7 +160,7 @@ describe("Legacy Terminal plugin main module", function()
       end
 
       Terminal.shortcuts = {}
-      Terminal:onTerminalStart() -- Should call terminal() when shortcuts is empty
+      assert.is_true(Terminal:onLegacyTerminalStart()) -- Should call terminal() when shortcuts is empty
 
       local term_dialog = Terminal.input
       assert.is_table(term_dialog)
@@ -330,6 +330,61 @@ describe("Legacy Terminal plugin main module", function()
       prompt.buttons[1][1].callback()
       assert.is_nil(findDialogByTitle(gettext("Name")))
       assert.is_falsy(editor:isKeyboardVisible())
+    end
+  )
+
+  it(
+    "does not re-open when legacy terminal input or shortcuts dialog is already open",
+    function()
+      local UIManager = require("ui/uimanager")
+      local orig_terminal = Terminal.terminal
+      local orig_manage = Terminal.manageShortcuts
+      local orig_shortcuts = Terminal.shortcuts
+      local function clearStack()
+        while #UIManager._window_stack > 0 do
+          UIManager:close(
+            UIManager._window_stack[#UIManager._window_stack].widget
+          )
+        end
+      end
+      finally(function()
+        Terminal.terminal = orig_terminal
+        Terminal.manageShortcuts = orig_manage
+        Terminal.shortcuts = orig_shortcuts
+        clearStack()
+      end)
+      clearStack()
+
+      local terminal_calls, manage_calls = 0, 0
+      Terminal.terminal = function(self, ...)
+        terminal_calls = terminal_calls + 1
+        return orig_terminal(self, ...)
+      end
+      Terminal.manageShortcuts = function(self, ...)
+        manage_calls = manage_calls + 1
+        return orig_manage(self, ...)
+      end
+
+      -- Branch 1: no shortcuts -> opens input, second call is ignored
+      Terminal.shortcuts = {}
+      assert.is_true(Terminal:onLegacyTerminalStart())
+      assert.are.equal(1, terminal_calls)
+      assert.are.equal(0, manage_calls)
+      assert.is_true(UIManager:isWindowWidget(Terminal.input))
+      assert.is_true(Terminal:onLegacyTerminalStart())
+      assert.are.equal(1, terminal_calls)
+      assert.are.equal(0, manage_calls)
+
+      -- Branch 2: shortcuts present -> opens shortcuts_dialog, second call is ignored
+      clearStack()
+      Terminal.shortcuts = { { text = "Say Hi", commands = "echo hi" } }
+      assert.is_true(Terminal:onLegacyTerminalStart())
+      assert.are.equal(1, terminal_calls)
+      assert.are.equal(1, manage_calls)
+      assert.is_true(UIManager:isWindowWidget(Terminal.shortcuts_dialog))
+      assert.is_true(Terminal:onLegacyTerminalStart())
+      assert.are.equal(1, terminal_calls)
+      assert.are.equal(1, manage_calls)
     end
   )
 end)
