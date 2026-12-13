@@ -331,7 +331,14 @@ local function show_node_menu(node, title, plugin, parent_refresh)
     if a.type ~= b.type then
       return a.type == "branch"
     end
-    return a.key < b.key
+    local ta, tb = type(a.key), type(b.key)
+    if ta ~= tb then
+      return ta < tb
+    end
+    if ta == "number" or ta == "string" then
+      return a.key < b.key
+    end
+    return tostring(a.key) < tostring(b.key)
   end)
 
   if #node.children > 0 then
