@@ -334,30 +334,13 @@ describe("DictQuickLookup", function()
     end)
 
     it("should cleanup image blitbuffers on onClose", function()
-      local free_called = false
-      local dummy_bb = setmetatable({
-        free = function()
-          free_called = true
-        end,
-        getType = function()
-          return "bb"
-        end,
-        getWidth = function()
-          return 10
-        end,
-        getHeight = function()
-          return 10
-        end,
-        getInverse = function(s)
-          return s
-        end,
-      }, {
-        __index = function()
-          return function() end
-        end,
-      })
+      local bb = Blitbuffer.new(10, 10)
+      finally(function()
+        bb:free()
+      end)
+      assert.are.equal(1, bb:getAllocated())
       local results = createDummyResults()
-      results[1].images = { { bb = dummy_bb, width = 10, height = 10 } }
+      results[1].images = { { bb = bb, width = 10, height = 10 } }
 
       local lookup = DictQuickLookup:new({
         word = "test",
@@ -365,7 +348,7 @@ describe("DictQuickLookup", function()
       })
 
       lookup:onClose()
-      assert.is_true(free_called)
+      assert.are.equal(0, bb:getAllocated())
     end)
 
     it("should close window and broadcast wiki languages on onExit", function()

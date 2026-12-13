@@ -2552,5 +2552,122 @@ describe("Readerhighlight module", function()
         assert.is_nil(menu_items.translate_current_page)
       end
     )
+
+    it(
+      "clears highlight_dialog and edit_highlight_dialog on UIManager close without double-close FixMe",
+      function()
+        local logger = require("logger")
+        local highlight = readerui.highlight
+        local expected_boxes = {
+          Geom:new({ x = 30, y = 90, w = 80, h = 24 }),
+        }
+        local orig_get_boxes = readerui.document.getScreenBoxesFromPositions
+        local orig_annotations = readerui.annotation.annotations
+        local orig_close = UIManager.close
+        local orig_warn = logger.warn
+        local orig_search = readerui.search.searchText
+
+        local close_count = {}
+        local fixme_msgs = {}
+        UIManager.close = function(self_uim, widget, ...)
+          if widget then
+            close_count[widget] = (close_count[widget] or 0) + 1
+          end
+          return orig_close(self_uim, widget, ...)
+        end
+        logger.warn = function(first, ...)
+          if type(first) == "string" and first:find("FixMe:", 1, true) then
+            table.insert(fixme_msgs, first)
+          end
+          return orig_warn(first, ...)
+        end
+
+        readerui.document.getScreenBoxesFromPositions = function()
+          return expected_boxes
+        end
+        readerui.search.searchText = function() end
+        readerui.annotation.annotations = {
+          {
+            pos0 = "/1/4/2/1:0",
+            pos1 = "/1/4/2/1:20",
+            text = "verona",
+            drawer = "lighten",
+            sboxes = expected_boxes,
+          },
+        }
+
+        finally(function()
+          UIManager.close = orig_close
+          logger.warn = orig_warn
+          readerui.document.getScreenBoxesFromPositions = orig_get_boxes
+          readerui.annotation.annotations = orig_annotations
+          readerui.search.searchText = orig_search
+          if highlight.highlight_dialog then
+            UIManager:close(highlight.highlight_dialog)
+          end
+          if highlight.edit_highlight_dialog then
+            UIManager:close(highlight.edit_highlight_dialog)
+          end
+          highlight:clear()
+        end)
+
+        -- 1. Dismissing highlight_dialog directly via UIManager clears the field
+        highlight.selected_text = {
+          pos0 = "/1/4/2/1:0",
+          pos1 = "/1/4/2/1:20",
+          text = "verona",
+          sboxes = expected_boxes,
+        }
+        highlight:onShowHighlightMenu()
+        local hl_dialog = highlight.highlight_dialog
+        assert.is_not_nil(hl_dialog)
+        assert.is_true(UIManager:isWindowWidget(hl_dialog))
+
+        UIManager:close(hl_dialog)
+        assert.is_nil(highlight.highlight_dialog)
+
+        -- Follow-up onHighlightSearch and onExit must not double-close hl_dialog
+        highlight:onHighlightSearch()
+        highlight:onExit()
+        assert.are.equal(1, close_count[hl_dialog])
+
+        -- 2. Dismissing edit_highlight_dialog directly via UIManager clears the field
+        highlight:onShowHighlightDialog(1)
+        local edit_dialog = highlight.edit_highlight_dialog
+        assert.is_not_nil(edit_dialog)
+        assert.is_true(UIManager:isWindowWidget(edit_dialog))
+
+        UIManager:close(edit_dialog)
+        assert.is_nil(highlight.edit_highlight_dialog)
+
+        -- 3. Closing an earlier superseded dialog does not clear a newer one
+        highlight.selected_text = {
+          pos0 = "/1/4/2/1:0",
+          pos1 = "/1/4/2/1:20",
+          text = "verona",
+          sboxes = expected_boxes,
+        }
+        highlight:onShowHighlightMenu()
+        local first_hl = highlight.highlight_dialog
+        highlight:onShowHighlightMenu()
+        local second_hl = highlight.highlight_dialog
+        assert.are_not.equal(first_hl, second_hl)
+        UIManager:close(first_hl)
+        assert.are.equal(second_hl, highlight.highlight_dialog)
+        UIManager:close(second_hl)
+        assert.is_nil(highlight.highlight_dialog)
+
+        highlight:onShowHighlightDialog(1)
+        local first_edit = highlight.edit_highlight_dialog
+        highlight:onShowHighlightDialog(1)
+        local second_edit = highlight.edit_highlight_dialog
+        assert.are_not.equal(first_edit, second_edit)
+        UIManager:close(first_edit)
+        assert.are.equal(second_edit, highlight.edit_highlight_dialog)
+        UIManager:close(second_edit)
+        assert.is_nil(highlight.edit_highlight_dialog)
+        assert.are.same({}, fixme_msgs)
+      end
+    )
   end)
 end)
