@@ -82,6 +82,8 @@ describe("HttpInspector plugin tests", function()
 
     stub(Device, "isKindle")
     Device.isKindle.returns(false)
+    stub(Device, "isDesktop")
+    Device.isDesktop.returns(false)
     stub(Device, "isEmulator")
     Device.isEmulator.returns(false)
 
@@ -119,6 +121,7 @@ describe("HttpInspector plugin tests", function()
     stub(os, "remove")
 
     G_reader_settings:delete("httpinspector_port")
+    G_reader_settings:delete("httpinspector_host")
     G_reader_settings:delete("httpinspector_autostart")
 
     HttpInspectorWidget = dofile("plugins/httpinspector.koplugin/main.lua")
@@ -138,6 +141,7 @@ describe("HttpInspector plugin tests", function()
   after_each(function()
     FileManager.instance = nil
     Device.isKindle:revert()
+    Device.isDesktop:revert()
     Device.isEmulator:revert()
     UIManager.nextTick:revert()
     UIManager.show:revert()
@@ -161,6 +165,7 @@ describe("HttpInspector plugin tests", function()
     os.remove:revert()
 
     G_reader_settings:delete("httpinspector_port")
+    G_reader_settings:delete("httpinspector_host")
     G_reader_settings:delete("httpinspector_autostart")
 
     if HttpInspector and HttpInspector:isRunning() then
@@ -237,6 +242,94 @@ describe("HttpInspector plugin tests", function()
     ServerClass.new:revert()
   end)
 
+  it(
+    "defaults host to 127.0.0.1 on desktop and emulator and * on devices",
+    function()
+      local ServerClass = require("ui/message/simpletcpserver")
+      local captured_opts
+      stub(ServerClass, "new").invokes(function(_, opts)
+        captured_opts = opts
+        return {
+          port = opts.port,
+          start = function() end,
+          stop = function() end,
+        }
+      end)
+      finally(function()
+        ServerClass.new:revert()
+      end)
+
+      -- Real device (non-desktop, non-emulator) binds "*"
+      assert.are.equal("*", HttpInspector.host)
+      HttpInspector:start()
+      assert.are.equal("*", captured_opts.host)
+      assert.are.equal(80, captured_opts.port)
+      HttpInspector:stop()
+
+      -- Emulator defaults to loopback
+      Device.isDesktop.returns(true)
+      Device.isEmulator.returns(true)
+      package.unload("plugins/httpinspector.koplugin/main")
+      HttpInspectorWidget = dofile("plugins/httpinspector.koplugin/main.lua")
+      HttpInspector = getHttpInspector(HttpInspectorWidget)
+      HttpInspectorWidget.ui =
+        { menu = { registerToMainMenu = function() end } }
+      HttpInspectorWidget:init()
+      assert.are.equal("127.0.0.1", HttpInspector.host)
+      HttpInspector:start()
+      assert.are.equal("127.0.0.1", captured_opts.host)
+      assert.are.equal(8080, captured_opts.port)
+      HttpInspector:stop()
+
+      -- Desktop builds without isEmulator (e.g. AppImage, Flatpak) also default to loopback
+      Device.isDesktop.returns(true)
+      Device.isEmulator.returns(false)
+      package.unload("plugins/httpinspector.koplugin/main")
+      HttpInspectorWidget = dofile("plugins/httpinspector.koplugin/main.lua")
+      HttpInspector = getHttpInspector(HttpInspectorWidget)
+      HttpInspectorWidget.ui =
+        { menu = { registerToMainMenu = function() end } }
+      HttpInspectorWidget:init()
+      assert.are.equal("127.0.0.1", HttpInspector.host)
+
+      -- Custom httpinspector_host is trimmed; empty or non-string falls back to default
+      G_reader_settings:save("httpinspector_host", "  0.0.0.0  ")
+      HttpInspector:init()
+      assert.are.equal("0.0.0.0", HttpInspector.host)
+
+      G_reader_settings:save("httpinspector_host", "   ")
+      HttpInspector:init()
+      assert.are.equal("127.0.0.1", HttpInspector.host)
+
+      G_reader_settings:save("httpinspector_host", 123)
+      HttpInspector:init()
+      assert.are.equal("127.0.0.1", HttpInspector.host)
+    end
+  )
+
+  it(
+    "binds real SimpleTCPServer socket on 127.0.0.1 for desktop loopback",
+    function()
+      Device.isDesktop.returns(true)
+      G_reader_settings:save("httpinspector_port", 0)
+      package.unload("plugins/httpinspector.koplugin/main")
+      HttpInspectorWidget = dofile("plugins/httpinspector.koplugin/main.lua")
+      HttpInspector = getHttpInspector(HttpInspectorWidget)
+      HttpInspectorWidget.ui =
+        { menu = { registerToMainMenu = function() end } }
+      HttpInspectorWidget:init()
+
+      HttpInspector:start()
+      assert.is_true(HttpInspector:isRunning())
+      assert.is_not_nil(HttpInspector.http_socket.server)
+      local bound_host, bound_port =
+        HttpInspector.http_socket.server:getsockname()
+      assert.are.equal("127.0.0.1", bound_host)
+      assert.is_true(bound_port > 0)
+      HttpInspector:stop()
+    end
+  )
+
   it("executes iptables commands on Kindle", function()
     Device.isKindle.returns(true)
 
@@ -247,6 +340,9 @@ describe("HttpInspector plugin tests", function()
     }
     local ServerClass = require("ui/message/simpletcpserver")
     stub(ServerClass, "new").returns(mock_socket)
+    finally(function()
+      ServerClass.new:revert()
+    end)
 
     HttpInspector:start()
     assert.stub(os.execute).was_called()
@@ -255,7 +351,16 @@ describe("HttpInspector plugin tests", function()
     HttpInspector:stop()
     assert.stub(os.execute).was_called()
 
-    ServerClass.new:revert()
+    -- Loopback host skips Kindle iptables holes
+    for _, loopback in ipairs({ "127.0.0.1", "::1", "localhost" }) do
+      os.execute:clear()
+      G_reader_settings:save("httpinspector_host", loopback)
+      HttpInspector:init()
+      HttpInspector:start()
+      assert.stub(os.execute).was_not_called()
+      HttpInspector:stop()
+      assert.stub(os.execute).was_not_called()
+    end
   end)
 
   describe("HTTP Response & Request Processing", function()
@@ -846,6 +951,19 @@ describe("HttpInspector plugin tests", function()
 
       local httpremote = menu_items.httpremote
       assert.is_string(httpremote.help_text_func())
+      assert.is_not_nil(
+        httpremote.help_text_func():find("192.168.1.100", 1, true)
+      )
+
+      -- Loopback bind displays HttpInspector.host instead of LAN IP
+      HttpInspector.host = "127.0.0.1"
+      assert.is_not_nil(httpremote.help_text_func():find("127.0.0.1", 1, true))
+      assert.is_nil(httpremote.help_text_func():find("192.168.1.100", 1, true))
+      HttpInspector.host = "0.0.0.0"
+      assert.is_not_nil(
+        httpremote.help_text_func():find("192.168.1.100", 1, true)
+      )
+      HttpInspector.host = "*"
 
       -- Offline mode help text
       NetworkMgr.isOnline.returns(false)

@@ -22,14 +22,23 @@ local T = ffiUtil.template
 local should_run = G_reader_settings:isTrue("httpinspector_autostart")
 
 local DEFAULT_PORT = Device:isEmulator() and 8080 or 80
+local DEFAULT_HOST = (Device:isDesktop() or Device:isEmulator()) and "127.0.0.1"
+  or "*"
 
 -- Avoid caching the common _meta.lua file name as a module.
 local HELP_TEXT = require("plugins/httpinspector.koplugin/_meta").description
 
-local HttpInspector = {}
+local HttpInspector = {
+  host = DEFAULT_HOST,
+}
 
 function HttpInspector:init()
   self.port = G_reader_settings:readInt("httpinspector_port") or DEFAULT_PORT
+  local host = G_reader_settings:readStr("httpinspector_host")
+  if host then
+    host = util.trim(host)
+  end
+  self.host = (host and host ~= "") and host or DEFAULT_HOST
   if should_run then
     -- Delay this until after all plugins are loaded
     UIManager:nextTick(function()
@@ -53,7 +62,7 @@ function HttpInspector:start()
   -- local ServerClass = require("ui/message/streammessagequeueserver")
   local ServerClass = require("ui/message/simpletcpserver")
   self.http_socket = ServerClass:new({
-    host = "*",
+    host = self.host,
     port = self.port,
     receiveCallback = function(data, id)
       return self:_processRequest(data, id)
@@ -69,11 +78,18 @@ function HttpInspector:start()
     f:close()
   end
 
-  logger.dbg("HttpInspector: Server listening on port " .. self.port)
+  logger.dbg(
+    "HttpInspector: Server listening on " .. self.host .. ":" .. self.port
+  )
 end
 
 function HttpInspector:_iptables(verb)
-  if not Device:isKindle() then
+  if
+    not Device:isKindle()
+    or self.host == "127.0.0.1"
+    or self.host == "::1"
+    or self.host == "localhost"
+  then
     return
   end
   os.execute(
@@ -1553,20 +1569,27 @@ function HttpInspectorWidget:addToMainMenu(menu_items)
     text = gettext("Remotely control KOReader"),
     help_text_func = function()
       local text = HELP_TEXT .. "\n\n"
-      if NetworkMgr:isOnline() and HttpInspector:isRunning() then
-        text = text
-          .. T(
-            gettext("Navigate to %1 from a browser to control KOReader."),
-            NetworkMgr:ipAddress()
-          )
-      elseif NetworkMgr:isOnline() then
-        text = text
-          .. T(
-            gettext(
-              "After starting the HTTP server, navigate to %1 from a browser to control KOReader."
-            ),
-            NetworkMgr:ipAddress()
-          )
+      if NetworkMgr:isOnline() then
+        local display_host = (
+          HttpInspector.host ~= "*" and HttpInspector.host ~= "0.0.0.0"
+        )
+            and HttpInspector.host
+          or NetworkMgr:ipAddress()
+        if HttpInspector:isRunning() then
+          text = text
+            .. T(
+              gettext("Navigate to %1 from a browser to control KOReader."),
+              display_host
+            )
+        else
+          text = text
+            .. T(
+              gettext(
+                "After starting the HTTP server, navigate to %1 from a browser to control KOReader."
+              ),
+              display_host
+            )
+        end
       else
         -- If the http server has been enabled, very likely the user knows
         -- what does it mean and no extra "Starting the HTTP server"
