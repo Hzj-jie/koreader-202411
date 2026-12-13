@@ -769,6 +769,20 @@ describe("Readertoc module", function()
         shown_spin.callback({ value = 19 })
         assert.is_false(G_reader_settings:has("toc_items_font_size"))
         UIManager:close(shown_spin)
+
+        -- Inherits user items_font_size fallback as SpinWidget default and clears to nil
+        G_reader_settings:save("items_font_size", 22)
+        assert.are.equal(22, ReaderToc.getItemFontSize())
+        assert.is_false(G_reader_settings:has("toc_items_font_size"))
+
+        menu_items.toc_items_font_size.callback()
+        assert.are.equal(22, shown_spin.default_value)
+        assert.are.equal(22, shown_spin.value)
+        shown_spin.callback({ value = 25 })
+        assert.are.equal(25, G_reader_settings:readInt("toc_items_font_size"))
+        shown_spin.callback({ value = 22 })
+        assert.is_false(G_reader_settings:has("toc_items_font_size"))
+        UIManager:close(shown_spin)
       end
     )
   end)
