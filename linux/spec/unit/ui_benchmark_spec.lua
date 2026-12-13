@@ -662,6 +662,50 @@ describe("ui_benchmark tool and Kindle KUAL benchmark launcher", function()
     )
 
     it(
+      "paints the source rectangle in COLOR_DARK_GRAY during benchBlitbufferOps",
+      function()
+        local created_bbs = {}
+        local orig_measure = UIBenchmark.measurePhase
+        local center_luma, corner_luma
+        local measure_stub = stub(
+          UIBenchmark,
+          "measurePhase",
+          function(name, label, max_secs, fn, cleanup)
+            local src_bb = created_bbs[2]
+            if name == "blitbuffer_ops" and src_bb then
+              local pw, ph = src_bb:getWidth(), src_bb:getHeight()
+              corner_luma = src_bb:getPixel(0, 0):getColor8().a
+              center_luma = src_bb
+                :getPixel(math.floor(pw * 0.5), math.floor(ph * 0.5))
+                :getColor8().a
+            end
+            return orig_measure(name, label, max_secs, fn, cleanup)
+          end
+        )
+        finally(function()
+          measure_stub:revert()
+        end)
+
+        local env = {
+          Device = Device,
+          UIManager = UIManager,
+          DataStorage = DataStorage,
+          Blitbuffer = setmetatable({
+            new = function(...)
+              local bb = Blitbuffer.new(...)
+              table.insert(created_bbs, bb)
+              return bb
+            end,
+          }, { __index = Blitbuffer }),
+        }
+        local res = UIBenchmark.benchBlitbufferOps(env, 0.01)
+        assert.are.same("OK", res.status)
+        assert.are.same(Blitbuffer.COLOR_WHITE.a, corner_luma)
+        assert.are.same(Blitbuffer.COLOR_DARK_GRAY.a, center_luma)
+      end
+    )
+
+    it(
       "skips Settings IO and CRe pages cleanly when DataStorage:getTmpDir() is nil",
       function()
         local tmp_stub = stub(DataStorage, "getTmpDir", function()
