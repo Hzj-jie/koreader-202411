@@ -450,11 +450,9 @@ function Schema.table(default)
 end
 
 function Schema.any(default)
-  assert(
-    default == nil or type(default) ~= "number" or isFiniteNumber(default),
-    "Schema.any default number must be finite"
-  )
-  return makeSchema("any", { default = deepCopy(default) })
+  local spec = makeSchema("any")
+  spec.default = normalizeDefault(default, spec)
+  return spec
 end
 
 function Schema.opt(spec, default)
@@ -536,6 +534,7 @@ function Schema.map(key_spec, val_spec, opts)
 end
 
 local repairValue
+local REPAIR_PARSE_OPTS = { allow_unknown = true }
 
 local function repairFields(dest, fields, path, active_spec)
   if type(dest) ~= "table" then
@@ -578,7 +577,7 @@ local function repairMap(dest, spec, path, active_spec)
     local k = keys[i]
     local raw_val = dest[k]
     local kpath = pathJoin(path, k)
-    local pk, kerr = parseNode(k, spec.key, kpath, nil, {})
+    local pk, kerr = parseNode(k, spec.key, kpath, REPAIR_PARSE_OPTS, {})
     if kerr ~= nil or pk == nil then
       warn("Schema.repair:", kerr or (kpath .. ": invalid map key"))
       dest[k] = nil
@@ -688,29 +687,39 @@ repairValue = function(v, spec, path, active_spec)
     if (inner_kind == "record" or inner_kind == "map") and type(v) == "table" then
       return repairValue(v, spec.inner, path, active_spec)
     end
-    local parsed, err = parseNode(v, spec.inner, path, nil, {})
+    if inner_kind == "union" and type(v) == "table" then
+      local container = findSingleContainerVariant(spec.inner)
+      if container then
+        -- Prefer in-place repair for the single record/map variant unless an
+        -- earlier (or matching non-container) variant like array/table claims v.
+        local non_container_matched = false
+        for _, variant in ipairs(spec.inner.variants) do
+          if variant ~= container then
+            local _, verr = parseNode(v, variant, path, REPAIR_PARSE_OPTS, {})
+            if verr == nil then
+              non_container_matched = true
+              break
+            end
+          elseif select(2, parseNode(v, container, path, REPAIR_PARSE_OPTS, {})) == nil then
+            break
+          end
+        end
+        if not non_container_matched then
+          return repairValue(v, container, path, active_spec)
+        end
+      end
+    end
+    local parsed, err = parseNode(v, spec.inner, path, REPAIR_PARSE_OPTS, {})
     if err == nil then
       return parsed
     end
     warn("Schema.repair:", err)
     return deepCopy(spec.default)
   end
-  if kind == "union" then
-    if not isNull(v) then
-      local parsed, err = parseNode(v, spec, path, nil, {})
-      if err == nil then
-        return parsed
-      end
-      if type(v) == "table" then
-        local container = findSingleContainerVariant(spec)
-        if container then
-          return repairValue(v, container, path, active_spec)
-        end
-      end
-      warn("Schema.repair:", err)
-    end
-    return nil
-  end
+  assert(
+    kind ~= "union",
+    "Schema.repair: bare union requires Schema.opt(Schema.union(...), default)"
+  )
   if kind == "table" then
     if type(v) == "table" then
       return v
@@ -725,6 +734,8 @@ repairValue = function(v, spec, path, active_spec)
       spec.default ~= nil or (spec.min_len or 0) == 0,
       "Schema.repair: non-empty array requires default"
     )
+  else
+    assert(spec.default ~= nil, "Schema.repair: " .. kind .. " requires default")
   end
 
   if isNull(v) then
@@ -733,7 +744,7 @@ repairValue = function(v, spec, path, active_spec)
     end
     return repairFallback(kind, spec)
   end
-  local parsed, err = parseNode(v, spec, path, nil, {})
+  local parsed, err = parseNode(v, spec, path, REPAIR_PARSE_OPTS, {})
   if err == nil then
     return parsed
   end
@@ -756,8 +767,7 @@ function Schema.repair(dest, spec)
     type(spec) == "table",
     "Schema.repair spec must be a table or schema descriptor"
   )
-  local repaired = repairValue(dest, spec, nil, {})
-  return repaired
+  return (repairValue(dest, spec, nil, {}))
 end
 
 function Schema.parse(value, spec, opts)

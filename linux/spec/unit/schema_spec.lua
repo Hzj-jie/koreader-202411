@@ -243,6 +243,10 @@ describe("schema module", function()
       assert.has_error(function()
         Schema.any(0 / 0)
       end)
+      local rapidjson = require("rapidjson")
+      assert.has_error(function()
+        Schema.any(rapidjson.null)
+      end)
     end)
 
     it("handles opt semantics across parse, repair, and rapidjson.null", function()
@@ -307,12 +311,46 @@ describe("schema module", function()
       assert.are.equal(3, Schema.parse(3, u))
       assert.are.equal("auto", Schema.parse("auto", u))
       assert.is_nil(Schema.parse("bad", u))
-      local rep_u = Schema.repair("auto", u)
+      assert.has_error(function()
+        Schema.repair("auto", u)
+      end)
+      assert.has_error(function()
+        Schema.repair(nil, u)
+      end)
+
+      local opt_u = Schema.opt(u, "auto")
+      local rep_u = Schema.repair("auto", opt_u)
       assert.are.equal("auto", rep_u)
       assert.stub(warn_stub).was_not_called()
 
-      local bad_u = Schema.repair("bad", u)
-      assert.is_nil(bad_u)
+      local bad_u = Schema.repair("bad", opt_u)
+      assert.are.equal("auto", bad_u)
+      assert.stub(warn_stub).was_called(1)
+
+      warn_stub:clear()
+      local opt_rec_union = Schema.opt(Schema.union(
+        Schema.str(),
+        Schema.record({ x = Schema.int({ default = 1 }) })
+      ))
+      local valid_rec = { x = 7, extra = "keep" }
+      local rep_valid_rec = Schema.repair(valid_rec, opt_rec_union)
+      assert.are.equal(valid_rec, rep_valid_rec)
+      assert.are.equal(7, valid_rec.x)
+      assert.are.equal("keep", valid_rec.extra)
+      assert.stub(warn_stub).was_not_called()
+
+      local bad_rec = { x = "bad", extra = "keep" }
+      local rep_bad_rec = Schema.repair(bad_rec, opt_rec_union)
+      assert.are.equal(bad_rec, rep_bad_rec)
+      assert.are.equal(1, bad_rec.x)
+      assert.are.equal("keep", bad_rec.extra)
+      assert.stub(warn_stub).was_called(1)
+
+      local rec_or_arr = Schema.opt(Schema.union(
+        Schema.record({ x = Schema.int({ default = 1 }) }),
+        Schema.array(Schema.int())
+      ))
+      assert.are.same({ 10, 20 }, Schema.repair({ 10, 20 }, rec_or_arr))
       assert.stub(warn_stub).was_called(1)
 
       local port_check = Schema.custom(function(v)
@@ -520,6 +558,33 @@ describe("schema module", function()
       assert.has_error(function()
         Schema.repair({}, { bad_fn = function() end })
       end)
+      assert.has_error(function()
+        Schema.repair({}, { font_size = Schema.int({ min = 1 }) })
+      end)
+      assert.has_error(function()
+        Schema.repair({ font_size = 12 }, { font_size = Schema.int({ min = 1 }) })
+      end)
+      for _, missing_default_spec in ipairs({
+        Schema.bool(),
+        Schema.int(),
+        Schema.num(),
+        Schema.str(),
+        Schema.enum({ "a", "b" }),
+        Schema.custom(function()
+          return true
+        end),
+        Schema.any(),
+      }) do
+        assert.has_error(function()
+          Schema.repair({}, { field = missing_default_spec })
+        end)
+      end
+
+      local arr_extra = Schema.repair(
+        { { x = 1, extra = "keep" } },
+        Schema.array(Schema.record({ x = Schema.int({ default = 1 }) }))
+      )
+      assert.are.same({ { x = 1, extra = "keep" } }, arr_extra)
 
       local parse_cyclic = {}
       parse_cyclic.sub = parse_cyclic
