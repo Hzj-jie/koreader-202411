@@ -1448,6 +1448,10 @@ describe("Readerfooter module", function()
       )
 
       -- Corrupted scalar, NaN, and non-table order are repaired while preserving valid & extra keys.
+      local warn_stub = stub(require("logger"), "warn")
+      finally(function()
+        warn_stub:revert()
+      end)
       local repaired = openFooterWith({
         disable_progress_bar = "bad",
         container_height = 0 / 0,
@@ -1455,6 +1459,7 @@ describe("Readerfooter module", function()
         order = 123,
         custom_key = "keep",
       })
+      assert.stub(warn_stub).was_called(3)
       assert.is_false(repaired.disable_progress_bar)
       assert.are.equal(
         G_defaults:read("DMINIBAR_CONTAINER_HEIGHT"),

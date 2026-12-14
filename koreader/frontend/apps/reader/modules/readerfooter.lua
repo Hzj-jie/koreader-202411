@@ -14,6 +14,7 @@ local LineWidget = require("ui/widget/linewidget")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
 local ProgressWidget = require("ui/widget/progresswidget")
 local RightContainer = require("ui/widget/container/rightcontainer")
+local Schema = require("schema")
 local Size = require("ui/size")
 local SpinWidget = require("ui/widget/spinwidget")
 local TextWidget = require("ui/widget/textwidget")
@@ -547,6 +548,7 @@ local DEFAULT_SETTINGS = {
   progress_pct_format = "0",
   pages_left_includes_current_page = false,
   initial_marker = false,
+  order = Schema.opt(Schema.table()),
 }
 
 function ReaderFooter:init()
@@ -576,9 +578,6 @@ function ReaderFooter:init()
   self.mode_nb = 0
 
   local handled_modes = {}
-  if type(self.settings.order) ~= "table" then
-    self.settings.order = nil
-  end
   if self.settings.order then
     -- Start filling self.mode_index from what's been ordered by the user and saved
     for i = 0, #self.settings.order do
