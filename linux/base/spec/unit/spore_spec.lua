@@ -12,7 +12,7 @@ local service = [[
             "optional_params" : [
                 "user",
                 "border"
-            ],
+            ]
         },
         "get_user_info" : {
             "path" : "/show",
