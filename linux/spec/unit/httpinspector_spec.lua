@@ -532,6 +532,51 @@ describe("HttpInspector plugin tests", function()
       assert.is_not_nil(sent_data:find("HTTP/1.0 200 OK"))
       assert.is_not_nil(sent_data:find("application/json"))
       assert.is_not_nil(sent_data:find('"num":42'))
+      assert.is_nil(package.loaded["json"])
+    end)
+
+    it("serializes mixed tables, non-JSON Lua types, DAGs, and cycles cleanly via rapidjson", function()
+      local ffi = require("ffi")
+      local shared = { nested = 1 }
+      local cyclic = {}
+      cyclic.self = cyclic
+      local complex_obj = {
+        "first",
+        [0] = "zero",
+        [true] = "bool_key",
+        [1] = "int_key",
+        ["1"] = "str_key",
+        fn = function() end,
+        cd = ffi.new("int[1]", 7),
+        th = coroutine.create(function() end),
+        inf = math.huge,
+        nan = 0 / 0,
+        a = shared,
+        b = shared,
+      }
+      local reqinfo = {
+        request_id = 1,
+        parsed_uri = "/complex",
+        uri = "/complex",
+        fragments = {},
+      }
+
+      HttpInspector:exposeObject(complex_obj, "", reqinfo)
+      assert.is_not_nil(sent_data:find("HTTP/1.0 200 OK"))
+      local rapidjson = require("rapidjson")
+      local body = sent_data:match("\r\n\r\n(.*)$")
+      local decoded = rapidjson.decode(body)
+      assert.are.equal("function", decoded.fn)
+      assert.are.equal("cdata", decoded.cd)
+      assert.are.equal("thread", decoded.th)
+      assert.are.equal("bool_key", decoded["true"])
+      assert.are.equal("str_key", decoded["1"])
+      assert.are.equal(1, decoded.a.nested)
+      assert.are.equal(1, decoded.b.nested)
+      assert.is_nil(package.loaded["json"])
+
+      HttpInspector:exposeObject(cyclic, "", reqinfo)
+      assert.is_not_nil(sent_data:find("HTTP/1.0 500 Internal Server Error"))
     end)
 
     it("navigates into nested table keys and handles missing keys", function()
@@ -723,6 +768,19 @@ describe("HttpInspector plugin tests", function()
       assert.is_not_nil(sent_data:find("HTTP/1.0 200 OK"))
       assert.is_not_nil(sent_data:find("Success"))
       assert.is_not_nil(sent_data:find("%[15%]"))
+
+      -- Sparse multi-return values preserve positional nulls in JSON array
+      local sparse_fn = function()
+        return nil, "ok"
+      end
+      HttpInspector:callFunction(sparse_fn, nil, "", false, {
+        request_id = 1,
+        parsed_uri = "/sparse",
+        uri = "/sparse/",
+        fragments = { "sparse" },
+      })
+      assert.is_not_nil(sent_data:find("HTTP/1.0 200 OK"))
+      assert.is_not_nil(sent_data:find('[null,"ok"]', 1, true))
     end)
 
     it("handles function execution errors with 500 status code", function()

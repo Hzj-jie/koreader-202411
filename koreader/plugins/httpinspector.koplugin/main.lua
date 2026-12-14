@@ -13,6 +13,7 @@ local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local ffiUtil = require("ffi/util")
 local gettext = require("gettext")
 local logger = require("logger")
+local rapidjson = require("rapidjson")
 local util = require("util")
 local T = ffiUtil.template
 
@@ -285,25 +286,79 @@ local getVariablesFromUri = function(uri)
   return vars, nb_vars
 end
 
+local ARRAY_MT = getmetatable(rapidjson.array({}))
+local NON_JSON_TYPES = {
+  ["function"] = true,
+  cdata = true,
+  userdata = true,
+  thread = true,
+}
+
+local function sanitizeForJson(value, seen)
+  if value == rapidjson.null then
+    return rapidjson.null
+  end
+  local value_type = type(value)
+  if NON_JSON_TYPES[value_type] then
+    return value_type
+  end
+  if value_type == "number" then
+    if value ~= value or value == math.huge or value == -math.huge then
+      return tostring(value)
+    end
+    return value
+  end
+  if value_type ~= "table" then
+    return value
+  end
+  if seen[value] then
+    error("recursive table reference")
+  end
+  seen[value] = true
+
+  local out
+  if getmetatable(value) == ARRAY_MT then
+    out = rapidjson.array({})
+    for k, v in pairs(value) do
+      out[k] = sanitizeForJson(v, seen)
+    end
+  else
+    local total_keys = 0
+    local max_idx = 0
+    local is_dense_array = true
+    for k in pairs(value) do
+      total_keys = total_keys + 1
+      if type(k) ~= "number" or k < 1 or k % 1 ~= 0 then
+        is_dense_array = false
+      elseif k > max_idx then
+        max_idx = k
+      end
+    end
+    if is_dense_array and total_keys > 0 and max_idx == total_keys then
+      out = rapidjson.array({})
+      for i = 1, total_keys do
+        out[i] = sanitizeForJson(value[i], seen)
+      end
+    else
+      out = rapidjson.object({})
+      for k, v in pairs(value) do
+        local str_key = type(k) == "string" and k or tostring(k)
+        -- Preserve explicit string keys if a non-string key stringifies identically.
+        if type(k) == "string" or out[str_key] == nil then
+          out[str_key] = sanitizeForJson(v, seen)
+        end
+      end
+    end
+  end
+
+  seen[value] = nil
+  return out
+end
+
 -- Return object/table as a json string
 -- May fail if recursive references, use with pcall()
 local getAsJsonString = function(obj)
-  local encoder_options = {}
-  encoder_options.preProcess = function(value, _isObjectKey)
-    local value_type = type(value)
-    if value_type == "function" then
-      return "function"
-    end
-    if value_type == "cdata" then
-      return "cdata"
-    end
-    if value_type == "userdata" then
-      return "userdata"
-    end
-  end
-  -- May fail with recursive data
-  local JSON = require("json")
-  return JSON.encode(obj, encoder_options)
+  return rapidjson.encode(sanitizeForJson(obj, {}))
 end
 
 -- We cache the results of the next function, to avoid opening and reading
@@ -1062,22 +1117,25 @@ function HttpInspector:callFunction(
   ok = res[1]
   if ok then
     http_code = 200
-    table.remove(res, 1) -- remove pcall's ok
-    -- table.pack and JSON.encode may use this "n" key value to set the nb
-    -- of element and guess it is an array. Keep it updated.
-    nbr = res["n"]
-    if nbr then
-      nbr = nbr - 1
-      res["n"] = nbr
-      if nbr == 0 then
-        res = nil
-      end
+    nbr = (res.n or #res) - 1
+    -- Shift with explicit nbr instead of table.remove so nil holes are preserved.
+    for i = 1, nbr do
+      res[i] = res[i + 1]
+    end
+    res[nbr + 1] = nil
+    res.n = nbr
+    if nbr == 0 then
+      res = nil
     end
     if res == nil then
       -- getAsJsonString would return "null", let's return an empty array instead
       json = "[]"
     else
-      ok2, json = pcall(getAsJsonString, res)
+      local json_res = rapidjson.array({})
+      for i = 1, nbr do
+        json_res[i] = res[i] == nil and rapidjson.null or res[i]
+      end
+      ok2, json = pcall(getAsJsonString, json_res)
       if not ok2 then
         json = "[ 'can't be reprensented as json' ]"
       end
