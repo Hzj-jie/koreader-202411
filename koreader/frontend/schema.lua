@@ -312,6 +312,7 @@ PARSERS = {
     end
     active[v] = true
     local out = {}
+    local seen_keys = {}
     for k, raw_val in pairs(v) do
       local kpath = pathJoin(path, k)
       local pk, kerr = parseNode(k, spec.key, kpath, opts, active)
@@ -323,10 +324,11 @@ PARSERS = {
         active[v] = nil
         return fail(kpath, "map key cannot be nil")
       end
-      if out[pk] ~= nil then
+      if seen_keys[pk] then
         active[v] = nil
         return fail(kpath, "duplicate normalized map key")
       end
+      seen_keys[pk] = true
       local pval, verr = parseNode(raw_val, spec.val, kpath, opts, active)
       if verr ~= nil then
         active[v] = nil
@@ -548,6 +550,14 @@ local function repairFields(dest, fields, path, active_spec)
   return dest
 end
 
+local function compareMapKeys(a, b)
+  local sa, sb = tostring(a), tostring(b)
+  if sa ~= sb then
+    return sa < sb
+  end
+  return type(a) < type(b)
+end
+
 local function repairMap(dest, spec, path, active_spec)
   if type(dest) ~= "table" then
     if dest ~= nil then
@@ -559,6 +569,11 @@ local function repairMap(dest, spec, path, active_spec)
   for k in pairs(dest) do
     keys[#keys + 1] = k
   end
+  table.sort(keys, compareMapKeys)
+
+  local seen_keys = {}
+  local canonical = {}
+  local rekeyed = {}
   for i = 1, #keys do
     local k = keys[i]
     local raw_val = dest[k]
@@ -568,17 +583,35 @@ local function repairMap(dest, spec, path, active_spec)
       warn("Schema.repair:", kerr or (kpath .. ": invalid map key"))
       dest[k] = nil
     else
-      local repaired = repairValue(raw_val, spec.val, kpath, active_spec)
-      if pk ~= k then
-        dest[k] = nil
-        if dest[pk] ~= nil then
-          warn("Schema.repair:", kpath, "duplicate normalized map key")
-        else
-          dest[pk] = repaired
-        end
+      local entry = {
+        k = k,
+        pk = pk,
+        kpath = kpath,
+        raw_val = raw_val,
+      }
+      if pk == k then
+        canonical[#canonical + 1] = entry
       else
-        dest[k] = repaired
+        rekeyed[#rekeyed + 1] = entry
       end
+    end
+  end
+
+  -- Canonical keys claim their slot before normalized keys so hash order
+  -- never alters precedence, duplicate detection, or warning counts.
+  for i = 1, #canonical do
+    local entry = canonical[i]
+    seen_keys[entry.pk] = true
+    dest[entry.k] = repairValue(entry.raw_val, spec.val, entry.kpath, active_spec)
+  end
+  for i = 1, #rekeyed do
+    local entry = rekeyed[i]
+    dest[entry.k] = nil
+    if seen_keys[entry.pk] then
+      warn("Schema.repair:", entry.kpath, "duplicate normalized map key")
+    else
+      seen_keys[entry.pk] = true
+      dest[entry.pk] = repairValue(entry.raw_val, spec.val, entry.kpath, active_spec)
     end
   end
   return dest
