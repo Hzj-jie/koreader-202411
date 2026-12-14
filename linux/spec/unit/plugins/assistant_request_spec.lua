@@ -327,4 +327,37 @@ describe("assistant.koplugin async request runner", function()
       assert.spy(reset_timeout_spy).was.called(2)
     end
   )
+
+  it(
+    "fails closed when the forked child returns a non-record or invalid IPC table",
+    function()
+      local orig_execute = Request.execute
+      finally(function()
+        Request.execute = orig_execute
+      end)
+
+      for _, bad_res in ipairs({ {}, { "not-a-record" }, { code = {}, body = 123 } }) do
+        Request.execute = function()
+          return bad_res
+        end
+        local got_code, got_body
+        local done = false
+        Request.send({ url = "https://example.test/v1" }, function(code, body)
+          got_code, got_body = code, body
+          done = true
+        end)
+
+        drive_until(function()
+          return done
+        end, 5)
+
+        assert.is_true(done)
+        assert.are.equal(
+          gettext("Background request failed unexpectedly."),
+          got_code
+        )
+        assert.are.equal("", got_body)
+      end
+    end
+  )
 end)

@@ -1,8 +1,15 @@
+local Schema = require("schema")
 local gettext = require("gettext")
-local json = require("rapidjson")
 local util = require("util")
 
+local JSON_ARRAY_SCHEMA = Schema.map(Schema.int({ min = 1 }), Schema.opt(Schema.any()))
+local OPENAI_MODEL_SCHEMA = Schema.record({
+  id = Schema.str({ nonempty = true }),
+}, { allow_unknown = true })
+
 local M = {}
+
+M.JSON_ARRAY_SCHEMA = JSON_ARRAY_SCHEMA
 
 function M.buildBearerHeaders(provider)
   local headers = {
@@ -22,15 +29,26 @@ function M.buildModelsRequest(provider, default_path, headers)
   }
 end
 
-function M.decodeJson(raw_body)
+function M.decodeJson(raw_body, schema)
   if type(raw_body) ~= "string" or raw_body == "" then
     return nil
   end
-  local decoded = json.decode(raw_body)
-  if type(decoded) == "table" then
-    return decoded
+  local decoded, err = Schema.decodeJson(raw_body, schema or Schema.table())
+  if err then
+    return nil
   end
-  return nil
+  return decoded
+end
+
+function M.decodeReplyJson(code, raw_body)
+  local decoded = M.decodeJson(raw_body)
+  if tonumber(code) ~= 200 then
+    return nil, M.formatHttpError(code, raw_body, decoded)
+  end
+  if not decoded then
+    return nil, gettext("Failed to parse API response.")
+  end
+  return decoded
 end
 
 local function pickString(value)
@@ -76,18 +94,21 @@ function M.stripThinkTags(text)
   return util.trim(cleaned)
 end
 
-function M.parseOpenAIModels(code, raw_body)
+function M.extractModels(code, raw_body, field_name, elem_schema, pick_id)
   local decoded = M.decodeJson(raw_body)
   if tonumber(code) ~= 200 then
     return nil, M.formatHttpError(code, raw_body, decoded)
   end
-  local data = decoded and decoded.data
-  if type(data) ~= "table" then
+  local raw_list = decoded and decoded[field_name]
+  if
+    type(raw_list) ~= "table"
+    or not Schema.parse(raw_list, JSON_ARRAY_SCHEMA)
+  then
     return nil, gettext("Failed to parse model list.")
   end
   local ids = {}
-  for _, entry in ipairs(data) do
-    local id = type(entry) == "table" and entry.id or nil
+  for _, entry in ipairs(Schema.filterArray(raw_list, elem_schema)) do
+    local id = pick_id(entry)
     if type(id) == "string" and id ~= "" then
       table.insert(ids, id)
     end
@@ -97,6 +118,18 @@ function M.parseOpenAIModels(code, raw_body)
     return nil, gettext("No models returned by provider.")
   end
   return ids
+end
+
+function M.parseOpenAIModels(code, raw_body)
+  return M.extractModels(
+    code,
+    raw_body,
+    "data",
+    OPENAI_MODEL_SCHEMA,
+    function(entry)
+      return entry.id
+    end
+  )
 end
 
 function M.get(protocol_name)

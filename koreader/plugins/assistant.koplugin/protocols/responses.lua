@@ -1,6 +1,17 @@
 local common = require("plugins/assistant.koplugin/protocols/common")
+local Schema = require("schema")
 local gettext = require("gettext")
 local json = require("rapidjson")
+
+local CONTENT_BLOCK_SCHEMA = Schema.record({
+  type = Schema.str({ nonempty = true }),
+  text = Schema.opt(Schema.str()),
+}, { allow_unknown = true })
+
+local OUTPUT_ITEM_SCHEMA = Schema.record({
+  type = Schema.str({ nonempty = true }),
+  content = Schema.opt(Schema.union(Schema.str(), Schema.table())),
+}, { allow_unknown = true })
 
 local Responses = {}
 
@@ -41,12 +52,9 @@ function Responses.buildModelsRequest(provider)
 end
 
 function Responses.parseReply(code, raw_body)
-  local decoded = common.decodeJson(raw_body)
-  if tonumber(code) ~= 200 then
-    return nil, common.formatHttpError(code, raw_body, decoded)
-  end
+  local decoded, reply_err = common.decodeReplyJson(code, raw_body)
   if not decoded then
-    return nil, gettext("Failed to parse API response.")
+    return nil, reply_err
   end
   local api_err = common.extractError(decoded)
   if api_err then
@@ -62,22 +70,21 @@ function Responses.parseReply(code, raw_body)
   end
 
   local output = decoded.output
-  if type(output) ~= "table" then
+  if type(output) ~= "table" or not Schema.parse(output, common.JSON_ARRAY_SCHEMA) then
     return nil, gettext("API response contained no answer text.")
   end
 
   local parts = {}
-  for _, item in ipairs(output) do
-    if type(item) == "table" and item.type == "message" then
+  for _, item in ipairs(Schema.filterArray(output, OUTPUT_ITEM_SCHEMA)) do
+    if item.type == "message" then
       local content = item.content
       if type(content) == "string" and content ~= "" then
         table.insert(parts, content)
-      elseif type(content) == "table" then
-        for _, block in ipairs(content) do
+      elseif type(content) == "table" and Schema.parse(content, common.JSON_ARRAY_SCHEMA) then
+        for _, block in ipairs(Schema.filterArray(content, CONTENT_BLOCK_SCHEMA)) do
           if
-            type(block) == "table"
-            and (block.type == "output_text" or block.type == "text")
-            and type(block.text) == "string"
+            (block.type == "output_text" or block.type == "text")
+            and block.text
             and block.text ~= ""
           then
             table.insert(parts, block.text)

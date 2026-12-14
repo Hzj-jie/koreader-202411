@@ -445,4 +445,61 @@ describe("assistant.koplugin protocols", function()
       assert.are.equal(gettext("No models returned by provider."), m_err)
     end)
   end)
+
+  describe("schema boundary hardening", function()
+    it("filters malformed entries and rejects non-array model containers", function()
+      local models, err = openai.parseModels(
+        200,
+        '{"data":[null,123,{"id":""},{"id":"gpt-4.1","owned_by":"openai","future":true}]}'
+      )
+      assert.is_nil(err)
+      assert.are.same({ "gpt-4.1" }, models)
+
+      models, err = openai.parseModels(200, '{"data":{"not_an_array":true}}')
+      assert.is_nil(models)
+      assert.are.equal(gettext("Failed to parse model list."), err)
+
+      models, err = gemini.parseModels(
+        200,
+        '{"models":[null,123,{"name":"models/no-methods"},{"name":"models/gemini-2.5-flash","supportedGenerationMethods":["generateContent"],"future_flag":1}]}'
+      )
+      assert.is_nil(err)
+      assert.are.same({ "gemini-2.5-flash" }, models)
+
+      models, err = gemini.parseModels(200, '{"models":{"bad":1}}')
+      assert.is_nil(models)
+      assert.are.equal(gettext("Failed to parse model list."), err)
+    end)
+
+    it("rejects non-table JSON replies and salvages valid reply blocks", function()
+      for _, proto in ipairs({ openai, responses, anthropic, gemini }) do
+        for _, bad in ipairs({ "null", "123", '"hello"', "true" }) do
+          local text, err = proto.parseReply(200, bad)
+          assert.is_nil(text)
+          assert.are.equal(gettext("Failed to parse API response."), err)
+        end
+      end
+
+      local text, err = anthropic.parseReply(
+        200,
+        '{"content":[null,{"type":"thinking","thinking":"ok"},{"type":"text","text":"Recovered answer.","future":1}]}'
+      )
+      assert.is_nil(err)
+      assert.are.equal("Recovered answer.", text)
+
+      text, err = responses.parseReply(
+        200,
+        '{"output":[null,{"type":"message","content":[{"type":"bad"},{"type":"output_text","text":"First"},{"type":"text","text":"Second"}]}]}'
+      )
+      assert.is_nil(err)
+      assert.are.equal("First\n\nSecond", text)
+
+      text, err = gemini.parseReply(
+        200,
+        '{"candidates":[{"content":{"parts":[null,{"text":"Hidden","thought":true},{"text":"Shown"}]}}]}'
+      )
+      assert.is_nil(err)
+      assert.are.equal("Shown", text)
+    end)
+  end)
 end)

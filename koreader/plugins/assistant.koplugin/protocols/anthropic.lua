@@ -1,6 +1,12 @@
 local common = require("plugins/assistant.koplugin/protocols/common")
+local Schema = require("schema")
 local gettext = require("gettext")
 local json = require("rapidjson")
+
+local CONTENT_BLOCK_SCHEMA = Schema.record({
+  type = Schema.str({ nonempty = true }),
+  text = Schema.opt(Schema.str()),
+}, { allow_unknown = true })
 
 local Anthropic = {}
 
@@ -53,29 +59,21 @@ function Anthropic.buildModelsRequest(provider)
 end
 
 function Anthropic.parseReply(code, raw_body)
-  local decoded = common.decodeJson(raw_body)
-  if tonumber(code) ~= 200 then
-    return nil, common.formatHttpError(code, raw_body, decoded)
-  end
+  local decoded, reply_err = common.decodeReplyJson(code, raw_body)
   if not decoded then
-    return nil, gettext("Failed to parse API response.")
+    return nil, reply_err
   end
 
   local blocks = decoded.content
-  if type(blocks) ~= "table" then
+  if type(blocks) ~= "table" or not Schema.parse(blocks, common.JSON_ARRAY_SCHEMA) then
     return nil,
       common.extractError(decoded)
         or gettext("API response contained no answer text.")
   end
 
   local parts = {}
-  for _, block in ipairs(blocks) do
-    if
-      type(block) == "table"
-      and block.type == "text"
-      and type(block.text) == "string"
-      and block.text ~= ""
-    then
+  for _, block in ipairs(Schema.filterArray(blocks, CONTENT_BLOCK_SCHEMA)) do
+    if block.type == "text" and block.text and block.text ~= "" then
       table.insert(parts, block.text)
     end
   end

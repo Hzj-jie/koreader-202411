@@ -1,4 +1,5 @@
 local UIManager = require("ui/uimanager")
+local Schema = require("schema")
 local ffi = require("ffi")
 local ffiUtil = require("ffi/util")
 local gettext = require("gettext")
@@ -12,6 +13,17 @@ require("ffi/posix_h")
 
 local TOTAL_TIMEOUT = 120
 local POLL_INTERVAL = 0.15
+
+local SUBPROCESS_RESULT_SCHEMA = Schema.union(
+  Schema.record({
+    code = Schema.union(Schema.int(), Schema.str()),
+    body = Schema.opt(Schema.str(), ""),
+  }),
+  Schema.record({
+    code = Schema.opt(Schema.union(Schema.int(), Schema.str())),
+    body = Schema.str(),
+  })
+)
 
 local Request = {}
 
@@ -90,9 +102,11 @@ function Request.send(req, on_done)
       parent_read_fd = nil
       cleanup()
 
-      local decoded = raw ~= "" and json.decode(raw) or nil
-      if type(decoded) == "table" then
-        on_done(decoded.code, decoded.body or "")
+      local decoded = raw ~= ""
+          and Schema.decodeJson(raw, SUBPROCESS_RESULT_SCHEMA)
+        or nil
+      if decoded then
+        on_done(decoded.code, decoded.body)
       else
         on_done(gettext("Background request failed unexpectedly."), "")
       end

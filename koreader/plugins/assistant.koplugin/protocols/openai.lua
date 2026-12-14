@@ -1,7 +1,13 @@
 local common = require("plugins/assistant.koplugin/protocols/common")
+local Schema = require("schema")
 local gettext = require("gettext")
 local json = require("rapidjson")
-local util = require("util")
+
+local CHOICE_SCHEMA = Schema.record({
+  message = Schema.record({
+    content = Schema.str(),
+  }, { allow_unknown = true }),
+}, { allow_unknown = true })
 
 local OpenAI = {}
 
@@ -33,16 +39,14 @@ function OpenAI.buildModelsRequest(provider)
 end
 
 function OpenAI.parseReply(code, raw_body)
-  local decoded = common.decodeJson(raw_body)
-  if tonumber(code) ~= 200 then
-    return nil, common.formatHttpError(code, raw_body, decoded)
-  end
+  local decoded, reply_err = common.decodeReplyJson(code, raw_body)
   if not decoded then
-    return nil, gettext("Failed to parse API response.")
+    return nil, reply_err
   end
-  local content = util.tableGetValue(decoded, "choices", 1, "message", "content")
-  if type(content) == "string" then
-    local cleaned = common.stripThinkTags(content)
+  local choice = type(decoded.choices) == "table"
+    and Schema.parse(decoded.choices[1], CHOICE_SCHEMA)
+  if choice then
+    local cleaned = common.stripThinkTags(choice.message.content)
     if cleaned ~= "" then
       return cleaned
     end

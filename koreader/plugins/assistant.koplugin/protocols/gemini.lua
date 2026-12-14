@@ -1,7 +1,24 @@
 local common = require("plugins/assistant.koplugin/protocols/common")
+local Schema = require("schema")
 local gettext = require("gettext")
 local json = require("rapidjson")
 local util = require("util")
+
+local CANDIDATE_SCHEMA = Schema.record({
+  content = Schema.record({
+    parts = common.JSON_ARRAY_SCHEMA,
+  }, { allow_unknown = true }),
+}, { allow_unknown = true })
+
+local PART_SCHEMA = Schema.record({
+  thought = Schema.opt(Schema.bool()),
+  text = Schema.opt(Schema.str()),
+}, { allow_unknown = true })
+
+local GEMINI_MODEL_SCHEMA = Schema.record({
+  name = Schema.str({ nonempty = true }),
+  supportedGenerationMethods = Schema.opt(Schema.array(Schema.str())),
+}, { allow_unknown = true })
 
 local Gemini = {}
 
@@ -53,29 +70,23 @@ function Gemini.buildModelsRequest(provider)
 end
 
 function Gemini.parseReply(code, raw_body)
-  local decoded = common.decodeJson(raw_body)
-  if tonumber(code) ~= 200 then
-    return nil, common.formatHttpError(code, raw_body, decoded)
-  end
+  local decoded, reply_err = common.decodeReplyJson(code, raw_body)
   if not decoded then
-    return nil, gettext("Failed to parse API response.")
+    return nil, reply_err
   end
 
-  local parts_in = util.tableGetValue(decoded, "candidates", 1, "content", "parts")
-  if type(parts_in) ~= "table" then
+  local cand = type(decoded.candidates) == "table"
+    and Schema.parse(decoded.candidates[1], CANDIDATE_SCHEMA)
+  local parts_in = cand and decoded.candidates[1].content.parts
+  if not parts_in then
     return nil,
       common.extractError(decoded)
         or gettext("API response contained no answer text.")
   end
 
   local parts = {}
-  for _, part in ipairs(parts_in) do
-    if
-      type(part) == "table"
-      and not part.thought
-      and type(part.text) == "string"
-      and part.text ~= ""
-    then
+  for _, part in ipairs(Schema.filterArray(parts_in, PART_SCHEMA)) do
+    if not part.thought and part.text and part.text ~= "" then
       table.insert(parts, part.text)
     end
   end
@@ -89,30 +100,19 @@ function Gemini.parseReply(code, raw_body)
 end
 
 function Gemini.parseModels(code, raw_body)
-  local decoded = common.decodeJson(raw_body)
-  if tonumber(code) ~= 200 then
-    return nil, common.formatHttpError(code, raw_body, decoded)
-  end
-  local models = decoded and decoded.models
-  if type(models) ~= "table" then
-    return nil, gettext("Failed to parse model list.")
-  end
-  local ids = {}
-  for _, entry in ipairs(models) do
-    if
-      type(entry) == "table"
-      and type(entry.name) == "string"
-      and type(entry.supportedGenerationMethods) == "table"
-      and util.arrayContains(entry.supportedGenerationMethods, "generateContent")
-    then
-      table.insert(ids, (entry.name:gsub("^models/", "")))
+  return common.extractModels(
+    code,
+    raw_body,
+    "models",
+    GEMINI_MODEL_SCHEMA,
+    function(entry)
+      local methods = entry.supportedGenerationMethods
+      if methods and util.arrayContains(methods, "generateContent") then
+        return (entry.name:gsub("^models/", ""))
+      end
+      return nil
     end
-  end
-  table.sort(ids)
-  if #ids == 0 then
-    return nil, gettext("No models returned by provider.")
-  end
-  return ids
+  )
 end
 
 return Gemini
