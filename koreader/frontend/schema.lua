@@ -831,6 +831,8 @@ function Schema.filterArray(value, elem_spec, opts)
   return out, nil
 end
 
+local IPAIRS_ITER = ipairs({})
+
 local function guardConstTable(t, path, seen)
   if seen[t] then
     return
@@ -838,10 +840,10 @@ local function guardConstTable(t, path, seen)
   seen[t] = true
   setmetatable(t, {
     __index = function(_, k)
-      -- Lua 5.5 ipairs() probes t[#t + 1] via __index inside a C "for iterator" frame.
+      -- Lua 5.5 ipairs() probes t[#t + 1] via __index inside the built-in iterator.
       if type(k) == "number" then
-        local info = debug.getinfo(2, "nS")
-        if info and info.what == "C" and info.namewhat == "for iterator" then
+        local info = debug.getinfo(2, "f")
+        if info and info.func == IPAIRS_ITER then
           return nil
         end
       end
@@ -852,7 +854,12 @@ local function guardConstTable(t, path, seen)
     end,
   })
   for k, v in pairs(t) do
-    if type(v) == "table" and getmetatable(v) == nil and not seen[v] then
+    if
+      type(v) == "table"
+      and getmetatable(v) == nil
+      and not isDescriptor(v)
+      and not seen[v]
+    then
       guardConstTable(v, pathJoin(path, k), seen)
     end
   end
@@ -860,6 +867,7 @@ end
 
 function Schema.const(tbl, name)
   assert(type(tbl) == "table", "Schema.const expects a table")
+  assert(not isDescriptor(tbl), "Schema.const cannot wrap a schema descriptor")
   assert(
     getmetatable(tbl) == nil,
     "Schema.const expects a plain table without metatable"

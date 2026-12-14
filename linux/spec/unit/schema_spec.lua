@@ -736,6 +736,18 @@ describe("schema module", function()
       end
       assert.are.same({ "alpha", "beta" }, seen_arr)
 
+      local iter, state, idx = ipairs(raw.arr)
+      local step_arr = {}
+      while true do
+        local next_idx, val = iter(state, idx)
+        if next_idx == nil then
+          break
+        end
+        idx = next_idx
+        step_arr[#step_arr + 1] = val
+      end
+      assert.are.same({ "alpha", "beta" }, step_arr)
+
       local ok_oob, err_oob = pcall(function()
         return raw.arr[3]
       end)
@@ -787,6 +799,21 @@ describe("schema module", function()
         return cyclic.leaf2.typo
       end)
 
+      local hybrid = Schema.const({
+        count = Schema.int(),
+        nested = { mode = "a" },
+      }, "Hybrid")
+      assert.is_nil(getmetatable(hybrid.count))
+      local parsed_count, count_err = Schema.parse(5, hybrid.count)
+      assert.is_nil(count_err)
+      assert.are.equal(5, parsed_count)
+      assert.has_error(function()
+        return hybrid.nested.typo
+      end)
+
+      assert.has_error(function()
+        Schema.const(Schema.int(), "BadDesc")
+      end)
       assert.has_error(function()
         Schema.const("not-a-table", "Bad")
       end)
