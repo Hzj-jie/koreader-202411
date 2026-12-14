@@ -1,34 +1,51 @@
 local BasePowerD = require("device/generic/powerd")
 local NickelConf = require("device/kobo/nickel_conf")
 local ffiUtil = require("ffi/util")
+local lfs = require("libs/libkoreader-lfs")
 
 describe("KoboPowerD", function()
   local KoboPowerD
   local mock_device, mock_powerd
-  local tmp_conf
+  local tmp_conf, tmp_bat_dir
+
+  local function writeFile(path, content)
+    local f = assert(io.open(path, "w"))
+    f:write(content)
+    f:close()
+  end
 
   setup(function()
     require("commonrequire")
     KoboPowerD = require("device/kobo/powerd")
 
     tmp_conf = "/tmp/test_kobo_conf_" .. ffiUtil.getpid() .. ".conf"
-    local f = io.open(tmp_conf, "w")
-    f:write(
+    writeFile(
+      tmp_conf,
       "[PowerOptions]\nFrontLightLevel=50\nFrontLightState=true\nColorSetting=3000\n"
     )
-    f:close()
     if NickelConf._set_kobo_conf_path then
       NickelConf._set_kobo_conf_path(tmp_conf)
     end
+
+    tmp_bat_dir = "/tmp/test_kobo_bat_" .. ffiUtil.getpid()
+    assert(lfs.mkdir(tmp_bat_dir))
   end)
 
   teardown(function()
     if tmp_conf then
       os.remove(tmp_conf)
     end
+    if tmp_bat_dir then
+      os.remove(tmp_bat_dir .. "/capacity")
+      os.remove(tmp_bat_dir .. "/status")
+      lfs.rmdir(tmp_bat_dir)
+    end
   end)
 
   before_each(function()
+    writeFile(tmp_bat_dir .. "/capacity", "80\n")
+    writeFile(tmp_bat_dir .. "/status", "Discharging\n")
+
     mock_device = {
       hasFrontlight = function()
         return false
@@ -42,12 +59,13 @@ describe("KoboPowerD", function()
       hasAuxBattery = function()
         return true
       end,
+      total_suspend_time = 0,
       frontlight_settings = {},
     }
 
     mock_powerd = KoboPowerD:new({
       device = mock_device,
-      battery_sysfs = "/sys/class/power_supply/mc13892_bat",
+      battery_sysfs = tmp_bat_dir,
       aux_battery_sysfs = "/sys/class/power_supply/bd71827_bat",
     })
   end)
@@ -128,7 +146,7 @@ describe("KoboPowerD", function()
         assert.has_no.errors(function()
           KoboPowerD:new({
             device = mock_powerd.device,
-            battery_sysfs = "/sys/class/power_supply/mc13892_bat",
+            battery_sysfs = tmp_bat_dir,
             aux_battery_sysfs = "/sys/class/power_supply/bd71827_bat",
           })
         end)
@@ -194,12 +212,39 @@ describe("KoboPowerD", function()
           return 0
         end
 
-        assert.are.equal(85, mock_powerd:getAuxCapacityHW())
+    assert.are.equal(85, mock_powerd:getAuxCapacityHW())
         assert.is_true(mock_powerd:isAuxBatteryConnectedHW())
         assert.is_true(mock_powerd:isAuxChargingHW())
         assert.is_true(mock_powerd:isAuxChargedHW())
       end
     )
+  end)
+
+  describe("Battery capacity and charging status", function()
+    it("reads capacity and status via battery_sysfs without storing legacy file paths", function()
+      assert.is_nil(mock_powerd.batt_capacity_file)
+      assert.is_nil(mock_powerd.is_charging_file)
+
+      writeFile(tmp_bat_dir .. "/capacity", "92\n")
+      assert.are.equal(92, mock_powerd:getCapacityHW())
+
+      writeFile(tmp_bat_dir .. "/status", "Discharging\n")
+      assert.is_false(mock_powerd:isChargingHW())
+      assert.is_false(mock_powerd:isChargedHW())
+
+      writeFile(tmp_bat_dir .. "/status", "Charging\n")
+      assert.is_true(mock_powerd:isChargingHW())
+      assert.is_false(mock_powerd:isChargedHW())
+
+      writeFile(tmp_bat_dir .. "/status", "Full\n")
+      assert.is_true(mock_powerd:isChargingHW())
+      assert.is_true(mock_powerd:isChargedHW())
+
+      writeFile(tmp_bat_dir .. "/capacity", "100\n")
+      writeFile(tmp_bat_dir .. "/status", "Not charging\n")
+      mock_powerd:invalidateCapacityCache()
+      assert.is_true(mock_powerd:isChargedHW())
+    end)
   end)
 
   describe("Frontlight and warmth control", function()

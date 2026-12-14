@@ -25,6 +25,18 @@ local BATTERY_INT_ATTRS = {
   "temp",
 }
 
+local function resolveSysfsAttrFile(sysfs_dir, filename)
+  assert(sysfs_dir, "battery sysfs directory is not configured")
+  local dir = sysfs_dir:gsub("/+$", "")
+  assert(
+    util.directoryExists(dir),
+    "battery sysfs directory does not exist: " .. dir
+  )
+  local path = dir .. "/" .. filename
+  assert(util.fileExists(path), "battery sysfs file does not exist: " .. path)
+  return path
+end
+
 local BasePowerD = {
   fl_min = 0, -- min frontlight intensity
   fl_max = 10, -- max frontlight intensity
@@ -35,6 +47,7 @@ local BasePowerD = {
   batt_capacity = 0, -- battery capacity
   aux_batt_capacity = 0, -- auxiliary battery capacity
   battery_sysfs = nil, -- path to Linux power_supply battery sysfs directory
+  charger_sysfs = nil, -- optional override path for charger power_supply sysfs status
   power_supply_root = "/sys/class/power_supply",
   device = nil, -- device object
 
@@ -328,10 +341,23 @@ function BasePowerD:unchecked_read_str_file(file)
   return nil
 end
 
+--- Return the validated path to the battery sysfs `capacity` attribute file.
+function BasePowerD:batteryCapacityFile()
+  return resolveSysfsAttrFile(self.battery_sysfs, "capacity")
+end
+
+--- Return the validated path to the battery or charger sysfs `status` attribute file.
+function BasePowerD:batteryStatusFile()
+  return resolveSysfsAttrFile(
+    self.charger_sysfs or self.battery_sysfs,
+    "status"
+  )
+end
+
 function BasePowerD:_resolveBatterySysfs()
   if self.battery_sysfs then
     local dir = self.battery_sysfs:gsub("/+$", "")
-    if dir ~= "" and util.pathExists(dir) then
+    if util.directoryExists(dir) then
       return dir
     end
     return nil

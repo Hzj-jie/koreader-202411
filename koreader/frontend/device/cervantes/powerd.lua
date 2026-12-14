@@ -1,9 +1,6 @@
 local BasePowerD = require("device/generic/powerd")
 local SysfsLight = require("device/sysfs_light")
 
-local battery_sysfs =
-  "/sys/devices/platform/pmic_battery.1/power_supply/mc13892_bat"
-
 local CervantesPowerD = BasePowerD:new({
   fl = nil,
 
@@ -11,9 +8,7 @@ local CervantesPowerD = BasePowerD:new({
   fl_max = 100,
   fl_warmth_min = 0,
   fl_warmth_max = 100,
-  battery_sysfs = battery_sysfs,
-  capacity_file = battery_sysfs .. "/capacity",
-  status_file = battery_sysfs .. "/status",
+  battery_sysfs = "/sys/devices/platform/pmic_battery.1/power_supply/mc13892_bat",
 })
 
 -- We can't read back the current state from the OS or hardware.
@@ -139,11 +134,11 @@ function CervantesPowerD:setWarmthHW(warmth)
 end
 
 function CervantesPowerD:getCapacityHW()
-  return self:read_int_file(self.capacity_file)
+  return self:read_int_file(self:batteryCapacityFile())
 end
 
 function CervantesPowerD:isChargingHW()
-  return self:read_str_file(self.status_file) == "Charging"
+  return self:read_str_file(self:batteryStatusFile()) == "Charging"
 end
 
 function CervantesPowerD:beforeSuspendHW()

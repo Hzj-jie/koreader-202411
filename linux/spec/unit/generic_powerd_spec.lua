@@ -859,7 +859,7 @@ describe("device/generic/powerd", function()
       }, p:getBatteryStats())
     end)
 
-    it("returns nil without fallback when explicit battery_sysfs does not exist", function()
+    it("returns nil without fallback when explicit battery_sysfs is missing or not a directory", function()
       local base, makeDir, writeAttr, cleanup = createTempTree()
       finally(cleanup)
 
@@ -870,14 +870,23 @@ describe("device/generic/powerd", function()
       mock_device.hasBattery = function()
         return true
       end
-      local p = BasePowerD:new({
+      local missing_p = BasePowerD:new({
         fl_min = 0,
         fl_max = 10,
         device = mock_device,
         battery_sysfs = base .. "/missing_bat",
         power_supply_root = base,
       })
-      assert.is_nil(p:getBatteryStats())
+      assert.is_nil(missing_p:getBatteryStats())
+
+      local file_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = fallback_bat .. "/type",
+        power_supply_root = base,
+      })
+      assert.is_nil(file_p:getBatteryStats())
     end)
 
     it("discovers first present Battery in sorted power_supply_root when battery_sysfs is unset", function()
@@ -966,6 +975,117 @@ describe("device/generic/powerd", function()
         power_supply_root = base .. "/does_not_exist",
       })
       assert.is_nil(missing_root_p:getBatteryStats())
+    end)
+
+    it("resolves capacity and status files and honors charger_sysfs override", function()
+      local _, makeDir, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      local bat_dir = makeDir("bat0")
+      writeAttr(bat_dir, "capacity", "80\n")
+      writeAttr(bat_dir, "status", "Charging\n")
+      local chg_dir = makeDir("chg0")
+      writeAttr(chg_dir, "status", "Full\n")
+
+      local single_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = bat_dir .. "///",
+      })
+      assert.are.equal(bat_dir .. "/capacity", single_p:batteryCapacityFile())
+      assert.are.equal(bat_dir .. "/status", single_p:batteryStatusFile())
+
+      local split_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = bat_dir,
+        charger_sysfs = chg_dir .. "/",
+      })
+      assert.are.equal(bat_dir .. "/capacity", split_p:batteryCapacityFile())
+      assert.are.equal(chg_dir .. "/status", split_p:batteryStatusFile())
+    end)
+
+    it("asserts when batteryCapacityFile or batteryStatusFile dir or file is invalid", function()
+      local base, makeDir, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      local function assertFailsWith(fn, pattern)
+        local ok, err = pcall(fn)
+        assert.is_false(ok)
+        assert.truthy(tostring(err):match(pattern), "unexpected error: " .. tostring(err))
+      end
+
+      local unconfigured_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+      })
+      assertFailsWith(function()
+        unconfigured_p:batteryCapacityFile()
+      end, "battery sysfs directory is not configured")
+      assertFailsWith(function()
+        unconfigured_p:batteryStatusFile()
+      end, "battery sysfs directory is not configured")
+
+      local empty_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = "",
+      })
+      assertFailsWith(function()
+        empty_p:batteryCapacityFile()
+      end, "battery sysfs directory does not exist")
+
+      local missing_dir_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = base .. "/missing_bat",
+      })
+      assertFailsWith(function()
+        missing_dir_p:batteryCapacityFile()
+      end, "battery sysfs directory does not exist")
+
+      writeAttr(base, "not_a_dir", "x\n")
+      local non_dir_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = base .. "/not_a_dir",
+      })
+      assertFailsWith(function()
+        non_dir_p:batteryCapacityFile()
+      end, "battery sysfs directory does not exist")
+
+      local empty_bat = makeDir("empty_bat")
+      local missing_files_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = empty_bat,
+      })
+      assertFailsWith(function()
+        missing_files_p:batteryCapacityFile()
+      end, "battery sysfs file does not exist")
+      assertFailsWith(function()
+        missing_files_p:batteryStatusFile()
+      end, "battery sysfs file does not exist")
+
+      local valid_bat = makeDir("valid_bat")
+      writeAttr(valid_bat, "status", "Charging\n")
+      local bad_chg_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = valid_bat,
+        charger_sysfs = empty_bat,
+      })
+      assertFailsWith(function()
+        bad_chg_p:batteryStatusFile()
+      end, "battery sysfs file does not exist")
     end)
   end)
 end)

@@ -1,5 +1,13 @@
 -- luacheck: ignore 122
 local SonyPRSTUX_PowerD
+local ffiUtil = require("ffi/util")
+local lfs = require("libs/libkoreader-lfs")
+
+local function writeFile(path, content)
+  local f = assert(io.open(path, "w"))
+  f:write(content)
+  f:close()
+end
 
 describe("device/sony-prstux/powerd module", function()
   setup(function()
@@ -8,21 +16,24 @@ describe("device/sony-prstux/powerd module", function()
   end)
 
   it("reads capacity and charging status from hardware sysfs files", function()
+    local bat_dir = "/tmp/test_sony_powerd_bat_" .. ffiUtil.getpid()
+    assert(lfs.mkdir(bat_dir))
+    finally(function()
+      os.remove(bat_dir .. "/capacity")
+      os.remove(bat_dir .. "/status")
+      lfs.rmdir(bat_dir)
+    end)
+    writeFile(bat_dir .. "/capacity", "85\n")
+    writeFile(bat_dir .. "/status", "Charging\n")
+
     local inst = SonyPRSTUX_PowerD:new({
-      read_int_file = function(self, path)
-        if path:match("capacity$") then
-          return 85
-        end
-      end,
-      read_str_file = function(self, path)
-        if path:match("status$") then
-          return "Charging"
-        end
-      end,
+      battery_sysfs = bat_dir,
     })
 
     assert.are.equal(85, inst:getCapacityHW())
     assert.is_true(inst:isChargingHW())
+    writeFile(bat_dir .. "/status", "Discharging\n")
+    assert.is_false(inst:isChargingHW())
   end)
 
   it(
@@ -47,13 +58,7 @@ describe("device/sony-prstux/powerd module", function()
       "/sys/devices/platform/imx-i2c.1/i2c-1/1-0049/twl6030_bci/power_supply/twl6030_battery",
       SonyPRSTUX_PowerD.battery_sysfs
     )
-    assert.are.equal(
-      "/sys/devices/platform/imx-i2c.1/i2c-1/1-0049/twl6030_bci/power_supply/twl6030_battery/capacity",
-      SonyPRSTUX_PowerD.capacity_file
-    )
-    assert.are.equal(
-      "/sys/devices/platform/imx-i2c.1/i2c-1/1-0049/twl6030_bci/power_supply/twl6030_battery/status",
-      SonyPRSTUX_PowerD.status_file
-    )
+    assert.is_nil(SonyPRSTUX_PowerD.capacity_file)
+    assert.is_nil(SonyPRSTUX_PowerD.status_file)
   end)
 end)

@@ -291,8 +291,16 @@ describe("Remarkable device", function()
       end
 
       local cases = {
-        { machine = "reMarkable 1.0", expected = "/sys/class/power_supply/bq27441-0" },
-        { machine = "reMarkable 2.0", expected = "/sys/class/power_supply/max77818_battery" },
+        {
+          machine = "reMarkable 1.0",
+          battery_sysfs = "/sys/class/power_supply/bq27441-0",
+          charger_sysfs = nil,
+        },
+        {
+          machine = "reMarkable 2.0",
+          battery_sysfs = "/sys/class/power_supply/max77818_battery",
+          charger_sysfs = "/sys/class/power_supply/max77818-charger",
+        },
       }
       for _, case in ipairs(cases) do
         io.open = function(path, mode)
@@ -308,9 +316,16 @@ describe("Remarkable device", function()
         end
         package.loaded["device/remarkable/device"] = nil
         local dev = require("device/remarkable/device")
-        assert.are.equal(case.expected, dev.battery_sysfs)
+        assert.are.equal(case.battery_sysfs, dev.battery_sysfs)
+        assert.are.equal(case.charger_sysfs, dev.charger_sysfs)
+        assert.is_nil(dev.battery_path)
+        assert.is_nil(dev.status_path)
         dev:init()
-        assert.are.equal(case.expected, dev:getPowerDevice().battery_sysfs)
+        local powerd = dev:getPowerDevice()
+        assert.are.equal(case.battery_sysfs, powerd.battery_sysfs)
+        assert.are.equal(case.charger_sysfs, powerd.charger_sysfs)
+        assert.is_nil(powerd.capacity_file)
+        assert.is_nil(powerd.status_file)
       end
     end)
   end)

@@ -123,8 +123,10 @@ function KindlePowerD:getCapacityHW()
     return LibLipcs:accessor()
       :get_int_property("com.lab126.powerd", "battLevel")
   end
-  if self.batt_capacity_file then
-    return self:read_int_file(self.batt_capacity_file)
+  local path = self.batt_capacity_file
+    or (self.battery_sysfs and self:batteryCapacityFile())
+  if path then
+    return self:read_int_file(path)
   end
   local std_out = io.popen("gasgauge-info -c 2>/dev/null", "r")
   if std_out then
@@ -149,8 +151,8 @@ end
 
 function KindlePowerD:isChargedHW()
   -- Older kernels don't necessarily have this...
-  if self.batt_status_file then
-    return self:read_str_file(self.batt_status_file) == "Full"
+  if self.charger_sysfs or self.battery_sysfs then
+    return self:read_str_file(self:batteryStatusFile()) == "Full"
   end
 
   return false

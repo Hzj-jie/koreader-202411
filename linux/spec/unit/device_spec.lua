@@ -437,6 +437,28 @@ describe("device module", function()
   end)
 
   describe("Flush book Settings for", function()
+    local ffiUtil = require("ffi/util")
+    local lfs = require("libs/libkoreader-lfs")
+    local tmp_bat_dir
+
+    setup(function()
+      tmp_bat_dir = "/tmp/test_device_spec_bat_" .. ffiUtil.getpid()
+      assert(lfs.mkdir(tmp_bat_dir))
+      for name, content in pairs({ capacity = "80\n", status = "Discharging\n" }) do
+        local f = assert(io.open(tmp_bat_dir .. "/" .. name, "w"))
+        f:write(content)
+        f:close()
+      end
+    end)
+
+    teardown(function()
+      if tmp_bat_dir then
+        os.remove(tmp_bat_dir .. "/capacity")
+        os.remove(tmp_bat_dir .. "/status")
+        lfs.rmdir(tmp_bat_dir)
+      end
+    end)
+
     it("Kobo", function()
       os.getenv.invokes(function(key)
         if key == "PRODUCT" then
@@ -453,8 +475,9 @@ describe("device module", function()
       stub(Device, "initNetworkManager")
       stub(Device, "suspend")
       Device:init()
-      -- Don't poke the fl
+      -- Don't poke the fl or require real hardware sysfs in the test sandbox
       Device.powerd.fl = nil
+      Device.powerd.battery_sysfs = tmp_bat_dir
       package.loaded.device = Device
 
       local UIManager = require("ui/uimanager")
@@ -501,6 +524,7 @@ describe("device module", function()
       stub(Device, "suspend")
       Device:init()
       Device.powerd.fl = nil
+      Device.powerd.battery_sysfs = tmp_bat_dir
       package.loaded.device = Device
 
       local UIManager = require("ui/uimanager")
@@ -551,6 +575,7 @@ describe("device module", function()
       stub(Device, "suspend")
       Device:init()
       Device.powerd.fl = nil
+      Device.powerd.battery_sysfs = tmp_bat_dir
       package.loaded.device = Device
 
       local UIManager = require("ui/uimanager")

@@ -13,11 +13,11 @@ end
 function Remarkable_PowerD:setIntensityHW(_intensity) end
 
 function Remarkable_PowerD:getCapacityHW()
-  return self:read_int_file(self.capacity_file)
+  return self:read_int_file(self:batteryCapacityFile())
 end
 
 function Remarkable_PowerD:isChargingHW()
-  return self:read_str_file(self.status_file) == "Charging"
+  return self:read_str_file(self:batteryStatusFile()) == "Charging"
 end
 
 return Remarkable_PowerD

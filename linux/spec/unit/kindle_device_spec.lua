@@ -489,29 +489,45 @@ describe("Kindle device", function()
         end,
       }
 
+      local yoshi_cap = "/sys/devices/system/yoshi_battery/yoshi_battery0/battery_capacity"
+      local wario_cap = "/sys/devices/system/wario_battery/wario_battery0/battery_capacity"
       local cases = {
-        { serial = "B024123456789012", model = "KindlePaperWhite", expected = nil },
-        { serial = "B00F123456789012", model = "KindleTouch", expected = nil },
-        { serial = "B0D4123456789012", model = "KindlePaperWhite2", expected = "/sys/class/power_supply/max77696-battery" },
-        { serial = "B0C6123456789012", model = "KindleBasic", expected = "/sys/class/power_supply/max77696-battery" },
-        { serial = "B013123456789012", model = "KindleVoyage", expected = "/sys/class/power_supply/max77696-battery" },
-        { serial = "G090G11234567890", model = "KindlePaperWhite3", expected = "/sys/class/power_supply/max77696-battery" },
-        { serial = "G0B0GC1234567890", model = "KindleOasis", expected = "/sys/class/power_supply/max77696-battery" },
-        { serial = "G000LM1234567890", model = "KindleOasis2", expected = "/sys/class/power_supply/max77796-battery" },
-        { serial = "G0011L1234567890", model = "KindleOasis3", expected = "/sys/class/power_supply/max77796-battery" },
-        { serial = "G000DU1234567890", model = "KindleBasic2", expected = "/sys/class/power_supply/bd7181x_bat" },
-        { serial = "G000PP1234567890", model = "KindlePaperWhite4", expected = "/sys/class/power_supply/bd71827_bat" },
-        { serial = "G0010L1234567890", model = "KindleBasic3", expected = "/sys/class/power_supply/bd71827_bat" },
-        { serial = "G001LG1234567890", model = "KindlePaperWhite5", expected = "/sys/class/power_supply/bd71827_bat" },
-        { serial = "G0022D1234567890", model = "KindleBasic4", expected = "/sys/class/power_supply/bd71827_bat" },
-        { serial = "G0027J1234567890", model = "KindleScribe", expected = "/sys/class/power_supply/bd71827_bat" },
+        { serial = "B024123456789012", model = "KindlePaperWhite", battery_sysfs = nil, batt_capacity_file = yoshi_cap },
+        { serial = "B00F123456789012", model = "KindleTouch", battery_sysfs = nil, batt_capacity_file = yoshi_cap },
+        { serial = "B0D4123456789012", model = "KindlePaperWhite2", battery_sysfs = "/sys/class/power_supply/max77696-battery", batt_capacity_file = wario_cap },
+        { serial = "B0C6123456789012", model = "KindleBasic", battery_sysfs = "/sys/class/power_supply/max77696-battery", batt_capacity_file = wario_cap },
+        { serial = "B013123456789012", model = "KindleVoyage", battery_sysfs = "/sys/class/power_supply/max77696-battery", batt_capacity_file = wario_cap },
+        { serial = "G090G11234567890", model = "KindlePaperWhite3", battery_sysfs = "/sys/class/power_supply/max77696-battery", batt_capacity_file = wario_cap },
+        { serial = "G0B0GC1234567890", model = "KindleOasis", battery_sysfs = "/sys/class/power_supply/max77696-battery", batt_capacity_file = wario_cap },
+        {
+          serial = "G000LM1234567890",
+          model = "KindleOasis2",
+          battery_sysfs = "/sys/class/power_supply/max77796-battery",
+          charger_sysfs = "/sys/class/power_supply/max77796-charger",
+        },
+        {
+          serial = "G0011L1234567890",
+          model = "KindleOasis3",
+          battery_sysfs = "/sys/class/power_supply/max77796-battery",
+          charger_sysfs = "/sys/class/power_supply/max77796-charger",
+        },
+        { serial = "G000DU1234567890", model = "KindleBasic2", battery_sysfs = "/sys/class/power_supply/bd7181x_bat" },
+        { serial = "G000PP1234567890", model = "KindlePaperWhite4", battery_sysfs = "/sys/class/power_supply/bd71827_bat" },
+        { serial = "G0010L1234567890", model = "KindleBasic3", battery_sysfs = "/sys/class/power_supply/bd71827_bat" },
+        { serial = "G001LG1234567890", model = "KindlePaperWhite5", battery_sysfs = "/sys/class/power_supply/bd71827_bat" },
+        { serial = "G0022D1234567890", model = "KindleBasic4", battery_sysfs = "/sys/class/power_supply/bd71827_bat" },
+        { serial = "G0027J1234567890", model = "KindleScribe", battery_sysfs = "/sys/class/power_supply/bd71827_bat" },
       }
 
       for _, case in ipairs(cases) do
         local dev = loadKindleModel(case.serial)
         assert.are.equal(case.model, dev.model)
         dev:init()
-        assert.are.equal(case.expected, dev:getPowerDevice().battery_sysfs)
+        local powerd = dev:getPowerDevice()
+        assert.are.equal(case.battery_sysfs, powerd.battery_sysfs)
+        assert.are.equal(case.charger_sysfs, powerd.charger_sysfs)
+        assert.are.equal(case.batt_capacity_file, powerd.batt_capacity_file)
+        assert.is_nil(powerd.batt_status_file)
       end
     end)
   end)
