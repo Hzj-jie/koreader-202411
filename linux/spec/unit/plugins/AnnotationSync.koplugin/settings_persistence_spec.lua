@@ -182,6 +182,12 @@ describe("AnnotationSync Settings Persistence", function()
   it(
     "sanitizes corrupted plugin settings against default_settings schema on init",
     function()
+      local logger = require("logger")
+      local warn_stub = stub(logger, "warn")
+      finally(function()
+        warn_stub:revert()
+      end)
+
       G_reader_settings:save(sync_instance.plugin_id, {
         last_sync = 123,
         use_filename = "true",
@@ -192,6 +198,7 @@ describe("AnnotationSync Settings Persistence", function()
       })
 
       sync_instance:init()
+      assert.stub(warn_stub).was_called(6)
 
       assert.are.equal("Never", sync_instance.settings.last_sync)
       assert.is_false(sync_instance.settings.use_filename)

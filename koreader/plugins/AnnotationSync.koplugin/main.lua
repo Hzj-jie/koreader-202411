@@ -7,6 +7,7 @@ local Dispatcher = require("dispatcher")
 local Event = require("ui/event")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
+local Schema = require("schema")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local docsettings = require("docsettings")
@@ -46,6 +47,13 @@ AnnotationSyncPlugin.default_settings = {
   selected_settings = {},
 }
 
+local SETTINGS_SCHEMA = {
+  sync_server = Schema.opt(Schema.table()),
+}
+for k, v in pairs(AnnotationSyncPlugin.default_settings) do
+  SETTINGS_SCHEMA[k] = v
+end
+
 function AnnotationSyncPlugin:init()
   self.ui.menu:registerToMainMenu(self)
 
@@ -53,12 +61,8 @@ function AnnotationSyncPlugin:init()
 
   self.settings = G_reader_settings:readTableRefAndCheck(
     self.plugin_id,
-    self.default_settings
+    SETTINGS_SCHEMA
   )
-  -- sync_server is optional (defaults to nil), so validate it separately.
-  if type(self.settings.sync_server) ~= "table" then
-    self.settings.sync_server = nil
-  end
 
   -- Fallback/migration for legacy cloud_server_object
   if not self.settings.sync_server then
