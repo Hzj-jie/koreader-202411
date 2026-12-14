@@ -13,6 +13,7 @@ local FFIUtil = require("ffi/util")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
 local NetworkMgr = require("ui/network/manager")
+local Schema = require("schema")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local gettext = require("gettext")
@@ -327,6 +328,43 @@ function CalibreWireless:reconnect()
   self:connect()
 end
 
+local ARG_OBJECT_SCHEMA = Schema.map(Schema.str({ nonempty = true }), Schema.any())
+local WIRE_FRAME_SCHEMA = Schema.array(Schema.any(), { min_len = 2, max_len = 2 })
+
+local OPCODE_SCHEMAS = {
+  GET_INITIALIZATION_INFO = Schema.record({
+    calibre_version = Schema.array(Schema.int({ min = 0 }), { min_len = 3 }),
+    passwordChallenge = Schema.opt(Schema.str()),
+  }, { allow_unknown = true }),
+  SEND_BOOK = Schema.record({
+    lpath = Schema.str({ nonempty = true }),
+    length = Schema.int({ min = 0 }),
+    thisBook = Schema.int({ min = 0 }),
+    totalBooks = Schema.int({ min = 1 }),
+    metadata = Schema.opt(ARG_OBJECT_SCHEMA),
+  }, { allow_unknown = true }),
+  DELETE_BOOK = Schema.record({
+    lpaths = Schema.array(Schema.str({ nonempty = true })),
+  }, { allow_unknown = true }),
+  GET_BOOK_FILE_SEGMENT = Schema.record({
+    lpath = Schema.str({ nonempty = true }),
+  }, { allow_unknown = true }),
+}
+
+local OPCODE_HANDLERS = {
+  GET_INITIALIZATION_INFO = "getInitInfo",
+  GET_DEVICE_INFORMATION = "getDeviceInfo",
+  SET_CALIBRE_DEVICE_INFO = "setCalibreInfo",
+  FREE_SPACE = "getFreeSpace",
+  SET_LIBRARY_INFO = "setLibraryInfo",
+  GET_BOOK_COUNT = "getBookCount",
+  SEND_BOOK = "sendBook",
+  DELETE_BOOK = "deleteBook",
+  GET_BOOK_FILE_SEGMENT = "sendToCalibre",
+  DISPLAY_MESSAGE = "serverFeedback",
+  NOOP = "noop",
+}
+
 function CalibreWireless:onReceiveJSON(data)
   self.buffer = (self.buffer or "") .. (data or "")
   --logger.info("data buffer", self.buffer)
@@ -350,36 +388,28 @@ function CalibreWireless:onReceiveJSON(data)
     else
       return
     end
-    local json, err = rapidjson.decode(json_data)
-    if json then
-      --logger.dbg("received json table", json)
-      local opcode = json[1]
-      local arg = json[2]
-      if self.opnames[opcode] == "GET_INITIALIZATION_INFO" then
-        self:getInitInfo(arg)
-      elseif self.opnames[opcode] == "GET_DEVICE_INFORMATION" then
-        self:getDeviceInfo(arg)
-      elseif self.opnames[opcode] == "SET_CALIBRE_DEVICE_INFO" then
-        self:setCalibreInfo(arg)
-      elseif self.opnames[opcode] == "FREE_SPACE" then
-        self:getFreeSpace(arg)
-      elseif self.opnames[opcode] == "SET_LIBRARY_INFO" then
-        self:setLibraryInfo(arg)
-      elseif self.opnames[opcode] == "GET_BOOK_COUNT" then
-        self:getBookCount(arg)
-      elseif self.opnames[opcode] == "SEND_BOOK" then
-        self:sendBook(arg)
-      elseif self.opnames[opcode] == "DELETE_BOOK" then
-        self:deleteBook(arg)
-      elseif self.opnames[opcode] == "GET_BOOK_FILE_SEGMENT" then
-        self:sendToCalibre(arg)
-      elseif self.opnames[opcode] == "DISPLAY_MESSAGE" then
-        self:serverFeedback(arg)
-      elseif self.opnames[opcode] == "NOOP" then
-        self:noop(arg)
-      end
-    else
+    local frame, err = Schema.decodeJson(json_data, WIRE_FRAME_SCHEMA)
+    if not frame then
       logger.warn("failed to decode json data", err)
+    else
+      local opcode, op_err = Schema.parse(frame[1], Schema.int())
+      if not opcode then
+        logger.warn("invalid calibre wire opcode", op_err)
+      else
+        local opname = self.opnames[opcode]
+        local arg, arg_err = Schema.parse(
+          frame[2],
+          OPCODE_SCHEMAS[opname] or ARG_OBJECT_SCHEMA
+        )
+        if not arg then
+          logger.warn("invalid calibre wire payload for", opname, arg_err)
+        else
+          local method = OPCODE_HANDLERS[opname]
+          if method then
+            self[method](self, arg)
+          end
+        end
+      end
     end
   end
 end

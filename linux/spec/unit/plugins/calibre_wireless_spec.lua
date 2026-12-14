@@ -202,6 +202,53 @@ describe("Calibre Wireless plugin module", function()
       end
     )
 
+    it(
+      "rejects malformed wire frames, non-integer opcodes, and invalid opcode payloads in onReceiveJSON",
+      function()
+        wireless_inst.calibre_socket = {
+          send = function() end,
+        }
+        local dispatched = 0
+        local orig_noop = wireless_inst.noop
+        local orig_init = wireless_inst.getInitInfo
+        local orig_send = wireless_inst.sendBook
+        wireless_inst.noop = function()
+          dispatched = dispatched + 1
+        end
+        wireless_inst.getInitInfo = function()
+          dispatched = dispatched + 1
+        end
+        wireless_inst.sendBook = function()
+          dispatched = dispatched + 1
+        end
+        finally(function()
+          wireless_inst.noop = orig_noop
+          wireless_inst.getInitInfo = orig_init
+          wireless_inst.sendBook = orig_send
+        end)
+
+        for _, frame in ipairs({
+          "[12]",
+          "[12,{},3]",
+          '["12",{}]',
+          '[12,"bad"]',
+          "[12,[1,2]]",
+          '[9,{"calibre_version":[5,0]}]',
+          '[8,{"lpath":"a.epub","length":-1,"thisBook":0,"totalBooks":1}]',
+          '[99,{}]',
+        }) do
+          wireless_inst:onReceiveJSON(string.format("%d%s", #frame, frame))
+        end
+        assert.are.equal(0, dispatched)
+
+        local valid_init = '[9,{"calibre_version":[5,12,0],"extra_flag":true}]'
+        wireless_inst:onReceiveJSON(
+          string.format("%d%s", #valid_init, valid_init)
+        )
+        assert.are.equal(1, dispatched)
+      end
+    )
+
     it("handles core protocol opcodes via dedicated handlers", function()
       local sent_messages = {}
       wireless_inst.calibre_socket = {
