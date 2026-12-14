@@ -163,4 +163,49 @@ describe("Calibre Metadata plugin module", function()
       util.fileExists = old_exists
     end
   )
+
+  it(
+    "loadBookList projects used_metadata fields, handles null/empty fields, and rejects invalid payloads",
+    function()
+      local tmp_file = os.tmpname()
+      finally(function()
+        os.remove(tmp_file)
+      end)
+
+      local fh = assert(io.open(tmp_file, "wb"))
+      fh:write(
+        '[{"uuid":"u1","lpath":"a.epub","last_modified":"2026-01-01","size":42,"title":"Book","authors":["A1"],"tags":["T1"],"series":null,"series_index":1.5,"comments":"heavy","user_metadata":{"extra":true}},{"uuid":"u2","lpath":"b.epub","title":"Malformed Authors","authors":{},"tags":["T2"]}]'
+      )
+      fh:close()
+
+      local meta = setmetatable({
+        metadata = tmp_file,
+      }, { __index = CalibreMetadata })
+
+      local books = meta:loadBookList()
+      assert.are.same({
+        {
+          uuid = "u1",
+          lpath = "a.epub",
+          last_modified = "2026-01-01",
+          size = 42,
+          title = "Book",
+          authors = { "A1" },
+          tags = { "T1" },
+          series_index = 1.5,
+        },
+        {
+          uuid = "u2",
+          lpath = "b.epub",
+          title = "Malformed Authors",
+          tags = { "T2" },
+        },
+      }, books)
+
+      local bad_fh = assert(io.open(tmp_file, "wb"))
+      bad_fh:write('{"not":"an array"}')
+      bad_fh:close()
+      assert.are.same({}, meta:loadBookList())
+    end
+  )
 end)

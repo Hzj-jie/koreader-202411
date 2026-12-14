@@ -279,6 +279,20 @@ describe("Calibre Search module", function()
       assert.is_true(contains(item_texts, "Isaac Asimov (1)"))
     end)
 
+    it("handles books with nil authors or tags during nested browse and expansion", function()
+      table.insert(CalibreSearch.books, {
+        title = "No Metadata",
+        lpath = "none.epub",
+        rootpath = "/mnt/calibre",
+        size = 128,
+      })
+      CalibreSearch.search_value = ""
+      CalibreSearch:browse("authors")
+      assert.is_table(CalibreSearch.search_menu.item_table)
+      CalibreSearch:expandSearchResults("authors", "Frank Herbert")
+      assert.are.equal(2, #CalibreSearch.search_menu.item_table)
+    end)
+
     it("should browse by titles and count occurrences", function()
       CalibreSearch.search_value = ""
       CalibreSearch:browse("title")
