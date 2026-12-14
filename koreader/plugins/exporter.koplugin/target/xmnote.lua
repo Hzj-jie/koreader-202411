@@ -4,7 +4,7 @@ local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
 local UIManager = require("ui/uimanager")
 local http = require("socket.http")
-local json = require("json")
+local json = require("rapidjson")
 local logger = require("logger")
 local ltn12 = require("ltn12")
 local socket = require("socket")
@@ -148,7 +148,10 @@ function XMNoteExporter:makeRequest(endpoint, method, request_body)
     return nil, status
   end
 
-  local response = json.decode(table.concat(sink))
+  local response, err = json.decode(table.concat(sink))
+  if type(response) ~= "table" then
+    return nil, err or "Invalid response from XMNote server"
+  end
   local api_code = response["code"]
   if api_code ~= nil and api_code ~= 200 then
     logger.warn(

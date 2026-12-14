@@ -9,7 +9,7 @@ describe("Exporter Joplin target module", function()
     UIManager = require("ui/uimanager")
     MultiInputDialog = require("ui/widget/multiinputdialog")
     InputDialog = require("ui/widget/inputdialog")
-    json = require("json")
+    json = require("rapidjson")
   end)
 
   local function create_mock_exporter()

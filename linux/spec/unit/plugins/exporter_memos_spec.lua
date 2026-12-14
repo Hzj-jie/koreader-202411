@@ -113,7 +113,7 @@ describe("Memos Exporter target module", function()
 
       local captured_requests = {}
       http.request = function(req)
-        local json = require("json")
+        local json = require("rapidjson")
         local body = json.decode(req.source())
         table.insert(captured_requests, {
           url = req.url,

@@ -2,7 +2,7 @@ local InfoMessage = require("ui/widget/infomessage")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
 local UIManager = require("ui/uimanager")
 local http = require("socket.http")
-local json = require("json")
+local json = require("rapidjson")
 local logger = require("logger")
 local ltn12 = require("ltn12")
 local md = require("plugins/exporter.koplugin/template/md")
@@ -60,7 +60,11 @@ local function makeRequest(url, auth, method, request_body)
     return nil, "No response from Nextcloud"
   end
 
-  return json.decode(table.concat(sink))
+  local response, err = json.decode(table.concat(sink))
+  if type(response) ~= "table" then
+    return nil, err or "Invalid response from Nextcloud"
+  end
+  return response
 end
 
 function NextcloudExporter:isReadyToExport()
