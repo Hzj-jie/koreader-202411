@@ -507,7 +507,8 @@ describe("Wallabag plugin unit tests", function()
       for _, bad_list in ipairs({
         "{}",
         '{"_embedded":{"items":"not-an-array"}}',
-        '{"_embedded":{"items":[{"id":"bad-without-title"}]}}',
+        '{"_embedded":{"items":[{"title":"Missing id"}]}}',
+        '{"_embedded":{"items":[{"id":7,"title":123}]}}',
       }) do
         call_count = 0
         payload = bad_list
@@ -515,11 +516,12 @@ describe("Wallabag plugin unit tests", function()
       end
 
       call_count = 0
-      payload = '{"_embedded":{"items":[{"id":7,"title":"Untagged","tags":null}]}}'
+      payload = '{"_embedded":{"items":[{"id":7,"title":null,"tags":null}]}}'
       local ok_list = wallabag_instance:getArticleList()
       assert.is_table(ok_list)
       assert.are.equal(1, #ok_list)
       assert.are.equal(7, ok_list[1].id)
+      assert.are.equal("", ok_list[1].title)
     end)
 
     it(

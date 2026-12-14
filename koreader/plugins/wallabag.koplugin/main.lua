@@ -58,7 +58,7 @@ local TAG_SCHEMA = Schema.record({
 }, { allow_unknown = true })
 local ARTICLE_SCHEMA = Schema.record({
   id = ARTICLE_ID_TYPE,
-  title = Schema.str(),
+  title = Schema.opt(Schema.str(), ""),
   tags = Schema.opt(Schema.array(TAG_SCHEMA)),
   mimetype = Schema.opt(Schema.str()),
   url = Schema.opt(Schema.str()),
@@ -576,10 +576,9 @@ function Wallabag:getBearerToken()
     TOKEN_RESPONSE_SCHEMA
   )
 
-  local token_data = result and Schema.parse(result, TOKEN_RESPONSE_SCHEMA)
-  if token_data then
-    self.access_token = token_data.access_token
-    self.token_expiry = now + token_data.expires_in
+  if result then
+    self.access_token = result.access_token
+    self.token_expiry = now + result.expires_in
     return true
   else
     UIManager:show(InfoMessage:new({
@@ -640,24 +639,10 @@ function Wallabag:getArticleList()
       return
     end
 
-    local parsed_articles, schema_err =
-      Schema.parse(articles_json, ARTICLES_RESPONSE_SCHEMA)
-    if not parsed_articles then
-      logger.warn(
-        "Wallabag: invalid article list schema on page #",
-        page,
-        schema_err
-      )
-      UIManager:show(InfoMessage:new({
-        text = gettext("Requesting article list failed."),
-      }))
-      return
-    end
-
     -- We're only interested in the actual articles in the JSON
     -- build an array of those so it's easier to manipulate later
     local new_article_list = {}
-    for _, article in ipairs(parsed_articles._embedded.items) do
+    for _, article in ipairs(articles_json._embedded.items) do
       table.insert(new_article_list, article)
     end
 
