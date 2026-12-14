@@ -450,6 +450,37 @@ describe("luasettings module", function()
         end)
       end
     )
+
+    it(
+      "supports inline schema descriptors alongside plain sample defaults",
+      function()
+        local Schema = require("schema")
+        local warn_stub = stub(logger, "warn")
+        finally(function()
+          warn_stub:revert()
+        end)
+
+        local dest = {
+          mode = "invalid",
+          retries = 1.5,
+          label = "   ",
+          keep = "stay",
+        }
+        local ret = LuaSettings.checkSchema(dest, {
+          mode = Schema.enum({ "auto", "manual" }, "auto"),
+          retries = Schema.int({ min = 0, max = 5, default = 2 }),
+          label = Schema.opt(Schema.str({ nonempty = true, trim = true })),
+          plain = "ok",
+        })
+        assert.are.equal(dest, ret)
+        assert.are.equal("auto", dest.mode)
+        assert.are.equal(2, dest.retries)
+        assert.is_nil(dest.label)
+        assert.are.equal("ok", dest.plain)
+        assert.are.equal("stay", dest.keep)
+        assert.stub(warn_stub).was_called(3)
+      end
+    )
   end)
 
   describe("readTableRefAndCheck", function()

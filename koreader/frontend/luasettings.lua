@@ -2,6 +2,7 @@
 This module handles generic settings as well as KOReader's global settings system.
 ]]
 
+local Schema = require("schema")
 local dump = require("dump")
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
@@ -9,54 +10,11 @@ local util = require("util")
 
 local LuaSettings = {}
 
-local function isFiniteNumber(v)
-  return type(v) == "number"
-    and v == v
-    and v ~= math.huge
-    and v ~= -math.huge
-end
-
-local function toInt(v)
-  -- Restrict to signed 64-bit integer range identically on LuaJIT and Lua 5.5,
-  -- and normalize -0.0 and integer-valued floats to integer 0 / math.floor(v).
-  if
-    isFiniteNumber(v)
-    and v >= -9223372036854775808.0
-    and v < 9223372036854775808.0
-    and math.floor(v) == v
-  then
-    local iv = math.floor(v)
-    return iv == 0 and 0 or iv
-  end
-  return nil
-end
-
-local function toFloat(v)
-  if isFiniteNumber(v) then
-    return v
-  end
-  return nil
-end
-
-local function toStr(v)
-  if type(v) == "string" then
-    return v
-  end
-  return nil
-end
-
-local function toTable(v)
-  if type(v) == "table" then
-    return v
-  end
-  return nil
-end
-
-local TYPED_VALIDATORS = {
-  int = { expected = "integer", coerce = toInt },
-  float = { expected = "finite number", coerce = toFloat },
-  str = { expected = "string", coerce = toStr },
-  table = { expected = "table", coerce = toTable },
+local TYPED_SCHEMAS = {
+  int = { expected = "integer", schema = Schema.int() },
+  float = { expected = "finite number", schema = Schema.num() },
+  str = { expected = "string", schema = Schema.str() },
+  table = { expected = "table", schema = Schema.table() },
 }
 
 function LuaSettings:extend(o)
@@ -115,30 +73,31 @@ Asserts that any non-nil `default` satisfies the same constraint, logs a warning
 when a non-nil stored `value` fails validation, and returns `(result, is_valid)`.
 ]]
 function LuaSettings.validateTyped(kind, key, value, default)
-  local spec = assert(TYPED_VALIDATORS[kind], "invalid typed setting kind")
+  local entry = assert(TYPED_SCHEMAS[kind], "invalid typed setting kind")
   local fallback
   if default ~= nil then
-    fallback = spec.coerce(default)
+    local parsed_default, err = Schema.parse(default, entry.schema)
     assert(
-      fallback ~= nil,
+      err == nil,
       "LuaSettings default for "
         .. tostring(key)
         .. " must be "
-        .. spec.expected
+        .. entry.expected
     )
+    fallback = parsed_default
   end
   if value == nil then
     return fallback, false
   end
-  local parsed = spec.coerce(value)
-  if parsed ~= nil then
+  local parsed, err = Schema.parse(value, entry.schema)
+  if err == nil then
     return parsed, true
   end
   logger.warn(
     "LuaSettings: unexpected value for key",
     key,
     "(" .. type(value) .. "), expected",
-    spec.expected
+    entry.expected
   )
   return fallback, false
 end
@@ -397,7 +356,8 @@ function LuaSettings:fileAttribute()
   return nil
 end
 
---[[-- Validates `dest` recursively against the key-value types of `sample`.
+--[[-- Validates `dest` recursively against the key-value types or schema
+descriptors of `sample`.
 
 Modifies `dest` in-place when `dest` is a table (preserving keys not in
 `sample`), or creates a new table when `dest` is missing or not a table, and
@@ -409,47 +369,7 @@ function LuaSettings.checkSchema(dest, sample)
     type(sample) == "table",
     "LuaSettings.checkSchema sample must be a table"
   )
-  if type(dest) ~= "table" then
-    if dest ~= nil then
-      logger.warn(
-        "LuaSettings.checkSchema: unexpected container type",
-        type(dest),
-        "expected table"
-      )
-    end
-    dest = {}
-  end
-  for k, sv in pairs(sample) do
-    local sv_type = type(sv)
-    if sv_type == "table" then
-      dest[k] = LuaSettings.checkSchema(dest[k], sv)
-    else
-      if sv_type == "number" then
-        assert(
-          isFiniteNumber(sv),
-          "LuaSettings.checkSchema sample number must be finite"
-        )
-      end
-      local dv = dest[k]
-      local dv_type = type(dv)
-      if
-        dv_type ~= sv_type
-        or (sv_type == "number" and not isFiniteNumber(dv))
-      then
-        if dv ~= nil then
-          logger.warn(
-            "LuaSettings.checkSchema: unexpected value type for key",
-            k,
-            dv_type,
-            "expected",
-            sv_type
-          )
-        end
-        dest[k] = sv
-      end
-    end
-  end
-  return dest
+  return (Schema.repair(dest, sample))
 end
 
 return LuaSettings
