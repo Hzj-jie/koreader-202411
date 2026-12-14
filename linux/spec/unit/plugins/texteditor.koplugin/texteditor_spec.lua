@@ -219,6 +219,26 @@ describe("TextEditor plugin unit tests", function()
         })
         ed3:loadSettings()
         assert.are.equal(TextEditor.default_font_size, ed3.font_size)
+        assert.is_true(ed3.settings:hasNot("normal_font"))
+        assert.is_true(ed3.settings:hasNot("monospace_font"))
+
+        util.writeToFile(
+          [[return {
+  ["normal_font"] = "",
+  ["monospace_font"] = "",
+  ["font_face"] = "",
+}
+]],
+          temp_settings_path
+        )
+        local ed4 = TextEditor:new({
+          ui = mock_ui,
+          settings_file = temp_settings_path,
+        })
+        ed4:loadSettings()
+        assert.are.equal(TextEditor.normal_font, ed4.normal_font)
+        assert.are.equal(TextEditor.monospace_font, ed4.monospace_font)
+        assert.are.equal(TextEditor.normal_font, ed4.font_face)
       end
     )
   end)

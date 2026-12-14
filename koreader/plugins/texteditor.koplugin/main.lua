@@ -82,9 +82,12 @@ function TextEditor:loadSettings()
   --
   -- Allow users to set their preferred font manually in text_editor.lua
   -- (sadly, not via TextEditor itself, as they would be overridden on close)
-  self.normal_font = self.settings:readStr("normal_font") or self.normal_font
-  self.monospace_font = self.settings:readStr("monospace_font")
-    or self.monospace_font
+  for _, key in ipairs({ "normal_font", "monospace_font" }) do
+    local font = self.settings:readStr(key)
+    if font and font ~= "" then
+      self[key] = font
+    end
+  end
   local data = LuaSettings.checkSchema(self.settings.data, {
     history = {},
     last_view_pos = {},
