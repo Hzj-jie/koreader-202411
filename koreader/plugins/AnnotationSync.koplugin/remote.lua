@@ -118,7 +118,8 @@ function M.push_settings(widget, json_path, on_complete)
       end
     end
 
-    local ok, write_err = util.writeToFile(json.encode(local_data), local_file)
+    local ok, write_err =
+      util.writeToFile(json.encode(local_data, { stringify_keys = true }), local_file)
     if not ok then
       logger.warn(
         "AnnotationSync: Failed to write merged settings to",

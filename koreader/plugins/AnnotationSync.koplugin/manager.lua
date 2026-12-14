@@ -224,7 +224,7 @@ function SyncManager:_startSync(file, trigger, trash)
 
       if trash then
         local payload = json.array()
-        for _, item in ipairs(json.decode(snapshot_content)) do
+        for _, item in ipairs(assert(json.decode(snapshot_content))) do
           table.insert(payload, item)
         end
         for _, tomb in ipairs(trash) do
@@ -456,7 +456,7 @@ function SyncManager:_applyBackgroundSync(
   -- Round trip through JSON so floating-point coordinates match the precision
   -- of snapshot_json and uploaded_json across comparisons and matching.
   local local_list = json.decode(json.encode(book_now, { stringify_keys = true }))
-  local base_list = json.decode(snapshot_json)
+  local base_list = assert(json.decode(snapshot_json))
 
   local page_type
   if ui_document and ui_document.file == file then
@@ -760,7 +760,8 @@ function SyncManager:pushSettings()
   }
 
   local json_path = DataStorage:getDataDir() .. SETTINGS_SYNC_FILE
-  local ok, err = util.writeToFile(json.encode(local_data), json_path)
+  local ok, err =
+    util.writeToFile(json.encode(local_data, { stringify_keys = true }), json_path)
   if not ok then
     logger.warn(
       "AnnotationSync: failed to write settings JSON:",
