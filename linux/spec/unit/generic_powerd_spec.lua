@@ -754,12 +754,13 @@ describe("device/generic/powerd", function()
   end)
 
   describe("battery sysfs stats", function()
+    local ffiUtil = require("ffi/util")
     local lfs = require("libs/libkoreader-lfs")
     local root_seq = 0
 
     local function createTempTree()
       root_seq = root_seq + 1
-      local base = "/tmp/test_generic_powerd_batt_" .. root_seq .. "_" .. os.time()
+      local base = "/tmp/test_generic_powerd_batt_" .. ffiUtil.getpid() .. "_" .. root_seq .. "_" .. os.time()
       assert(lfs.mkdir(base))
       local created_dirs = { base }
       local created_files = {}

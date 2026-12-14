@@ -212,7 +212,7 @@ describe("KoboPowerD", function()
           return 0
         end
 
-    assert.are.equal(85, mock_powerd:getAuxCapacityHW())
+        assert.are.equal(85, mock_powerd:getAuxCapacityHW())
         assert.is_true(mock_powerd:isAuxBatteryConnectedHW())
         assert.is_true(mock_powerd:isAuxChargingHW())
         assert.is_true(mock_powerd:isAuxChargedHW())

@@ -1436,10 +1436,11 @@ describe("systemstat", function()
     it("reads battery sysfs end-to-end through real BasePowerD", function()
       local BasePowerD = require("device/generic/powerd")
       local Device = require("device")
+      local ffiUtil = require("ffi/util")
       local lfs = require("libs/libkoreader-lfs")
       local gettext = require("gettext")
 
-      local tmp_dir = "/tmp/test_sysstat_batt_" .. os.time()
+      local tmp_dir = "/tmp/test_sysstat_batt_" .. ffiUtil.getpid() .. "_" .. os.time()
       assert(lfs.mkdir(tmp_dir))
       local files = {}
       local function writeAttr(name, val)
