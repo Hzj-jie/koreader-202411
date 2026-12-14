@@ -12,7 +12,12 @@ local logger = require("logger")
 
 local Schema = {}
 
-local SCHEMA_TAG = {}
+local REGISTRY = debug.getregistry()
+local SCHEMA_TAG = REGISTRY._koreader_schema_tag
+if not SCHEMA_TAG then
+  SCHEMA_TAG = {}
+  REGISTRY._koreader_schema_tag = SCHEMA_TAG
+end
 
 local function isDescriptor(v)
   return type(v) == "table" and v[SCHEMA_TAG] ~= nil
@@ -22,6 +27,10 @@ local function makeSchema(kind, fields)
   local desc = fields or {}
   desc[SCHEMA_TAG] = kind
   return desc
+end
+
+local function warn(...)
+  return (package.loaded.logger or logger).warn(...)
 end
 
 local function isNull(v)
@@ -529,7 +538,7 @@ local repairValue
 local function repairFields(dest, fields, path, active_spec)
   if type(dest) ~= "table" then
     if dest ~= nil then
-      logger.warn("Schema.repair: unexpected container type", path or "<root>", type(dest), "expected table")
+      warn("Schema.repair: unexpected container type", path or "<root>", type(dest), "expected table")
     end
     dest = {}
   end
@@ -542,7 +551,7 @@ end
 local function repairMap(dest, spec, path, active_spec)
   if type(dest) ~= "table" then
     if dest ~= nil then
-      logger.warn("Schema.repair: unexpected container type", path or "<root>", type(dest), "expected map table")
+      warn("Schema.repair: unexpected container type", path or "<root>", type(dest), "expected map table")
     end
     return deepCopy(spec.default or {})
   end
@@ -556,14 +565,14 @@ local function repairMap(dest, spec, path, active_spec)
     local kpath = pathJoin(path, k)
     local pk, kerr = parseNode(k, spec.key, kpath, nil, {})
     if kerr ~= nil or pk == nil then
-      logger.warn("Schema.repair:", kerr or (kpath .. ": invalid map key"))
+      warn("Schema.repair:", kerr or (kpath .. ": invalid map key"))
       dest[k] = nil
     else
       local repaired = repairValue(raw_val, spec.val, kpath, active_spec)
       if pk ~= k then
         dest[k] = nil
         if dest[pk] ~= nil then
-          logger.warn("Schema.repair:", kpath, "duplicate normalized map key")
+          warn("Schema.repair:", kpath, "duplicate normalized map key")
         else
           dest[pk] = repaired
         end
@@ -616,7 +625,7 @@ repairValue = function(v, spec, path, active_spec)
     end
     if type(v) ~= sv_type or (sv_type == "number" and not isFiniteNumber(v)) then
       if v ~= nil then
-        logger.warn("Schema.repair: unexpected value for", path or "<root>", type(v), "expected", sv_type)
+        warn("Schema.repair: unexpected value for", path or "<root>", type(v), "expected", sv_type)
       end
       return spec
     end
@@ -650,7 +659,7 @@ repairValue = function(v, spec, path, active_spec)
     if err == nil then
       return parsed
     end
-    logger.warn("Schema.repair:", err)
+    warn("Schema.repair:", err)
     return deepCopy(spec.default)
   end
   if kind == "union" then
@@ -665,7 +674,7 @@ repairValue = function(v, spec, path, active_spec)
           return repairValue(v, container, path, active_spec)
         end
       end
-      logger.warn("Schema.repair:", err)
+      warn("Schema.repair:", err)
     end
     return nil
   end
@@ -674,7 +683,7 @@ repairValue = function(v, spec, path, active_spec)
       return v
     end
     if v ~= nil then
-      logger.warn("Schema.repair: unexpected value for", path or "<root>", type(v), "expected table")
+      warn("Schema.repair: unexpected value for", path or "<root>", type(v), "expected table")
     end
     return deepCopy(spec.default or {})
   end
@@ -687,7 +696,7 @@ repairValue = function(v, spec, path, active_spec)
 
   if isNull(v) then
     if v ~= nil then
-      logger.warn("Schema.repair: unexpected null for", path or "<root>")
+      warn("Schema.repair: unexpected null for", path or "<root>")
     end
     return repairFallback(kind, spec)
   end
@@ -695,7 +704,7 @@ repairValue = function(v, spec, path, active_spec)
   if err == nil then
     return parsed
   end
-  logger.warn("Schema.repair:", err)
+  warn("Schema.repair:", err)
   return repairFallback(kind, spec)
 end
 
@@ -754,11 +763,11 @@ function Schema.filterArray(value, elem_spec, opts)
         max_i = ik
       end
     else
-      logger.warn("Schema.filterArray: dropping non-array key", tostring(k))
+      warn("Schema.filterArray: dropping non-array key", tostring(k))
     end
   end
   if #int_keys < max_i then
-    logger.warn("Schema.filterArray: compacting sparse array gaps")
+    warn("Schema.filterArray: compacting sparse array gaps")
   end
   table.sort(int_keys)
   local out = {}
@@ -768,7 +777,7 @@ function Schema.filterArray(value, elem_spec, opts)
     if err == nil and pval ~= nil then
       out[#out + 1] = pval
     else
-      logger.warn(
+      warn(
         "Schema.filterArray: dropping invalid item at",
         idx,
         err or "element evaluated to nil"

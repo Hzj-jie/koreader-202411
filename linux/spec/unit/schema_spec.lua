@@ -58,6 +58,38 @@ describe("schema module", function()
         Schema.record({ flag = false })
       end)
     end)
+
+    it("preserves descriptor compatibility and active logger stubs across module reloads", function()
+      local orig_schema = Schema
+      local orig_logger = logger
+      finally(function()
+        package.loaded.schema = orig_schema
+        package.loaded.logger = orig_logger
+        Schema = orig_schema
+        logger = orig_logger
+      end)
+
+      local reloaded_schema = package.reload("schema")
+      local reloaded_logger = package.reload("logger")
+      local warn_stub = stub(reloaded_logger, "warn")
+      finally(function()
+        warn_stub:revert()
+        package.loaded.schema = orig_schema
+        package.loaded.logger = orig_logger
+      end)
+
+      local cross_desc = reloaded_schema.record({
+        mode = reloaded_schema.enum({ "a", "b" }, "a"),
+        note = reloaded_schema.opt(reloaded_schema.str({ nonempty = true })),
+      })
+      local parsed, perr = orig_schema.parse({ mode = "b", note = "ok" }, cross_desc)
+      assert.is_nil(perr)
+      assert.are.same({ mode = "b", note = "ok" }, parsed)
+
+      local repaired = orig_schema.repair({ mode = "bad", note = "" }, cross_desc)
+      assert.are.same({ mode = "a" }, repaired)
+      assert.stub(warn_stub).was_called(2)
+    end)
   end)
 
   describe("primitives and combinators", function()
