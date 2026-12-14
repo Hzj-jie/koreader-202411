@@ -431,6 +431,9 @@ describe("DropBoxApi", function()
       table.insert(mock_json.decode_queue, { entries = "bad-entries", has_more = false })
       assert.is_nil(DropBoxApi:fetchListFolders("/books", "my_token"))
 
+      table.insert(mock_json.decode_queue, { entries = { error = "bad" }, has_more = false })
+      assert.is_nil(DropBoxApi:fetchListFolders("/books", "my_token"))
+
       -- Exercise real rapidjson decoding end-to-end.
       package.loaded["rapidjson"] = nil
       mock_http.mock_response =

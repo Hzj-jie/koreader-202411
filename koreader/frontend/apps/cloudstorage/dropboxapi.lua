@@ -42,7 +42,7 @@ local LIST_ENTRY_SCHEMA = Schema.record({
 }, { allow_unknown = true })
 
 local LIST_FOLDER_SCHEMA = Schema.record({
-  entries = Schema.table(),
+  entries = Schema.map(Schema.int({ min = 1 }), Schema.opt(Schema.any())),
   has_more = Schema.opt(Schema.bool()),
   cursor = Schema.opt(Schema.str({ nonempty = true })),
 }, { allow_unknown = true })
@@ -55,8 +55,7 @@ local function parseListFolderResponse(raw)
   if result.has_more and not result.cursor then
     return nil, "missing continuation cursor"
   end
-  local entries, ferr =
-    Schema.filterArray(result.entries, LIST_ENTRY_SCHEMA, { allow_unknown = true })
+  local entries, ferr = Schema.filterArray(result.entries, LIST_ENTRY_SCHEMA)
   if ferr ~= nil then
     return nil, ferr
   end
