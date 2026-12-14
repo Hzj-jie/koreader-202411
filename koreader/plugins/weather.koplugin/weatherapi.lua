@@ -1,5 +1,5 @@
 local http = require("socket.http")
-local json = require("json")
+local json = require("rapidjson")
 local logger = require("logger")
 local ltn12 = require("ltn12")
 local socketutil = require("socketutil")
@@ -45,8 +45,8 @@ function WeatherApi:_makeRequest(url)
   logger.dbg("result: ", result_response)
   -- Check for result
   if result_response ~= "" then
-    local ok, result = pcall(json.decode, result_response)
-    if ok then
+    local result = json.decode(result_response)
+    if type(result) == "table" then
       return result
     end
   end
