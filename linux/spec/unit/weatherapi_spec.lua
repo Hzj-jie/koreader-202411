@@ -79,4 +79,31 @@ describe("WeatherApi module", function()
       assert.is_nil(api:_makeRequest("http://api.weatherapi.com/v1/forecast.json"))
     end
   end)
+
+  it("rejects malformed nested fields in forecast and error JSON payloads", function()
+    local orig_request = http.request
+    finally(function()
+      http.request = orig_request
+    end)
+
+    local api = WeatherApi:new()
+    for _, payload in ipairs({
+      "{}",
+      '{"location": {"name": ""}}',
+      '{"location": {"name": 123}}',
+      '{"location": {"name": "Seattle"}, "forecast": {"forecastday": "bad"}}',
+      '{"location": {"name": "Seattle"}, "forecast": {"forecastday": [{"day": "bad"}]}}',
+      '{"error": {"code": 2008}}',
+      '{"error": "disabled"}',
+    }) do
+      http.request = function(req)
+        if req.sink then
+          req.sink(payload)
+        end
+        return 1, 200, { ["content-type"] = "application/json" }, "OK"
+      end
+      assert.is_nil(api:_makeRequest("http://api.weatherapi.com/v1/forecast.json"))
+      assert.is_false(api:getForecast(3, "98101"))
+    end
+  end)
 end)
