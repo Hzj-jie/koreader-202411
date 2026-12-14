@@ -1,3 +1,4 @@
+-- luacheck: read_globals math.type math.mininteger math.maxinteger
 describe("rapidjson module", function()
   local rapidjson
   local lfs
