@@ -11,7 +11,7 @@ This module translates text using Google Translate.
 
 local Device = require("device")
 local InfoMessage = require("ui/widget/infomessage")
-local JSON = require("json")
+local JSON = require("rapidjson")
 local Language = require("ui/language")
 local TextViewer = require("ui/widget/textviewer")
 local UIManager = require("ui/uimanager")
@@ -444,15 +444,15 @@ function Translator:loadPage(text, target_lang, source_lang)
   -- logger.dbg("translator content:", content)
   local first_char = content:sub(1, 1)
   if content ~= "" and (first_char == "{" or first_char == "[") then
-    -- Get nil instead of functions for 'null' by using JSON.decode.simple
+    -- rapidjson.decode defaults null_as_nil = true, so JSON nulls decode as nil
     -- (so the result can be fully serialized when used
     -- with Trapper:dismissableRunInSubprocess())
-    local ok, result = pcall(JSON.decode, content, JSON.decode.simple)
-    if ok and result then
+    local result, err = JSON.decode(content)
+    if result then
       logger.dbg("translator json:", result)
       return result
     else
-      logger.warn("translator error:", result)
+      logger.warn("translator error:", err)
     end
   else
     logger.warn("not JSON in translator response:", content)

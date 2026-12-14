@@ -174,7 +174,7 @@ describe("DropBoxApi", function()
         return table.remove(mock_json.decode_queue, 1) or {}
       end,
     }
-    package.loaded["json"] = mock_json
+    package.loaded["rapidjson"] = mock_json
 
     package.loaded["apps/cloudstorage/dropboxapi"] = nil
     DropBoxApi = require("apps/cloudstorage/dropboxapi")
@@ -194,7 +194,7 @@ describe("DropBoxApi", function()
     package.loaded["logger"] = nil
     package.loaded["gettext"] = nil
     package.loaded["ffi/sha2"] = nil
-    package.loaded["json"] = nil
+    package.loaded["rapidjson"] = nil
     _G.G_reader_settings = nil
   end)
 
@@ -232,6 +232,20 @@ describe("DropBoxApi", function()
       local token =
         DropBoxApi:getAccessToken("my_refresh_token", "app_key:app_secret")
       assert.is_nil(token)
+    end)
+
+    it("returns nil if HTTP 200 JSON decoding fails", function()
+      mock_http.code = 200
+      mock_http.mock_response = "{bad json"
+      mock_json.decode = function()
+        return nil, "Invalid JSON"
+      end
+
+      assert.is_nil(
+        DropBoxApi:getAccessToken("my_refresh_token", "app_key:app_secret")
+      )
+      assert.is_nil(DropBoxApi:fetchInfo("my_token", false))
+      assert.is_nil(DropBoxApi:fetchListFolders("/books", "my_token"))
     end)
   end)
 
