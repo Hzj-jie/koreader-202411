@@ -541,11 +541,11 @@ describe("HttpInspector plugin tests", function()
       local cyclic = {}
       cyclic.self = cyclic
       local complex_obj = {
-        "first",
         [0] = "zero",
-        [true] = "bool_key",
         [1] = "int_key",
         ["1"] = "str_key",
+        [2] = "second",
+        [true] = "bool_key",
         fn = function() end,
         cd = ffi.new("int[1]", 7),
         th = coroutine.create(function() end),
