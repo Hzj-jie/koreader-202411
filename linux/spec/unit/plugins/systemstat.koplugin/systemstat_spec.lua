@@ -30,6 +30,9 @@ describe("systemstat", function()
         isAuxCharged = function()
           return false
         end,
+        getBatteryStats = function()
+          return nil
+        end,
       }
     end
 
@@ -1226,5 +1229,275 @@ describe("systemstat", function()
     for _, pair in ipairs(kvp.kv_pairs) do
       assert.are_not.equal(label, pair[1])
     end
+  end)
+
+  describe("battery statistics", function()
+    local function extractBatteryRows(kv_pairs)
+      local gettext = require("gettext")
+      local net_label = "  " .. gettext("Network")
+      local batt_label = "  " .. gettext("Battery")
+      local net_idx, batt_idx
+      local in_batt = false
+      local rows = {}
+      local row_keys = {}
+      for i, pair in ipairs(kv_pairs) do
+        if pair[1] == net_label then
+          net_idx = i
+        elseif pair[1] == batt_label then
+          batt_idx = i
+          in_batt = true
+        elseif in_batt then
+          if pair[1] and pair[1]:match("^    ") then
+            rows[pair[1]] = pair[2]
+            table.insert(row_keys, pair[1])
+          else
+            in_batt = false
+          end
+        end
+      end
+      return net_idx, batt_idx, rows, row_keys
+    end
+
+    it("shows charge-family battery stats after Network and formats values", function()
+      local Device = require("device")
+      local gettext = require("gettext")
+      local saved_get_pd = Device.getPowerDevice
+      local saved_has_batt = Device.hasBattery
+      finally(function()
+        Device.getPowerDevice = saved_get_pd
+        Device.hasBattery = saved_has_batt
+      end)
+
+      Device.hasBattery = function()
+        return true
+      end
+      Device.getPowerDevice = function()
+        return {
+          getBatteryStats = function()
+            return {
+              status = "Discharging",
+              capacity = 82,
+              charge_full_design = 1500000,
+              charge_full = 1350000,
+              charge_now = 1107000,
+              current_now = -125000,
+              voltage_now = 3950000,
+              temp = 285,
+              health = "Good",
+              cycle_count = 19,
+            }
+          end,
+        }
+      end
+
+      local widget = SystemStatWidget:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+      })
+      widget:onShowSysStatistics()
+      local kvp = spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
+      local net_idx, batt_idx, rows, row_keys = extractBatteryRows(kvp.kv_pairs)
+
+      assert.is_number(net_idx)
+      assert.is_number(batt_idx)
+      assert.is_true(batt_idx > net_idx)
+      assert.are.same({
+        "    " .. gettext("Status"),
+        "    " .. gettext("Level"),
+        "    " .. gettext("Designed full capacity"),
+        "    " .. gettext("Current full capacity"),
+        "    " .. gettext("Current capacity"),
+        "    " .. gettext("Current"),
+        "    " .. gettext("Voltage"),
+        "    " .. gettext("Temperature"),
+        "    " .. gettext("Health"),
+        "    " .. gettext("Cycle count"),
+      }, row_keys)
+      assert.are.equal("Discharging", rows["    " .. gettext("Status")])
+      assert.are.equal("82%", rows["    " .. gettext("Level")])
+      assert.are.equal("1500 mAh", rows["    " .. gettext("Designed full capacity")])
+      assert.are.equal("1350 mAh (90%)", rows["    " .. gettext("Current full capacity")])
+      assert.are.equal("1107 mAh", rows["    " .. gettext("Current capacity")])
+      assert.are.equal("-125.0 mA", rows["    " .. gettext("Current")])
+      assert.are.equal("3.95 V", rows["    " .. gettext("Voltage")])
+      assert.are.equal("28.5 °C", rows["    " .. gettext("Temperature")])
+      assert.are.equal("Good", rows["    " .. gettext("Health")])
+      assert.are.equal(19, rows["    " .. gettext("Cycle count")])
+    end)
+
+    it("formats energy-family stats, guards zero design capacity and -0.0 current, and omits missing metrics", function()
+      local Device = require("device")
+      local gettext = require("gettext")
+      local saved_get_pd = Device.getPowerDevice
+      local saved_has_batt = Device.hasBattery
+      finally(function()
+        Device.getPowerDevice = saved_get_pd
+        Device.hasBattery = saved_has_batt
+      end)
+
+      local active_stats
+      Device.hasBattery = function()
+        return true
+      end
+      Device.getPowerDevice = function()
+        return {
+          getBatteryStats = function()
+            return active_stats
+          end,
+        }
+      end
+
+      local widget = SystemStatWidget:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+      })
+
+      active_stats = {
+        energy_full_design = 5700000,
+        energy_full = 5400000,
+        energy_now = 4050000,
+        power_now = 1850000,
+      }
+      widget:onShowSysStatistics()
+      local kvp1 = spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
+      local _, batt_idx1, rows1, keys1 = extractBatteryRows(kvp1.kv_pairs)
+      assert.is_number(batt_idx1)
+      assert.are.same({
+        "    " .. gettext("Designed full capacity"),
+        "    " .. gettext("Current full capacity"),
+        "    " .. gettext("Current capacity"),
+        "    " .. gettext("Power"),
+      }, keys1)
+      assert.are.equal("5.70 Wh", rows1["    " .. gettext("Designed full capacity")])
+      assert.are.equal("5.40 Wh (95%)", rows1["    " .. gettext("Current full capacity")])
+      assert.are.equal("4.05 Wh", rows1["    " .. gettext("Current capacity")])
+      assert.are.equal("1.85 W", rows1["    " .. gettext("Power")])
+
+      active_stats = {
+        energy_full_design = 0,
+        energy_full = 5400000,
+        current_now = -10,
+      }
+      widget:onShowSysStatistics()
+      local kvp2 = spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
+      local _, batt_idx2, rows2 = extractBatteryRows(kvp2.kv_pairs)
+      assert.is_number(batt_idx2)
+      assert.are.equal("0.00 Wh", rows2["    " .. gettext("Designed full capacity")])
+      assert.are.equal("5.40 Wh", rows2["    " .. gettext("Current full capacity")])
+      assert.are.equal("0.0 mA", rows2["    " .. gettext("Current")])
+    end)
+
+    it("omits Battery section when hasBattery is false or stats are nil or empty", function()
+      local Device = require("device")
+      local saved_get_pd = Device.getPowerDevice
+      local saved_has_batt = Device.hasBattery
+      finally(function()
+        Device.getPowerDevice = saved_get_pd
+        Device.hasBattery = saved_has_batt
+      end)
+
+      local has_batt = false
+      local active_stats = { status = "Charging" }
+      Device.hasBattery = function()
+        return has_batt
+      end
+      Device.getPowerDevice = function()
+        return {
+          getBatteryStats = function()
+            return active_stats
+          end,
+        }
+      end
+
+      local widget = SystemStatWidget:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+      })
+
+      widget:onShowSysStatistics()
+      local _, batt_idx1 = extractBatteryRows(
+        spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2].kv_pairs
+      )
+      assert.is_nil(batt_idx1)
+
+      has_batt = true
+      active_stats = nil
+      widget:onShowSysStatistics()
+      local _, batt_idx2 = extractBatteryRows(
+        spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2].kv_pairs
+      )
+      assert.is_nil(batt_idx2)
+
+      active_stats = {}
+      widget:onShowSysStatistics()
+      local _, batt_idx3 = extractBatteryRows(
+        spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2].kv_pairs
+      )
+      assert.is_nil(batt_idx3)
+    end)
+
+    it("reads battery sysfs end-to-end through real BasePowerD", function()
+      local BasePowerD = require("device/generic/powerd")
+      local Device = require("device")
+      local lfs = require("libs/libkoreader-lfs")
+      local gettext = require("gettext")
+
+      local tmp_dir = "/tmp/test_sysstat_batt_" .. os.time()
+      assert(lfs.mkdir(tmp_dir))
+      local files = {}
+      local function writeAttr(name, val)
+        local path = tmp_dir .. "/" .. name
+        local f = assert(io.open(path, "wb"))
+        f:write(val)
+        f:close()
+        table.insert(files, path)
+      end
+
+      local saved_get_pd = Device.getPowerDevice
+      local saved_has_batt = Device.hasBattery
+      finally(function()
+        Device.getPowerDevice = saved_get_pd
+        Device.hasBattery = saved_has_batt
+        for _, path in ipairs(files) do
+          os.remove(path)
+        end
+        lfs.rmdir(tmp_dir)
+      end)
+
+      writeAttr("status", "Charging\n")
+      writeAttr("capacity", "100\n")
+      writeAttr("charge_full_design", "2000000\n")
+      writeAttr("charge_full", "1900000\n")
+      writeAttr("charge_now", "1900000\n")
+      writeAttr("current_now", "250000\n")
+      writeAttr("voltage_now", "4200000\n")
+
+      local real_powerd = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = Device,
+        battery_sysfs = tmp_dir,
+      })
+      Device.hasBattery = function()
+        return true
+      end
+      Device.getPowerDevice = function()
+        return real_powerd
+      end
+
+      local widget = SystemStatWidget:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+      })
+      widget:onShowSysStatistics()
+
+      local _, batt_idx, rows = extractBatteryRows(
+        spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2].kv_pairs
+      )
+      assert.is_number(batt_idx)
+      assert.are.equal("Charging", rows["    " .. gettext("Status")])
+      assert.are.equal("100%", rows["    " .. gettext("Level")])
+      assert.are.equal("2000 mAh", rows["    " .. gettext("Designed full capacity")])
+      assert.are.equal("1900 mAh (95%)", rows["    " .. gettext("Current full capacity")])
+      assert.are.equal("1900 mAh", rows["    " .. gettext("Current capacity")])
+      assert.are.equal("250.0 mA", rows["    " .. gettext("Current")])
+      assert.are.equal("4.20 V", rows["    " .. gettext("Voltage")])
+    end)
   end)
 end)
