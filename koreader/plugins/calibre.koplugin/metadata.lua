@@ -38,9 +38,22 @@ local search_used_metadata = {
   "series_index",
 }
 
-local function slim(book, is_search)
+local function slimForSearch(book)
+  local slim_book = {}
+  for _, k in ipairs(search_used_metadata) do
+    local v = book[k]
+    if k == "tags" or k == "authors" then
+      slim_book[k] = type(v) == "table" and v or {}
+    elseif v ~= rapidjson.null then
+      slim_book[k] = v
+    end
+  end
+  return slim_book
+end
+
+local function slim(book)
   local slim_book = rapidjson.object({})
-  for _, k in ipairs(is_search and search_used_metadata or used_metadata) do
+  for _, k in ipairs(used_metadata) do
     if k == "series" or k == "series_index" then
       slim_book[k] = book[k] or rapidjson.null
     elseif k == "tags" or k == "authors" then
@@ -202,15 +215,17 @@ end
 
 -- removes unused metadata from books
 function CalibreMetadata:cleanUnused(is_search)
-  for index, book in ipairs(self.books) do
-    self.books[index] = slim(book, is_search)
-  end
-
-  -- We don't want to stomp on the library's actual JSON db for metadata searches.
   if is_search then
+    for index, book in ipairs(self.books) do
+      self.books[index] = slimForSearch(book)
+    end
+    -- We don't want to stomp on the library's actual JSON db for metadata searches.
     return
   end
 
+  for index, book in ipairs(self.books) do
+    self.books[index] = slim(book)
+  end
   self:saveBookList()
 end
 

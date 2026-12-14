@@ -69,4 +69,59 @@ describe("Calibre Metadata plugin module", function()
 
     os.remove(tmp_file)
   end)
+
+  it(
+    "strips rapidjson.null and normalizes missing lists only in search mode",
+    function()
+      local tmp_file = os.tmpname()
+      finally(function()
+        os.remove(tmp_file)
+      end)
+
+      local raw_book = {
+        uuid = "uuid-search",
+        lpath = "b.epub",
+        size = 2048,
+        title = rapidjson.null,
+        series = rapidjson.null,
+        series_index = rapidjson.null,
+        authors = rapidjson.null,
+        tags = { "Sci-Fi" },
+      }
+
+      local meta_search = setmetatable({
+        books = rapidjson.array({ raw_book }),
+        metadata = tmp_file,
+      }, { __index = CalibreMetadata })
+      meta_search:cleanUnused(true)
+
+      local slim_search = meta_search.books[1]
+      assert.is_nil(getmetatable(slim_search))
+      assert.is_nil(slim_search.title)
+      assert.is_nil(slim_search.series)
+      assert.is_nil(slim_search.series_index)
+      assert.are.same({}, slim_search.authors)
+      assert.is_nil(getmetatable(slim_search.authors))
+      assert.are.same({ "Sci-Fi" }, slim_search.tags)
+
+      local meta_disk = setmetatable({
+        books = rapidjson.array({
+          {
+            uuid = "uuid-disk",
+            lpath = "c.epub",
+            title = "Disk Book",
+            size = 512,
+          },
+        }),
+        metadata = tmp_file,
+      }, { __index = CalibreMetadata })
+      meta_disk:cleanUnused(false)
+
+      local f = assert(io.open(tmp_file, "rb"))
+      local dumped = f:read("*a")
+      f:close()
+      assert.is_truthy(dumped:find('"series": null', 1, true) or dumped:find('"series":null', 1, true))
+      assert.is_truthy(dumped:find('"authors": []', 1, true) or dumped:find('"authors":[]', 1, true))
+    end
+  )
 end)
