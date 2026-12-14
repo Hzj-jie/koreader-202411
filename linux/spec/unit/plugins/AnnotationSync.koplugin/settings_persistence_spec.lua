@@ -249,4 +249,49 @@ describe("AnnotationSync Settings Persistence", function()
       assert.is_nil(sync_instance.settings.sync_server)
     end
   )
+
+  it(
+    "validates legacy cloud_server_object URL and preserves extra server fields",
+    function()
+      local plugin_settings = G_reader_settings:read(sync_instance.plugin_id)
+        or {}
+      finally(function()
+        plugin_settings.sync_server = nil
+        G_reader_settings:save(sync_instance.plugin_id, plugin_settings)
+        G_reader_settings:delete("cloud_server_object")
+        sync_instance:init()
+      end)
+
+      for _, bad_json in ipairs({
+        "{}",
+        "[1, 2]",
+        '{"type":"webdav"}',
+        '{"url":"","type":"webdav"}',
+        "null",
+        "{broken",
+      }) do
+        plugin_settings.sync_server = nil
+        G_reader_settings:save(sync_instance.plugin_id, plugin_settings)
+        G_reader_settings:save("cloud_server_object", bad_json)
+        sync_instance:init()
+        assert.is_nil(sync_instance.settings.sync_server)
+      end
+
+      plugin_settings.sync_server = nil
+      G_reader_settings:save(sync_instance.plugin_id, plugin_settings)
+      G_reader_settings:save(
+        "cloud_server_object",
+        json.encode({
+          url = "http://legacy-extra",
+          type = "webdav",
+          extra_token = "tok123",
+        })
+      )
+      sync_instance:init()
+      assert.is_table(sync_instance.settings.sync_server)
+      assert.are.equal("http://legacy-extra", sync_instance.settings.sync_server.url)
+      assert.are.equal("webdav", sync_instance.settings.sync_server.type)
+      assert.are.equal("tok123", sync_instance.settings.sync_server.extra_token)
+    end
+  )
 end)

@@ -471,4 +471,73 @@ describe("AnnotationSync cloud calls and remote operations", function()
       assert.are.same(initial_data, preserved)
     end
   )
+
+  it(
+    "validates remote settings entries while preserving forward-compatible fields",
+    function()
+      local push_path = test_data_dir .. "/settings_push_schema.json"
+      local pull_path = test_data_dir .. "/settings_pull_schema.json"
+      util.writeToFile(json.encode({ Me = { settings = { x = 2 } } }), push_path)
+      util.writeToFile("{}", pull_path)
+
+      local payload_with_extra_and_bad = json.encode({
+        Me = { settings = { x = 1 } },
+        Other = {
+          settings = { ["reader:y"] = 3 },
+          timestamp = "2026-12-01",
+          future_meta = "v2",
+        },
+        BadScalar = 123,
+        DropErr = { [".tag"] = "path" },
+        BadSettings = { timestamp = "t", settings = "bad" },
+      })
+
+      SyncService.sync = function(_, path, sync_cb, _, finish_cb)
+        local income_path = test_data_dir .. "/settings_schema_income.json"
+        util.writeToFile(payload_with_extra_and_bad, income_path)
+        local sync_res = sync_cb(path, nil, income_path, 200)
+        os.remove(income_path)
+        finish_cb(sync_res)
+      end
+
+      local push_ok
+      remote.push_settings(widget(), push_path, function(res)
+        push_ok = res
+      end)
+      assert.is_true(push_ok)
+      local merged = utils.read_json(push_path)
+      assert.are.equal(2, merged.Me.settings.x)
+      assert.are.equal("v2", merged.Other.future_meta)
+      assert.is_nil(merged.BadScalar)
+      assert.is_nil(merged.DropErr)
+      assert.is_nil(merged.BadSettings)
+
+      local pull_ok, pulled
+      remote.pull_settings(widget(), pull_path, function(success, data)
+        pull_ok = success
+        pulled = data
+      end)
+      assert.is_true(pull_ok)
+      assert.are.equal("v2", pulled.Other.future_meta)
+      assert.is_nil(pulled.BadScalar)
+      assert.is_nil(pulled.DropErr)
+      assert.is_nil(pulled.BadSettings)
+
+      SyncService.sync = function(_, path, sync_cb, _, finish_cb)
+        local income_path = test_data_dir .. "/settings_scalar_income.json"
+        util.writeToFile("null", income_path)
+        local sync_res = sync_cb(path, nil, income_path, 200)
+        os.remove(income_path)
+        finish_cb(sync_res)
+      end
+
+      local scalar_ok, scalar_data
+      remote.pull_settings(widget(), pull_path, function(success, data)
+        scalar_ok = success
+        scalar_data = data
+      end)
+      assert.is_false(scalar_ok)
+      assert.is_nil(scalar_data)
+    end
+  )
 end)

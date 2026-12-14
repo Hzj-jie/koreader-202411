@@ -1,10 +1,10 @@
 local InfoMessage = require("ui/widget/infomessage")
+local Schema = require("schema")
 local UIManager = require("ui/uimanager")
-local json = require("rapidjson")
 
 local M = {}
 
-function M.read_json(path)
+function M.read_json(path, schema)
   if not path or type(path) ~= "string" then
     return nil
   end
@@ -24,11 +24,11 @@ function M.read_json(path)
   if not M.isPossiblyJson(content) then
     return nil
   end
-  local data = json.decode(content)
-  if type(data) == "table" then
-    return data
+  local data, err = Schema.decodeJson(content, schema or Schema.table())
+  if err then
+    return nil
   end
-  return nil
+  return data
 end
 
 function M.isPossiblyJson(content)

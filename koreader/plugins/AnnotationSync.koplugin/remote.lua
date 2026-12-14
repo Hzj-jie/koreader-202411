@@ -1,4 +1,5 @@
 local InfoMessage = require("ui/widget/infomessage")
+local Schema = require("schema")
 local UIManager = require("ui/uimanager")
 local json = require("rapidjson")
 local T = require("ffi/util").template
@@ -89,6 +90,39 @@ function M.sync_annotations(widget, json_path, on_complete, cached_path)
   on_complete(uploaded ~= false, captured_merged_list, uploaded_json)
 end
 
+local DEVICE_SETTINGS_MAP_SCHEMA =
+  Schema.map(Schema.str({ nonempty = true }), Schema.any())
+
+local DEVICE_ENTRY_SCHEMA = Schema.union(
+  Schema.record({
+    settings = DEVICE_SETTINGS_MAP_SCHEMA,
+    timestamp = Schema.opt(Schema.str()),
+  }, { allow_unknown = true }),
+  Schema.record({
+    settings = Schema.opt(DEVICE_SETTINGS_MAP_SCHEMA),
+    timestamp = Schema.str(),
+  }, { allow_unknown = true })
+)
+
+local function sanitize_settings_map(raw_map)
+  local out = {}
+  for device_id, data in pairs(raw_map) do
+    if type(device_id) == "string" and device_id ~= "" then
+      local parsed, err = Schema.parse(data, DEVICE_ENTRY_SCHEMA)
+      if parsed then
+        out[device_id] = parsed
+      else
+        logger.warn(
+          "AnnotationSync: Skipping invalid remote settings entry for",
+          device_id,
+          err
+        )
+      end
+    end
+  end
+  return out
+end
+
 -- Uploads json_path, which holds this device's settings. sync_cb first copies
 -- the other devices' entries from the cloud file into it, so the upload
 -- replaces only this device's entry.
@@ -98,8 +132,8 @@ function M.push_settings(widget, json_path, on_complete)
       return true
     end
 
-    local income_data = utils.read_json(income_file)
-    if not income_data then
+    local income_raw = utils.read_json(income_file)
+    if not income_raw then
       logger.warn(
         "AnnotationSync: Failed to parse remote settings from server. Aborting sync."
       )
@@ -107,13 +141,10 @@ function M.push_settings(widget, json_path, on_complete)
     end
 
     local local_data = assert(utils.read_json(local_file))
+    local my_device = widget.manager:getDeviceName()
     -- Merge incoming settings from other devices
-    for device_id, data in pairs(income_data) do
-      if
-        type(device_id) == "string"
-        and device_id ~= widget.manager:getDeviceName()
-        and type(data) == "table"
-      then
+    for device_id, data in pairs(sanitize_settings_map(income_raw)) do
+      if device_id ~= my_device then
         local_data[device_id] = data
       end
     end
@@ -144,13 +175,14 @@ function M.pull_settings(widget, json_path, on_complete)
       remote_data = {}
       return nil
     end
-    remote_data = utils.read_json(income_file)
-    if not remote_data then
+    local raw_data = utils.read_json(income_file)
+    if not raw_data then
       logger.warn(
         "AnnotationSync: Failed to parse remote settings from server."
       )
       return false
     end
+    remote_data = sanitize_settings_map(raw_data)
     return nil
   end
   perform_sync(widget, json_path, sync_cb, false, function(result)

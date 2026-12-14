@@ -54,6 +54,11 @@ for k, v in pairs(AnnotationSyncPlugin.default_settings) do
   SETTINGS_SCHEMA[k] = v
 end
 
+local CLOUD_SERVER_SCHEMA = Schema.record({
+  url = Schema.str({ nonempty = true }),
+  type = Schema.opt(Schema.str()),
+}, { allow_unknown = true })
+
 function AnnotationSyncPlugin:init()
   self.ui.menu:registerToMainMenu(self)
 
@@ -68,10 +73,15 @@ function AnnotationSyncPlugin:init()
   if not self.settings.sync_server then
     local server_json = G_reader_settings:readStr("cloud_server_object")
     if server_json and server_json ~= "" then
-      local server = json.decode(server_json)
-      if type(server) == "table" then
+      local server, err = Schema.decodeJson(server_json, CLOUD_SERVER_SCHEMA)
+      if server then
         self.settings.sync_server = server
         self:saveSettings()
+      else
+        logger.warn(
+          "AnnotationSync: Ignoring invalid legacy cloud_server_object:",
+          err
+        )
       end
     end
   end

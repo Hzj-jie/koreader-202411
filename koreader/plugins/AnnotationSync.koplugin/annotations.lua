@@ -1,10 +1,13 @@
 local ReaderAnnotation = require("apps/reader/modules/readerannotation")
+local Schema = require("schema")
 local SyncService = require("apps/cloudstorage/syncservice")
 local json = require("rapidjson")
 local logger = require("logger")
 local sort = require("sort")
 local util = require("util")
 local utils = require("plugins/AnnotationSync.koplugin/utils")
+
+local ANNOTATION_ITEM_SCHEMA = Schema.custom(ReaderAnnotation.isValidItem)
 
 local natsort = sort.natsort_cmp()
 
@@ -33,8 +36,9 @@ local function read_to_array(file)
   local valid = {}
   for _, v in pairs(raw) do
     c = c + 1
-    if ReaderAnnotation.isValidItem(v) then
-      table.insert(valid, v)
+    local item = Schema.parse(v, ANNOTATION_ITEM_SCHEMA)
+    if item then
+      table.insert(valid, item)
     end
   end
   if c > 0 and #valid == 0 then

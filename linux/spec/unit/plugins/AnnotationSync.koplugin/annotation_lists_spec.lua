@@ -1,7 +1,7 @@
 describe(
   "AnnotationSync annotation lists, merge, and pure functions",
   function()
-    local annotations, utils, json, UIManager, util, test_utils
+    local annotations, utils, json, Schema, UIManager, util, test_utils
     local test_data_dir = require("datastorage"):getDataDir()
       .. "/test_annotation_lists_tmp"
     local old_getDataDir
@@ -29,6 +29,7 @@ describe(
       test_utils = require("plugins/AnnotationSync.koplugin/test_utils")
       disable_plugins()
       UIManager = require("ui/uimanager")
+      Schema = require("schema")
       json = require("rapidjson")
       util = require("util")
       utils = require("plugins/AnnotationSync.koplugin/utils")
@@ -277,19 +278,29 @@ describe(
           os.remove(local_file)
           os.remove(income_file)
         end)
-        util.writeToFile(json.encode({ hl(1, 0) }), local_file)
-        util.writeToFile(json.encode({ hl(2, 0) }), income_file)
+        util.writeToFile(json.encode({ hl(1, 0, { future_color = "mint" }) }), local_file)
+        util.writeToFile(
+          json.encode({
+            hl(2, 0, { future_tag = "sync" }),
+            { page = "" },
+          }),
+          income_file
+        )
 
         local success, active =
           annotations.sync_callback(local_file, nil, income_file, 200)
         assert.is_true(success)
         assert.are.equal(2, #active)
         assert.are.equal("p1x0", active[1].text)
+        assert.are.equal("mint", active[1].future_color)
         assert.are.equal("p2x0", active[2].text)
+        assert.are.equal("sync", active[2].future_tag)
 
         local on_disk = utils.read_json(local_file)
         assert.is_not_nil(on_disk)
         assert.are.equal(2, #on_disk)
+        assert.are.equal("mint", on_disk[1].future_color)
+        assert.are.equal("sync", on_disk[2].future_tag)
       end
     )
 
@@ -510,9 +521,11 @@ describe(
 
         util.writeToFile('{"a":1}', valid1)
         assert.are.equal(1, utils.read_json(valid1).a)
+        assert.is_nil(utils.read_json(valid1, Schema.array(Schema.int())))
 
         util.writeToFile("[1,2]", valid2)
         assert.are.same({ 1, 2 }, utils.read_json(valid2))
+        assert.are.same({ 1, 2 }, utils.read_json(valid2, Schema.array(Schema.int())))
       end
     )
 
