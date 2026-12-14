@@ -450,6 +450,90 @@ describe("Calibre Search module", function()
       CalibreMetadata.init:revert()
       CalibreMetadata.clean:revert()
     end)
+
+    it(
+      "searches and expands series without crashing when cache is disabled and metadata.calibre contains null fields",
+      function()
+        local tmp_dir = os.tmpname()
+        os.remove(tmp_dir)
+        assert(lfs.mkdir(tmp_dir))
+        local meta_path = tmp_dir .. "/metadata.calibre"
+        local f = assert(io.open(meta_path, "wb"))
+        f:write(
+          '[{"title":"Standalone Book","lpath":"standalone.epub","size":123,"series":null,"series_index":null},'
+            .. '{"title":"Null Series Index","lpath":"series_null_idx.epub","size":456,"series":"My Saga","series_index":null,"authors":null,"tags":null}]'
+        )
+        f:close()
+
+        local saved = {}
+        local keys = {
+          "calibre_search_cache_metadata",
+          "calibre_search_case_insensitive",
+          "calibre_search_find_by_title",
+          "calibre_search_find_by_authors",
+          "calibre_search_find_by_series",
+          "calibre_search_find_by_tag",
+          "calibre_search_find_by_path",
+        }
+        for _, k in ipairs(keys) do
+          saved[k] = _G.G_reader_settings:read(k)
+        end
+        assert(lfs.mkdir(CalibreSearch.cache_dir))
+        assert(CalibreSearch.cache_libs:save({ [tmp_dir] = true }))
+        stub(UIManager, "show")
+        finally(function()
+          UIManager.show:revert()
+          for _, k in ipairs(keys) do
+            if saved[k] == nil then
+              _G.G_reader_settings:delete(k)
+            else
+              _G.G_reader_settings:save(k, saved[k])
+            end
+          end
+          os.remove(CalibreSearch.cache_libs.path)
+          os.remove(CalibreSearch.cache_books.path)
+          os.remove(meta_path)
+          lfs.rmdir(tmp_dir)
+        end)
+
+        _G.G_reader_settings:save("calibre_search_cache_metadata", false)
+        _G.G_reader_settings:save("calibre_search_find_by_title", true)
+        _G.G_reader_settings:save("calibre_search_find_by_authors", true)
+        _G.G_reader_settings:save("calibre_search_find_by_series", true)
+        _G.G_reader_settings:save("calibre_search_find_by_tag", true)
+        _G.G_reader_settings:save("calibre_search_find_by_path", true)
+
+        for _, case_insensitive in ipairs({ true, false }) do
+          CalibreSearch.books = {}
+          CalibreSearch.libraries = { [tmp_dir] = true }
+          CalibreSearch.search_value = case_insensitive and "saga" or "Saga"
+          _G.G_reader_settings:save(
+            "calibre_search_case_insensitive",
+            case_insensitive
+          )
+
+          CalibreSearch:find("find")
+          assert.are.equal(1, #CalibreSearch.search_menu.item_table)
+          assert.is_truthy(
+            CalibreSearch.search_menu.item_table[1].text:find(
+              "Null Series Index",
+              1,
+              true
+            )
+          )
+        end
+
+        CalibreSearch:expandSearchResults("series", "My Saga")
+        assert.are.equal(1, #CalibreSearch.search_menu.item_table)
+        assert.is_truthy(
+          CalibreSearch.search_menu.item_table[1].text:find(
+            "Null Series Index",
+            1,
+            true
+          )
+        )
+      end
+    )
   end)
 
   describe("UI dialogs and interactions", function()
