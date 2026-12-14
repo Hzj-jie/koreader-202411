@@ -61,8 +61,7 @@ function Gemini.parseReply(code, raw_body)
     return nil, gettext("Failed to parse API response.")
   end
 
-  local parts_in =
-    common.jsonValue(util.tableGetValue(decoded, "candidates", 1, "content", "parts"))
+  local parts_in = util.tableGetValue(decoded, "candidates", 1, "content", "parts")
   if type(parts_in) ~= "table" then
     return nil,
       common.extractError(decoded)
@@ -73,8 +72,8 @@ function Gemini.parseReply(code, raw_body)
   for _, part in ipairs(parts_in) do
     if
       type(part) == "table"
-      and not common.jsonValue(part.thought)
-      and type(common.jsonValue(part.text)) == "string"
+      and not part.thought
+      and type(part.text) == "string"
       and part.text ~= ""
     then
       table.insert(parts, part.text)
@@ -94,7 +93,7 @@ function Gemini.parseModels(code, raw_body)
   if tonumber(code) ~= 200 then
     return nil, common.formatHttpError(code, raw_body, decoded)
   end
-  local models = decoded and common.jsonValue(decoded.models)
+  local models = decoded and decoded.models
   if type(models) ~= "table" then
     return nil, gettext("Failed to parse model list.")
   end
@@ -102,7 +101,7 @@ function Gemini.parseModels(code, raw_body)
   for _, entry in ipairs(models) do
     if
       type(entry) == "table"
-      and type(common.jsonValue(entry.name)) == "string"
+      and type(entry.name) == "string"
       and type(entry.supportedGenerationMethods) == "table"
       and util.arrayContains(entry.supportedGenerationMethods, "generateContent")
     then

@@ -40,8 +40,7 @@ function OpenAI.parseReply(code, raw_body)
   if not decoded then
     return nil, gettext("Failed to parse API response.")
   end
-  local content =
-    common.jsonValue(util.tableGetValue(decoded, "choices", 1, "message", "content"))
+  local content = util.tableGetValue(decoded, "choices", 1, "message", "content")
   if type(content) == "string" then
     local cleaned = common.stripThinkTags(content)
     if cleaned ~= "" then

@@ -22,13 +22,6 @@ function M.buildModelsRequest(provider, default_path, headers)
   }
 end
 
-function M.jsonValue(value)
-  if value == nil or value == json.null then
-    return nil
-  end
-  return value
-end
-
 function M.decodeJson(raw_body)
   if type(raw_body) ~= "string" or raw_body == "" then
     return nil
@@ -41,7 +34,6 @@ function M.decodeJson(raw_body)
 end
 
 local function pickString(value)
-  value = M.jsonValue(value)
   if type(value) == "string" then
     local trimmed = util.trim(value)
     if trimmed ~= "" then
@@ -89,13 +81,13 @@ function M.parseOpenAIModels(code, raw_body)
   if tonumber(code) ~= 200 then
     return nil, M.formatHttpError(code, raw_body, decoded)
   end
-  local data = decoded and M.jsonValue(decoded.data)
+  local data = decoded and decoded.data
   if type(data) ~= "table" then
     return nil, gettext("Failed to parse model list.")
   end
   local ids = {}
   for _, entry in ipairs(data) do
-    local id = type(entry) == "table" and M.jsonValue(entry.id) or nil
+    local id = type(entry) == "table" and entry.id or nil
     if type(id) == "string" and id ~= "" then
       table.insert(ids, id)
     end

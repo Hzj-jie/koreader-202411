@@ -53,7 +53,7 @@ function Responses.parseReply(code, raw_body)
     return nil, api_err
   end
 
-  local output_text = common.jsonValue(decoded.output_text)
+  local output_text = decoded.output_text
   if type(output_text) == "string" then
     local cleaned = common.stripThinkTags(output_text)
     if cleaned ~= "" then
@@ -61,7 +61,7 @@ function Responses.parseReply(code, raw_body)
     end
   end
 
-  local output = common.jsonValue(decoded.output)
+  local output = decoded.output
   if type(output) ~= "table" then
     return nil, gettext("API response contained no answer text.")
   end
@@ -69,7 +69,7 @@ function Responses.parseReply(code, raw_body)
   local parts = {}
   for _, item in ipairs(output) do
     if type(item) == "table" and item.type == "message" then
-      local content = common.jsonValue(item.content)
+      local content = item.content
       if type(content) == "string" and content ~= "" then
         table.insert(parts, content)
       elseif type(content) == "table" then
@@ -77,7 +77,7 @@ function Responses.parseReply(code, raw_body)
           if
             type(block) == "table"
             and (block.type == "output_text" or block.type == "text")
-            and type(common.jsonValue(block.text)) == "string"
+            and type(block.text) == "string"
             and block.text ~= ""
           then
             table.insert(parts, block.text)
