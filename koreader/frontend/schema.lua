@@ -428,10 +428,9 @@ function Schema.literal(val)
 end
 
 function Schema.enum(values, default)
-  assert(type(values) == "table" and #values > 0, "Schema.enum expects non-empty table")
+  assert(type(values) == "table" and next(values) ~= nil, "Schema.enum expects non-empty table")
   local allowed = {}
-  for i = 1, #values do
-    local item = values[i]
+  for _, item in pairs(values) do
     local it = type(item)
     assert(
       it == "boolean" or it == "string" or isFiniteNumber(item),

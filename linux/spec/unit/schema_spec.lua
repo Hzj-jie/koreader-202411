@@ -225,6 +225,15 @@ describe("schema module", function()
         Schema.enum({ "a", "b" }, "c")
       end)
 
+      local enum_map_spec = Schema.enum({ BINARY = 0, FILENAME = 1, ENABLED = true }, 0)
+      assert.are.equal(0, Schema.parse(0, enum_map_spec))
+      assert.are.equal(0, Schema.parse(-0.0, enum_map_spec))
+      assert.are.equal(true, Schema.parse(true, enum_map_spec))
+      assert.is_nil(Schema.parse("BINARY", enum_map_spec))
+      assert.has_error(function()
+        Schema.enum({ BAD = {} })
+      end)
+
       local t_def = { k = "v", [0] = "zero" }
       local t_spec = Schema.table(t_def)
       t_def.k = "mutated"
