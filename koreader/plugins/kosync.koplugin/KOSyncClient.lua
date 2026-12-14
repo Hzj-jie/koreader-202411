@@ -1,4 +1,5 @@
 local NetworkMgr = require("ui/network/manager")
+local Schema = require("schema")
 local logger = require("logger")
 local socketutil = require("socketutil")
 
@@ -7,10 +8,54 @@ local PROGRESS_TIMEOUTS = { 2, 5 }
 -- Login/Register
 local AUTH_TIMEOUTS = { 5, 10 }
 
+local SUCCESS_BODY_SCHEMA = Schema.record({}, { allow_unknown = true })
+local ERROR_BODY_SCHEMA = Schema.union(
+  Schema.str(),
+  Schema.record({ message = Schema.opt(Schema.str()) }, { allow_unknown = true })
+)
+
 local KOSyncClient = {
   service_spec = nil,
   custom_url = nil,
 }
+
+local function callSpore(
+  self,
+  label,
+  timeouts,
+  auth,
+  expected_status,
+  require_table_body,
+  request_fn
+)
+  if not NetworkMgr:isOnline() then
+    return false, "offline"
+  end
+  self.client:reset_middlewares()
+  self.client:enable("Format.JSON")
+  self.client:enable("GinClient")
+  if auth then
+    self.client:enable("KOSyncAuth", auth)
+  end
+  socketutil:set_timeout(timeouts[1], timeouts[2])
+  local ok, res = pcall(request_fn)
+  socketutil:reset_timeout()
+  if not ok or type(res) ~= "table" then
+    logger.dbg("KOSyncClient:" .. label .. " failure:", res)
+    return false, nil
+  end
+  if res.status == expected_status then
+    if require_table_body then
+      local parsed = Schema.parse(res.body, SUCCESS_BODY_SCHEMA)
+      if parsed == nil then
+        return false, nil
+      end
+      return true, parsed
+    end
+    return true, res.body
+  end
+  return false, Schema.parse(res.body, ERROR_BODY_SCHEMA)
+end
 
 function KOSyncClient:new(o)
   if o == nil then
@@ -41,50 +86,26 @@ function KOSyncClient:init()
 end
 
 function KOSyncClient:register(username, password)
-  if not NetworkMgr:isOnline() then
-    return false, "offline"
-  end
-  self.client:reset_middlewares()
-  self.client:enable("Format.JSON")
-  self.client:enable("GinClient")
-  socketutil:set_timeout(AUTH_TIMEOUTS[1], AUTH_TIMEOUTS[2])
-  local ok, res = pcall(function()
+  return callSpore(self, "register", AUTH_TIMEOUTS, nil, 201, false, function()
     return self.client:register({
       username = username,
       password = password,
     })
   end)
-  socketutil:reset_timeout()
-  if ok then
-    return res.status == 201, res.body
-  else
-    logger.dbg("KOSyncClient:register failure:", res)
-    return false, res.body
-  end
 end
 
 function KOSyncClient:authorize(username, password)
-  if not NetworkMgr:isOnline() then
-    return false, "offline"
-  end
-  self.client:reset_middlewares()
-  self.client:enable("Format.JSON")
-  self.client:enable("GinClient")
-  self.client:enable("KOSyncAuth", {
-    username = username,
-    userkey = password,
-  })
-  socketutil:set_timeout(AUTH_TIMEOUTS[1], AUTH_TIMEOUTS[2])
-  local ok, res = pcall(function()
-    return self.client:authorize()
-  end)
-  socketutil:reset_timeout()
-  if ok then
-    return res.status == 200, res.body
-  else
-    logger.dbg("KOSyncClient:authorize failure:", res)
-    return false, res.body
-  end
+  return callSpore(
+    self,
+    "authorize",
+    AUTH_TIMEOUTS,
+    { username = username, userkey = password },
+    200,
+    false,
+    function()
+      return self.client:authorize()
+    end
+  )
 end
 
 function KOSyncClient:update_progress(
@@ -96,60 +117,39 @@ function KOSyncClient:update_progress(
   device,
   device_id
 )
-  if not NetworkMgr:isOnline() then
-    return false, "offline"
-  end
-  self.client:reset_middlewares()
-  self.client:enable("Format.JSON")
-  self.client:enable("GinClient")
-  self.client:enable("KOSyncAuth", {
-    username = username,
-    userkey = password,
-  })
-  -- Set *very* tight timeouts to avoid blocking for too long...
-  socketutil:set_timeout(PROGRESS_TIMEOUTS[1], PROGRESS_TIMEOUTS[2])
-  local ok, res = pcall(function()
-    return self.client:update_progress({
-      document = document,
-      progress = tostring(progress),
-      percentage = percentage,
-      device = device,
-      device_id = device_id,
-    })
-  end)
-  socketutil:reset_timeout()
-  if ok then
-    return res.status == 200, res.body
-  else
-    logger.dbg("KOSyncClient:update_progress failure:", res)
-    return false, res.body
-  end
+  return callSpore(
+    self,
+    "update_progress",
+    PROGRESS_TIMEOUTS,
+    { username = username, userkey = password },
+    200,
+    false,
+    function()
+      return self.client:update_progress({
+        document = document,
+        progress = tostring(progress),
+        percentage = percentage,
+        device = device,
+        device_id = device_id,
+      })
+    end
+  )
 end
 
 function KOSyncClient:get_progress(username, password, document)
-  if not NetworkMgr:isOnline() then
-    return false, "offline"
-  end
-  self.client:reset_middlewares()
-  self.client:enable("Format.JSON")
-  self.client:enable("GinClient")
-  self.client:enable("KOSyncAuth", {
-    username = username,
-    userkey = password,
-  })
-  socketutil:set_timeout(PROGRESS_TIMEOUTS[1], PROGRESS_TIMEOUTS[2])
-  local ok, res = pcall(function()
-    return self.client:get_progress({
-      document = document,
-    })
-  end)
-  socketutil:reset_timeout()
-  if ok then
-    return res.status == 200, res.body
-  else
-    logger.dbg("KOSyncClient:get_progress failure:", res)
-    return false, res.body
-  end
+  return callSpore(
+    self,
+    "get_progress",
+    PROGRESS_TIMEOUTS,
+    { username = username, userkey = password },
+    200,
+    true,
+    function()
+      return self.client:get_progress({
+        document = document,
+      })
+    end
+  )
 end
 
 return KOSyncClient

@@ -622,13 +622,22 @@ function KOSync:_isCurrentDocument(doc_digest)
   return self:_getDocumentDigest() == doc_digest
 end
 
-local function isFiniteNumber(v)
-  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
-end
-
-local function isValidPercentage(v)
-  return isFiniteNumber(v) and v >= 0 and v <= 1
-end
+local PERCENTAGE_SCHEMA = Schema.num({ min = 0, max = 1 })
+local PULL_BODY_INVARIANT_SCHEMA = Schema.record({
+  percentage = Schema.opt(PERCENTAGE_SCHEMA),
+  timestamp = Schema.opt(Schema.num()),
+}, { allow_unknown = true })
+local PULL_FIELD_SCHEMAS = {
+  percentage = PERCENTAGE_SCHEMA,
+  progress = Schema.union(Schema.str({ nonempty = true }), Schema.num()),
+  device = Schema.str(),
+  device_id = Schema.str(),
+  timestamp = Schema.num(),
+}
+local ERROR_BODY_SCHEMA = Schema.union(
+  Schema.str(),
+  Schema.record({ message = Schema.opt(Schema.str()) })
+)
 
 local function isXPointerProgress(v)
   if type(v) ~= "string" or tonumber(v) ~= nil then
@@ -643,7 +652,7 @@ end
 
 function KOSync:_syncToProgress(progress, percentage)
   assert(
-    isValidPercentage(percentage),
+    Schema.parse(percentage, PERCENTAGE_SCHEMA) ~= nil,
     "KOSync: percentage must be a finite number in [0, 1]"
   )
   logger.dbg("KOSync: [Sync] progress to", progress, percentage)
@@ -699,14 +708,9 @@ function KOSync:_applyPullUI(ok, body, doc_digest, interactive)
     end
     return
   end
-  assert(type(body) == "table", "KOSync: pull body must be a table")
   assert(
-    body.percentage == nil or isValidPercentage(body.percentage),
-    "KOSync: pull percentage must be nil or a finite number in [0, 1]"
-  )
-  assert(
-    body.timestamp == nil or isFiniteNumber(body.timestamp),
-    "KOSync: pull timestamp must be nil or a finite number"
+    Schema.parse(body, PULL_BODY_INVARIANT_SCHEMA) ~= nil,
+    "KOSync: pull body must be a valid progress table"
   )
 
   local function showInfo(msg)
@@ -882,34 +886,20 @@ function KOSync:_getProgress(interactive)
     end
 
     local ok, body = client:get_progress(username, userkey, doc_digest)
-    if ok and type(body) == "table" then
-      local sanitized_body = {}
-      if isValidPercentage(body.percentage) then
-        sanitized_body.percentage = body.percentage
-      end
-      if
-        (type(body.progress) == "string" and body.progress ~= "")
-        or isFiniteNumber(body.progress)
-      then
-        sanitized_body.progress = body.progress
-      end
-      for _, k in ipairs({ "device", "device_id" }) do
-        if type(body[k]) == "string" then
-          sanitized_body[k] = body[k]
+    if ok then
+      local raw_body = Schema.parse(body, Schema.table())
+      if raw_body ~= nil then
+        local sanitized_body = {}
+        for field, field_schema in pairs(PULL_FIELD_SCHEMAS) do
+          sanitized_body[field] = Schema.parse(raw_body[field], field_schema)
         end
+        body = sanitized_body
+      else
+        ok = false
+        body = nil
       end
-      if isFiniteNumber(body.timestamp) then
-        sanitized_body.timestamp = body.timestamp
-      end
-      body = sanitized_body
-    elseif ok then
-      ok = false
-      body = nil
-    elseif type(body) == "table" then
-      body =
-        { message = type(body.message) == "string" and body.message or nil }
-    elseif type(body) ~= "string" then
-      body = nil
+    else
+      body = Schema.parse(body, ERROR_BODY_SCHEMA)
     end
     return { ok = ok, body = body }
   end

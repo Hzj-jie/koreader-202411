@@ -2025,9 +2025,23 @@ describe("KOSync plugin tests", function()
           )
         end
 
-        -- Non-ok non-string, non-table body normalizes to nil
+        -- Non-ok non-string, non-table body normalizes to nil; table errors whitelist message
         mock_client.get_progress = function()
           return false, 42
+        end
+        kosync.pull_timestamp = 0
+        kosync:_getProgress(false)
+        assert.is_nil(captured_body)
+
+        mock_client.get_progress = function()
+          return false, { message = "Denied", extra_fn = function() end }
+        end
+        kosync.pull_timestamp = 0
+        kosync:_getProgress(false)
+        assert.are.same({ message = "Denied" }, captured_body)
+
+        mock_client.get_progress = function()
+          return false, { message = 123 }
         end
         kosync.pull_timestamp = 0
         kosync:_getProgress(false)

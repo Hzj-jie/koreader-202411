@@ -410,6 +410,38 @@ describe("KOSyncClient plugin module", function()
       assert.is_false(err_success)
     end)
 
+    it("rejects non-table 200 get_progress bodies and validates error bodies", function()
+      local body_val
+      local status_val = 200
+      local mock_client = {
+        reset_middlewares = function() end,
+        enable = function() end,
+        get_progress = function()
+          return { status = status_val, body = body_val }
+        end,
+        authorize = function()
+          return { status = 401, body = body_val }
+        end,
+      }
+      local inst = setmetatable(
+        { client = mock_client },
+        { __index = KOSyncClient }
+      )
+
+      for _, bad_ok_body in ipairs({ "<html>502</html>", 42, true }) do
+        body_val = bad_ok_body
+        local ok, res_body = inst:get_progress("u", "k", "doc")
+        assert.is_false(ok)
+        assert.is_nil(res_body)
+      end
+
+      status_val = 401
+      body_val = { message = 123 }
+      local err_ok, err_body = inst:authorize("u", "k")
+      assert.is_false(err_ok)
+      assert.is_nil(err_body)
+    end)
+
     it("returns false and offline when network is offline", function()
       NetworkMgr.isOnline.returns(false)
       local inst = setmetatable({ client = {} }, { __index = KOSyncClient })
