@@ -183,4 +183,26 @@ describe("Flomo Exporter plugin target", function()
       http.request = old_request
     end
   )
+
+  it("returns false on non-table, null, or malformed JSON responses", function()
+    local old_request = http.request
+    finally(function()
+      http.request = old_request
+    end)
+
+    local exporter = FlomoExporter:new({ name = "flomo" })
+    exporter.settings.api = "https://flomoapp.com/api/v1/memo/test/"
+    local booknotes = {
+      title = "Test Book Title",
+      { { text = "Quote", page = 1 } },
+    }
+
+    for _, payload in ipairs({ "{invalid", "null", "123", '{"code":"bad"}' }) do
+      http.request = function(req)
+        req.sink(payload)
+        return 1, 200, {}, "200 OK"
+      end
+      assert.is_false(exporter:export({ booknotes }))
+    end
+  end)
 end)

@@ -314,5 +314,46 @@ describe("Nextcloud Exporter target module", function()
         end)
       end
     )
+
+    it("rejects non-array GET notes and scalar/malformed POST responses", function()
+      NextcloudExporter.settings = {
+        host = "https://nextcloud.example.com",
+        username = "user1",
+        password = "secretpassword",
+      }
+      G_reader_settings:save("exporter", {
+        markdown = {
+          formatting_options = {},
+          highlight_formatting = false,
+        },
+      })
+      local notes = {
+        {
+          title = "Book",
+          author = "Author",
+          { { text = "Note", page = 1, time = 1000 } },
+        },
+      }
+
+      for _, payload in ipairs({ '{"error":"bad"}', '["bad-item"]', '[{"title":"no-id"}]', "null" }) do
+        http.request = function(req)
+          req.sink(payload)
+          return 1, 200, {}, "200 OK"
+        end
+        assert.is_false(NextcloudExporter:export(notes))
+      end
+
+      for _, payload in ipairs({ "null", "123", "{bad", '{"id":{}}' }) do
+        http.request = function(req)
+          if req.method == "GET" then
+            req.sink("[]")
+          else
+            req.sink(payload)
+          end
+          return 1, 200, {}, "200 OK"
+        end
+        assert.is_false(NextcloudExporter:export(notes))
+      end
+    end)
   end)
 end)

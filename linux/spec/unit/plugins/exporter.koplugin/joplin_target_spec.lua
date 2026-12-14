@@ -480,5 +480,26 @@ describe("Joplin Exporter target", function()
 
       assert.is_false(JoplinExporter:export(book_notes))
     end)
+
+    it("rejects missing or wrong-typed items and id fields across Joplin endpoints", function()
+      local response_payload
+      stub(http, "request", function(req)
+        req.sink(response_payload)
+        return 1, 200, {}
+      end)
+
+      for _, payload in ipairs({ "{}", '{"items":"bad"}', '{"items":[123]}', '{"items":[{"id":""}]}' }) do
+        response_payload = payload
+        assert.is_nil(JoplinExporter:findNoteByTitle("Test", "nb_1"))
+        assert.is_nil(JoplinExporter:findNotebookByTitle("KOReader Notes"))
+        assert.is_false(JoplinExporter:notebookExist("KOReader Notes"))
+      end
+
+      for _, payload in ipairs({ "{}", '{"id":""}', '{"id":{}}' }) do
+        response_payload = payload
+        assert.is_nil(JoplinExporter:createNotebook("NB"))
+        assert.is_nil(JoplinExporter:createNote("Note", "Body", "nb_1"))
+      end
+    end)
   end)
 end)

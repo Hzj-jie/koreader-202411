@@ -1,4 +1,5 @@
 local InputDialog = require("ui/widget/inputdialog")
+local Schema = require("schema")
 local UIManager = require("ui/uimanager")
 local gettext = require("gettext")
 local http = require("socket.http")
@@ -13,6 +14,8 @@ local ReadwiseExporter = require("plugins/exporter.koplugin/base"):new({
   name = "readwise",
   is_remote = true,
 })
+
+local RESPONSE_SCHEMA = Schema.table()
 
 local function makeRequest(endpoint, method, request_body, token)
   local sink = {}
@@ -45,7 +48,7 @@ local function makeRequest(endpoint, method, request_body, token)
     return nil, status
   end
 
-  return json.decode(table.concat(sink))
+  return Schema.decodeJson(table.concat(sink), RESPONSE_SCHEMA)
 end
 
 function ReadwiseExporter:isReadyToExport()

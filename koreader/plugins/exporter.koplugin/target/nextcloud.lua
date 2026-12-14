@@ -1,5 +1,6 @@
 local InfoMessage = require("ui/widget/infomessage")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
+local Schema = require("schema")
 local UIManager = require("ui/uimanager")
 local http = require("socket.http")
 local json = require("rapidjson")
@@ -19,11 +20,20 @@ local NextcloudExporter = require("plugins/exporter.koplugin/base"):new({
   is_remote = true,
 })
 
+local ID_TYPE = Schema.union(Schema.int(), Schema.str({ nonempty = true }))
+local NOTES_LIST_SCHEMA = Schema.array(Schema.record({
+  id = ID_TYPE,
+  title = Schema.opt(Schema.str()),
+}, { allow_unknown = true }))
+local NOTE_RESPONSE_SCHEMA = Schema.record({
+  id = Schema.opt(ID_TYPE),
+}, { allow_unknown = true })
+
 -- fetching all notes from Nextcloud is costly, so we keep a copy here
 -- while we determine wether to update existing or create a new note
 local notes_cache
 
-local function makeRequest(url, auth, method, request_body)
+local function makeRequest(url, auth, method, request_body, response_schema)
   local sink = {}
   local request_body_json = json.encode(request_body)
   local source = ltn12.source.string(request_body_json)
@@ -60,8 +70,9 @@ local function makeRequest(url, auth, method, request_body)
     return nil, "No response from Nextcloud"
   end
 
-  local response, err = json.decode(table.concat(sink))
-  if type(response) ~= "table" then
+  local response, err =
+    Schema.decodeJson(table.concat(sink), response_schema or Schema.table())
+  if response == nil then
     return nil, err or "Invalid response from Nextcloud"
   end
   return response
@@ -194,7 +205,7 @@ function NextcloudExporter:export(t)
 
   -- fetch existing notes from Nextcloud
   local url = url_base .. "notes?category=" .. self.category
-  notes_cache, err = makeRequest(url, auth, "GET")
+  notes_cache, err = makeRequest(url, auth, "GET", nil, NOTES_LIST_SCHEMA)
   if not notes_cache then
     logger.warn("Error fetching existing notes from Nextcloud", err)
     return false
@@ -238,7 +249,8 @@ function NextcloudExporter:export(t)
     end
 
     -- save note in Nextcloud
-    response, err = makeRequest(url, auth, verb, request_body)
+    response, err =
+      makeRequest(url, auth, verb, request_body, NOTE_RESPONSE_SCHEMA)
     if not response then
       logger.warn("Error saving note in Nextcloud", err)
       return false

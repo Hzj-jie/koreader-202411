@@ -1,5 +1,6 @@
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
+local Schema = require("schema")
 local UIManager = require("ui/uimanager")
 local http = require("socket.http")
 local json = require("rapidjson")
@@ -18,7 +19,30 @@ local JoplinExporter = require("plugins/exporter.koplugin/base"):new({
   version = "1.1.0",
 })
 
-local function makeRequest(url, method, request_body)
+local ID_TYPE = Schema.union(Schema.str({ nonempty = true }), Schema.int())
+local ERROR_RESPONSE_SCHEMA = Schema.record({
+  error = Schema.any(),
+}, { allow_unknown = true })
+local NOTES_LIST_SCHEMA = Schema.record({
+  items = Schema.array(Schema.record({
+    id = ID_TYPE,
+    title = Schema.opt(Schema.str()),
+    parent_id = Schema.opt(ID_TYPE),
+  }, { allow_unknown = true })),
+  has_more = Schema.opt(Schema.bool()),
+}, { allow_unknown = true })
+local FOLDERS_LIST_SCHEMA = Schema.record({
+  items = Schema.array(Schema.record({
+    id = ID_TYPE,
+    title = Schema.opt(Schema.str()),
+  }, { allow_unknown = true })),
+  has_more = Schema.opt(Schema.bool()),
+}, { allow_unknown = true })
+local CREATED_RESPONSE_SCHEMA = Schema.record({
+  id = ID_TYPE,
+}, { allow_unknown = true })
+
+local function makeRequest(url, method, request_body, response_schema)
   local sink = {}
   local request_body_json = json.encode(request_body)
   local source = ltn12.source.string(request_body_json)
@@ -43,9 +67,11 @@ local function makeRequest(url, method, request_body)
     return nil, "No response from Joplin Server"
   end
 
-  local response, err = json.decode(body)
-
-  if type(response) ~= "table" then
+  local schema = response_schema
+      and Schema.union(ERROR_RESPONSE_SCHEMA, response_schema)
+    or Schema.table()
+  local response, err = Schema.decodeJson(body, schema)
+  if response == nil then
     return nil, err or "Unknown response from Joplin Server"
   elseif response.error then
     return nil, response.error
@@ -83,7 +109,7 @@ function JoplinExporter:findNoteByTitle(title, notebook_id)
 
   repeat
     url = url_base .. page
-    local notes, err = makeRequest(url, "GET")
+    local notes, err = makeRequest(url, "GET", nil, NOTES_LIST_SCHEMA)
     if not notes then
       logger.warn("Joplin findNoteByTitle error", err)
       return
@@ -114,7 +140,7 @@ function JoplinExporter:findNotebookByTitle(title)
 
   repeat
     url = url_base .. page
-    local folders, err = makeRequest(url, "GET")
+    local folders, err = makeRequest(url, "GET", nil, FOLDERS_LIST_SCHEMA)
     if not folders then
       logger.warn("Joplin findNotebookByTitle error", err)
       return
@@ -138,13 +164,9 @@ function JoplinExporter:notebookExist(title)
     self.settings.port,
     self.settings.token
   )
-  local response, err = makeRequest(url, "GET")
+  local response, err = makeRequest(url, "GET", nil, FOLDERS_LIST_SCHEMA)
   if not response then
     logger.warn("Joplin notebookExist error", err)
-    return false
-  end
-
-  if not response.items or type(response.items) ~= "table" then
     return false
   end
 
@@ -169,7 +191,8 @@ function JoplinExporter:createNotebook(title, created_time)
     self.settings.token
   )
 
-  local response, err = makeRequest(url, "POST", request_body)
+  local response, err =
+    makeRequest(url, "POST", request_body, CREATED_RESPONSE_SCHEMA)
   if not response then
     logger.warn("Joplin createNotebook error", err)
     return
@@ -192,7 +215,8 @@ function JoplinExporter:createNote(title, note, parent_id, created_time)
     self.settings.token
   )
 
-  local response, err = makeRequest(url, "POST", request_body)
+  local response, err =
+    makeRequest(url, "POST", request_body, CREATED_RESPONSE_SCHEMA)
   if not response then
     logger.warn("Joplin createNote error", err)
     return
@@ -214,7 +238,8 @@ function JoplinExporter:updateNote(note, note_id)
     self.settings.token
   )
 
-  local response, err = makeRequest(url, "PUT", request_body)
+  local response, err =
+    makeRequest(url, "PUT", request_body, CREATED_RESPONSE_SCHEMA)
   if not response then
     logger.warn("Joplin updateNote error", err)
     return

@@ -1,4 +1,5 @@
 local InputDialog = require("ui/widget/inputdialog")
+local Schema = require("schema")
 local UIManager = require("ui/uimanager")
 local gettext = require("gettext")
 local http = require("socket.http")
@@ -13,6 +14,11 @@ local FlomoExporter = require("plugins/exporter.koplugin/base"):new({
   name = "flomo",
   is_remote = true,
 })
+
+local RESPONSE_SCHEMA = Schema.record({
+  code = Schema.opt(Schema.int()),
+  message = Schema.opt(Schema.str()),
+}, { allow_unknown = true })
 
 local function makeRequest(method, request_body, api)
   local sink = {}
@@ -44,7 +50,7 @@ local function makeRequest(method, request_body, api)
     return nil, status
   end
 
-  return json.decode(table.concat(sink))
+  return Schema.decodeJson(table.concat(sink), RESPONSE_SCHEMA)
 end
 
 function FlomoExporter:isReadyToExport()

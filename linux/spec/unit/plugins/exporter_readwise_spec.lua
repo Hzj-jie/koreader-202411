@@ -225,5 +225,31 @@ describe("ReadwiseExporter plugin target module", function()
         end)
       end
     )
+
+    it("accepts JSON arrays while rejecting null, scalar, and malformed JSON", function()
+      local exp = setmetatable(
+        { settings = { token = "test_token" } },
+        { __index = ReadwiseExporter }
+      )
+      local booknotes = {
+        title = "Test Book",
+        author = "Author",
+        { { text = "Highlight", page = 1, time = 1600000000 } },
+      }
+
+      http.request = function(req)
+        req.sink('[{"id": 1}]')
+        return 1, 200, {}, "200 OK"
+      end
+      assert.is_true(exp:export({ booknotes }))
+
+      for _, payload in ipairs({ "{bad", "null", "123", "true" }) do
+        http.request = function(req)
+          req.sink(payload)
+          return 1, 200, {}, "200 OK"
+        end
+        assert.is_false(exp:export({ booknotes }))
+      end
+    end)
   end)
 end)

@@ -2,6 +2,7 @@ local BD = require("ui/bidi")
 local DataStorage = require("datastorage")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
+local Schema = require("schema")
 local UIManager = require("ui/uimanager")
 local http = require("socket.http")
 local json = require("rapidjson")
@@ -19,6 +20,11 @@ local XMNoteExporter = require("plugins/exporter.koplugin/base"):new({
   is_remote = true,
   server_port = 8080,
 })
+
+local RESPONSE_SCHEMA = Schema.record({
+  code = Schema.opt(Schema.int()),
+  message = Schema.opt(Schema.str()),
+}, { allow_unknown = true })
 
 function XMNoteExporter:getMenuTable()
   return {
@@ -148,8 +154,8 @@ function XMNoteExporter:makeRequest(endpoint, method, request_body)
     return nil, status
   end
 
-  local response, err = json.decode(table.concat(sink))
-  if type(response) ~= "table" then
+  local response, err = Schema.decodeJson(table.concat(sink), RESPONSE_SCHEMA)
+  if response == nil then
     return nil, err or "Invalid response from XMNote server"
   end
   local api_code = response["code"]

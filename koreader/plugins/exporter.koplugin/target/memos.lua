@@ -1,4 +1,5 @@
 local InputDialog = require("ui/widget/inputdialog")
+local Schema = require("schema")
 local UIManager = require("ui/uimanager")
 local gettext = require("gettext")
 local http = require("socket.http")
@@ -13,6 +14,8 @@ local MemosExporter = require("plugins/exporter.koplugin/base"):new({
   name = "memos",
   is_remote = true,
 })
+
+local RESPONSE_SCHEMA = Schema.record({}, { allow_unknown = true })
 
 local function makeRequest(method, request_body, api, token)
   local sink = {}
@@ -45,7 +48,7 @@ local function makeRequest(method, request_body, api, token)
     return nil, status
   end
 
-  return json.decode(table.concat(sink))
+  return Schema.decodeJson(table.concat(sink), RESPONSE_SCHEMA)
 end
 
 function MemosExporter:isReadyToExport()

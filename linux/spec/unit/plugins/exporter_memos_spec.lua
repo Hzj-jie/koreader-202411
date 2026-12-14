@@ -239,5 +239,23 @@ describe("Memos Exporter target module", function()
         assert.is_true(ok)
       end)
     end)
+
+    it("rejects null, scalar, array, and malformed JSON responses", function()
+      MemosExporter.settings = {
+        api = "https://memos.example.com/api/v1/memo",
+        token = "sample_token",
+      }
+      local booknotes = {
+        title = "Test Book",
+        { { text = "Highlight", page = 1 } },
+      }
+      for _, payload in ipairs({ "{bad", "null", "42", '"ok"' }) do
+        http.request = function(req)
+          req.sink(payload)
+          return 1, 200, {}, "200 OK"
+        end
+        assert.is_false(MemosExporter:createHighlights(booknotes))
+      end
+    end)
   end)
 end)

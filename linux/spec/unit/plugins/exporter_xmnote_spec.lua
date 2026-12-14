@@ -228,7 +228,7 @@ describe("XMNote Exporter plugin target", function()
       { { text = "Highlight", page = 1 } },
     }
 
-    for _, payload in ipairs({ "{invalid", "null", "123" }) do
+    for _, payload in ipairs({ "{invalid", "null", "123", '{"code":"bad"}' }) do
       http.request = function(req)
         req.sink(payload)
         return 1, 200, {}, "200 OK"
