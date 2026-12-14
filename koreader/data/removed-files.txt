@@ -1,4 +1,9 @@
 # Paths removed from koreader/ (or relative sibling extensions/) on update.
+common/json
+common/json.lua
+common/lunajson
+common/lunajson.lua
+common/turbo/3rdparty/JSON.lua
 frontend/depgraph.lua
 frontend/device/kindle/mockrtc.lua
 frontend/device/wakeupmgr.lua
