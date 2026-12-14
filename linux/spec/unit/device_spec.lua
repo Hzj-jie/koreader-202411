@@ -219,6 +219,51 @@ describe("device module", function()
         kobo_dev.input.eventAdjustHook = function() end
       end
     )
+
+    it(
+      "discovers bd71827_bat directory via automagic_sysfs on Libra 2",
+      function()
+        local lfs = require("libs/libkoreader-lfs")
+        local orig_attrs = lfs.attributes
+        local orig_loaded = package.loaded["device/kobo/device"]
+        finally(function()
+          lfs.attributes = orig_attrs
+          package.loaded["device/kobo/device"] = orig_loaded
+        end)
+
+        os.getenv.invokes(function(key)
+          if key == "PRODUCT" then
+            return "io"
+          elseif key == "MODEL_NUMBER" then
+            return "384"
+          else
+            return osgetenv(key)
+          end
+        end)
+
+        lfs.attributes = function(path, attr)
+          if path == "/sys/class/power_supply/bd71827_bat" then
+            return attr == "mode" and "directory" or { mode = "directory" }
+          elseif path == "/sys/class/power_supply/battery" then
+            return nil
+          end
+          return orig_attrs(path, attr)
+        end
+
+        package.loaded["device/kobo/device"] = nil
+        local kobo_dev = require("device/kobo/device")
+        kobo_dev:init()
+
+        assert.are.equal(
+          "/sys/class/power_supply/bd71827_bat",
+          kobo_dev.battery_sysfs
+        )
+        assert.are.equal(
+          "/sys/class/power_supply/bd71827_bat",
+          kobo_dev:getPowerDevice().battery_sysfs
+        )
+      end
+    )
   end)
 
   describe("kindle", function()
