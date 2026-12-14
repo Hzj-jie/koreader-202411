@@ -6,11 +6,15 @@ readonly REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 readonly KOX_DIR="${KOX_DIR:-$HOME/x-tools}"
 
 UTF8PROC_LUA_ONLY=0
+RAPIDJSON_ONLY=0
 TARGETS=()
 for arg in "$@"; do
     case "$arg" in
         --utf8proc-lua-only)
             UTF8PROC_LUA_ONLY=1
+            ;;
+        --rapidjson-only)
+            RAPIDJSON_ONLY=1
             ;;
         linux|pw2|kobo|legacy)
             TARGETS+=("$arg")
@@ -198,6 +202,8 @@ readonly LUAJIT_SHA256="15625df3ebfbd1f76371005bffae39b84c65e718e57acc9a9c57863c
 readonly UTF8PROC_ARCHIVE="utf8proc-2.12.0.tar.gz"
 readonly UTF8PROC_URL="https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v2.12.0.tar.gz"
 readonly UTF8PROC_SHA256="f564011d38b2888d583d510b08e69ffa15aa117155db1b9b49ef1dfe1fa25111"
+readonly LUA_RAPIDJSON_URL="https://github.com/Hzj-jie/lua-rapidjson/archive/koreader-prod.zip"
+LUA_RAPIDJSON_VERSION="0.7.1"
 
 fetch_archive() {
     local fname="$1"
@@ -832,21 +838,215 @@ build_stage2_target() {
     echo "Target $target Stage 2 libraries built and verified successfully."
 }
 
-prepare_utf8proc_lua_headers() {
+prepare_luajit_headers() {
     local inc_dir="$1"
-    local extract_dir="$TMP_DIR/utf8proc_hdr_extract"
+    local extract_dir="$TMP_DIR/luajit_hdr_extract"
     rm -rf "$inc_dir" "$extract_dir"
     mkdir -p "$inc_dir" "$extract_dir"
 
     fetch_archive "$LUAJIT_ARCHIVE" "$LUAJIT_URL" "$LUAJIT_SHA256"
-    fetch_archive "$UTF8PROC_ARCHIVE" "$UTF8PROC_URL" "$UTF8PROC_SHA256"
-
     tar -xzf "$SRC_CACHE_DIR/$LUAJIT_ARCHIVE" -C "$extract_dir"
     cp "$extract_dir"/LuaJIT-a4c064539ea931274d407e1249b4bb575424a0f4/src/{lua.h,lauxlib.h,lualib.h,luaconf.h} \
         "$inc_dir/"
+    cat > "$inc_dir/lua.hpp" <<'LUAHPP_EOF'
+extern "C" {
+#include "lua.h"
+#include "lauxlib.h"
+#include "lualib.h"
+}
+LUAHPP_EOF
+    rm -rf "$extract_dir"
+}
+
+prepare_utf8proc_lua_headers() {
+    local inc_dir="$1"
+    local extract_dir="$TMP_DIR/utf8proc_hdr_extract"
+    rm -rf "$extract_dir"
+    mkdir -p "$extract_dir"
+
+    prepare_luajit_headers "$inc_dir"
+    fetch_archive "$UTF8PROC_ARCHIVE" "$UTF8PROC_URL" "$UTF8PROC_SHA256"
+
     tar -xzf "$SRC_CACHE_DIR/$UTF8PROC_ARCHIVE" -C "$extract_dir"
     cp "$extract_dir/utf8proc-2.12.0/utf8proc.h" "$inc_dir/"
     rm -rf "$extract_dir"
+}
+
+prepare_rapidjson_sources() {
+    local work="$1"
+    local luajit_inc="$2"
+    rm -rf "$work"
+    mkdir -p "$work/lua-rapidjson" "$work/lua_inc"
+    cp -a "$luajit_inc/." "$work/lua_inc/"
+
+    if [ -n "${LUA_RAPIDJSON_SRC:-}" ]; then
+        if [ ! -d "$LUA_RAPIDJSON_SRC" ]; then
+            echo "Error: LUA_RAPIDJSON_SRC='$LUA_RAPIDJSON_SRC' does not exist." >&2
+            exit 1
+        fi
+        if git -C "$LUA_RAPIDJSON_SRC" rev-parse HEAD >/dev/null 2>&1; then
+            local short_sha
+            short_sha="$(git -C "$LUA_RAPIDJSON_SRC" rev-parse --short=7 HEAD)"
+            LUA_RAPIDJSON_VERSION="0.7.1-${short_sha}"
+            git -C "$LUA_RAPIDJSON_SRC" archive --format=tar HEAD | tar -xf - -C "$work/lua-rapidjson"
+        else
+            cp -a "$LUA_RAPIDJSON_SRC/src" "$LUA_RAPIDJSON_SRC/rapidjson" "$work/lua-rapidjson/"
+        fi
+    else
+        local zip_path="$TMP_DIR/lua-rapidjson-koreader-prod.zip"
+        echo "Fetching $LUA_RAPIDJSON_URL..."
+        wget -q "$LUA_RAPIDJSON_URL" -O "$zip_path"
+        local zip_commit
+        zip_commit="$(unzip -z "$zip_path" | tail -n 1 | tr -d '[:space:]')"
+        echo "lua-rapidjson archive commit: $zip_commit"
+        if [[ "$zip_commit" =~ ^[0-9a-fA-F]{7,}$ ]]; then
+            LUA_RAPIDJSON_VERSION="0.7.1-${zip_commit:0:7}"
+        fi
+        local unzip_dir="$TMP_DIR/rj_unzip"
+        rm -rf "$unzip_dir"
+        mkdir -p "$unzip_dir"
+        unzip -q "$zip_path" -d "$unzip_dir"
+        mv "$unzip_dir"/lua-rapidjson-*/* "$work/lua-rapidjson/"
+        rm -rf "$zip_path" "$unzip_dir"
+    fi
+}
+
+build_rapidjson() {
+    local target="$1"
+    local work="$2"
+    local cxx strip_bin arch_flags compat_cflags compat_cxxflags
+    local max_glibc max_glibcxx max_cxxabi
+    local extra_ldflags=()
+
+    case "$target" in
+        linux)
+            if ! command -v bwrap >/dev/null 2>&1 || [ ! -x "$JAMMY_ROOTFS_DIR/usr/bin/g++" ]; then
+                echo "Error: bwrap or Ubuntu 22.04 jammy rootfs ($JAMMY_ROOTFS_DIR) not found. Run native/set-env.sh (or set JAMMY_ROOTFS_DIR) first." >&2
+                exit 1
+            fi
+            cxx="g++"
+            strip_bin="strip"
+            arch_flags="-mtune=generic -march=x86-64"
+            compat_cflags=""
+            compat_cxxflags=""
+            max_glibc="2.35"
+            max_glibcxx="3.4.30"
+            max_cxxabi="1.3.13"
+            ;;
+        pw2)
+            local tuple="arm-kindlepw2-linux-gnueabi"
+            cxx="$KOX_DIR/$tuple/bin/$tuple-g++"
+            strip_bin="$KOX_DIR/$tuple/bin/$tuple-strip"
+            arch_flags="-march=armv7-a -mtune=cortex-a9 -mfpu=neon -mthumb -mfloat-abi=softfp"
+            compat_cflags=""
+            compat_cxxflags=""
+            extra_ldflags=(-Wl,--fix-cortex-a8)
+            max_glibc="2.12"
+            max_glibcxx="3.4.33"
+            max_cxxabi="1.3.15"
+            ;;
+        kobo)
+            local tuple="arm-kobo-linux-gnueabihf"
+            cxx="$KOX_DIR/$tuple/bin/$tuple-g++"
+            strip_bin="$KOX_DIR/$tuple/bin/$tuple-strip"
+            arch_flags="-march=armv7-a -mtune=cortex-a8 -mfpu=neon -mthumb -mfloat-abi=hard"
+            compat_cflags=""
+            compat_cxxflags=""
+            extra_ldflags=(-Wl,--fix-cortex-a8)
+            max_glibc="2.12"
+            max_glibcxx="3.4.33"
+            max_cxxabi="1.3.15"
+            ;;
+        legacy)
+            local tuple="arm-kindle-linux-gnueabi"
+            cxx="$KOX_DIR/$tuple/bin/$tuple-g++"
+            strip_bin="$KOX_DIR/$tuple/bin/$tuple-strip"
+            arch_flags="-march=armv6j -mtune=arm1136jf-s -mfpu=vfp -marm -mfloat-abi=softfp"
+            compat_cflags="-fno-stack-protector -U_FORTIFY_SOURCE -D_GNU_SOURCE -mno-unaligned-access"
+            compat_cxxflags="-fno-threadsafe-statics"
+            max_glibc="2.4"
+            max_glibcxx="3.4.33"
+            max_cxxabi="1.3.15"
+            ;;
+    esac
+
+    if [ "$target" != "linux" ]; then
+        if ! command -v "$cxx" >/dev/null 2>&1 || ! command -v "$strip_bin" >/dev/null 2>&1; then
+            echo "Error: Toolchain '$cxx' not found. Run native/set-env.sh (or set KOX_DIR) first." >&2
+            exit 1
+        fi
+    fi
+
+    echo "========================================="
+    echo "Building rapidjson.so for target: $target"
+    echo "========================================="
+
+    cat > "$work/compile_rapidjson.sh" <<'RJ_COMPILE_EOF'
+#!/bin/bash
+set -euo pipefail
+ROOT="$1"
+PLAT="$2"
+CXX_BIN="$3"
+STRIP_BIN="$4"
+VERSION_STR="$5"
+ARCH_FLAGS="$6"
+COMPAT_CFLAGS="$7"
+COMPAT_CXXFLAGS="$8"
+EXTRA_LDFLAGS="$9"
+
+"$CXX_BIN" -O2 -pipe -fomit-frame-pointer -DNDEBUG $ARCH_FLAGS $COMPAT_CFLAGS $COMPAT_CXXFLAGS \
+    -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -Wall -Wextra \
+    "-ffile-prefix-map=${ROOT}=origin/base" \
+    "-DLUA_RAPIDJSON_VERSION=\"${VERSION_STR}\"" \
+    -I"$ROOT/lua_inc" \
+    -I"$ROOT/lua-rapidjson/rapidjson/include" \
+    -I"$ROOT/lua-rapidjson/src" \
+    "$ROOT/lua-rapidjson/src/Document.cpp" \
+    "$ROOT/lua-rapidjson/src/Schema.cpp" \
+    "$ROOT/lua-rapidjson/src/rapidjson.cpp" \
+    "$ROOT/lua-rapidjson/src/values.cpp" \
+    -shared -Wl,-soname,rapidjson.so -Wl,-O1 -Wl,--as-needed \
+    -Wl,--disable-new-dtags '-Wl,-rpath,$ORIGIN' '-Wl,-rpath,$ORIGIN/libs' \
+    -Wl,--build-id=none $EXTRA_LDFLAGS \
+    -o "$ROOT/rapidjson_${PLAT}.so"
+"$STRIP_BIN" --strip-unneeded "$ROOT/rapidjson_${PLAT}.so"
+RJ_COMPILE_EOF
+    chmod 755 "$work/compile_rapidjson.sh"
+
+    if [ "$target" = "linux" ]; then
+        bwrap --ro-bind "$JAMMY_ROOTFS_DIR" / \
+            --dev /dev --proc /proc --tmpfs /tmp \
+            --bind "$work" /work --chdir /work \
+            --unshare-pid --die-with-parent \
+            --setenv PATH /usr/bin:/bin \
+            /bin/bash /work/compile_rapidjson.sh \
+            /work "$target" "$cxx" "$strip_bin" "$LUA_RAPIDJSON_VERSION" \
+            "$arch_flags" "$compat_cflags" "$compat_cxxflags" "${extra_ldflags[*]:-}"
+    else
+        "$work/compile_rapidjson.sh" \
+            "$work" "$target" "$cxx" "$strip_bin" "$LUA_RAPIDJSON_VERSION" \
+            "$arch_flags" "$compat_cflags" "$compat_cxxflags" "${extra_ldflags[*]:-}"
+    fi
+
+    local tmp_so="$work/rapidjson_${target}.so"
+    verify_stage2_lib "$target" "$tmp_so" "rapidjson.so" \
+        "$max_glibc" "$max_glibcxx" "$max_cxxabi" luaopen_rapidjson
+
+    local exported needed bad_needed
+    exported="$(nm -D --defined-only "$tmp_so" | awk '$2 == "T" && $3 !~ /^_(init|fini)$/ {print $3}' | sort -u)"
+    if [ "$exported" != "luaopen_rapidjson" ]; then
+        echo "Error: Unexpected T exports in $tmp_so: $exported" >&2
+        exit 1
+    fi
+    needed="$(readelf -d "$tmp_so" | grep -F '(NEEDED)' | sed -E 's/.*\[(.*)\]/\1/' | sort -u)"
+    bad_needed="$(grep -vxE 'libc\.so\.6|libgcc_s\.so\.1|libm\.so\.6|libstdc\+\+\.so\.6' <<< "$needed" || true)"
+    if [ -n "$bad_needed" ]; then
+        echo "Error: Unexpected NEEDED libraries in $tmp_so: $bad_needed" >&2
+        exit 1
+    fi
+
+    install -m 755 "$tmp_so" "$REPO_ROOT/$target/common/rapidjson.so"
+    echo "Target $target rapidjson.so built and verified successfully."
 }
 
 build_utf8proc_lua() {
@@ -929,6 +1129,17 @@ build_utf8proc_lua() {
     echo "Target $target libkoreader-utf8proc.so built and verified successfully."
 }
 
+if [ "$RAPIDJSON_ONLY" -eq 1 ]; then
+    LUAJIT_INC="$TMP_DIR/luajit_inc"
+    prepare_luajit_headers "$LUAJIT_INC"
+    RJ_WORK="$TMP_DIR/rapidjson"
+    prepare_rapidjson_sources "$RJ_WORK" "$LUAJIT_INC"
+    for TARGET in "${TARGETS[@]}"; do
+        build_rapidjson "$TARGET" "$RJ_WORK"
+    done
+    exit 0
+fi
+
 UTF8PROC_INC="$TMP_DIR/utf8proc_inc"
 prepare_utf8proc_lua_headers "$UTF8PROC_INC"
 if [ "$UTF8PROC_LUA_ONLY" -eq 1 ]; then
@@ -937,6 +1148,9 @@ if [ "$UTF8PROC_LUA_ONLY" -eq 1 ]; then
     done
     exit 0
 fi
+
+RJ_WORK="$TMP_DIR/rapidjson"
+prepare_rapidjson_sources "$RJ_WORK" "$UTF8PROC_INC"
 
 STAGE2_WORK="$TMP_DIR/stage2"
 prepare_stage2_sources "$STAGE2_WORK"
@@ -948,4 +1162,5 @@ for TARGET in "${TARGETS[@]}"; do
     build_blitbuffer "$TARGET" "$BB_WORK"
     build_stage2_target "$TARGET" "$STAGE2_WORK"
     build_utf8proc_lua "$TARGET" "$UTF8PROC_INC"
+    build_rapidjson "$TARGET" "$RJ_WORK"
 done
