@@ -54,10 +54,17 @@ for k, v in pairs(AnnotationSyncPlugin.default_settings) do
   SETTINGS_SCHEMA[k] = v
 end
 
-local CLOUD_SERVER_SCHEMA = Schema.record({
-  url = Schema.str({ nonempty = true }),
-  type = Schema.opt(Schema.str()),
-}, { allow_unknown = true })
+local CLOUD_SERVER_SCHEMA = Schema.union(
+  Schema.record({
+    url = Schema.str({ nonempty = true }),
+    type = Schema.opt(Schema.str()),
+  }, { allow_unknown = true }),
+  Schema.record({
+    address = Schema.str({ nonempty = true }),
+    url = Schema.opt(Schema.str()),
+    type = Schema.opt(Schema.str()),
+  }, { allow_unknown = true })
+)
 
 function AnnotationSyncPlugin:init()
   self.ui.menu:registerToMainMenu(self)

@@ -282,6 +282,24 @@ describe("AnnotationSync Settings Persistence", function()
       G_reader_settings:save(
         "cloud_server_object",
         json.encode({
+          address = "https://dav.example.com/notes",
+          url = "",
+          type = "webdav",
+        })
+      )
+      sync_instance:init()
+      assert.is_table(sync_instance.settings.sync_server)
+      assert.are.equal(
+        "https://dav.example.com/notes",
+        sync_instance.settings.sync_server.address
+      )
+      assert.are.equal("", sync_instance.settings.sync_server.url)
+
+      plugin_settings.sync_server = nil
+      G_reader_settings:save(sync_instance.plugin_id, plugin_settings)
+      G_reader_settings:save(
+        "cloud_server_object",
+        json.encode({
           url = "http://legacy-extra",
           type = "webdav",
           extra_token = "tok123",
