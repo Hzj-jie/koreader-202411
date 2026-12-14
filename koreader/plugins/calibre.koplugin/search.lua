@@ -19,7 +19,6 @@ local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local gettext = require("gettext")
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
-local rapidjson = require("rapidjson")
 local sort = require("sort")
 local time = require("ui/time")
 local util = require("util")
@@ -73,9 +72,7 @@ end
 local function getBooksByField(t, field, query)
   local result = {}
   for _, book in ipairs(t) do
-    local data = book[field]
-    -- We can compare nil & rapidjson.null (light userdata) to a string safely
-    if data == query then
+    if book[field] == query then
       table.insert(result, book)
     end
   end
@@ -104,7 +101,7 @@ local function searchByField(t, field, query, case_insensitive)
   for _, book in ipairs(t) do
     local data = book[field]
     -- We have to make sure we only pass strings to match
-    if data and data ~= rapidjson.null then
+    if data then
       if match(data, query, case_insensitive) then
         freq[data] = (freq[data] or 0) + 1
       end
@@ -161,7 +158,7 @@ local function getBookInfo(book)
     tags = gettext("Tags:") .. " " .. tags
   end
   local series
-  if book.series and book.series ~= rapidjson.null then
+  if book.series then
     series = gettext("Series:") .. " " .. book.series
   end
   return string.format(
@@ -736,20 +733,8 @@ function CalibreSearch:getMetadata()
   -- try to load metadata from calibre files and dump it to cache file, if enabled.
   local books = getAllMetadata(self.libraries)
   if self.cache_metadata then
-    local serialized_table = {}
-    local function removeNull(t)
-      for _, key in ipairs({ "series", "series_index" }) do
-        if t[key] == rapidjson.null then
-          t[key] = nil
-        end
-      end
-      return t
-    end
-    for index, book in ipairs(books) do
-      table.insert(serialized_table, index, removeNull(book))
-    end
     lfs.mkdir(self.cache_dir)
-    local ok, err = self.cache_books:save(serialized_table)
+    local ok, err = self.cache_books:save(books)
     if not ok then
       logger.info("Failed to serialize calibre metadata cache:", err)
     end
