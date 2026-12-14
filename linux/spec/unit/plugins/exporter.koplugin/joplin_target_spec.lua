@@ -488,12 +488,21 @@ describe("Joplin Exporter target", function()
         return 1, 200, {}
       end)
 
-      for _, payload in ipairs({ "{}", '{"items":"bad"}', '{"items":[123]}', '{"items":[{"id":""}]}' }) do
+      for _, payload in ipairs({
+        "{}",
+        '{"items":"bad"}',
+        '{"items":[123]}',
+        '{"items":[{"id":""}]}',
+        '{"error":false,"items":"bad"}',
+      }) do
         response_payload = payload
         assert.is_nil(JoplinExporter:findNoteByTitle("Test", "nb_1"))
         assert.is_nil(JoplinExporter:findNotebookByTitle("KOReader Notes"))
         assert.is_false(JoplinExporter:notebookExist("KOReader Notes"))
       end
+
+      response_payload = '{"error":false,"items":[{"id":"n1","title":"Note","parent_id":"nb_1"}]}'
+      assert.are.equal("n1", JoplinExporter:findNoteByTitle("Note", "nb_1"))
 
       for _, payload in ipairs({ "{}", '{"id":""}', '{"id":{}}' }) do
         response_payload = payload

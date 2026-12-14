@@ -249,7 +249,7 @@ describe("Memos Exporter target module", function()
         title = "Test Book",
         { { text = "Highlight", page = 1 } },
       }
-      for _, payload in ipairs({ "{bad", "null", "42", '"ok"' }) do
+      for _, payload in ipairs({ "{bad", "null", "42", '"ok"', "[1,2]" }) do
         http.request = function(req)
           req.sink(payload)
           return 1, 200, {}, "200 OK"

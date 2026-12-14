@@ -15,7 +15,7 @@ local MemosExporter = require("plugins/exporter.koplugin/base"):new({
   is_remote = true,
 })
 
-local RESPONSE_SCHEMA = Schema.record({}, { allow_unknown = true })
+local RESPONSE_SCHEMA = Schema.map(Schema.str(), Schema.any())
 
 local function makeRequest(method, request_body, api, token)
   local sink = {}

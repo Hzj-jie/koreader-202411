@@ -21,7 +21,9 @@ local JoplinExporter = require("plugins/exporter.koplugin/base"):new({
 
 local ID_TYPE = Schema.union(Schema.str({ nonempty = true }), Schema.int())
 local ERROR_RESPONSE_SCHEMA = Schema.record({
-  error = Schema.any(),
+  error = Schema.custom(function(v)
+    return v ~= false
+  end),
 }, { allow_unknown = true })
 local NOTES_LIST_SCHEMA = Schema.record({
   items = Schema.array(Schema.record({
