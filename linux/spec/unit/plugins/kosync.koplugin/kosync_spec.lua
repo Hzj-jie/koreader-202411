@@ -226,6 +226,30 @@ describe("KOSync plugin tests", function()
       assert.is_not_nil(G_reader_settings:read("device_id"))
     end)
 
+    it("guards SYNC_STRATEGY and CHECKSUM_METHOD with Schema.const and enforces enums", function()
+      local ok_strat, err_strat = pcall(function()
+        return KOSyncClass.SYNC_STRATEGY.TYPO
+      end)
+      assert.is_false(ok_strat)
+      assert.is_truthy(err_strat:find('SYNC_STRATEGY: undefined key "TYPO"', 1, true))
+
+      local ok_add, err_add = pcall(function()
+        KOSyncClass.CHECKSUM_METHOD.OTHER = 9
+      end)
+      assert.is_false(ok_add)
+      assert.is_truthy(err_add:find('CHECKSUM_METHOD: cannot add key "OTHER"', 1, true))
+
+      G_reader_settings:save("kosync", {
+        sync_forward = 99,
+        sync_backward = "bad",
+        checksum_method = 99,
+      })
+      kosync:init()
+      assert.are.equal(KOSyncClass.SYNC_STRATEGY.PROMPT, kosync.settings.sync_forward)
+      assert.are.equal(KOSyncClass.SYNC_STRATEGY.DISABLE, kosync.settings.sync_backward)
+      assert.are.equal(KOSyncClass.CHECKSUM_METHOD.BINARY, kosync.settings.checksum_method)
+    end)
+
     it(
       "disables auto_sync if seamless wifi toggle enabled but wifi_enable_action is not turn_on",
       function()

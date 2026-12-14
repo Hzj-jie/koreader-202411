@@ -28,10 +28,24 @@ if G_reader_settings:hasNot("device_id") then
   G_reader_settings:save("device_id", random.uuid())
 end
 
+local SYNC_STRATEGY = Schema.const({
+  PROMPT = 1,
+  SILENT = 2,
+  DISABLE = 3,
+}, "SYNC_STRATEGY")
+
+local CHECKSUM_METHOD = Schema.const({
+  BINARY = 0,
+  FILENAME = 1,
+}, "CHECKSUM_METHOD")
+
 local KOSync = WidgetContainer:extend({
   name = "kosync",
   is_doc_only = true,
   title = gettext("Register/login to KOReader server"),
+
+  SYNC_STRATEGY = SYNC_STRATEGY,
+  CHECKSUM_METHOD = CHECKSUM_METHOD,
 
   push_timestamp = nil,
   pull_timestamp = nil,
@@ -39,17 +53,6 @@ local KOSync = WidgetContainer:extend({
 
   settings = nil,
 })
-
-local SYNC_STRATEGY = {
-  PROMPT = 1,
-  SILENT = 2,
-  DISABLE = 3,
-}
-
-local CHECKSUM_METHOD = {
-  BINARY = 0,
-  FILENAME = 1,
-}
 
 -- Debounce push/pull attempts
 local API_CALL_DEBOUNCE_DELAY = time.s(25)
