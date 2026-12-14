@@ -11,6 +11,7 @@ local LuaSettings = require("luasettings")
 local Notification = require("ui/widget/notification")
 local PathChooser = require("ui/widget/pathchooser")
 local QRMessage = require("ui/widget/qrmessage")
+local Schema = require("schema")
 local Trapper = require("ui/trapper")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
@@ -84,31 +85,31 @@ function TextEditor:loadSettings()
   self.normal_font = self.settings:readStr("normal_font") or self.normal_font
   self.monospace_font = self.settings:readStr("monospace_font")
     or self.monospace_font
-  LuaSettings.checkSchema(self.settings.data, {
+  local data = LuaSettings.checkSchema(self.settings.data, {
     history = {},
     last_view_pos = {},
-    last_path = ffiutil.realpath(DataStorage:getDataDir())
-      or DataStorage:getDataDir(),
-    font_face = self.normal_font,
-    font_size = self.default_font_size,
+    last_path = Schema.str({
+      nonempty = true,
+      default = ffiutil.realpath(DataStorage:getDataDir())
+        or DataStorage:getDataDir(),
+    }),
+    font_face = Schema.str({ nonempty = true, default = self.normal_font }),
+    font_size = Schema.int({ min = 1, default = self.default_font_size }),
     auto_para_direction = true,
     force_ltr_para_direction = false,
     qr_code_export = true,
     show_keyboard_on_start = true,
   })
   -- NOTE: addToHistory assigns a new object
-  self.history = self.settings:readTableRef("history")
-  self.last_view_pos = self.settings:readTableRef("last_view_pos")
-  self.last_path = self.settings:readStr("last_path")
-    or ffiutil.realpath(DataStorage:getDataDir())
-  self.font_face = self.settings:readStr("font_face") or self.normal_font
-  self.font_size = self.settings:readInt("font_size") or self.default_font_size
-  self.auto_para_direction = self.settings:nilOrTrue("auto_para_direction")
-  self.force_ltr_para_direction =
-    self.settings:isTrue("force_ltr_para_direction")
-  self.qr_code_export = self.settings:nilOrTrue("qr_code_export")
-  self.show_keyboard_on_start =
-    self.settings:nilOrTrue("show_keyboard_on_start")
+  self.history = data.history
+  self.last_view_pos = data.last_view_pos
+  self.last_path = data.last_path
+  self.font_face = data.font_face
+  self.font_size = data.font_size
+  self.auto_para_direction = data.auto_para_direction
+  self.force_ltr_para_direction = data.force_ltr_para_direction
+  self.qr_code_export = data.qr_code_export
+  self.show_keyboard_on_start = data.show_keyboard_on_start
 end
 
 function TextEditor:onFlushSettings()

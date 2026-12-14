@@ -181,7 +181,9 @@ describe("TextEditor plugin unit tests", function()
 
         util.writeToFile(
           [[return {
-  ["font_face"] = {},
+  ["font_face"] = "",
+  ["font_size"] = 1.5,
+  ["last_path"] = "",
   ["normal_font"] = 123,
   ["monospace_font"] = false,
 }
@@ -198,6 +200,25 @@ describe("TextEditor plugin unit tests", function()
         assert.are.equal(TextEditor.normal_font, ed2.normal_font)
         assert.are.equal(TextEditor.monospace_font, ed2.monospace_font)
         assert.are.equal(TextEditor.normal_font, ed2.font_face)
+        assert.are.equal(TextEditor.default_font_size, ed2.font_size)
+        assert.are.equal(
+          ffiutil.realpath(DataStorage:getDataDir()) or DataStorage:getDataDir(),
+          ed2.last_path
+        )
+
+        util.writeToFile(
+          [[return {
+  ["font_size"] = 0,
+}
+]],
+          temp_settings_path
+        )
+        local ed3 = TextEditor:new({
+          ui = mock_ui,
+          settings_file = temp_settings_path,
+        })
+        ed3:loadSettings()
+        assert.are.equal(TextEditor.default_font_size, ed3.font_size)
       end
     )
   end)
