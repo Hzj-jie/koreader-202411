@@ -274,9 +274,9 @@ local function new_from_string(...)
   end
 
   local obj = new()
-  local json = require("json")
+  local json = require("rapidjson")
   for i = 1, nb do
-    local spec = json.decode(args[i])
+    local spec = assert(json.decode(args[i]))
     populate(obj, spec, opts)
   end
   return obj

@@ -2,10 +2,9 @@
 -- lua-Spore : <http://fperrad.github.com/lua-Spore/>
 --
 
-local pcall = pcall
 local type = type
 local raises = require("Spore").raises
-local json = require("json")
+local json = require("rapidjson")
 
 local _ENV = nil
 local m = {}
@@ -21,10 +20,10 @@ function m:call(req)
   req.headers["accept"] = m["content-type"]
   return function(res)
     if type(res.body) == "string" and res.body:match("%S") then
-      local r, msg = pcall(function()
-        res.body = json.decode(res.body)
-      end)
-      if not r then
+      local decoded, msg = json.decode(res.body)
+      if decoded ~= nil or msg == nil then
+        res.body = decoded
+      else
         if spore.errors then
           spore.errors:write(msg, "\n")
           spore.errors:write(res.body, "\n")

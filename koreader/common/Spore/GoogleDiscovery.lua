@@ -2,13 +2,14 @@
 -- lua-Spore : <http://fperrad.github.com/lua-Spore>
 --
 
+local assert = assert
 local error = error
 local pairs = pairs
 local type = type
 local checktype = require("Spore").checktype
 local new_from_lua = require("Spore").new_from_lua
 local slurp = require("Spore.Protocols").slurp
-local decode = require("json").decode
+local decode = require("rapidjson").decode
 
 local _ENV = nil
 local m = {}
@@ -80,7 +81,7 @@ function m.new_from_discovery(api, opts)
   checktype("new_from_discovery", 2, opts, "table")
   if type(api) == "string" then
     local content = slurp(api)
-    return new_from_lua(convert(decode(content)), opts)
+    return new_from_lua(convert(assert(decode(content))), opts)
   end
   if type(api) == "table" then
     local discovery = new_from_lua({
