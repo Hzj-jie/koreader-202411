@@ -1433,9 +1433,12 @@ describe("Readerfooter module", function()
         return settings
       end
 
+      assert.is_nil(ReaderFooter.default_settings.order)
+
       -- First run: populates missing schema without aliasing default_settings.
       local fresh = openFooterWith(nil)
       assert.is_false(fresh.disable_progress_bar)
+      assert.is_nil(fresh.order)
       if ReaderFooter.default_settings then
         assert.are_not.equal(ReaderFooter.default_settings, fresh)
       end

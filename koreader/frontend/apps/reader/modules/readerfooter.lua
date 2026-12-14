@@ -548,12 +548,18 @@ local DEFAULT_SETTINGS = {
   progress_pct_format = "0",
   pages_left_includes_current_page = false,
   initial_marker = false,
+}
+
+local SETTINGS_SCHEMA = {
   order = Schema.opt(Schema.table()),
 }
+for k, v in pairs(DEFAULT_SETTINGS) do
+  SETTINGS_SCHEMA[k] = v
+end
 
 function ReaderFooter:init()
   self.settings =
-    G_reader_settings:readTableRefAndCheck("footer", DEFAULT_SETTINGS)
+    G_reader_settings:readTableRefAndCheck("footer", SETTINGS_SCHEMA)
 
   self.additional_footer_content = {} -- array, where additional header content can be inserted.
 
