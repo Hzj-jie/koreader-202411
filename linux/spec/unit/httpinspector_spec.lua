@@ -579,6 +579,37 @@ describe("HttpInspector plugin tests", function()
       assert.is_not_nil(sent_data:find("HTTP/1.0 500 Internal Server Error"))
     end)
 
+    it("handles ARRAY_MT tables with non-positive-integer keys as objects while keeping valid/empty ARRAY_MT arrays", function()
+      local rapidjson = require("rapidjson")
+      local reqinfo = {
+        request_id = 1,
+        parsed_uri = "/arr",
+        uri = "/arr",
+        fragments = {},
+      }
+
+      HttpInspector:exposeObject({
+        empty = rapidjson.array({}),
+        sparse_arr = rapidjson.array({ [1] = "a", [3] = "c" }),
+        with_str = rapidjson.array({ "x", extra = "y" }),
+        with_zero = rapidjson.array({ [0] = "z", "one" }),
+        with_neg = rapidjson.array({ [-1] = "neg" }),
+        with_float = rapidjson.array({ [1.5] = "frac" }),
+        with_huge_idx = rapidjson.array({ [2147483648] = "too_big" }),
+      }, "", reqinfo)
+      assert.is_not_nil(sent_data:find("HTTP/1.0 200 OK"))
+      local body = sent_data:match("\r\n\r\n(.*)$")
+      assert.is_not_nil(body:find('"empty":[]', 1, true))
+      local decoded = rapidjson.decode(body)
+      assert.are.same({ "a", nil, "c" }, decoded.sparse_arr)
+      assert.are.equal("y", decoded.with_str.extra)
+      assert.are.equal("x", decoded.with_str["1"])
+      assert.are.equal("z", decoded.with_zero["0"])
+      assert.are.equal("neg", decoded.with_neg["-1"])
+      assert.are.equal("frac", decoded.with_float["1.5"])
+      assert.are.equal("too_big", decoded.with_huge_idx["2147483648"])
+    end)
+
     it("navigates into nested table keys and handles missing keys", function()
       local test_obj = { child = { value = "inner" } }
       local reqinfo = {

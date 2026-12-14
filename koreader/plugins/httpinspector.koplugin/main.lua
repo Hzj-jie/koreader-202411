@@ -316,37 +316,36 @@ local function sanitizeForJson(value, seen)
   end
   seen[value] = true
 
+  local total_keys = 0
+  local max_idx = 0
+  local is_array_keys = true
+  for k in pairs(value) do
+    total_keys = total_keys + 1
+    if type(k) ~= "number" or k < 1 or k > 2147483647 or k % 1 ~= 0 then
+      is_array_keys = false
+    elseif k > max_idx then
+      max_idx = k
+    end
+  end
+
   local out
-  if getmetatable(value) == ARRAY_MT then
+  if getmetatable(value) == ARRAY_MT and is_array_keys then
     out = rapidjson.array({})
     for k, v in pairs(value) do
       out[k] = sanitizeForJson(v, seen)
     end
-  else
-    local total_keys = 0
-    local max_idx = 0
-    local is_dense_array = true
-    for k in pairs(value) do
-      total_keys = total_keys + 1
-      if type(k) ~= "number" or k < 1 or k % 1 ~= 0 then
-        is_dense_array = false
-      elseif k > max_idx then
-        max_idx = k
-      end
+  elseif is_array_keys and total_keys > 0 and max_idx == total_keys then
+    out = rapidjson.array({})
+    for i = 1, total_keys do
+      out[i] = sanitizeForJson(value[i], seen)
     end
-    if is_dense_array and total_keys > 0 and max_idx == total_keys then
-      out = rapidjson.array({})
-      for i = 1, total_keys do
-        out[i] = sanitizeForJson(value[i], seen)
-      end
-    else
-      out = rapidjson.object({})
-      for k, v in pairs(value) do
-        local str_key = type(k) == "string" and k or tostring(k)
-        -- Preserve explicit string keys if a non-string key stringifies identically.
-        if type(k) == "string" or out[str_key] == nil then
-          out[str_key] = sanitizeForJson(v, seen)
-        end
+  else
+    out = rapidjson.object({})
+    for k, v in pairs(value) do
+      local str_key = type(k) == "string" and k or tostring(k)
+      -- Preserve explicit string keys if a non-string key stringifies identically.
+      if type(k) == "string" or out[str_key] == nil then
+        out[str_key] = sanitizeForJson(v, seen)
       end
     end
   end
