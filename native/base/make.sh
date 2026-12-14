@@ -848,13 +848,6 @@ prepare_luajit_headers() {
     tar -xzf "$SRC_CACHE_DIR/$LUAJIT_ARCHIVE" -C "$extract_dir"
     cp "$extract_dir"/LuaJIT-a4c064539ea931274d407e1249b4bb575424a0f4/src/{lua.h,lauxlib.h,lualib.h,luaconf.h} \
         "$inc_dir/"
-    cat > "$inc_dir/lua.hpp" <<'LUAHPP_EOF'
-extern "C" {
-#include "lua.h"
-#include "lauxlib.h"
-#include "lualib.h"
-}
-LUAHPP_EOF
     rm -rf "$extract_dir"
 }
 
@@ -872,55 +865,37 @@ prepare_utf8proc_lua_headers() {
     rm -rf "$extract_dir"
 }
 
-prepare_rapidjson_sources() {
+fetch_rapidjson() {
     local work="$1"
-    local luajit_inc="$2"
-    rm -rf "$work"
-    mkdir -p "$work/lua-rapidjson" "$work/lua_inc"
-    cp -a "$luajit_inc/." "$work/lua_inc/"
+    local zip_path="$TMP_DIR/lua-rapidjson-koreader-prod.zip"
+    local unzip_dir="$TMP_DIR/rj_unzip"
+    rm -rf "$work" "$unzip_dir"
+    mkdir -p "$work" "$unzip_dir"
 
-    if [ -n "${LUA_RAPIDJSON_SRC:-}" ]; then
-        if [ ! -d "$LUA_RAPIDJSON_SRC" ]; then
-            echo "Error: LUA_RAPIDJSON_SRC='$LUA_RAPIDJSON_SRC' does not exist." >&2
-            exit 1
-        fi
-        if git -C "$LUA_RAPIDJSON_SRC" rev-parse HEAD >/dev/null 2>&1; then
-            local short_sha
-            short_sha="$(git -C "$LUA_RAPIDJSON_SRC" rev-parse --short=7 HEAD)"
-            LUA_RAPIDJSON_VERSION="0.7.1-${short_sha}"
-            git -C "$LUA_RAPIDJSON_SRC" archive --format=tar HEAD | tar -xf - -C "$work/lua-rapidjson"
-        else
-            cp -a "$LUA_RAPIDJSON_SRC/src" "$LUA_RAPIDJSON_SRC/rapidjson" "$work/lua-rapidjson/"
-        fi
-    else
-        local zip_path="$TMP_DIR/lua-rapidjson-koreader-prod.zip"
-        echo "Fetching $LUA_RAPIDJSON_URL..."
-        wget -q "$LUA_RAPIDJSON_URL" -O "$zip_path"
-        local zip_commit
-        zip_commit="$(unzip -z "$zip_path" | tail -n 1 | tr -d '[:space:]')"
-        echo "lua-rapidjson archive commit: $zip_commit"
-        if [[ "$zip_commit" =~ ^[0-9a-fA-F]{7,}$ ]]; then
-            LUA_RAPIDJSON_VERSION="0.7.1-${zip_commit:0:7}"
-        fi
-        local unzip_dir="$TMP_DIR/rj_unzip"
-        rm -rf "$unzip_dir"
-        mkdir -p "$unzip_dir"
-        unzip -q "$zip_path" -d "$unzip_dir"
-        mv "$unzip_dir"/lua-rapidjson-*/* "$work/lua-rapidjson/"
-        rm -rf "$zip_path" "$unzip_dir"
+    echo "Fetching $LUA_RAPIDJSON_URL..."
+    wget -q "$LUA_RAPIDJSON_URL" -O "$zip_path"
+    local zip_commit
+    zip_commit="$(unzip -z "$zip_path" | tail -n 1 | tr -d '[:space:]')"
+    echo "lua-rapidjson archive commit: $zip_commit"
+    if [[ "$zip_commit" =~ ^[0-9a-fA-F]{7,}$ ]]; then
+        LUA_RAPIDJSON_VERSION="0.7.1-${zip_commit:0:7}"
     fi
+    unzip -q "$zip_path" -d "$unzip_dir"
+    mv "$unzip_dir"/lua-rapidjson-*/* "$work/"
+    rm -rf "$zip_path" "$unzip_dir"
 }
 
 build_rapidjson() {
     local target="$1"
     local work="$2"
+    local inc_dir="$3"
     local cxx strip_bin arch_flags compat_cflags compat_cxxflags
     local max_glibc max_glibcxx max_cxxabi
     local extra_ldflags=()
 
     case "$target" in
         linux)
-            if ! command -v bwrap >/dev/null 2>&1 || [ ! -x "$JAMMY_ROOTFS_DIR/usr/bin/g++" ]; then
+            if ! command -v bwrap >/dev/null 2>&1 || [ ! -x "$JAMMY_ROOTFS_DIR/usr/bin/g++" ] || [ ! -x "$JAMMY_ROOTFS_DIR/usr/bin/make" ]; then
                 echo "Error: bwrap or Ubuntu 22.04 jammy rootfs ($JAMMY_ROOTFS_DIR) not found. Run native/set-env.sh (or set JAMMY_ROOTFS_DIR) first." >&2
                 exit 1
             fi
@@ -981,54 +956,36 @@ build_rapidjson() {
     echo "Building rapidjson.so for target: $target"
     echo "========================================="
 
-    cat > "$work/compile_rapidjson.sh" <<'RJ_COMPILE_EOF'
-#!/bin/bash
-set -euo pipefail
-ROOT="$1"
-PLAT="$2"
-CXX_BIN="$3"
-STRIP_BIN="$4"
-VERSION_STR="$5"
-ARCH_FLAGS="$6"
-COMPAT_CFLAGS="$7"
-COMPAT_CXXFLAGS="$8"
-EXTRA_LDFLAGS="$9"
-
-"$CXX_BIN" -O2 -pipe -fomit-frame-pointer -DNDEBUG $ARCH_FLAGS $COMPAT_CFLAGS $COMPAT_CXXFLAGS \
-    -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -Wall -Wextra \
-    "-ffile-prefix-map=${ROOT}=origin/base" \
-    "-DLUA_RAPIDJSON_VERSION=\"${VERSION_STR}\"" \
-    -I"$ROOT/lua_inc" \
-    -I"$ROOT/lua-rapidjson/rapidjson/include" \
-    -I"$ROOT/lua-rapidjson/src" \
-    "$ROOT/lua-rapidjson/src/Document.cpp" \
-    "$ROOT/lua-rapidjson/src/Schema.cpp" \
-    "$ROOT/lua-rapidjson/src/rapidjson.cpp" \
-    "$ROOT/lua-rapidjson/src/values.cpp" \
-    -shared -Wl,-soname,rapidjson.so -Wl,-O1 -Wl,--as-needed \
-    -Wl,--disable-new-dtags '-Wl,-rpath,$ORIGIN' '-Wl,-rpath,$ORIGIN/libs' \
-    -Wl,--build-id=none $EXTRA_LDFLAGS \
-    -o "$ROOT/rapidjson_${PLAT}.so"
-"$STRIP_BIN" --strip-unneeded "$ROOT/rapidjson_${PLAT}.so"
-RJ_COMPILE_EOF
-    chmod 755 "$work/compile_rapidjson.sh"
+    local tmp_so="$work/rapidjson_${target}.so"
+    local my_ldflags="-Wl,--disable-new-dtags -Wl,-rpath,'\$\$ORIGIN' -Wl,-rpath,'\$\$ORIGIN/libs' -Wl,--build-id=none"
+    if [ ${#extra_ldflags[@]} -gt 0 ]; then
+        my_ldflags="${my_ldflags} ${extra_ldflags[*]}"
+    fi
 
     if [ "$target" = "linux" ]; then
         bwrap --ro-bind "$JAMMY_ROOTFS_DIR" / \
             --dev /dev --proc /proc --tmpfs /tmp \
+            --ro-bind "$inc_dir" /tmp/lua_inc \
             --bind "$work" /work --chdir /work \
             --unshare-pid --die-with-parent \
             --setenv PATH /usr/bin:/bin \
-            /bin/bash /work/compile_rapidjson.sh \
-            /work "$target" "$cxx" "$strip_bin" "$LUA_RAPIDJSON_VERSION" \
-            "$arch_flags" "$compat_cflags" "$compat_cxxflags" "${extra_ldflags[*]:-}"
+            make CXX="$cxx" \
+                LUA_INC=/tmp/lua_inc \
+                TARGET="/work/rapidjson_${target}.so" \
+                LUA_RAPIDJSON_VERSION="$LUA_RAPIDJSON_VERSION" \
+                MYCXXFLAGS="$arch_flags -ffile-prefix-map=/work=origin/base" \
+                MYLDFLAGS="$my_ldflags"
     else
-        "$work/compile_rapidjson.sh" \
-            "$work" "$target" "$cxx" "$strip_bin" "$LUA_RAPIDJSON_VERSION" \
-            "$arch_flags" "$compat_cflags" "$compat_cxxflags" "${extra_ldflags[*]:-}"
+        make -C "$work" \
+            CXX="$cxx" \
+            LUA_INC="$inc_dir" \
+            TARGET="$tmp_so" \
+            LUA_RAPIDJSON_VERSION="$LUA_RAPIDJSON_VERSION" \
+            MYCXXFLAGS="$arch_flags $compat_cflags $compat_cxxflags -ffile-prefix-map=${work}=origin/base" \
+            MYLDFLAGS="$my_ldflags"
     fi
+    "$strip_bin" --strip-unneeded "$tmp_so"
 
-    local tmp_so="$work/rapidjson_${target}.so"
     verify_stage2_lib "$target" "$tmp_so" "rapidjson.so" \
         "$max_glibc" "$max_glibcxx" "$max_cxxabi" luaopen_rapidjson
 
@@ -1133,9 +1090,9 @@ if [ "$RAPIDJSON_ONLY" -eq 1 ]; then
     LUAJIT_INC="$TMP_DIR/luajit_inc"
     prepare_luajit_headers "$LUAJIT_INC"
     RJ_WORK="$TMP_DIR/rapidjson"
-    prepare_rapidjson_sources "$RJ_WORK" "$LUAJIT_INC"
+    fetch_rapidjson "$RJ_WORK"
     for TARGET in "${TARGETS[@]}"; do
-        build_rapidjson "$TARGET" "$RJ_WORK"
+        build_rapidjson "$TARGET" "$RJ_WORK" "$LUAJIT_INC"
     done
     exit 0
 fi
@@ -1150,7 +1107,7 @@ if [ "$UTF8PROC_LUA_ONLY" -eq 1 ]; then
 fi
 
 RJ_WORK="$TMP_DIR/rapidjson"
-prepare_rapidjson_sources "$RJ_WORK" "$UTF8PROC_INC"
+fetch_rapidjson "$RJ_WORK"
 
 STAGE2_WORK="$TMP_DIR/stage2"
 prepare_stage2_sources "$STAGE2_WORK"
@@ -1162,5 +1119,5 @@ for TARGET in "${TARGETS[@]}"; do
     build_blitbuffer "$TARGET" "$BB_WORK"
     build_stage2_target "$TARGET" "$STAGE2_WORK"
     build_utf8proc_lua "$TARGET" "$UTF8PROC_INC"
-    build_rapidjson "$TARGET" "$RJ_WORK"
+    build_rapidjson "$TARGET" "$RJ_WORK" "$UTF8PROC_INC"
 done
