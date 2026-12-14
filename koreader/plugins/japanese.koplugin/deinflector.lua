@@ -60,11 +60,15 @@ local function parsePluginJson(filename)
   if file then
     local contents = file:read("*all")
     file:close()
-    local ok, parsed = pcall(JSON.decode, contents)
-    if ok then
+    local parsed, parse_err = JSON.decode(contents)
+    if type(parsed) == "table" then
       return parsed
     else
-      logger.err("japanese.koplugin: failed to parse plugin json", filename)
+      logger.err(
+        "japanese.koplugin: failed to parse plugin json",
+        filename,
+        parse_err
+      )
     end
   else
     logger.err("japanese.koplugin: failed to open plugin json", filename, err)
