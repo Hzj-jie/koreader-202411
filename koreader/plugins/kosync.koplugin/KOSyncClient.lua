@@ -8,7 +8,7 @@ local PROGRESS_TIMEOUTS = { 2, 5 }
 -- Login/Register
 local AUTH_TIMEOUTS = { 5, 10 }
 
-local SUCCESS_BODY_SCHEMA = Schema.record({}, { allow_unknown = true })
+local SUCCESS_BODY_SCHEMA = Schema.map(Schema.str(), Schema.any())
 local ERROR_BODY_SCHEMA = Schema.union(
   Schema.str(),
   Schema.record({ message = Schema.opt(Schema.str()) }, { allow_unknown = true })

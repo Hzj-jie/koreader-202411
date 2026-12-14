@@ -428,7 +428,7 @@ describe("KOSyncClient plugin module", function()
         { __index = KOSyncClient }
       )
 
-      for _, bad_ok_body in ipairs({ "<html>502</html>", 42, true }) do
+      for _, bad_ok_body in ipairs({ "<html>502</html>", 42, true, { 1, 2 } }) do
         body_val = bad_ok_body
         local ok, res_body = inst:get_progress("u", "k", "doc")
         assert.is_false(ok)
