@@ -27,6 +27,11 @@ local used_metadata = {
   "series_index",
 }
 
+local calibre_book_fields = {}
+for _, k in ipairs(used_metadata) do
+  calibre_book_fields[k] = (k == "tags" or k == "authors") and { true } or true
+end
+
 -- The search metadata cache requires an even smaller subset
 local search_used_metadata = {
   "lpath",
@@ -118,7 +123,8 @@ function CalibreMetadata:loadBookList()
     logger.warn("File is invalid", self.metadata)
     return rapidjson.array({})
   end
-  local books, err = rapidjson.load_calibre(self.metadata)
+  local books, err =
+    rapidjson.load(self.metadata, { fields = { calibre_book_fields } })
   if not books then
     logger.warn(
       string.format(

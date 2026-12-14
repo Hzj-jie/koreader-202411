@@ -13,7 +13,7 @@ describe("AnnotationSync Integration - Battery 4 (Error Handling)", function()
     disable_plugins()
     UIManager = require("ui/uimanager")
     SyncService = require("apps/cloudstorage/syncservice")
-    json = require("json")
+    json = require("rapidjson")
 
     AnnotationSyncPlugin = require("plugins/AnnotationSync.koplugin/main")
 

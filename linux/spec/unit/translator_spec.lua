@@ -285,4 +285,33 @@ describe("Translator module", function()
       assert.stub(warn_stub).was_called(3)
     end
   )
+
+  it(
+    "decodes JSON nulls as nil without luajson and returns nil on malformed JSON",
+    function()
+      local http = require("socket.http")
+      local orig_req = http.request
+      finally(function()
+        http.request = orig_req
+      end)
+
+      package.loaded["json"] = nil
+      package.loaded["ui/translator"] = nil
+      Translator = require("ui/translator")
+      local page = Translator:loadPage(dutch_wikipedia_text, "en")
+      assert.is_table(page)
+      assert.is_nil(page[2])
+      assert.is_nil(page[1][1][3])
+      assert.are.equal("nl", page[3])
+      assert.is_nil(package.loaded["json"])
+
+      http.request = function(req)
+        if type(req) == "table" and req.sink then
+          req.sink("{malformed json")
+        end
+        return 1, 200, {}, "OK"
+      end
+      assert.is_nil(Translator:loadPage("hello", "en"))
+    end
+  )
 end)

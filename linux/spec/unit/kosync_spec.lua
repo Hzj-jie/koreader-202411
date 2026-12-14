@@ -8,11 +8,11 @@ local service = [[
             "method" : "POST",
             "required_params" : [
                 "username",
-                "password",
+                "password"
             ],
             "payload" : [
                 "username",
-                "password",
+                "password"
             ],
             "expected_status" : [201, 402]
         },
@@ -28,13 +28,13 @@ local service = [[
                 "document",
                 "progress",
                 "percentage",
-                "device",
+                "device"
             ],
             "payload" : [
                 "document",
                 "progress",
                 "percentage",
-                "device",
+                "device"
             ],
             "expected_status" : [200, 202, 401]
         },
@@ -42,10 +42,10 @@ local service = [[
             "path" : "/syncs/progress/:document",
             "method" : "GET",
             "required_params" : [
-                "document",
+                "document"
             ],
             "expected_status" : [200, 401]
-        },
+        }
     }
 }
 ]]
@@ -56,7 +56,7 @@ describe("KOSync modules", function()
 
   setup(function()
     require("commonrequire")
-    json = require("json")
+    json = require("rapidjson")
     sha2 = require("ffi/sha2")
     local Spore = require("Spore")
     client = Spore.new_from_string(service)
@@ -247,5 +247,14 @@ describe("KOSync modules", function()
     assert.are.equal(progress, res.body.progress)
     assert.are.equal(percentage, res.body.percentage)
     assert.are.equal(device, res.body.device)
+  end)
+
+  it("loads the shipped kosync api.json spec cleanly", function()
+    local real_client = require("Spore").new_from_spec("plugins/kosync.koplugin/api.json")
+    assert.is_table(real_client)
+    assert.is_function(real_client.register)
+    assert.is_function(real_client.authorize)
+    assert.is_function(real_client.update_progress)
+    assert.is_function(real_client.get_progress)
   end)
 end)

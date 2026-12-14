@@ -4,7 +4,7 @@ describe("Joplin Exporter target", function()
   setup(function()
     require("commonrequire")
     http = require("socket.http")
-    json = require("json")
+    json = require("rapidjson")
     UIManager = require("ui/uimanager")
     JoplinExporter = require("plugins/exporter.koplugin/target/joplin")
   end)
@@ -457,6 +457,23 @@ describe("Joplin Exporter target", function()
         elseif req.url:find("/folders%?") and req.method == "POST" then
           -- createNotebook fails
           req.sink(json.encode({ error = "Notebook creation failed" }))
+        end
+        return 1, 200, {}
+      end)
+
+      assert.is_false(JoplinExporter:export(book_notes))
+    end)
+
+    it("handles multi-chunk JSON and malformed responses cleanly without legacy json", function()
+      assert.is_nil(package.loaded["json"])
+      stub(http, "request", function(req)
+        if req.url:find("/ping") then
+          req.sink("JoplinClipperServer")
+        elseif req.url:find("/folders%?") and req.method == "GET" then
+          req.sink('{"items":[')
+          req.sink(']}')
+        elseif req.url:find("/folders%?") and req.method == "POST" then
+          req.sink("{invalid json")
         end
         return 1, 200, {}
       end)

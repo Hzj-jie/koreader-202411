@@ -21,7 +21,7 @@ describe("AnnotationSync menus, lifecycle, and settings edge cases", function()
     UIManager = require("ui/uimanager")
     gettext = require("gettext")
     dump = require("dump")
-    json = require("json")
+    json = require("rapidjson")
     readhistory = require("readhistory")
     util = require("util")
 

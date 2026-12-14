@@ -29,7 +29,7 @@ describe(
       test_utils = require("plugins/AnnotationSync.koplugin/test_utils")
       disable_plugins()
       UIManager = require("ui/uimanager")
-      json = require("json")
+      json = require("rapidjson")
       util = require("util")
       utils = require("plugins/AnnotationSync.koplugin/utils")
       annotations = require("plugins/AnnotationSync.koplugin/annotations")

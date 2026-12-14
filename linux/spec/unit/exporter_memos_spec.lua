@@ -1,6 +1,6 @@
 -- luacheck: ignore 122
 local http = require("socket.http")
-local json = require("json")
+local json = require("rapidjson")
 
 describe("MemosExporter module", function()
   local MemosExporter

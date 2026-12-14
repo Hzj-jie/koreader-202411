@@ -1,6 +1,6 @@
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
-local json = require("json")
+local json = require("rapidjson")
 local T = require("ffi/util").template
 local gettext = require("gettext")
 local logger = require("logger")
@@ -118,7 +118,8 @@ function M.push_settings(widget, json_path, on_complete)
       end
     end
 
-    local ok, write_err = util.writeToFile(json.encode(local_data), local_file)
+    local ok, write_err =
+      util.writeToFile(json.encode(local_data, { stringify_keys = true }), local_file)
     if not ok then
       logger.warn(
         "AnnotationSync: Failed to write merged settings to",

@@ -135,7 +135,7 @@ describe("ReadwiseExporter plugin target module", function()
 
       local sent_requests = {}
       http.request = function(req)
-        local json = require("json")
+        local json = require("rapidjson")
         -- Read source
         local body = req.source()
         table.insert(sent_requests, {

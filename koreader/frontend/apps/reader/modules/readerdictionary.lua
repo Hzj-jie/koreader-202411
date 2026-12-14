@@ -8,7 +8,7 @@ local Geom = require("ui/geometry")
 local InfoMessage = require("ui/widget/infomessage")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local InputDialog = require("ui/widget/inputdialog")
-local JSON = require("json")
+local JSON = require("rapidjson")
 local KeyValuePage = require("ui/widget/keyvaluepage")
 local LuaData = require("luadata")
 local MultiConfirmBox = require("ui/widget/multiconfirmbox")
@@ -878,15 +878,13 @@ function ReaderDictionary:rawSdcv(words, dict_names, fuzzy_search)
       -- sdcv can return multiple results if we passed multiple words to
       -- the cmdline. In this case, the lookup results for each word are
       -- newline separated. The JSON output doesn't contain raw newlines
-      -- so it's safe to split. Ideally luajson would support jsonl but
-      -- unfortunately it doesn't and it also seems to decode the last
-      -- object rather than the first one if there are multiple.
+      -- so it's safe to split per word before decoding.
       local result_word_idx = 0
       for _, entry_str in ipairs(util.splitToArray(results_str, "\n")) do
         result_word_idx = result_word_idx + 1
-        local ok, results = pcall(JSON.decode, entry_str)
-        if not ok or not results then
-          logger.warn("JSON data cannot be decoded", results)
+        local results, err = JSON.decode(entry_str)
+        if type(results) ~= "table" then
+          logger.warn("JSON data cannot be decoded", err)
           -- Need to insert an empty table so that the word entries
           -- match up to the result entries (so that callers can
           -- batch lookups to reduce the cost of bulk lookups while

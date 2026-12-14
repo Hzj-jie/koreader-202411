@@ -14,7 +14,7 @@ describe("AnnotationSync Trash & Restore", function()
     disable_plugins()
     UIManager = require("ui/uimanager")
     SyncService = require("apps/cloudstorage/syncservice")
-    json = require("json")
+    json = require("rapidjson")
     util = require("util")
 
     AnnotationSyncPlugin = require("plugins/AnnotationSync.koplugin/main")

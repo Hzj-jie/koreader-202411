@@ -1,4 +1,4 @@
-local JSON = require("json")
+local JSON = require("rapidjson")
 local RenderImage = require("ui/renderimage")
 local Screen = require("device").screen
 local ffiutil = require("ffi/util")
@@ -231,12 +231,12 @@ function Wikipedia:loadPage(text, lang, page_type, plain)
   end
 
   if content ~= "" and string.sub(content, 1, 1) == "{" then
-    local ok, result = pcall(JSON.decode, content)
-    if ok and result then
+    local result, err = JSON.decode(content)
+    if result then
       logger.dbg("wiki result json:", result)
       return result
     else
-      logger.warn("wiki result json decoding error:", result)
+      logger.warn("wiki result json decoding error:", err)
       error("Failed decoding JSON")
     end
   else

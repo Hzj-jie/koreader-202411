@@ -12,7 +12,7 @@ local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local docsettings = require("docsettings")
 local T = require("ffi/util").template
 local gettext = require("gettext")
-local json = require("json")
+local json = require("rapidjson")
 local logger = require("logger")
 
 local ReaderAnnotation = require("apps/reader/modules/readerannotation")
@@ -64,8 +64,8 @@ function AnnotationSyncPlugin:init()
   if not self.settings.sync_server then
     local server_json = G_reader_settings:readStr("cloud_server_object")
     if server_json and server_json ~= "" then
-      local ok, server = pcall(json.decode, server_json)
-      if ok and type(server) == "table" then
+      local server = json.decode(server_json)
+      if type(server) == "table" then
         self.settings.sync_server = server
         self:saveSettings()
       end

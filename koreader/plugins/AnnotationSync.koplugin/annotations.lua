@@ -1,6 +1,6 @@
 local ReaderAnnotation = require("apps/reader/modules/readerannotation")
 local SyncService = require("apps/cloudstorage/syncservice")
-local json = require("json")
+local json = require("rapidjson")
 local logger = require("logger")
 local sort = require("sort")
 local util = require("util")
@@ -245,7 +245,8 @@ function M.sync_callback(local_file, last_sync_file, income_file, code_response)
     return nil, active
   end
 
-  local ok, write_err = util.writeToFile(json.encode(merged), local_file)
+  local ok, write_err =
+    util.writeToFile(json.encode(merged, { stringify_keys = true }), local_file)
   if not ok then
     logger.warn(
       "AnnotationSync: Failed to write merged annotations to",
@@ -265,7 +266,12 @@ function M.write_annotations_json(
 )
   assert(type(sdr_dir) == "string" and sdr_dir ~= "")
   local json_path = sdr_dir .. "/" .. annotation_filename
-  if util.writeToFile(json.encode(stored_annotations), json_path) then
+  if
+    util.writeToFile(
+      json.encode(stored_annotations, { stringify_keys = true }),
+      json_path
+    )
+  then
     return json_path
   end
   return false

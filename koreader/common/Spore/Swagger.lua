@@ -2,13 +2,14 @@
 -- lua-Spore : <http://fperrad.github.com/lua-Spore>
 --
 
+local assert = assert
 local pairs = pairs
 local tonumber = tonumber
 local upper = require("string").upper
 local checktype = require("Spore").checktype
 local new_from_lua = require("Spore").new_from_lua
 local slurp = require("Spore.Protocols").slurp
-local decode = require("json").decode
+local decode = require("rapidjson").decode
 
 local _ENV = nil
 local m = {}
@@ -154,7 +155,7 @@ function m.new_from_swagger(api, opts, tag)
   checktype("new_from_swagger", 2, opts, "table")
   checktype("new_from_swagger", 3, tag or "", "string")
   local content = slurp(api)
-  return new_from_lua(convert(decode(content), tag), opts)
+  return new_from_lua(convert(assert(decode(content)), tag), opts)
 end
 
 return m

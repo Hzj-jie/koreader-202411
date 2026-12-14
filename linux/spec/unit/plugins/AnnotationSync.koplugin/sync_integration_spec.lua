@@ -15,7 +15,7 @@ describe("AnnotationSync Core Integration", function()
     SyncService = require("apps/cloudstorage/syncservice")
     real_sync = SyncService.sync
     gettext = require("gettext")
-    json = require("json")
+    json = require("rapidjson")
     util = require("util")
     utils = require("plugins/AnnotationSync.koplugin/utils")
     annotations_mod = require("plugins/AnnotationSync.koplugin/annotations")

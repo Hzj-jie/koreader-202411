@@ -584,5 +584,49 @@ describe("Readerdictionary module", function()
         end
       end
     )
+
+    it(
+      "decodes newline-delimited sdcv JSON output via rapidjson without loading json and falls back cleanly",
+      function()
+        local DataStorage = require("datastorage")
+        local Trapper = require("ui/trapper")
+        local lfs = require("libs/libkoreader-lfs")
+        local orig_popen = Trapper.dismissablePopen
+        local orig_data_dir = dictionary.data_dir
+        local orig_mod = package.loaded["apps/reader/modules/readerdictionary"]
+        local tmp_dir = DataStorage:getDataDir() .. "/test_raw_sdcv_dict"
+        local dummy_ifo = tmp_dir .. "/dummy.ifo"
+        finally(function()
+          Trapper.dismissablePopen = orig_popen
+          dictionary.data_dir = orig_data_dir
+          package.loaded["apps/reader/modules/readerdictionary"] = orig_mod
+          os.remove(dummy_ifo)
+          lfs.rmdir(tmp_dir)
+        end)
+
+        lfs.mkdir(tmp_dir)
+        local fh = assert(io.open(dummy_ifo, "w"))
+        fh:close()
+        dictionary.data_dir = tmp_dir
+
+        package.loaded["json"] = nil
+        package.loaded["apps/reader/modules/readerdictionary"] = nil
+        require("apps/reader/modules/readerdictionary")
+        assert.is_nil(package.loaded["json"])
+
+        Trapper.dismissablePopen = function()
+          return true,
+            '[{"dict":"D1","word":"w1","definition":"def1"}]\n{malformed\nnull\n[{"dict":"D2","word":"w2","definition":"def2"}]'
+        end
+
+        local cancelled, results = dictionary:rawSdcv({ "w1", "bad", "null", "w2" }, nil, false)
+        assert.is_false(cancelled)
+        assert.are.equal(4, #results)
+        assert.are.equal("def1", results[1][1].definition)
+        assert.are.same({}, results[2])
+        assert.are.same({}, results[3])
+        assert.are.equal("def2", results[4][1].definition)
+      end
+    )
   end)
 end)

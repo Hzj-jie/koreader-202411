@@ -61,7 +61,7 @@ function Anthropic.parseReply(code, raw_body)
     return nil, gettext("Failed to parse API response.")
   end
 
-  local blocks = common.jsonValue(decoded.content)
+  local blocks = decoded.content
   if type(blocks) ~= "table" then
     return nil,
       common.extractError(decoded)
@@ -73,7 +73,7 @@ function Anthropic.parseReply(code, raw_body)
     if
       type(block) == "table"
       and block.type == "text"
-      and type(common.jsonValue(block.text)) == "string"
+      and type(block.text) == "string"
       and block.text ~= ""
     then
       table.insert(parts, block.text)

@@ -213,4 +213,27 @@ describe("XMNote Exporter plugin target", function()
     assert.is_true(shown:onCloseDialog())
     assert.is_false(UIManager:isWindowWidget(shown))
   end)
+
+  it("returns false cleanly on malformed or null JSON responses without loading json", function()
+    local old_request = http.request
+    finally(function()
+      http.request = old_request
+    end)
+    assert.is_nil(package.loaded["json"])
+
+    local exporter = XMNoteExporter:new({ name = "xmnote" })
+    exporter.settings.ip = "192.168.1.100"
+    local booknotes = {
+      title = "Sample Book",
+      { { text = "Highlight", page = 1 } },
+    }
+
+    for _, payload in ipairs({ "{invalid", "null", "123" }) do
+      http.request = function(req)
+        req.sink(payload)
+        return 1, 200, {}, "200 OK"
+      end
+      assert.is_false(exporter:export({ booknotes }))
+    end
+  end)
 end)

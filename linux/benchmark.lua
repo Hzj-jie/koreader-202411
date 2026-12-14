@@ -6,7 +6,7 @@ package.path = "tools/?.lua;" .. package.path
 
 local ffiUtil = require("ffi/util")
 local http = require("socket.http")
-local json = require("json")
+local json = require("rapidjson")
 local lfs = require("libs/libkoreader-lfs")
 
 local function url_encode(str)
@@ -181,14 +181,14 @@ end
 local function get_json_val(url)
   local success, res = http_get(url)
   if success then
-    local ok, data = pcall(json.decode, res)
-    if ok then
+    local data, err = json.decode(res)
+    if not err then
       if type(data) == "table" and #data > 0 then
         return true, data[1] -- Result of function call is a JSON array: [value]
       end
       return true, data
     else
-      return false, "Failed to decode JSON: " .. tostring(data)
+      return false, "Failed to decode JSON: " .. tostring(err)
     end
   end
   return false, res

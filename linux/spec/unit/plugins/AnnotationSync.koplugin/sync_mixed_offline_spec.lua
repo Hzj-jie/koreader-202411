@@ -18,7 +18,7 @@ describe("AnnotationSync Mixed Documents & Offline Sync All", function()
     UIManager = require("ui/uimanager")
     SyncService = require("apps/cloudstorage/syncservice")
     DataStorage = require("datastorage")
-    json = require("json")
+    json = require("rapidjson")
     util = require("util")
 
     highlight_db = require("plugins/AnnotationSync.koplugin/highlight_db")

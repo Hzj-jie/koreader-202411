@@ -122,7 +122,7 @@ local function request(req)
   local payload = spore.payload
   if payload then
     if type(payload) == "table" then
-      payload = require("json").encode(payload)
+      payload = require("rapidjson").encode(payload)
     end
     req.source = ltn12.source.string(payload)
     req.headers["content-length"] = payload:len()

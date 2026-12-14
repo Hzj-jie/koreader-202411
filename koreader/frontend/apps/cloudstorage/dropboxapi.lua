@@ -1,5 +1,5 @@
 local DocumentRegistry = require("document/documentregistry")
-local JSON = require("json")
+local JSON = require("rapidjson")
 local ffiUtil = require("ffi/util")
 local gettext = require("gettext")
 local http = require("socket.http")
@@ -42,8 +42,10 @@ function DropBoxApi:getAccessToken(refresh_token, app_key_colon_secret)
   socketutil:reset_timeout()
   local result_response = table.concat(sink)
   if code == 200 and result_response ~= "" then
-    local _, result = pcall(JSON.decode, result_response)
-    return result["access_token"]
+    local result = JSON.decode(result_response)
+    if type(result) == "table" then
+      return result["access_token"]
+    end
   end
   logger.warn("DropBoxApi: cannot get access token:", status or code)
   logger.warn("DropBoxApi: error:", result_response)
@@ -65,8 +67,10 @@ function DropBoxApi:fetchInfo(token, space_usage)
   socketutil:reset_timeout()
   local result_response = table.concat(sink)
   if code == 200 and result_response ~= "" then
-    local _, result = pcall(JSON.decode, result_response)
-    return result
+    local result = JSON.decode(result_response)
+    if type(result) == "table" then
+      return result
+    end
   end
   logger.warn("DropBoxApi: cannot get account info:", status or code)
   logger.warn("DropBoxApi: error:", result_response)
@@ -97,8 +101,8 @@ function DropBoxApi:fetchListFolders(path, token)
   socketutil:reset_timeout()
   local result_response = table.concat(sink)
   if code == 200 and result_response ~= "" then
-    local ret, result = pcall(JSON.decode, result_response)
-    if ret then
+    local result = JSON.decode(result_response)
+    if type(result) == "table" then
       -- Check if more results, and then get them
       if result.has_more then
         logger.dbg("DropBoxApi: found additional files")
@@ -318,9 +322,9 @@ function DropBoxApi:fetchAdditionalFolders(response, token)
     end
 
     local result_response = table.concat(sink)
-    local ret, result = pcall(JSON.decode, result_response)
+    local result = JSON.decode(result_response)
 
-    if not ret then
+    if type(result) ~= "table" then
       return nil
     end
 

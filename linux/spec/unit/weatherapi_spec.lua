@@ -61,20 +61,22 @@ describe("WeatherApi module", function()
     assert.are.equal("API key has been disabled", res.error.message)
   end)
 
-  it("returns nil when JSON decoding fails instead of error string", function()
+  it("returns nil when JSON decoding fails or yields a non-table without loading json", function()
+    assert.is_nil(package.loaded["json"])
     local orig_request = http.request
-    http.request = function(req)
-      if req.sink then
-        req.sink("<html><body>502 Bad Gateway</body></html>")
-      end
-      return 1, 200, { ["content-type"] = "text/html" }, "OK"
-    end
     finally(function()
       http.request = orig_request
     end)
 
     local api = WeatherApi:new()
-    local res = api:_makeRequest("http://api.weatherapi.com/v1/forecast.json")
-    assert.is_nil(res)
+    for _, payload in ipairs({ "<html><body>502 Bad Gateway</body></html>", "null", "123" }) do
+      http.request = function(req)
+        if req.sink then
+          req.sink(payload)
+        end
+        return 1, 200, { ["content-type"] = "text/html" }, "OK"
+      end
+      assert.is_nil(api:_makeRequest("http://api.weatherapi.com/v1/forecast.json"))
+    end
   end)
 end)

@@ -13,7 +13,7 @@ describe("AnnotationSync recordSyncState & Network online guards", function()
     disable_plugins()
     UIManager = require("ui/uimanager")
     SyncService = require("apps/cloudstorage/syncservice")
-    json = require("json")
+    json = require("rapidjson")
 
     AnnotationSyncPlugin = require("plugins/AnnotationSync.koplugin/main")
     old_getDataDir = test_utils.setup_test_env(test_data_dir)

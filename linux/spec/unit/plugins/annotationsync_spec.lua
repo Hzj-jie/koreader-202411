@@ -62,15 +62,19 @@ describe("AnnotationSync plugin unit tests", function()
       os.remove(tmp_file)
     end)
 
-    it("should return nil when reading HTML payload", function()
+    it("should return nil when reading HTML or malformed JSON without loading json", function()
+      assert.is_nil(package.loaded["json"])
       local tmp_file = os.tmpname()
+      finally(function()
+        os.remove(tmp_file)
+      end)
 
-      local f = io.open(tmp_file, "w")
-      f:write("<html>500 Internal Error</html>")
-      f:close()
-      assert.is_nil(utils.read_json(tmp_file))
-
-      os.remove(tmp_file)
+      for _, payload in ipairs({ "<html>500 Internal Error</html>", "{corrupted json", "null", "123" }) do
+        local f = assert(io.open(tmp_file, "w"))
+        f:write(payload)
+        f:close()
+        assert.is_nil(utils.read_json(tmp_file))
+      end
     end)
   end)
 
@@ -172,7 +176,7 @@ describe("AnnotationSync plugin unit tests", function()
     it(
       "should drop invalid entries and retain valid ones during sync_callback",
       function()
-        local json = require("json")
+        local json = require("rapidjson")
         local util = require("util")
         local local_path = os.tmpname()
         local last_path = os.tmpname()
@@ -294,7 +298,7 @@ describe("AnnotationSync plugin unit tests", function()
     it(
       "should not mark annotations as deleted on no-op sync with mixed PDF bookmarks and highlights",
       function()
-        local json = require("json")
+        local json = require("rapidjson")
         local util = require("util")
         local local_path = os.tmpname()
         local last_path = os.tmpname()

@@ -13,7 +13,7 @@ describe("AnnotationSync sync_callback (7-case 3-way merge)", function()
     annotations_mod = require("plugins/AnnotationSync.koplugin/annotations")
     utils_mod = require("plugins/AnnotationSync.koplugin/utils")
     test_utils = require("plugins/AnnotationSync.koplugin/test_utils")
-    json = require("json")
+    json = require("rapidjson")
     util = require("util")
 
     old_getDataDir = test_utils.setup_test_env(test_data_dir)

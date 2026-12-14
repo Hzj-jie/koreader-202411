@@ -8,7 +8,7 @@ local docsettings = require("docsettings")
 local dump = require("dump")
 local gettext = require("gettext")
 local T = require("ffi/util").template
-local json = require("json")
+local json = require("rapidjson")
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
 local readhistory = require("readhistory")
@@ -223,12 +223,17 @@ function SyncManager:_startSync(file, trigger, trash)
       end
 
       if trash then
-        local payload = json.decode(snapshot_content)
+        local payload = json.array()
+        for _, item in ipairs(assert(json.decode(snapshot_content))) do
+          table.insert(payload, item)
+        end
         for _, tomb in ipairs(trash) do
           table.insert(payload, tomb)
         end
-        local ok_trash, trash_err =
-          util.writeToFile(json.encode(payload), json_path)
+        local ok_trash, trash_err = util.writeToFile(
+          json.encode(payload, { stringify_keys = true }),
+          json_path
+        )
         if not ok_trash then
           logger.warn(
             "AnnotationSync: Failed to write trash payload to",
@@ -450,8 +455,8 @@ function SyncManager:_applyBackgroundSync(
   local book_now = self:getAnnotationsForDocument(document)
   -- Round trip through JSON so floating-point coordinates match the precision
   -- of snapshot_json and uploaded_json across comparisons and matching.
-  local local_list = json.decode(json.encode(book_now))
-  local base_list = json.decode(snapshot_json)
+  local local_list = json.decode(json.encode(book_now, { stringify_keys = true }))
+  local base_list = assert(json.decode(snapshot_json))
 
   local page_type
   if ui_document and ui_document.file == file then
@@ -755,7 +760,8 @@ function SyncManager:pushSettings()
   }
 
   local json_path = DataStorage:getDataDir() .. SETTINGS_SYNC_FILE
-  local ok, err = util.writeToFile(json.encode(local_data), json_path)
+  local ok, err =
+    util.writeToFile(json.encode(local_data, { stringify_keys = true }), json_path)
   if not ok then
     logger.warn(
       "AnnotationSync: failed to write settings JSON:",

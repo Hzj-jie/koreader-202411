@@ -87,9 +87,11 @@ local function getBooksByNestedField(t, field, query)
   local result = {}
   for _, book in ipairs(t) do
     local array = book[field]
-    for __, data in ipairs(array) do
-      if data == query then
-        table.insert(result, book)
+    if array then
+      for __, data in ipairs(array) do
+        if data == query then
+          table.insert(result, book)
+        end
       end
     end
   end
@@ -116,9 +118,11 @@ local function searchByNestedField(t, field, query, case_insensitive)
   local freq = {}
   for _, book in ipairs(t) do
     local array = book[field]
-    for __, data in ipairs(array) do
-      if match(data, query, case_insensitive) then
-        freq[data] = (freq[data] or 0) + 1
+    if array then
+      for __, data in ipairs(array) do
+        if match(data, query, case_insensitive) then
+          freq[data] = (freq[data] or 0) + 1
+        end
       end
     end
   end

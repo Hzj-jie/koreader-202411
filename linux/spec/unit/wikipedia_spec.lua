@@ -169,6 +169,22 @@ describe("Wikipedia module", function()
       end, "Failed decoding JSON")
     end)
 
+    it("uses rapidjson rather than luajson", function()
+      package.loaded["json"] = nil
+      package.loaded["ui/wikipedia"] = nil
+      Wikipedia = require("ui/wikipedia")
+      http.request = function(request)
+        if request.sink then
+          request.sink('{"query":{"pages":{}}}')
+        end
+        return 1, 200, {}, "HTTP/1.1 200 OK"
+      end
+
+      local res = Wikipedia:loadPage("test", "en", 1)
+      assert.is_table(res)
+      assert.is_nil(package.loaded["json"])
+    end)
+
     it("should handle trap widget user cancellation", function()
       local dummy_widget = { id = "trap" }
       Wikipedia:setTrapWidget(dummy_widget)
@@ -408,7 +424,7 @@ describe("Wikipedia module", function()
           }
         }
       }]],
-          require("json").encode(html_content)
+          require("rapidjson").encode(html_content)
         )
 
         http.request = function(request)
@@ -727,7 +743,7 @@ describe("Wikipedia module", function()
         },
       }
 
-      local json_resp = require("json").encode(parse_response)
+      local json_resp = require("rapidjson").encode(parse_response)
 
       http.request = function(request)
         if request.sink then
@@ -788,7 +804,7 @@ describe("Wikipedia module", function()
           },
         }
 
-        local json_resp = require("json").encode(parse_response)
+        local json_resp = require("rapidjson").encode(parse_response)
 
         http.request = function(request)
           if request.sink then
@@ -857,7 +873,7 @@ describe("Wikipedia HTML with Images & Math", function()
         },
       }
 
-      local json_resp = require("json").encode(parse_response)
+      local json_resp = require("rapidjson").encode(parse_response)
       local sample_img_data =
         "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
 
@@ -873,7 +889,7 @@ describe("Wikipedia HTML with Images & Math", function()
               { ["content-length"] = tostring(#json_resp) },
               "HTTP/1.1 200 OK"
           elseif request.url:find("action=query") then
-            local query_resp = require("json").encode({
+            local query_resp = require("rapidjson").encode({
               query = {
                 pages = {
                   ["1"] = {
@@ -956,8 +972,8 @@ describe("Wikipedia HTML with Images & Math", function()
           sections = {},
         },
       }
-      local json_resp = require("json").encode(parse_response)
-      local query_resp = require("json").encode({ query = { pages = {} } })
+      local json_resp = require("rapidjson").encode(parse_response)
+      local query_resp = require("rapidjson").encode({ query = { pages = {} } })
       local sample_img_data =
         "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
       http.request = function(request)

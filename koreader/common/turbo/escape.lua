@@ -20,15 +20,15 @@
 -- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 -- SOFTWARE."
 
-local json = require("turbo.3rdparty.JSON")
+local json = require("rapidjson")
 
 local escape = {} -- escape namespace
 
 --- JSON stringify a table.
 -- @param t Value to JSON encode.
--- @note May raise a error if table could not be decoded.
+-- @note May raise a error if table could not be encoded.
 function escape.json_encode(t)
-  return json:encode(t)
+  return json.encode(t)
 end
 
 --- Decode a JSON string to table.
@@ -36,7 +36,11 @@ end
 -- Lua primitives.
 -- @return (Table)
 function escape.json_decode(s)
-  return json:decode(s)
+  local val, err = json.decode(s)
+  if err then
+    error(err)
+  end
+  return val
 end
 
 local function _unhex(hex)

@@ -439,5 +439,31 @@ describe("Japanese plugin & Deinflector", function()
       assert.is_function(scan_item.text_func)
       assert.is_truthy(scan_item.text_func():find("Text scan length"))
     end)
+
+    it("falls back to an empty rule table when deinflect JSON is malformed or non-table", function()
+      local orig_open = io.open
+      local orig_rules = Deinflector.rules
+      finally(function()
+        io.open = orig_open
+        Deinflector.rules = orig_rules
+      end)
+
+      for _, payload in ipairs({ "{invalid json", "null", "123" }) do
+        io.open = function(path, mode)
+          if type(path) == "string" and path:find("yomichan%-deinflect%.json$") then
+            return {
+              read = function()
+                return payload
+              end,
+              close = function() end,
+            }
+          end
+          return orig_open(path, mode)
+        end
+        Deinflector.rules = nil
+        Deinflector:init()
+        assert.are.same({}, Deinflector.rules)
+      end
+    end)
   end)
 end)

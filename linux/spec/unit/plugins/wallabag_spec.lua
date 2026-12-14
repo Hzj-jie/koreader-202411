@@ -14,7 +14,7 @@ describe("Wallabag plugin unit tests", function()
     socketutil = require("socketutil")
     http = require("socket.http")
     filemanagerutil = require("apps/filemanager/filemanagerutil")
-    JSON = require("json")
+    JSON = require("rapidjson")
     lfs = require("libs/libkoreader-lfs")
     Wallabag = require("plugins/wallabag.koplugin/main")
   end)
@@ -284,6 +284,24 @@ describe("Wallabag plugin unit tests", function()
 
       http_request_stub:revert()
       show_stub:revert()
+    end)
+
+    it("uses rapidjson without loading legacy json and handles null fields cleanly", function()
+      assert.is_nil(package.loaded["json"])
+      local http_stub = stub(http, "request", function(req)
+        if req.sink then
+          req.sink('{"_embedded":{"items":[{"id":1,"title":"T","mimetype":null}]}}')
+        end
+        return 1, 200, { ["content-type"] = "application/json" }, "HTTP/1.1 200 OK"
+      end)
+      finally(function()
+        http_stub:revert()
+      end)
+
+      local res, err = wallabag_instance:callAPI("GET", "/api/entries.json", nil, "", "")
+      assert.is_nil(err)
+      assert.are.equal(1, res._embedded.items[1].id)
+      assert.is_nil(res._embedded.items[1].mimetype)
     end)
 
     it(

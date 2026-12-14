@@ -11,7 +11,7 @@ describe("AnnotationSync Settings Synchronization", function()
     test_utils = require("plugins/AnnotationSync.koplugin/test_utils")
     disable_plugins()
     UIManager = require("ui/uimanager")
-    json = require("json")
+    json = require("rapidjson")
     util = require("util")
     real_sync = require("apps/cloudstorage/syncservice").sync
     AnnotationSyncPlugin = require("plugins/AnnotationSync.koplugin/main")
@@ -187,6 +187,55 @@ describe("AnnotationSync Settings Synchronization", function()
         15,
         data["OtherDevice"].settings["reader:auto_standby_timeout_seconds"]
       )
+    end
+  )
+
+  it(
+    "serializes synced settings containing sparse or zero-indexed numeric keys cleanly",
+    function()
+      sync_instance:onSyncServiceConfirm({
+        url = "http://test-server-settings-sparse",
+        type = "webdav",
+      })
+      local SyncService = require("apps/cloudstorage/syncservice")
+      local old_sync = SyncService.sync
+      local remote_file_content = nil
+      finally(function()
+        G_reader_settings:delete("test_sparse_setting")
+        SyncService.sync = old_sync
+      end)
+
+      G_reader_settings:save("test_sparse_setting", { { [0] = "zero", [2] = "two" } })
+      sync_instance.settings.selected_settings = {
+        ["reader:test_sparse_setting"] = true,
+      }
+      sync_instance.settings.device_name = "TestDeviceSparse"
+
+      SyncService.sync = function(_server, local_path, callback, _is_silent, finish_cb)
+        local income_path = local_path .. ".income"
+        local fi = assert(io.open(income_path, "w"))
+        fi:write('{"OtherDevice":{"settings":{"reader:other_sparse":{"1":"one","3":"three"}}}}')
+        fi:close()
+
+        local success = callback(local_path, local_path .. ".last_sync", income_path)
+        assert.is_true(success)
+
+        local fl = assert(io.open(local_path, "r"))
+        remote_file_content = fl:read("*a")
+        fl:close()
+        os.remove(income_path)
+        if finish_cb then
+          finish_cb(true)
+        end
+        return true
+      end
+
+      sync_instance.manager:pushSettings()
+      assert.is_string(remote_file_content)
+      local data = json.decode(remote_file_content)
+      assert.are.equal("zero", data.TestDeviceSparse.settings["reader:test_sparse_setting"][1]["0"])
+      assert.are.equal("two", data.TestDeviceSparse.settings["reader:test_sparse_setting"][1]["2"])
+      assert.are.equal("three", data.OtherDevice.settings["reader:other_sparse"]["3"])
     end
   )
 
