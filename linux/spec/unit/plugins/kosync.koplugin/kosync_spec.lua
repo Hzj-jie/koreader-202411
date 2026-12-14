@@ -2261,6 +2261,16 @@ describe("KOSync plugin tests", function()
         assert.are.equal(3, kosync.settings.sync_backward)
         assert.are.equal(0, kosync.settings.checksum_method)
         assert.are.equal("keep", kosync.settings.extra_key)
+
+        G_reader_settings:save("kosync", {
+          sync_forward = 99,
+          sync_backward = -2,
+          checksum_method = 5,
+        })
+        kosync:init()
+        assert.are.equal(1, kosync.settings.sync_forward)
+        assert.are.equal(3, kosync.settings.sync_backward)
+        assert.are.equal(0, kosync.settings.checksum_method)
       end
     )
 
@@ -2336,6 +2346,7 @@ describe("KOSync plugin tests", function()
           path = "plugins/kosync.koplugin",
         })
         assert.is_nil(empty_server_inst.settings.custom_server)
+        assert.stub(warn_stub).was_called(1)
         empty_server_inst:onKOSyncPullProgress()
         assert.is_nil(mock_client.custom_url)
 

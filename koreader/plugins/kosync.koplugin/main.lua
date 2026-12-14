@@ -13,6 +13,7 @@ local MultiInputDialog = require("ui/widget/multiinputdialog")
 local NetworkMgr = require("ui/network/manager")
 local Notification = require("ui/widget/notification")
 local ReaderUI = require("apps/reader/readerui")
+local Schema = require("schema")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local logger = require("logger")
@@ -44,10 +45,19 @@ local SYNC_STRATEGY = {
   SILENT = 2,
   DISABLE = 3,
 }
+local SYNC_STRATEGY_VALUES = {
+  SYNC_STRATEGY.PROMPT,
+  SYNC_STRATEGY.SILENT,
+  SYNC_STRATEGY.DISABLE,
+}
 
 local CHECKSUM_METHOD = {
   BINARY = 0,
   FILENAME = 1,
+}
+local CHECKSUM_METHOD_VALUES = {
+  CHECKSUM_METHOD.BINARY,
+  CHECKSUM_METHOD.FILENAME,
 }
 
 -- Debounce push/pull attempts
@@ -73,24 +83,13 @@ function KOSync:init()
   self.settings = G_reader_settings:readTableRefAndCheck("kosync", {
     -- Do *not* default to auto-sync, as wifi may not be on at all times, and the nagging enabling this may cause requires careful consideration.
     auto_sync = false,
-    sync_forward = SYNC_STRATEGY.PROMPT,
-    sync_backward = SYNC_STRATEGY.DISABLE,
-    checksum_method = CHECKSUM_METHOD.BINARY,
+    sync_forward = Schema.enum(SYNC_STRATEGY_VALUES, SYNC_STRATEGY.PROMPT),
+    sync_backward = Schema.enum(SYNC_STRATEGY_VALUES, SYNC_STRATEGY.DISABLE),
+    checksum_method = Schema.enum(CHECKSUM_METHOD_VALUES, CHECKSUM_METHOD.BINARY),
+    custom_server = Schema.opt(Schema.str({ nonempty = true })),
+    username = Schema.opt(Schema.str()),
+    userkey = Schema.opt(Schema.str()),
   })
-  for _, field in ipairs({ "custom_server", "username", "userkey" }) do
-    local value = self.settings[field]
-    if value ~= nil and type(value) ~= "string" then
-      logger.warn(
-        "KOSync: ignoring non-string setting",
-        field,
-        type(value)
-      )
-      self.settings[field] = nil
-    end
-  end
-  if self.settings.custom_server == "" then
-    self.settings.custom_server = nil
-  end
   self.device_id = G_reader_settings:readStr("device_id")
 
   -- Disable auto-sync if beforeWifiAction was reset to "prompt" behind our back...
