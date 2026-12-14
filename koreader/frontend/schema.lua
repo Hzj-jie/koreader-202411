@@ -210,13 +210,13 @@ PARSERS = {
     if active[v] then
       return fail(path, "cyclic table")
     end
-    local strict = spec.strict
-    if strict == nil then
-      strict = opts and opts.strict
-    end
-    local allow_unknown = spec.allow_unknown
-    if allow_unknown == nil then
-      allow_unknown = opts and opts.allow_unknown
+    local strict, allow_unknown
+    if spec.strict ~= nil or spec.allow_unknown ~= nil then
+      strict = spec.strict
+      allow_unknown = spec.allow_unknown
+    elseif opts then
+      strict = opts.strict
+      allow_unknown = opts.allow_unknown
     end
     active[v] = true
     local out = {}

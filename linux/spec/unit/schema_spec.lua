@@ -383,6 +383,33 @@ describe("schema module", function()
       assert.has_error(function()
         Schema.parse({}, spec, { allow_unknown = true, strict = true })
       end)
+
+      local allow_rec = Schema.record({ a = Schema.int() }, { allow_unknown = true })
+      local kept_rec, rec_err = Schema.parse(
+        { a = 1, extra = "keep" },
+        allow_rec,
+        { strict = true }
+      )
+      assert.is_nil(rec_err)
+      assert.are.same({ a = 1, extra = "keep" }, kept_rec)
+
+      local strict_rec = Schema.record({ a = Schema.int() }, { strict = true })
+      local srec_val, srec_err = Schema.parse(
+        { a = 1, extra = "keep" },
+        strict_rec,
+        { allow_unknown = true }
+      )
+      assert.is_nil(srec_val)
+      assert.is_truthy(srec_err:find("unknown key", 1, true))
+
+      local strip_rec = Schema.record({ a = Schema.int() }, { allow_unknown = false })
+      local stripped_from_strict, st_err = Schema.parse(
+        { a = 1, extra = "drop" },
+        strip_rec,
+        { strict = true }
+      )
+      assert.is_nil(st_err)
+      assert.are.same({ a = 1 }, stripped_from_strict)
     end)
 
     it("enforces dense arrays and rejects sparse or keyed tables", function()
