@@ -1,5 +1,5 @@
 local DocumentRegistry = require("document/documentregistry")
-local JSON = require("rapidjson")
+local Schema = require("schema")
 local ffiUtil = require("ffi/util")
 local gettext = require("gettext")
 local http = require("socket.http")
@@ -11,6 +11,58 @@ local socketutil = require("socketutil")
 local util = require("util")
 
 local DropBoxApi = {}
+
+local TOKEN_RESPONSE_SCHEMA = Schema.record({
+  access_token = Schema.str({ nonempty = true }),
+}, { allow_unknown = true })
+
+local ACCOUNT_INFO_SCHEMA = Schema.record({
+  account_type = Schema.opt(Schema.record({
+    [".tag"] = Schema.opt(Schema.str()),
+  }, { allow_unknown = true })),
+  name = Schema.opt(Schema.record({
+    display_name = Schema.opt(Schema.str()),
+  }, { allow_unknown = true })),
+  email = Schema.opt(Schema.str()),
+  country = Schema.opt(Schema.str()),
+}, { allow_unknown = true })
+
+local SPACE_USAGE_SCHEMA = Schema.record({
+  used = Schema.opt(Schema.num({ min = 0 })),
+  allocation = Schema.opt(Schema.record({
+    allocated = Schema.opt(Schema.num({ min = 0 })),
+  }, { allow_unknown = true })),
+}, { allow_unknown = true })
+
+local LIST_ENTRY_SCHEMA = Schema.record({
+  [".tag"] = Schema.str({ nonempty = true }),
+  name = Schema.str({ nonempty = true }),
+  path_display = Schema.opt(Schema.str()),
+  size = Schema.opt(Schema.num({ min = 0 })),
+}, { allow_unknown = true })
+
+local LIST_FOLDER_SCHEMA = Schema.record({
+  entries = Schema.table(),
+  has_more = Schema.opt(Schema.bool()),
+  cursor = Schema.opt(Schema.str({ nonempty = true })),
+}, { allow_unknown = true })
+
+local function parseListFolderResponse(raw)
+  local result, err = Schema.decodeJson(raw, LIST_FOLDER_SCHEMA)
+  if err ~= nil then
+    return nil, err
+  end
+  if result.has_more and not result.cursor then
+    return nil, "missing continuation cursor"
+  end
+  local entries, ferr =
+    Schema.filterArray(result.entries, LIST_ENTRY_SCHEMA, { allow_unknown = true })
+  if ferr ~= nil then
+    return nil, ferr
+  end
+  result.entries = entries
+  return result, nil
+end
 
 local API_TOKEN = "https://api.dropbox.com/oauth2/token"
 local API_URL_INFO = "https://api.dropboxapi.com/2/users/get_current_account"
@@ -42,10 +94,13 @@ function DropBoxApi:getAccessToken(refresh_token, app_key_colon_secret)
   socketutil:reset_timeout()
   local result_response = table.concat(sink)
   if code == 200 and result_response ~= "" then
-    local result = JSON.decode(result_response)
-    if type(result) == "table" then
-      return result["access_token"]
+    local result, err =
+      Schema.decodeJson(result_response, TOKEN_RESPONSE_SCHEMA)
+    if result ~= nil then
+      return result.access_token
     end
+    logger.warn("DropBoxApi: invalid access token response:", err)
+    return nil
   end
   logger.warn("DropBoxApi: cannot get access token:", status or code)
   logger.warn("DropBoxApi: error:", result_response)
@@ -67,10 +122,13 @@ function DropBoxApi:fetchInfo(token, space_usage)
   socketutil:reset_timeout()
   local result_response = table.concat(sink)
   if code == 200 and result_response ~= "" then
-    local result = JSON.decode(result_response)
-    if type(result) == "table" then
+    local info_schema = space_usage and SPACE_USAGE_SCHEMA or ACCOUNT_INFO_SCHEMA
+    local result, err = Schema.decodeJson(result_response, info_schema)
+    if result ~= nil then
       return result
     end
+    logger.warn("DropBoxApi: invalid account info response:", err)
+    return nil
   end
   logger.warn("DropBoxApi: cannot get account info:", status or code)
   logger.warn("DropBoxApi: error:", result_response)
@@ -101,8 +159,8 @@ function DropBoxApi:fetchListFolders(path, token)
   socketutil:reset_timeout()
   local result_response = table.concat(sink)
   if code == 200 and result_response ~= "" then
-    local result = JSON.decode(result_response)
-    if type(result) == "table" then
+    local result, err = parseListFolderResponse(result_response)
+    if result ~= nil then
       -- Check if more results, and then get them
       if result.has_more then
         logger.dbg("DropBoxApi: found additional files")
@@ -110,6 +168,8 @@ function DropBoxApi:fetchListFolders(path, token)
       end
       return result
     end
+    logger.warn("DropBoxApi: invalid folder response:", err)
+    return nil
   end
   logger.warn("DropBoxApi: cannot get folder content:", status or code)
   logger.warn("DropBoxApi: error:", result_response)
@@ -322,9 +382,9 @@ function DropBoxApi:fetchAdditionalFolders(response, token)
     end
 
     local result_response = table.concat(sink)
-    local result = JSON.decode(result_response)
-
-    if type(result) ~= "table" then
+    local result, err = parseListFolderResponse(result_response)
+    if result == nil then
+      logger.warn("DropBoxApi: invalid continuation response:", err)
       return nil
     end
 

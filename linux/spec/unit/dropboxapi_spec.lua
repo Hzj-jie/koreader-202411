@@ -247,6 +247,24 @@ describe("DropBoxApi", function()
       assert.is_nil(DropBoxApi:fetchInfo("my_token", false))
       assert.is_nil(DropBoxApi:fetchListFolders("/books", "my_token"))
     end)
+
+    it("returns nil when decoded token or info responses violate expected schema", function()
+      mock_http.code = 200
+      mock_http.mock_response = "{}"
+      for _, bad_token in ipairs({ {}, { access_token = "" }, { access_token = 123 } }) do
+        table.insert(mock_json.decode_queue, bad_token)
+        assert.is_nil(DropBoxApi:getAccessToken("my_refresh_token", "app_key:app_secret"))
+      end
+
+      table.insert(mock_json.decode_queue, { name = "not-a-table" })
+      assert.is_nil(DropBoxApi:fetchInfo("my_token", false))
+
+      table.insert(mock_json.decode_queue, { allocation = 42 })
+      assert.is_nil(DropBoxApi:fetchInfo("my_token", true))
+
+      table.insert(mock_json.decode_queue, { used = -1 })
+      assert.is_nil(DropBoxApi:fetchInfo("my_token", true))
+    end)
   end)
 
   describe("fetchInfo", function()
@@ -372,6 +390,56 @@ describe("DropBoxApi", function()
         assert.is_false(res.has_more)
       end
     )
+
+    it("salvages valid folder entries and rejects malformed container or continuation responses", function()
+      mock_http.code = 200
+      mock_http.mock_response = "{}"
+
+      table.insert(mock_json.decode_queue, { has_more = false })
+      assert.is_nil(DropBoxApi:fetchListFolders("/books", "my_token"))
+
+      table.insert(mock_json.decode_queue, { entries = "not-a-table", has_more = false })
+      assert.is_nil(DropBoxApi:fetchListFolders("/books", "my_token"))
+
+      table.insert(mock_json.decode_queue, {
+        entries = {
+          { name = "folderA", [".tag"] = "folder", path_display = "/books/folderA" },
+          { name = 123, [".tag"] = "file" },
+        },
+        has_more = false,
+      })
+      local filtered = DropBoxApi:fetchListFolders("/books", "my_token")
+      assert.is_table(filtered)
+      assert.are.equal(1, #filtered.entries)
+      assert.are.equal("folderA", filtered.entries[1].name)
+
+      table.insert(mock_json.decode_queue, {
+        entries = {
+          { name = "folderA", [".tag"] = "folder", path_display = "/books/folderA" },
+        },
+        has_more = true,
+      })
+      assert.is_nil(DropBoxApi:fetchListFolders("/books", "my_token"))
+
+      table.insert(mock_json.decode_queue, {
+        entries = {
+          { name = "folderA", [".tag"] = "folder", path_display = "/books/folderA" },
+        },
+        cursor = "cursor_1",
+        has_more = true,
+      })
+      table.insert(mock_json.decode_queue, { entries = "bad-entries", has_more = false })
+      assert.is_nil(DropBoxApi:fetchListFolders("/books", "my_token"))
+
+      -- Exercise real rapidjson decoding end-to-end.
+      package.loaded["rapidjson"] = nil
+      mock_http.mock_response =
+        '{"entries":[{"name":"book.epub",".tag":"file","path_display":"/book.epub","size":42},{"name":null,".tag":"file"}],"has_more":false}'
+      local real_res = DropBoxApi:fetchListFolders("/books", "my_token")
+      assert.is_table(real_res)
+      assert.are.equal(1, #real_res.entries)
+      assert.are.equal("book.epub", real_res.entries[1].name)
+    end)
   end)
 
   describe("downloadFile", function()
