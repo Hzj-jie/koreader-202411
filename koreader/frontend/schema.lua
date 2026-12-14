@@ -6,6 +6,8 @@ Provides two boundary modes built from shared descriptors:
   accepting hybrid plain-table samples and inline descriptors.
 - `Schema.parse(value, spec, opts)` / `Schema.decodeJson(...)`: pure,
   fail-closed descriptor validation for untrusted/remote inputs.
+- `Schema.const(tbl, name)`: recursive direct-metatable guard making
+  constant tables fail fast on undefined reads and new-key writes.
 ]]
 
 local logger = require("logger")
@@ -827,6 +829,47 @@ function Schema.filterArray(value, elem_spec, opts)
     end
   end
   return out, nil
+end
+
+local function guardConstTable(t, path, seen)
+  if seen[t] then
+    return
+  end
+  seen[t] = true
+  setmetatable(t, {
+    __index = function(_, k)
+      -- Lua 5.5 ipairs() probes t[#t + 1] via __index inside a C "for iterator" frame.
+      if type(k) == "number" then
+        local info = debug.getinfo(2, "nS")
+        if info and info.what == "C" and info.namewhat == "for iterator" then
+          return nil
+        end
+      end
+      error(string.format("%s: undefined key %q", path, tostring(k)), 2)
+    end,
+    __newindex = function(_, k)
+      error(string.format("%s: cannot add key %q", path, tostring(k)), 2)
+    end,
+  })
+  for k, v in pairs(t) do
+    if type(v) == "table" and getmetatable(v) == nil and not seen[v] then
+      guardConstTable(v, pathJoin(path, k), seen)
+    end
+  end
+end
+
+function Schema.const(tbl, name)
+  assert(type(tbl) == "table", "Schema.const expects a table")
+  assert(
+    getmetatable(tbl) == nil,
+    "Schema.const expects a plain table without metatable"
+  )
+  assert(
+    name == nil or (type(name) == "string" and name ~= ""),
+    "Schema.const name must be a non-empty string"
+  )
+  guardConstTable(tbl, name or "const", {})
+  return tbl
 end
 
 return Schema

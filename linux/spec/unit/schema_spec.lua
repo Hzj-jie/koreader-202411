@@ -719,5 +719,83 @@ describe("schema module", function()
       }, filtered)
       assert.stub(warn_stub).was_called(3)
     end)
+
+    it("guards constant tables recursively via Schema.const without breaking iteration or Schema.enum", function()
+      local raw = {
+        mode = { fast = "fast", slow = "slow" },
+        arr = { "alpha", "beta" },
+      }
+      local chained = Schema.const(raw, "Cfg")
+      assert.are.equal(raw, chained)
+      assert.are.equal("fast", raw.mode.fast)
+      assert.are.equal(2, #raw.arr)
+
+      local seen_arr = {}
+      for _, v in ipairs(raw.arr) do
+        seen_arr[#seen_arr + 1] = v
+      end
+      assert.are.same({ "alpha", "beta" }, seen_arr)
+
+      local ok_oob, err_oob = pcall(function()
+        return raw.arr[3]
+      end)
+      assert.is_false(ok_oob)
+      assert.is_truthy(err_oob:find('Cfg.arr: undefined key "3"', 1, true))
+
+      local keys = {}
+      for k in pairs(raw.mode) do
+        keys[k] = true
+      end
+      assert.are.same({ fast = true, slow = true }, keys)
+
+      local ok_read, err_read = pcall(function()
+        return raw.mode.missing_field
+      end)
+      assert.is_false(ok_read)
+      assert.is_truthy(err_read:find('Cfg.mode: undefined key "missing_field"', 1, true))
+
+      local ok_root, err_root = pcall(function()
+        return raw.missing_root
+      end)
+      assert.is_false(ok_root)
+      assert.is_truthy(err_root:find('Cfg: undefined key "missing_root"', 1, true))
+
+      local ok_write, err_write = pcall(function()
+        raw.mode.extra = 1
+      end)
+      assert.is_false(ok_write)
+      assert.is_truthy(err_write:find('Cfg.mode: cannot add key "extra"', 1, true))
+
+      local mode_spec = Schema.enum(raw.mode, raw.mode.fast)
+      local valid_mode, valid_err = Schema.parse("slow", mode_spec)
+      assert.is_nil(valid_err)
+      assert.are.equal("slow", valid_mode)
+      local invalid_mode, invalid_err = Schema.parse("unknown", mode_spec)
+      assert.is_nil(invalid_mode)
+      assert.is_string(invalid_err)
+
+      local existing_mt = { __index = function() return "from_obj" end }
+      local custom_obj = setmetatable({ a = 1 }, existing_mt)
+      local dag_leaf = { count = 3 }
+      local cyclic = { obj = custom_obj, leaf1 = dag_leaf, leaf2 = dag_leaf }
+      cyclic.self = cyclic
+      Schema.const(cyclic, "Cyclic")
+      assert.are.equal(existing_mt, getmetatable(custom_obj))
+      assert.are.equal("from_obj", cyclic.obj.missing_ok)
+      assert.are.equal(3, cyclic.self.leaf1.count)
+      assert.has_error(function()
+        return cyclic.leaf2.typo
+      end)
+
+      assert.has_error(function()
+        Schema.const("not-a-table", "Bad")
+      end)
+      assert.has_error(function()
+        Schema.const({}, "")
+      end)
+      assert.has_error(function()
+        Schema.const(raw, "Again")
+      end)
+    end)
   end)
 end)
