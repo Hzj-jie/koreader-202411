@@ -54,6 +54,9 @@ local FORECAST_RESPONSE_SCHEMA = Schema.record({
   forecast = Schema.opt(Schema.record({
     forecastday = Schema.array(FORECAST_DAY_SCHEMA),
   }, { allow_unknown = true })),
+  error = Schema.opt(Schema.custom(function()
+    return false, "unexpected error field"
+  end)),
 }, { allow_unknown = true })
 
 local RESPONSE_SCHEMA = Schema.union(ERROR_RESPONSE_SCHEMA, FORECAST_RESPONSE_SCHEMA)

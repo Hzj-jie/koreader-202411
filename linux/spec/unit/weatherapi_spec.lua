@@ -95,6 +95,8 @@ describe("WeatherApi module", function()
       '{"location": {"name": "Seattle"}, "forecast": {"forecastday": [{"day": "bad"}]}}',
       '{"error": {"code": 2008}}',
       '{"error": "disabled"}',
+      '{"location": {"name": "Seattle"}, "error": "disabled"}',
+      '{"location": {"name": "Seattle"}, "error": {"code": 2008}}',
     }) do
       http.request = function(req)
         if req.sink then
