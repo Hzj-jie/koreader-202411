@@ -1525,12 +1525,9 @@ describe("KOSync plugin tests", function()
         kosync.pull_timestamp = 0
         kosync.settings.sync_forward = 2 -- SILENT
 
-        -- Simulate server returning JSON with nulls parsed as json.util.null functions
-        local json = require("json")
+        -- Simulate server returning JSON with explicit rapidjson.null sentinels
+        local json = require("rapidjson")
         local mock_null = json.null
-          or function()
-            return nil
-          end
         mock_client.get_progress = spy.new(function()
           return true,
             {
