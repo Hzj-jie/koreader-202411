@@ -62,7 +62,11 @@ describe("schema module", function()
     it("preserves descriptor compatibility and active logger stubs across module reloads", function()
       local orig_schema = Schema
       local orig_logger = logger
+      local warn_stub
       finally(function()
+        if warn_stub then
+          warn_stub:revert()
+        end
         package.loaded.schema = orig_schema
         package.loaded.logger = orig_logger
         Schema = orig_schema
@@ -71,12 +75,7 @@ describe("schema module", function()
 
       local reloaded_schema = package.reload("schema")
       local reloaded_logger = package.reload("logger")
-      local warn_stub = stub(reloaded_logger, "warn")
-      finally(function()
-        warn_stub:revert()
-        package.loaded.schema = orig_schema
-        package.loaded.logger = orig_logger
-      end)
+      warn_stub = stub(reloaded_logger, "warn")
 
       local cross_desc = reloaded_schema.record({
         mode = reloaded_schema.enum({ "a", "b" }, "a"),
