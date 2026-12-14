@@ -17,7 +17,7 @@ local FFIUtil = require("ffi/util")
 local FileManager = require("apps/filemanager/filemanager")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
-local JSON = require("json")
+local JSON = require("rapidjson")
 local LuaSettings = require("luasettings")
 local Math = require("optmath")
 local MultiConfirmBox = require("ui/widget/multiconfirmbox")
@@ -673,8 +673,7 @@ function Wallabag:download(article)
   local item_url = "/api/entries/" .. article.id .. "/export.epub"
   -- The mimetype is actually an HTTP Content-Type, so it can include a semicolon with stuff after it.
   -- Just in case we also trim it, though that shouldn't be necessary.
-  -- A function represents `null` in our JSON.decode, because `nil` would just disappear.
-  -- We can simplify that to not a string.
+  -- JSON.decode uses null_as_nil = true; ensure mimetype is a string.
   local mimetype = type(article.mimetype) == "string"
       and util.trim(article.mimetype:match("^[^;]*"))
     or nil
@@ -799,12 +798,13 @@ function Wallabag:callAPI(method, apiurl, headers, body, filepath, quiet)
     else
       local content = table.concat(sink)
       if content ~= "" and string.sub(content, 1, 1) == "{" then
-        local ok, result = pcall(JSON.decode, content)
-        if ok and result then
+        local result, err = JSON.decode(content)
+        if result then
           -- Only enable this log when needed, the output can be large
           --logger.dbg("Wallabag: result ", result)
           return result
         else
+          logger.dbg("Wallabag: JSON decode error:", err)
           UIManager:show(InfoMessage:new({
             text = gettext("Server response is not valid."),
           }))
