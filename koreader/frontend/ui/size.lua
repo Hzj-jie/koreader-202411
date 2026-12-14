@@ -25,7 +25,7 @@ defaults, please take a second to consider:
     }
 ]]
 
-local dbg = require("dbg")
+local Schema = require("schema")
 local Screen = require("device").screen
 
 local Size = {
@@ -80,26 +80,4 @@ local Size = {
   },
 }
 
-if dbg.is_on then
-  local mt = {
-    __index = function(t, k)
-      local prop_value = rawget(t, k)
-      local prop_exists = prop_value ~= nil
-      if not prop_exists then
-        local warning = rawget(t, "_name")
-            and string.format("Size.%s.%s", rawget(t, "_name"), k)
-          or string.format("Size.%s", k)
-        error("Size: this property does not exist: " .. warning)
-      end
-      assert(prop_exists)
-      return prop_value
-    end,
-  }
-  setmetatable(Size, mt)
-  for el, table in pairs(Size) do
-    table._name = el
-    setmetatable(Size[el], mt)
-  end
-end
-
-return Size
+return Schema.const(Size, "Size")
