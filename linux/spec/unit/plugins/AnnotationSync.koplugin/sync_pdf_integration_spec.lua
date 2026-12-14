@@ -16,7 +16,7 @@ describe("AnnotationSync PDF Core Integration", function()
     UIManager = require("ui/uimanager")
     SyncService = require("apps/cloudstorage/syncservice")
     DataStorage = require("datastorage")
-    json = require("json")
+    json = require("rapidjson")
     util = require("util")
     ReaderAnnotation = require("apps/reader/modules/readerannotation")
 
@@ -456,7 +456,8 @@ describe("AnnotationSync PDF Core Integration", function()
 
         readerui.annotation.annotations = { h1, h2 }
 
-        local snapshot_json = json.encode(readerui.annotation.annotations)
+        local snapshot_json =
+          json.encode(readerui.annotation.annotations, { stringify_keys = true })
         local income = json.decode(snapshot_json)
         table.insert(income, {
           page = 1,
@@ -470,7 +471,7 @@ describe("AnnotationSync PDF Core Integration", function()
         sync_instance.manager:_applyBackgroundSync(
           readerui.document.file,
           snapshot_json,
-          json.encode(income)
+          json.encode(income, { stringify_keys = true })
         )
 
         local found_h1, found_h2
@@ -520,6 +521,25 @@ describe("AnnotationSync PDF Core Integration", function()
           ds_mod:open(readerui.document.file):readTable("annotations")
         assert.is_table(reloaded)
         assert.are.equal(3, #reloaded)
+
+        -- Verify legacy luajson sparse array encoding [null, ..., {...}, {...}] also normalizes cleanly
+        local legacy_cloud_json =
+          '[{"page":4,"pos0":{"x":1,"y":2,"page":4,"zoom":1,"rotation":0},"pos1":{"x":3,"y":4,"page":5,"zoom":1,"rotation":0},"drawer":"lighten","color":"yellow","text":"legacy cloud 4-5","datetime":"2026-01-03 10:00:00","ext":[null,null,null,{"pos0":{"x":1,"y":2,"page":4},"pos1":{"x":3,"y":4,"page":4},"pboxes":[{"x":1,"y":2,"w":2,"h":2}]},{"pos0":{"x":1,"y":2,"page":5},"pos1":{"x":3,"y":4,"page":5},"pboxes":[{"x":1,"y":2,"w":2,"h":2}]}]}]'
+        sync_instance.manager:_applyBackgroundSync(
+          readerui.document.file,
+          json.encode({}),
+          legacy_cloud_json
+        )
+        local legacy_found
+        for _, a in ipairs(readerui.annotation.annotations) do
+          if a.text == "legacy cloud 4-5" then
+            legacy_found = a
+          end
+        end
+        assert.is_not_nil(legacy_found)
+        assert.is_nil(legacy_found.ext[1])
+        assert.is_table(legacy_found.ext[4])
+        assert.is_table(legacy_found.ext[5])
 
         readerui.annotation.annotations = {}
         readerui.highlight:clear()

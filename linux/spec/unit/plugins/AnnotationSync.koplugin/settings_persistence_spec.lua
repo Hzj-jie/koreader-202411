@@ -11,7 +11,7 @@ describe("AnnotationSync Settings Persistence", function()
     test_utils = require("plugins/AnnotationSync.koplugin/test_utils")
     disable_plugins()
     UIManager = require("ui/uimanager")
-    json = require("json")
+    json = require("rapidjson")
     AnnotationSyncPlugin = require("plugins/AnnotationSync.koplugin/main")
 
     old_getDataDir = test_utils.setup_test_env(test_data_dir)

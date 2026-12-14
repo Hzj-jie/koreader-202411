@@ -1,6 +1,6 @@
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
-local json = require("json")
+local json = require("rapidjson")
 local T = require("ffi/util").template
 local gettext = require("gettext")
 local logger = require("logger")

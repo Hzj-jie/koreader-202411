@@ -14,7 +14,7 @@ describe("AnnotationSync Sync Protection & Regressions", function()
     disable_plugins()
     UIManager = require("ui/uimanager")
     SyncService = require("apps/cloudstorage/syncservice")
-    json = require("json")
+    json = require("rapidjson")
 
     highlight_db = require("plugins/AnnotationSync.koplugin/highlight_db")
     AnnotationSyncPlugin = require("plugins/AnnotationSync.koplugin/main")

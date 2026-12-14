@@ -49,7 +49,7 @@ describe("AnnotationSync cloud calls and remote operations", function()
     SyncService = require("apps/cloudstorage/syncservice")
     NetworkMgr = require("ui/network/manager")
     UIManager = require("ui/uimanager")
-    json = require("json")
+    json = require("rapidjson")
     utils = require("plugins/AnnotationSync.koplugin/utils")
     util = require("util")
 

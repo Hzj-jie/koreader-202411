@@ -11,7 +11,7 @@ describe("AnnotationSync Settings Synchronization", function()
     test_utils = require("plugins/AnnotationSync.koplugin/test_utils")
     disable_plugins()
     UIManager = require("ui/uimanager")
-    json = require("json")
+    json = require("rapidjson")
     util = require("util")
     real_sync = require("apps/cloudstorage/syncservice").sync
     AnnotationSyncPlugin = require("plugins/AnnotationSync.koplugin/main")

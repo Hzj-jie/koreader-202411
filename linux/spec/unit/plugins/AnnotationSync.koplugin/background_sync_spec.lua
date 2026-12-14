@@ -14,7 +14,7 @@ describe("Background Sync Behavior", function()
     UIManager = require("ui/uimanager")
     SyncService = require("apps/cloudstorage/syncservice")
     real_sync = SyncService.sync
-    json = require("json")
+    json = require("rapidjson")
     util = require("util")
     DataStorage = require("datastorage")
     dump = require("dump")

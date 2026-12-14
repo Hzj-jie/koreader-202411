@@ -18,7 +18,7 @@ _G.fastforward_ui_events = function()
   shiftScheduledTasksBy(-1e9)
   UIManager:handleInput()
 end
-local json = require("json")
+local json = require("rapidjson")
 
 local M = {}
 

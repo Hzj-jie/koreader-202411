@@ -1,6 +1,6 @@
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
-local json = require("json")
+local json = require("rapidjson")
 
 local M = {}
 
@@ -20,13 +20,12 @@ function M.read_json(path)
     return nil
   end
 
-  -- json.decode can cause a panic and crash KOReader on some platforms if it
-  -- tries to parse HTML, even in a `pcall()`
+  -- Skip non-JSON text such as HTML error pages early before decoding.
   if not M.isPossiblyJson(content) then
     return nil
   end
-  local ok, data = pcall(json.decode, content)
-  if ok and type(data) == "table" then
+  local data = json.decode(content)
+  if type(data) == "table" then
     return data
   end
   return nil

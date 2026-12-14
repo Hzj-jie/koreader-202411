@@ -13,7 +13,7 @@ describe("AnnotationSync Automation & Settings", function()
     disable_plugins()
     UIManager = require("ui/uimanager")
     SyncService = require("apps/cloudstorage/syncservice")
-    json = require("json")
+    json = require("rapidjson")
     util = require("util")
 
     highlight_db = require("plugins/AnnotationSync.koplugin/highlight_db")

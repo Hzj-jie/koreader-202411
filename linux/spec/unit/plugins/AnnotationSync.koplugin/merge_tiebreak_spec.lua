@@ -13,7 +13,7 @@ describe("Merge Logic Tie-Break (Issue #39)", function()
     annotations_mod = require("plugins/AnnotationSync.koplugin/annotations")
     test_utils = require("plugins/AnnotationSync.koplugin/test_utils")
     utils_mod = require("plugins/AnnotationSync.koplugin/utils")
-    json = require("json")
+    json = require("rapidjson")
     util = require("util")
 
     old_getDataDir = test_utils.setup_test_env(test_data_dir)

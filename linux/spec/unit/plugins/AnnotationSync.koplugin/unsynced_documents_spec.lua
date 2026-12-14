@@ -13,7 +13,7 @@ describe("Unsynced / Pending Documents Feature", function()
 
     UIManager = require("ui/uimanager")
     SyncService = require("apps/cloudstorage/syncservice")
-    json = require("json")
+    json = require("rapidjson")
     util = require("util")
 
     AnnotationSyncPlugin = require("plugins/AnnotationSync.koplugin/main")
