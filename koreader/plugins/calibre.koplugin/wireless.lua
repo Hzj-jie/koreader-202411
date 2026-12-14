@@ -341,13 +341,18 @@ local OPCODE_SCHEMAS = {
     length = Schema.int({ min = 0 }),
     thisBook = Schema.int({ min = 0 }),
     totalBooks = Schema.int({ min = 1 }),
-    metadata = Schema.opt(ARG_OBJECT_SCHEMA),
+    metadata = ARG_OBJECT_SCHEMA,
   }, { allow_unknown = true }),
   DELETE_BOOK = Schema.record({
     lpaths = Schema.array(Schema.str({ nonempty = true })),
   }, { allow_unknown = true }),
   GET_BOOK_FILE_SEGMENT = Schema.record({
     lpath = Schema.str({ nonempty = true }),
+  }, { allow_unknown = true }),
+  NOOP = Schema.record({
+    ejecting = Schema.opt(Schema.bool()),
+    count = Schema.opt(Schema.int({ min = 0 })),
+    priKey = Schema.opt(Schema.int({ min = 1 })),
   }, { allow_unknown = true }),
 }
 
@@ -397,15 +402,15 @@ function CalibreWireless:onReceiveJSON(data)
         logger.warn("invalid calibre wire opcode", op_err)
       else
         local opname = self.opnames[opcode]
-        local arg, arg_err = Schema.parse(
-          frame[2],
-          OPCODE_SCHEMAS[opname] or ARG_OBJECT_SCHEMA
-        )
-        if not arg then
-          logger.warn("invalid calibre wire payload for", opname, arg_err)
-        else
-          local method = OPCODE_HANDLERS[opname]
-          if method then
+        local method = OPCODE_HANDLERS[opname]
+        if method then
+          local arg, arg_err = Schema.parse(frame[2], ARG_OBJECT_SCHEMA)
+          if arg and OPCODE_SCHEMAS[opname] then
+            arg, arg_err = Schema.parse(arg, OPCODE_SCHEMAS[opname])
+          end
+          if not arg then
+            logger.warn("invalid calibre wire payload for", opname, arg_err)
+          else
             self[method](self, arg)
           end
         end

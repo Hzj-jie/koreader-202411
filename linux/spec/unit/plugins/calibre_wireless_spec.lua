@@ -233,9 +233,14 @@ describe("Calibre Wireless plugin module", function()
           '["12",{}]',
           '[12,"bad"]',
           "[12,[1,2]]",
+          '[12,{"ejecting":"yes"}]',
+          '[12,{"count":-1}]',
+          '[12,{"priKey":0}]',
           '[9,{"calibre_version":[5,0]}]',
-          '[8,{"lpath":"a.epub","length":-1,"thisBook":0,"totalBooks":1}]',
+          '[8,{"lpath":"a.epub","length":-1,"thisBook":0,"totalBooks":1,"metadata":{"title":"A"}}]',
+          '[8,{"lpath":"a.epub","length":10,"thisBook":0,"totalBooks":1}]',
           '[99,{}]',
+          '[99,"ignored-payload"]',
         }) do
           wireless_inst:onReceiveJSON(string.format("%d%s", #frame, frame))
         end
@@ -245,7 +250,16 @@ describe("Calibre Wireless plugin module", function()
         wireless_inst:onReceiveJSON(
           string.format("%d%s", #valid_init, valid_init)
         )
-        assert.are.equal(1, dispatched)
+        local valid_noop = '[12,{"priKey":1,"extra_flag":true}]'
+        wireless_inst:onReceiveJSON(
+          string.format("%d%s", #valid_noop, valid_noop)
+        )
+        local valid_send =
+          '[8,{"lpath":"a.epub","length":10,"thisBook":0,"totalBooks":1,"metadata":{"title":"A"}}]'
+        wireless_inst:onReceiveJSON(
+          string.format("%d%s", #valid_send, valid_send)
+        )
+        assert.are.equal(3, dispatched)
       end
     )
 
