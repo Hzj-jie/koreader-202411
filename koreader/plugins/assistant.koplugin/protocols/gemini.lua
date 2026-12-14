@@ -77,7 +77,7 @@ function Gemini.parseReply(code, raw_body)
 
   local cand = type(decoded.candidates) == "table"
     and Schema.parse(decoded.candidates[1], CANDIDATE_SCHEMA)
-  local parts_in = cand and decoded.candidates[1].content.parts
+  local parts_in = cand and cand.content.parts
   if not parts_in then
     return nil,
       common.extractError(decoded)
