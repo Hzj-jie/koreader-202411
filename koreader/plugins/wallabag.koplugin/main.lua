@@ -24,6 +24,7 @@ local MultiConfirmBox = require("ui/widget/multiconfirmbox")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
 local NetworkMgr = require("ui/network/manager")
 local ReadHistory = require("readhistory")
+local Schema = require("schema")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local filemanagerutil = require("apps/filemanager/filemanagerutil")
@@ -45,6 +46,29 @@ local failed, skipped, downloaded = 1, 2, 3
 local Wallabag = WidgetContainer:extend({
   name = "wallabag",
 })
+
+local ARTICLE_ID_TYPE =
+  Schema.union(Schema.int(), Schema.str({ nonempty = true }))
+local TOKEN_RESPONSE_SCHEMA = Schema.record({
+  access_token = Schema.str({ nonempty = true }),
+  expires_in = Schema.num({ min = 0 }),
+}, { allow_unknown = true })
+local TAG_SCHEMA = Schema.record({
+  label = Schema.str(),
+}, { allow_unknown = true })
+local ARTICLE_SCHEMA = Schema.record({
+  id = ARTICLE_ID_TYPE,
+  title = Schema.str(),
+  tags = Schema.opt(Schema.array(TAG_SCHEMA)),
+  mimetype = Schema.opt(Schema.str()),
+  url = Schema.opt(Schema.str()),
+  updated_at = Schema.opt(Schema.str()),
+}, { allow_unknown = true })
+local ARTICLES_RESPONSE_SCHEMA = Schema.record({
+  _embedded = Schema.record({
+    items = Schema.array(ARTICLE_SCHEMA),
+  }, { allow_unknown = true }),
+}, { allow_unknown = true })
 
 function Wallabag:onDispatcherRegisterActions()
   Dispatcher:registerAction("wallabag_download", {
@@ -542,11 +566,20 @@ function Wallabag:getBearerToken()
     ["Accept"] = "application/json, */*",
     ["Content-Length"] = tostring(#bodyJSON),
   }
-  local result = self:callAPI("POST", login_url, headers, bodyJSON, "")
+  local result = self:callAPI(
+    "POST",
+    login_url,
+    headers,
+    bodyJSON,
+    "",
+    nil,
+    TOKEN_RESPONSE_SCHEMA
+  )
 
-  if result then
-    self.access_token = result.access_token
-    self.token_expiry = now + result.expires_in
+  local token_data = result and Schema.parse(result, TOKEN_RESPONSE_SCHEMA)
+  if token_data then
+    self.access_token = token_data.access_token
+    self.token_expiry = now + token_data.expires_in
     return true
   else
     UIManager:show(InfoMessage:new({
@@ -577,8 +610,15 @@ function Wallabag:getArticleList()
       .. "&perPage="
       .. self.articles_per_sync
       .. filtering
-    local articles_json, err, code =
-      self:callAPI("GET", articles_url, nil, "", "", true)
+    local articles_json, err, code = self:callAPI(
+      "GET",
+      articles_url,
+      nil,
+      "",
+      "",
+      true,
+      ARTICLES_RESPONSE_SCHEMA
+    )
 
     if err == "http_error" and code == 404 then
       -- we may have hit the last page, there are no more articles
@@ -600,10 +640,24 @@ function Wallabag:getArticleList()
       return
     end
 
+    local parsed_articles, schema_err =
+      Schema.parse(articles_json, ARTICLES_RESPONSE_SCHEMA)
+    if not parsed_articles then
+      logger.warn(
+        "Wallabag: invalid article list schema on page #",
+        page,
+        schema_err
+      )
+      UIManager:show(InfoMessage:new({
+        text = gettext("Requesting article list failed."),
+      }))
+      return
+    end
+
     -- We're only interested in the actual articles in the JSON
     -- build an array of those so it's easier to manipulate later
     local new_article_list = {}
-    for _, article in ipairs(articles_json._embedded.items) do
+    for _, article in ipairs(parsed_articles._embedded.items) do
       table.insert(new_article_list, article)
     end
 
@@ -641,7 +695,7 @@ function Wallabag:filterIgnoredTags(article_list)
   local filtered_list = {}
   for _, article in ipairs(article_list) do
     local skip_article = false
-    for _, tag in ipairs(article.tags) do
+    for _, tag in ipairs(article.tags or {}) do
       if ignoring[tag.label] then
         skip_article = true
         logger.dbg(
@@ -739,7 +793,15 @@ end
 -- @treturn result or (nil, "network_error") or (nil, "json_error")
 -- or (nil, "http_error", code)
 ---- @todo separate call to internal API from the download on external server
-function Wallabag:callAPI(method, apiurl, headers, body, filepath, quiet)
+function Wallabag:callAPI(
+  method,
+  apiurl,
+  headers,
+  body,
+  filepath,
+  quiet,
+  response_schema
+)
   local sink = {}
   local request = {}
 
@@ -797,23 +859,19 @@ function Wallabag:callAPI(method, apiurl, headers, body, filepath, quiet)
       return true
     else
       local content = table.concat(sink)
-      if content ~= "" and string.sub(content, 1, 1) == "{" then
-        local result, err = JSON.decode(content)
-        if result then
+      if content ~= "" then
+        local result, err =
+          Schema.decodeJson(content, response_schema or Schema.table())
+        if result ~= nil then
           -- Only enable this log when needed, the output can be large
           --logger.dbg("Wallabag: result ", result)
           return result
-        else
-          logger.dbg("Wallabag: JSON decode error:", err)
-          UIManager:show(InfoMessage:new({
-            text = gettext("Server response is not valid."),
-          }))
         end
-      else
-        UIManager:show(InfoMessage:new({
-          text = gettext("Server response is not valid."),
-        }))
+        logger.dbg("Wallabag: JSON decode/schema error:", err)
       end
+      UIManager:show(InfoMessage:new({
+        text = gettext("Server response is not valid."),
+      }))
       return nil, "json_error"
     end
   else

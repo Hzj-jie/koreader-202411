@@ -288,6 +288,7 @@ describe("Wallabag plugin unit tests", function()
 
     it("uses rapidjson without loading legacy json and handles null fields cleanly", function()
       assert.is_nil(package.loaded["json"])
+      local show_stub
       local http_stub = stub(http, "request", function(req)
         if req.sink then
           req.sink('{"_embedded":{"items":[{"id":1,"title":"T","mimetype":null}]}}')
@@ -295,6 +296,9 @@ describe("Wallabag plugin unit tests", function()
         return 1, 200, { ["content-type"] = "application/json" }, "HTTP/1.1 200 OK"
       end)
       finally(function()
+        if show_stub then
+          show_stub:revert()
+        end
         http_stub:revert()
       end)
 
@@ -302,6 +306,22 @@ describe("Wallabag plugin unit tests", function()
       assert.is_nil(err)
       assert.are.equal(1, res._embedded.items[1].id)
       assert.is_nil(res._embedded.items[1].mimetype)
+
+      show_stub = stub(UIManager, "show")
+      http_stub:revert()
+      local bad_payload
+      http_stub = stub(http, "request", function(req)
+        if req.sink then
+          req.sink(bad_payload)
+        end
+        return 1, 200, { ["content-type"] = "application/json" }, "HTTP/1.1 200 OK"
+      end)
+      for _, p in ipairs({ "null", "123", "{bad" }) do
+        bad_payload = p
+        local jres, jerr = wallabag_instance:callAPI("GET", "/api/entries.json", nil, "", "")
+        assert.is_nil(jres)
+        assert.are.equal("json_error", jerr)
+      end
     end)
 
     it(
@@ -370,6 +390,36 @@ describe("Wallabag plugin unit tests", function()
         show_stub:revert()
       end
     )
+
+    it("rejects malformed OAuth token responses safely without arithmetic crashes", function()
+      local show_stub = stub(UIManager, "show")
+      local lfs_attr_stub = stub(lfs, "attributes", function()
+        return "directory"
+      end)
+      local payload
+      local http_stub = stub(http, "request", function(req)
+        if req.sink then
+          req.sink(payload)
+        end
+        return 1, 200, { ["content-type"] = "application/json" }, "HTTP/1.1 200 OK"
+      end)
+      finally(function()
+        http_stub:revert()
+        lfs_attr_stub:revert()
+        show_stub:revert()
+      end)
+
+      wallabag_instance.token_expiry = 0
+      for _, bad_oauth in ipairs({
+        '{"access_token":"only-token"}',
+        '{"expires_in":3600}',
+        '{"access_token":"tok","expires_in":"3600"}',
+        "null",
+      }) do
+        payload = bad_oauth
+        assert.is_false(wallabag_instance:getBearerToken())
+      end
+    end)
   end)
 
   describe("Article List and Downloading", function()
@@ -433,6 +483,43 @@ describe("Wallabag plugin unit tests", function()
 
       call_api_stub:revert()
       show_stub:revert()
+    end)
+
+    it("rejects malformed _embedded.items payloads and handles null tags safely", function()
+      local show_stub = stub(UIManager, "show")
+      local payload
+      local call_count = 0
+      local http_stub = stub(http, "request", function(req)
+        call_count = call_count + 1
+        if call_count == 1 and type(payload) == "string" then
+          if req.sink then
+            req.sink(payload)
+          end
+          return 1, 200, { ["content-type"] = "application/json" }, "HTTP/1.1 200 OK"
+        end
+        return 1, 404, {}, "HTTP/1.1 404 Not Found"
+      end)
+      finally(function()
+        http_stub:revert()
+        show_stub:revert()
+      end)
+
+      for _, bad_list in ipairs({
+        "{}",
+        '{"_embedded":{"items":"not-an-array"}}',
+        '{"_embedded":{"items":[{"id":"bad-without-title"}]}}',
+      }) do
+        call_count = 0
+        payload = bad_list
+        assert.is_nil(wallabag_instance:getArticleList())
+      end
+
+      call_count = 0
+      payload = '{"_embedded":{"items":[{"id":7,"title":"Untagged","tags":null}]}}'
+      local ok_list = wallabag_instance:getArticleList()
+      assert.is_table(ok_list)
+      assert.are.equal(1, #ok_list)
+      assert.are.equal(7, ok_list[1].id)
     end)
 
     it(
