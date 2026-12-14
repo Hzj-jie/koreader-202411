@@ -2,7 +2,7 @@ local BasePowerD = require("device/generic/powerd")
 local SysfsLight = require("device/sysfs_light")
 
 local battery_sysfs =
-  "/sys/devices/platform/pmic_battery.1/power_supply/mc13892_bat/"
+  "/sys/devices/platform/pmic_battery.1/power_supply/mc13892_bat"
 
 local CervantesPowerD = BasePowerD:new({
   fl = nil,
@@ -11,8 +11,9 @@ local CervantesPowerD = BasePowerD:new({
   fl_max = 100,
   fl_warmth_min = 0,
   fl_warmth_max = 100,
-  capacity_file = battery_sysfs .. "capacity",
-  status_file = battery_sysfs .. "status",
+  battery_sysfs = battery_sysfs,
+  capacity_file = battery_sysfs .. "/capacity",
+  status_file = battery_sysfs .. "/status",
 })
 
 -- We can't read back the current state from the OS or hardware.

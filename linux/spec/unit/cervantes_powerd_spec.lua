@@ -207,5 +207,20 @@ describe("CervantesPowerD", function()
         "{}"
       )
     end)
+
+    it("exposes normalized battery_sysfs path", function()
+      assert.are.equal(
+        "/sys/devices/platform/pmic_battery.1/power_supply/mc13892_bat",
+        CervantesPowerD.battery_sysfs
+      )
+      assert.are.equal(
+        "/sys/devices/platform/pmic_battery.1/power_supply/mc13892_bat/capacity",
+        CervantesPowerD.capacity_file
+      )
+      assert.are.equal(
+        "/sys/devices/platform/pmic_battery.1/power_supply/mc13892_bat/status",
+        CervantesPowerD.status_file
+      )
+    end)
   end)
 end)

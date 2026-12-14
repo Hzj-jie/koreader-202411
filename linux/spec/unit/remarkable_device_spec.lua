@@ -220,4 +220,98 @@ describe("Remarkable device", function()
       )
     end)
   end)
+
+  describe("battery_sysfs wiring", function()
+    it("sets battery_sysfs on Remarkable1 and Remarkable2 and passes it to Remarkable_PowerD", function()
+      local saved_screen_mod = package.loaded["ffi/framebuffer_mxcfb"]
+      local saved_input_mod = package.loaded["device/input"]
+      local saved_dev_mod = package.loaded["device/remarkable/device"]
+      local orig_io_open = io.open
+      local orig_os_execute = os.execute
+      local orig_io_popen = io.popen
+      local orig_os_getenv = os.getenv
+      finally(function()
+        package.loaded["ffi/framebuffer_mxcfb"] = saved_screen_mod
+        package.loaded["device/input"] = saved_input_mod
+        package.loaded["device/remarkable/device"] = saved_dev_mod
+        io.open = orig_io_open
+        os.execute = orig_os_execute
+        io.popen = orig_io_popen
+        os.getenv = orig_os_getenv
+      end)
+
+      os.getenv = function(name)
+        if name == "RM2FB_SHIM" then
+          return "1"
+        end
+        return orig_os_getenv(name)
+      end
+
+      package.loaded["ffi/framebuffer_mxcfb"] = {
+        new = function()
+          return {
+            DEVICE_ROTATED_UPRIGHT = 0,
+            getRawSize = function()
+              return Geom:new({ w = 1404, h = 1872 })
+            end,
+            setViewport = function() end,
+            getHWNightmode = function()
+              return false
+            end,
+            setNightmode = function() end,
+            getRotationMode = function()
+              return 0
+            end,
+            setRotationMode = function() end,
+            setupDithering = function() end,
+          }
+        end,
+      }
+      package.loaded["device/input"] = {
+        new = function()
+          return {
+            open = function() end,
+            registerEventAdjustHook = function() end,
+          }
+        end,
+      }
+      os.execute = function()
+        return 1
+      end
+      io.popen = function(cmd, mode)
+        if cmd == "uname -r" then
+          return {
+            read = function()
+              return "5.4.0"
+            end,
+            close = function() end,
+          }
+        end
+        return orig_io_popen(cmd, mode)
+      end
+
+      local cases = {
+        { machine = "reMarkable 1.0", expected = "/sys/class/power_supply/bq27441-0" },
+        { machine = "reMarkable 2.0", expected = "/sys/class/power_supply/max77818_battery" },
+      }
+      for _, case in ipairs(cases) do
+        io.open = function(path, mode)
+          if path == "/sys/devices/soc0/machine" then
+            return {
+              read = function()
+                return case.machine
+              end,
+              close = function() end,
+            }
+          end
+          return orig_io_open(path, mode)
+        end
+        package.loaded["device/remarkable/device"] = nil
+        local dev = require("device/remarkable/device")
+        assert.are.equal(case.expected, dev.battery_sysfs)
+        dev:init()
+        assert.are.equal(case.expected, dev:getPowerDevice().battery_sysfs)
+      end
+    end)
+  end)
 end)

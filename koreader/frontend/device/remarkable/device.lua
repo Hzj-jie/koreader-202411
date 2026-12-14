@@ -52,6 +52,7 @@ local Remarkable1 = Remarkable:extend({
   input_wacom = "/dev/input/event0",
   input_ts = "/dev/input/event1",
   input_buttons = "/dev/input/event2",
+  battery_sysfs = "/sys/class/power_supply/bq27441-0",
   battery_path = "/sys/class/power_supply/bq27441-0/capacity",
   status_path = "/sys/class/power_supply/bq27441-0/status",
 })
@@ -74,6 +75,7 @@ local Remarkable2 = Remarkable:extend({
   input_wacom = "/dev/input/event1",
   input_ts = "/dev/input/event2",
   input_buttons = "/dev/input/event0",
+  battery_sysfs = "/sys/class/power_supply/max77818_battery",
   battery_path = "/sys/class/power_supply/max77818_battery/capacity",
   status_path = "/sys/class/power_supply/max77818-charger/status",
 })
@@ -127,6 +129,7 @@ function Remarkable:init()
     require("ffi/framebuffer_mxcfb"):new({ device = self, debug = logger.dbg })
   self.powerd = require("device/remarkable/powerd"):new({
     device = self,
+    battery_sysfs = self.battery_sysfs,
     capacity_file = self.battery_path,
     status_file = self.status_path,
   })

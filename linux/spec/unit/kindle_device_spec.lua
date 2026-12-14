@@ -440,4 +440,79 @@ describe("Kindle device", function()
       end
     )
   end)
+
+  describe("battery_sysfs wiring", function()
+    it("configures battery_sysfs on power_supply Kindles and leaves legacy Kindles nil", function()
+      local Geom = require("ui/geometry")
+      local orig_loaded_dev = package.loaded["device/kindle/device"]
+      local orig_loaded_mxc = package.loaded["ffi/framebuffer_mxcfb"]
+      local orig_loaded_eink = package.loaded["ffi/framebuffer_einkfb"]
+      local orig_loaded_input = package.loaded["device/input"]
+      finally(function()
+        package.loaded["device/kindle/device"] = orig_loaded_dev
+        package.loaded["ffi/framebuffer_mxcfb"] = orig_loaded_mxc
+        package.loaded["ffi/framebuffer_einkfb"] = orig_loaded_eink
+        package.loaded["device/input"] = orig_loaded_input
+      end)
+
+      local mock_fb = {
+        new = function()
+          return {
+            DEVICE_ROTATED_UPRIGHT = 0,
+            DEVICE_ROTATED_UPSIDE_DOWN = 2,
+            getRawSize = function()
+              return Geom:new({ w = 600, h = 800 })
+            end,
+            setViewport = function() end,
+            getHWNightmode = function()
+              return false
+            end,
+            setNightmode = function() end,
+            getRotationMode = function()
+              return 0
+            end,
+            setRotationMode = function() end,
+            setupDithering = function() end,
+            _MTK_ToggleFastMode = function() end,
+          }
+        end,
+      }
+      package.loaded["ffi/framebuffer_mxcfb"] = mock_fb
+      package.loaded["ffi/framebuffer_einkfb"] = mock_fb
+      package.loaded["device/input"] = {
+        new = function()
+          return {
+            open = function() end,
+            registerEventAdjustHook = function() end,
+            registerGestureAdjustHook = function() end,
+          }
+        end,
+      }
+
+      local cases = {
+        { serial = "B024123456789012", model = "KindlePaperWhite", expected = nil },
+        { serial = "B00F123456789012", model = "KindleTouch", expected = nil },
+        { serial = "B0D4123456789012", model = "KindlePaperWhite2", expected = "/sys/class/power_supply/max77696-battery" },
+        { serial = "B0C6123456789012", model = "KindleBasic", expected = "/sys/class/power_supply/max77696-battery" },
+        { serial = "B013123456789012", model = "KindleVoyage", expected = "/sys/class/power_supply/max77696-battery" },
+        { serial = "G090G11234567890", model = "KindlePaperWhite3", expected = "/sys/class/power_supply/max77696-battery" },
+        { serial = "G0B0GC1234567890", model = "KindleOasis", expected = "/sys/class/power_supply/max77696-battery" },
+        { serial = "G000LM1234567890", model = "KindleOasis2", expected = "/sys/class/power_supply/max77796-battery" },
+        { serial = "G0011L1234567890", model = "KindleOasis3", expected = "/sys/class/power_supply/max77796-battery" },
+        { serial = "G000DU1234567890", model = "KindleBasic2", expected = "/sys/class/power_supply/bd7181x_bat" },
+        { serial = "G000PP1234567890", model = "KindlePaperWhite4", expected = "/sys/class/power_supply/bd71827_bat" },
+        { serial = "G0010L1234567890", model = "KindleBasic3", expected = "/sys/class/power_supply/bd71827_bat" },
+        { serial = "G001LG1234567890", model = "KindlePaperWhite5", expected = "/sys/class/power_supply/bd71827_bat" },
+        { serial = "G0022D1234567890", model = "KindleBasic4", expected = "/sys/class/power_supply/bd71827_bat" },
+        { serial = "G0027J1234567890", model = "KindleScribe", expected = "/sys/class/power_supply/bd71827_bat" },
+      }
+
+      for _, case in ipairs(cases) do
+        local dev = loadKindleModel(case.serial)
+        assert.are.equal(case.model, dev.model)
+        dev:init()
+        assert.are.equal(case.expected, dev:getPowerDevice().battery_sysfs)
+      end
+    end)
+  end)
 end)

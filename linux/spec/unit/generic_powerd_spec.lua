@@ -752,5 +752,221 @@ describe("device/generic/powerd", function()
       end
     )
   end)
+
+  describe("battery sysfs stats", function()
+    local lfs = require("libs/libkoreader-lfs")
+    local root_seq = 0
+
+    local function createTempTree()
+      root_seq = root_seq + 1
+      local base = "/tmp/test_generic_powerd_batt_" .. root_seq .. "_" .. os.time()
+      assert(lfs.mkdir(base))
+      local created_dirs = { base }
+      local created_files = {}
+
+      local function makeDir(rel)
+        local full = base .. "/" .. rel
+        assert(lfs.mkdir(full))
+        table.insert(created_dirs, full)
+        return full
+      end
+
+      local function writeAttr(dir, name, content)
+        local path = dir .. "/" .. name
+        local f = assert(io.open(path, "wb"))
+        f:write(content)
+        f:close()
+        table.insert(created_files, path)
+      end
+
+      local function cleanup()
+        for i = #created_files, 1, -1 do
+          os.remove(created_files[i])
+        end
+        for i = #created_dirs, 1, -1 do
+          lfs.rmdir(created_dirs[i])
+        end
+      end
+
+      return base, makeDir, writeAttr, cleanup
+    end
+
+    it("reads charge-family attributes from explicit battery_sysfs and strips trailing slash", function()
+      local _, makeDir, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      local bat_dir = makeDir("bat0")
+      writeAttr(bat_dir, "status", "  Discharging \n")
+      writeAttr(bat_dir, "capacity", "82\n")
+      writeAttr(bat_dir, "health", "   \n")
+      writeAttr(bat_dir, "cycle_count", "19\n")
+      writeAttr(bat_dir, "charge_full_design", "1500000\n")
+      writeAttr(bat_dir, "charge_full", "1350000\n")
+      writeAttr(bat_dir, "charge_now", "1107000\n")
+      writeAttr(bat_dir, "current_now", "-125000\n")
+      writeAttr(bat_dir, "voltage_now", "3950000\n")
+      writeAttr(bat_dir, "temp", "285\n")
+
+      local p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = bat_dir .. "///",
+      })
+      local stats = p:getBatteryStats()
+      assert.are.same({
+        status = "Discharging",
+        capacity = 82,
+        cycle_count = 19,
+        charge_full_design = 1500000,
+        charge_full = 1350000,
+        charge_now = 1107000,
+        current_now = -125000,
+        voltage_now = 3950000,
+        temp = 285,
+      }, stats)
+      assert.is_nil(stats.health)
+      assert.is_nil(stats.power_now)
+      assert.is_nil(stats.energy_full_design)
+    end)
+
+    it("reads energy-family attributes when charge metrics are absent", function()
+      local _, makeDir, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      local bat_dir = makeDir("bat1")
+      writeAttr(bat_dir, "status", "Charging\n")
+      writeAttr(bat_dir, "health", "Good\n")
+      writeAttr(bat_dir, "energy_full_design", "5700000\n")
+      writeAttr(bat_dir, "energy_full", "5400000\n")
+      writeAttr(bat_dir, "energy_now", "4050000\n")
+      writeAttr(bat_dir, "power_now", "1850000\n")
+      writeAttr(bat_dir, "voltage_now", "4120000\n")
+
+      local p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        battery_sysfs = bat_dir,
+      })
+      assert.are.same({
+        status = "Charging",
+        health = "Good",
+        energy_full_design = 5700000,
+        energy_full = 5400000,
+        energy_now = 4050000,
+        power_now = 1850000,
+        voltage_now = 4120000,
+      }, p:getBatteryStats())
+    end)
+
+    it("returns nil without fallback when explicit battery_sysfs does not exist", function()
+      local base, makeDir, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      local fallback_bat = makeDir("BAT0")
+      writeAttr(fallback_bat, "type", "Battery\n")
+      writeAttr(fallback_bat, "status", "Full\n")
+
+      mock_device.hasBattery = function()
+        return true
+      end
+      local p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = base .. "/missing_bat",
+        power_supply_root = base,
+      })
+      assert.is_nil(p:getBatteryStats())
+    end)
+
+    it("discovers first present Battery in sorted power_supply_root when battery_sysfs is unset", function()
+      local base, makeDir, writeAttr, cleanup = createTempTree()
+      local link_path = base .. "/BAT1"
+      finally(function()
+        os.remove(link_path)
+        cleanup()
+      end)
+
+      local ac = makeDir("AC")
+      writeAttr(ac, "type", "Mains\n")
+      writeAttr(ac, "status", "Online\n")
+
+      local bat0 = makeDir("BAT0")
+      writeAttr(bat0, "type", "Battery\n")
+      writeAttr(bat0, "present", "0\n")
+      writeAttr(bat0, "capacity", "10\n")
+
+      local bat2 = makeDir("BAT2")
+      writeAttr(bat2, "type", "Battery\n")
+      writeAttr(bat2, "capacity", "77\n")
+
+      local bat1_target = makeDir("target_bat1")
+      writeAttr(bat1_target, "type", "Battery\n")
+      writeAttr(bat1_target, "present", "1\n")
+      writeAttr(bat1_target, "capacity", "65\n")
+      writeAttr(bat1_target, "status", "Discharging\n")
+
+      -- Create a symlink BAT1 -> bat1_target to match Linux /sys/class/power_supply symlinks.
+      assert(lfs.link(bat1_target, link_path, true))
+
+      mock_device.hasBattery = function()
+        return true
+      end
+      local p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        power_supply_root = base,
+      })
+      assert.are.same({
+        status = "Discharging",
+        capacity = 65,
+      }, p:getBatteryStats())
+    end)
+
+    it("returns nil on fallback when hasBattery is false, device is nil, root is missing, or dir has no stats", function()
+      local base, makeDir, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      local empty_bat = makeDir("BAT0")
+      writeAttr(empty_bat, "type", "Battery\n")
+
+      mock_device.hasBattery = function()
+        return true
+      end
+      local empty_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        power_supply_root = base,
+      })
+      assert.is_nil(empty_p:getBatteryStats())
+
+      writeAttr(empty_bat, "capacity", "50\n")
+      mock_device.hasBattery = function()
+        return false
+      end
+      assert.is_nil(empty_p:getBatteryStats())
+
+      local no_dev_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        power_supply_root = base,
+      })
+      assert.is_nil(no_dev_p:getBatteryStats())
+
+      mock_device.hasBattery = function()
+        return true
+      end
+      local missing_root_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        power_supply_root = base .. "/does_not_exist",
+      })
+      assert.is_nil(missing_root_p:getBatteryStats())
+    end)
+  end)
 end)
 -- luacheck: pop
