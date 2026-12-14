@@ -45,19 +45,10 @@ local SYNC_STRATEGY = {
   SILENT = 2,
   DISABLE = 3,
 }
-local SYNC_STRATEGY_VALUES = {
-  SYNC_STRATEGY.PROMPT,
-  SYNC_STRATEGY.SILENT,
-  SYNC_STRATEGY.DISABLE,
-}
 
 local CHECKSUM_METHOD = {
   BINARY = 0,
   FILENAME = 1,
-}
-local CHECKSUM_METHOD_VALUES = {
-  CHECKSUM_METHOD.BINARY,
-  CHECKSUM_METHOD.FILENAME,
 }
 
 -- Debounce push/pull attempts
@@ -83,9 +74,9 @@ function KOSync:init()
   self.settings = G_reader_settings:readTableRefAndCheck("kosync", {
     -- Do *not* default to auto-sync, as wifi may not be on at all times, and the nagging enabling this may cause requires careful consideration.
     auto_sync = false,
-    sync_forward = Schema.enum(SYNC_STRATEGY_VALUES, SYNC_STRATEGY.PROMPT),
-    sync_backward = Schema.enum(SYNC_STRATEGY_VALUES, SYNC_STRATEGY.DISABLE),
-    checksum_method = Schema.enum(CHECKSUM_METHOD_VALUES, CHECKSUM_METHOD.BINARY),
+    sync_forward = Schema.enum(SYNC_STRATEGY, SYNC_STRATEGY.PROMPT),
+    sync_backward = Schema.enum(SYNC_STRATEGY, SYNC_STRATEGY.DISABLE),
+    checksum_method = Schema.enum(CHECKSUM_METHOD, CHECKSUM_METHOD.BINARY),
     custom_server = Schema.opt(Schema.str({ nonempty = true })),
     username = Schema.opt(Schema.str()),
     userkey = Schema.opt(Schema.str()),
