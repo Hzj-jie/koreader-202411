@@ -977,6 +977,42 @@ describe("device/generic/powerd", function()
       assert.is_nil(missing_root_p:getBatteryStats())
     end)
 
+    it("prefers charger_sysfs status in getBatteryStats and falls back when absent", function()
+      local _, makeDir, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      local bat_dir = makeDir("bat0")
+      writeAttr(bat_dir, "status", "Discharging\n")
+      writeAttr(bat_dir, "capacity", "88\n")
+      local chg_dir = makeDir("chg0")
+      writeAttr(chg_dir, "status", "Charging\n")
+      local empty_chg_dir = makeDir("empty_chg")
+
+      local split_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = bat_dir,
+        charger_sysfs = chg_dir .. "///",
+      })
+      assert.are.same({
+        status = "Charging",
+        capacity = 88,
+      }, split_p:getBatteryStats())
+
+      local fallback_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = bat_dir,
+        charger_sysfs = empty_chg_dir,
+      })
+      assert.are.same({
+        status = "Discharging",
+        capacity = 88,
+      }, fallback_p:getBatteryStats())
+    end)
+
     it("resolves capacity and status files and honors charger_sysfs override", function()
       local _, makeDir, writeAttr, cleanup = createTempTree()
       finally(cleanup)

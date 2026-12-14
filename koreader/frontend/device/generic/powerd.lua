@@ -404,6 +404,13 @@ function BasePowerD:getBatteryStats()
   for _, attr in ipairs(BATTERY_STR_ATTRS) do
     stats[attr] = self:unchecked_read_str_file(dir .. "/" .. attr)
   end
+  if self.charger_sysfs then
+    local chg_dir = self.charger_sysfs:gsub("/+$", "")
+    if chg_dir ~= "" then
+      stats.status = self:unchecked_read_str_file(chg_dir .. "/status")
+        or stats.status
+    end
+  end
   for _, attr in ipairs(BATTERY_INT_ATTRS) do
     stats[attr] = self:unchecked_read_int_file(dir .. "/" .. attr)
   end
