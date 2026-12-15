@@ -1077,11 +1077,13 @@ describe("device/generic/powerd", function()
         fl_max = 10,
         device = mock_device,
         battery_sysfs = wario_dir,
-        batt_charge_scale = 1,
-        batt_design_charge_scale = false,
-        batt_current_scale = 1,
-        batt_voltage_scale = 1000,
-        batt_temp_unit = "f",
+        battery_sysfs_units = {
+          charge_scale = 1,
+          design_charge_scale = false,
+          current_scale = 1,
+          voltage_scale = 1000,
+          temp_unit = "f",
+        },
       })
       assert.are.equal("Discharging", wario_p:readBatteryStatusStrOrNil())
       assert.are.equal("39%", wario_p:readBatteryCapacityStrOrNil())
@@ -1106,14 +1108,17 @@ describe("device/generic/powerd", function()
       writeAttr(oasis_dir, "current_now", "-140\n")
       writeAttr(oasis_dir, "temp", "222\n")
 
+      local oasis_units = {
+        charge_scale = 1,
+        current_scale = 1,
+        voltage_scale = 1000,
+      }
       local oasis_p = BasePowerD:new({
         fl_min = 0,
         fl_max = 10,
         device = mock_device,
         battery_sysfs = oasis_dir,
-        batt_charge_scale = 1,
-        batt_current_scale = 1,
-        batt_voltage_scale = 1000,
+        battery_sysfs_units = oasis_units,
       })
       assert.are.equal("1136 mAh", oasis_p:readBatteryChargeFullDesignStrOrNil())
       assert.are.equal("1136 mAh (100%)", oasis_p:readBatteryChargeFullStrOrNil())
@@ -1121,6 +1126,8 @@ describe("device/generic/powerd", function()
       assert.are.equal("4.02 V", oasis_p:readBatteryVoltageStrOrNil())
       assert.are.equal("-140.0 mA", oasis_p:readBatteryCurrentStrOrNil())
       assert.are.equal("22.2 °C", oasis_p:readBatteryTempStrOrNil())
+      assert.is_nil(oasis_units.design_charge_scale)
+      assert.is_nil(oasis_units.temp_unit)
 
       local pw4_dir = makeDir("pw4_bat")
       writeAttr(pw4_dir, "temp", "77\n")
@@ -1135,7 +1142,9 @@ describe("device/generic/powerd", function()
         fl_max = 10,
         device = mock_device,
         battery_sysfs = pw4_dir,
-        batt_temp_unit = "f",
+        battery_sysfs_units = {
+          temp_unit = "f",
+        },
       })
       assert.are.equal("25.0 °C", pw4_p:readBatteryTempStrOrNil())
       assert.are.equal("4.10 V", pw4_p:readBatteryVoltageStrOrNil())
@@ -1144,16 +1153,33 @@ describe("device/generic/powerd", function()
       assert.are.equal("1425 mAh (95%)", pw4_p:readBatteryChargeFullStrOrNil())
       assert.are.equal("1100 mAh", pw4_p:readBatteryChargeNowStrOrNil())
 
+      local design_false_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = oasis_dir,
+        battery_sysfs_units = {
+          charge_scale = 1,
+          design_charge_scale = false,
+        },
+      })
+      assert.is_nil(design_false_p:readBatteryChargeFullDesignStrOrNil())
+      assert.are.equal("1136 mAh", design_false_p:readBatteryChargeFullStrOrNil())
+      assert.are.equal("793 mAh", design_false_p:readBatteryChargeNowStrOrNil())
+      assert.are.equal("22.2 °C", design_false_p:readBatteryTempStrOrNil())
+
       local bad_temp_p = BasePowerD:new({
         fl_min = 0,
         fl_max = 10,
         device = mock_device,
         battery_sysfs = pw4_dir,
-        batt_temp_unit = "c",
+        battery_sysfs_units = {
+          temp_unit = "c",
+        },
       })
       assertFailsWith(function()
         bad_temp_p:readBatteryTempStrOrNil()
-      end, "unsupported batt_temp_unit: c")
+      end, "unsupported temp_unit: c")
     end)
 
     it("reads capacity and status via readBatteryCapacity, readBatteryStatus, and getCapacityHW", function()
