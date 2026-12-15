@@ -24,7 +24,7 @@ local BasePowerD = {
     design_charge_scale = 1000, -- raw sysfs units per 1 mAh for charge_full_design (false suppresses invalid kernel values)
     current_scale = 1000, -- raw sysfs units per 1 mA for current_now
     voltage_scale = 1000000, -- raw sysfs units per 1 V for voltage_now
-    temp_unit = "deci_c", -- "deci_c" for standard 0.1 °C, "f" for integer °F
+    temp_unit = "deci_c", -- "deci_c" for standard 0.1 °C, "c" for integer °C, "f" for integer °F
   },
   device = nil, -- device object
 
@@ -445,6 +445,8 @@ function BasePowerD:readBatteryTempStrOrNil()
   local celsius
   if unit == "f" then
     celsius = (v - 32) * 5 / 9
+  elseif unit == "c" then
+    celsius = v == 0 and 0 or v
   else
     assert(
       unit == "deci_c",

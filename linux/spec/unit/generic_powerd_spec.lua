@@ -1130,7 +1130,7 @@ describe("device/generic/powerd", function()
       assert.is_nil(oasis_units.temp_unit)
 
       local pw4_dir = makeDir("pw4_bat")
-      writeAttr(pw4_dir, "temp", "77\n")
+      writeAttr(pw4_dir, "temp", "26\n")
       writeAttr(pw4_dir, "voltage_now", "4101500\n")
       writeAttr(pw4_dir, "current_now", "-88578\n")
       writeAttr(pw4_dir, "charge_full_design", "1500000\n")
@@ -1143,15 +1143,20 @@ describe("device/generic/powerd", function()
         device = mock_device,
         battery_sysfs = pw4_dir,
         battery_sysfs_units = {
-          temp_unit = "f",
+          temp_unit = "c",
         },
       })
-      assert.are.equal("25.0 °C", pw4_p:readBatteryTempStrOrNil())
+      assert.are.equal("26.0 °C", pw4_p:readBatteryTempStrOrNil())
       assert.are.equal("4.10 V", pw4_p:readBatteryVoltageStrOrNil())
       assert.are.equal("-88.6 mA", pw4_p:readBatteryCurrentStrOrNil())
       assert.are.equal("1500 mAh", pw4_p:readBatteryChargeFullDesignStrOrNil())
       assert.are.equal("1425 mAh (95%)", pw4_p:readBatteryChargeFullStrOrNil())
       assert.are.equal("1100 mAh", pw4_p:readBatteryChargeNowStrOrNil())
+
+      writeAttr(pw4_dir, "temp", "0\n")
+      assert.are.equal("0.0 °C", pw4_p:readBatteryTempStrOrNil())
+      writeAttr(pw4_dir, "temp", "-5\n")
+      assert.are.equal("-5.0 °C", pw4_p:readBatteryTempStrOrNil())
 
       local design_false_p = BasePowerD:new({
         fl_min = 0,
@@ -1174,12 +1179,12 @@ describe("device/generic/powerd", function()
         device = mock_device,
         battery_sysfs = pw4_dir,
         battery_sysfs_units = {
-          temp_unit = "c",
+          temp_unit = "k",
         },
       })
       assertFailsWith(function()
         bad_temp_p:readBatteryTempStrOrNil()
-      end, "unsupported temp_unit: c")
+      end, "unsupported temp_unit: k")
     end)
 
     it("reads capacity and status via readBatteryCapacity, readBatteryStatus, and getCapacityHW", function()

@@ -29,7 +29,7 @@ local OASIS_BATTERY_SYSFS_UNITS = {
   voltage_scale = 1000,
 }
 local REX_BATTERY_SYSFS_UNITS = {
-  temp_unit = "f",
+  temp_unit = "c",
 }
 
 -- Try to detect WARIO+ Kindle boards (i.MX6 & i.MX7)
