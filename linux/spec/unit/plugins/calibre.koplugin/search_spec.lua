@@ -1,6 +1,6 @@
 describe("Calibre Search module", function()
   local CalibreSearch, CalibreMetadata, UIManager, Device, G_reader_settings
-  local lfs, Persist, DataStorage, rapidjson, ReaderUI
+  local lfs, Persist, DataStorage, rapidjson, ReaderUI, gettext
 
   local sample_books
 
@@ -29,6 +29,7 @@ describe("Calibre Search module", function()
     DataStorage = require("datastorage")
     rapidjson = require("rapidjson")
     ReaderUI = require("apps/reader/readerui")
+    gettext = require("gettext")
   end)
 
   before_each(function()
@@ -447,7 +448,8 @@ describe("Calibre Search module", function()
         local f = assert(io.open(meta_path, "wb"))
         f:write(
           '[{"title":"Standalone Book","lpath":"standalone.epub","size":123,"series":null,"series_index":null},'
-            .. '{"title":"Null Series Index","lpath":"series_null_idx.epub","size":456,"series":"My Saga","series_index":null,"authors":null,"tags":null}]'
+            .. '{"title":"Null Series Index","lpath":"series_null_idx.epub","size":456,"series":"My Saga","series_index":null,"authors":null,"tags":null},'
+            .. '{"title":null,"lpath":"untitled_unknown_size.epub","series":null,"series_index":null,"authors":null,"tags":null}]'
         )
         f:close()
 
@@ -514,6 +516,22 @@ describe("Calibre Search module", function()
         assert.is_truthy(
           CalibreSearch.search_menu.item_table[1].text:find(
             "Null Series Index",
+            1,
+            true
+          )
+        )
+
+        CalibreSearch.search_value = "untitled_unknown_size"
+        CalibreSearch:find("find")
+        assert.are.equal(1, #CalibreSearch.search_menu.item_table)
+        local untitled_info = CalibreSearch.search_menu.item_table[1].info
+        assert.is_truthy(untitled_info:find(gettext("Title:") .. " -", 1, true))
+        assert.is_truthy(
+          untitled_info:find(gettext("Author(s):") .. " -", 1, true)
+        )
+        assert.is_truthy(
+          untitled_info:find(
+            gettext("Size:") .. " " .. gettext("Unknown"),
             1,
             true
           )
