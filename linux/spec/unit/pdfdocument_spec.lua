@@ -317,4 +317,44 @@ describe("PdfDocument", function()
       end
     )
   end)
+
+  describe("Locked documents", function()
+    it("returns nil cover while locked and renders cover after unlock", function()
+      local cases = {
+        { file = "spec/base/unit/data/encrypted-plain.zip", password = "qwerty" },
+        { file = "spec/base/unit/data/testdocument.pdf", password = "test" },
+      }
+      local open_docs = {}
+      local covers = {}
+      finally(function()
+        for _, bb in ipairs(covers) do
+          bb:free()
+        end
+        for _, locked_doc in ipairs(open_docs) do
+          if locked_doc.is_open then
+            locked_doc:close()
+          end
+        end
+      end)
+
+      for _, case in ipairs(cases) do
+        local locked_doc = assert(DocumentRegistry:openDocument(case.file))
+        table.insert(open_docs, locked_doc)
+        assert.is_true(locked_doc.is_locked)
+        assert.is_nil(locked_doc:getCoverPageImage())
+
+        assert.is_true(locked_doc:unlock(case.password))
+        assert.is_false(locked_doc.is_locked)
+        local cover = locked_doc:getCoverPageImage()
+        assert.truthy(cover)
+        table.insert(covers, cover)
+        assert.is_true(cover:getWidth() > 0)
+        assert.is_true(cover:getHeight() > 0)
+        cover:free()
+        table.remove(covers)
+        locked_doc:close()
+        assert.is_nil(DocumentRegistry:getReferenceCount(case.file))
+      end
+    end)
+  end)
 end)
