@@ -95,6 +95,38 @@ describe("BookInfo editSummary real InputDialog layout", function()
   )
 end)
 
+describe("BookInfo getCoverImage real locked document", function()
+  local BookInfo, DocumentRegistry
+
+  setup(function()
+    require("commonrequire")
+    BookInfo = require("apps/filemanager/filemanagerbookinfo")
+    DocumentRegistry = require("document/documentregistry")
+    require("document/canvascontext"):init(require("device"))
+  end)
+
+  it("returns nil without crashing for locked PDF and encrypted ZIP files", function()
+    local instance = BookInfo:new({})
+    local locked_files = {
+      "spec/base/unit/data/encrypted-plain.zip",
+      "spec/base/unit/data/testdocument.pdf",
+    }
+    finally(function()
+      for _, file in ipairs(locked_files) do
+        local entry = DocumentRegistry.registry[file]
+        if entry and entry.doc and entry.doc.is_open then
+          entry.doc:close()
+        end
+      end
+    end)
+
+    for _, file in ipairs(locked_files) do
+      assert.is_nil(instance:getCoverImage(nil, file))
+      assert.is_nil(DocumentRegistry:getReferenceCount(file))
+    end
+  end)
+end)
+
 describe("BookInfo", function()
   local BookInfo
   local mock_widget_container = {}
