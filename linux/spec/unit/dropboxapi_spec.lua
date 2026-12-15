@@ -625,4 +625,38 @@ describe("DropBoxApi", function()
       assert.are.equal(1024, list[1].size)
     end)
   end)
+
+  describe("malformed and non-table JSON responses", function()
+    it(
+      "returns nil on malformed and scalar JSON across DropBoxApi endpoints using real rapidjson",
+      function()
+        local orig_loaded_json = package.loaded["rapidjson"]
+        local orig_loaded_api = package.loaded["apps/cloudstorage/dropboxapi"]
+        finally(function()
+          package.loaded["rapidjson"] = orig_loaded_json
+          package.loaded["apps/cloudstorage/dropboxapi"] = orig_loaded_api
+        end)
+
+        package.loaded["rapidjson"] = nil
+        package.loaded["apps/cloudstorage/dropboxapi"] = nil
+        local real_api = require("apps/cloudstorage/dropboxapi")
+
+        mock_http.code = 200
+        for _, body in ipairs({ "{bad json", "123", "null" }) do
+          mock_http.mock_response = body
+          assert.is_nil(
+            real_api:getAccessToken("my_refresh_token", "app_key:app_secret")
+          )
+          assert.is_nil(real_api:fetchInfo("my_token", false))
+          assert.is_nil(real_api:fetchListFolders("/books", "my_token"))
+          assert.is_nil(
+            real_api:fetchAdditionalFolders(
+              { entries = {}, cursor = "c1" },
+              "my_token"
+            )
+          )
+        end
+      end
+    )
+  end)
 end)
