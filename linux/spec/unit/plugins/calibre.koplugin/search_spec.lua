@@ -280,20 +280,6 @@ describe("Calibre Search module", function()
       assert.is_true(contains(item_texts, "Isaac Asimov (1)"))
     end)
 
-    it("handles books with nil authors or tags during nested browse and expansion", function()
-      table.insert(CalibreSearch.books, {
-        title = "No Metadata",
-        lpath = "none.epub",
-        rootpath = "/mnt/calibre",
-        size = 128,
-      })
-      CalibreSearch.search_value = ""
-      CalibreSearch:browse("authors")
-      assert.is_table(CalibreSearch.search_menu.item_table)
-      CalibreSearch:expandSearchResults("authors", "Frank Herbert")
-      assert.are.equal(2, #CalibreSearch.search_menu.item_table)
-    end)
-
     it("should browse by titles and count occurrences", function()
       CalibreSearch.search_value = ""
       CalibreSearch:browse("title")
@@ -461,8 +447,9 @@ describe("Calibre Search module", function()
         local meta_path = tmp_dir .. "/metadata.calibre"
         local f = assert(io.open(meta_path, "wb"))
         f:write(
-          '[{"title":"Standalone Book","lpath":"standalone.epub","size":123,"series":null,"series_index":null},'
+          '[{"title":"Standalone Book","lpath":"standalone.epub","size":123,"authors":{},"series":null,"series_index":null},'
             .. '{"title":"Null Series Index","lpath":"series_null_idx.epub","size":456,"series":"My Saga","series_index":null,"authors":null,"tags":null},'
+            .. '{"title":"Authored Book","lpath":"authored.epub","size":789,"authors":["Alice"],"tags":["Fiction"],"series":null,"series_index":null},'
             .. '{"title":null,"lpath":"untitled_unknown_size.epub","series":null,"series_index":null,"authors":null,"tags":null}]'
         )
         f:close()
@@ -549,6 +536,34 @@ describe("Calibre Search module", function()
             1,
             true
           )
+        )
+
+        CalibreSearch.search_value = ""
+        CalibreSearch:browse("authors")
+        assert.are.equal(1, #CalibreSearch.search_menu.item_table)
+        assert.are.equal(
+          "Alice (1)",
+          CalibreSearch.search_menu.item_table[1].text
+        )
+        CalibreSearch:expandSearchResults("authors", "Alice")
+        assert.are.equal(1, #CalibreSearch.search_menu.item_table)
+        assert.are.equal(
+          "Authored Book - Alice",
+          CalibreSearch.search_menu.item_table[1].text
+        )
+
+        CalibreSearch.search_value = ""
+        CalibreSearch:browse("tags")
+        assert.are.equal(1, #CalibreSearch.search_menu.item_table)
+        assert.are.equal(
+          "Fiction (1)",
+          CalibreSearch.search_menu.item_table[1].text
+        )
+        CalibreSearch:expandSearchResults("tags", "Fiction")
+        assert.are.equal(1, #CalibreSearch.search_menu.item_table)
+        assert.are.equal(
+          "Authored Book - Alice",
+          CalibreSearch.search_menu.item_table[1].text
         )
       end
     )

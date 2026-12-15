@@ -181,6 +181,48 @@ describe("Nextcloud Exporter target module", function()
   end)
 
   it(
+    "returns false when Nextcloud returns malformed or non-table JSON",
+    function()
+      NextcloudExporter.settings = {
+        host = "https://nextcloud.example.com",
+        username = "user1",
+        password = "secretpassword",
+      }
+      G_reader_settings:save("exporter", {
+        markdown = {
+          formatting_options = { light = 1 },
+          highlight_formatting = false,
+        },
+      })
+      local test_notes = {
+        {
+          title = "Book A",
+          author = "Author A",
+          { { text = "Sample", page = 1, time = 1000, chapter = "1" } },
+        },
+      }
+
+      for _, body in ipairs({ "{bad", "123", "null" }) do
+        http.request = function(req)
+          req.sink(body)
+          return 1, 200, {}, "200 OK"
+        end
+        assert.is_false(NextcloudExporter:export(test_notes))
+
+        http.request = function(req)
+          if req.method == "GET" then
+            req.sink("[]")
+          else
+            req.sink(body)
+          end
+          return 1, 200, {}, "200 OK"
+        end
+        assert.is_false(NextcloudExporter:export(test_notes))
+      end
+    end
+  )
+
+  it(
     "should export via POST when note does not exist and via PUT when note exists",
     function()
       NextcloudExporter.settings = {

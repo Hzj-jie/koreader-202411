@@ -1,5 +1,5 @@
 describe("Wallabag plugin unit tests", function()
-  local Wallabag, UIManager, DataStorage, LuaSettings, NetworkMgr, socketutil, http, filemanagerutil, JSON, lfs
+  local Wallabag, UIManager, DataStorage, LuaSettings, NetworkMgr, socketutil, http, filemanagerutil, JSON, lfs, gettext
   local mock_ui, wallabag_instance
 
   setup(function()
@@ -16,6 +16,7 @@ describe("Wallabag plugin unit tests", function()
     filemanagerutil = require("apps/filemanager/filemanagerutil")
     JSON = require("rapidjson")
     lfs = require("libs/libkoreader-lfs")
+    gettext = require("gettext")
     Wallabag = require("plugins/wallabag.koplugin/main")
   end)
 
@@ -323,6 +324,39 @@ describe("Wallabag plugin unit tests", function()
         assert.are.equal("json_error", jerr)
       end
     end)
+
+    it(
+      "shows error InfoMessage and returns json_error for malformed JSON starting with '{'",
+      function()
+        local shown = {}
+        local show_stub = stub(UIManager, "show", function(_ui, widget)
+          table.insert(shown, widget)
+        end)
+        local http_stub = stub(http, "request", function(req)
+          if req.sink then
+            req.sink("{invalid json")
+          end
+          return 1,
+            200,
+            { ["content-type"] = "application/json" },
+            "HTTP/1.1 200 OK"
+        end)
+        finally(function()
+          http_stub:revert()
+          show_stub:revert()
+        end)
+
+        local res, err =
+          wallabag_instance:callAPI("GET", "/badjson", nil, "", "")
+        assert.is_nil(res)
+        assert.are.equal("json_error", err)
+        assert.are.equal(1, #shown)
+        assert.are.equal(
+          gettext("Server response is not valid."),
+          shown[1].text
+        )
+      end
+    )
 
     it(
       "should manage bearer token lifecycle and handle unconfigured states",

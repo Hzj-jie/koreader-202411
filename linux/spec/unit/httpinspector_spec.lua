@@ -550,10 +550,15 @@ describe("HttpInspector plugin tests", function()
         cd = ffi.new("int[1]", 7),
         th = coroutine.create(function() end),
         inf = math.huge,
+        neg_inf = -math.huge,
         nan = 0 / 0,
         a = shared,
         b = shared,
       }
+      for i = 1, 30 do
+        complex_obj[-i] = "num_" .. i
+        complex_obj[tostring(-i)] = "str_" .. i
+      end
       local reqinfo = {
         request_id = 1,
         parsed_uri = "/complex",
@@ -571,6 +576,12 @@ describe("HttpInspector plugin tests", function()
       assert.are.equal("thread", decoded.th)
       assert.are.equal("bool_key", decoded["true"])
       assert.are.equal("str_key", decoded["1"])
+      assert.are.equal(tostring(math.huge), decoded.inf)
+      assert.are.equal(tostring(-math.huge), decoded.neg_inf)
+      assert.are.equal(tostring(0 / 0), decoded.nan)
+      for i = 1, 30 do
+        assert.are.equal("str_" .. i, decoded[tostring(-i)])
+      end
       assert.are.equal(1, decoded.a.nested)
       assert.are.equal(1, decoded.b.nested)
       assert.is_nil(package.loaded["json"])
