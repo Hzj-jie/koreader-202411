@@ -511,7 +511,7 @@ describe("Kindle device", function()
         voltage_scale = 1000,
       }
       local rex_units = {
-        temp_unit = "f",
+        temp_unit = "c",
       }
       local cases = {
         { serial = "B024123456789012", model = "KindlePaperWhite", battery_sysfs = nil, batt_capacity_file = yoshi_cap },
