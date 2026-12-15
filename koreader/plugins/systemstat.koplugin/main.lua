@@ -575,29 +575,12 @@ function SystemStat:appendSystemInfo()
   self:appendBatteryInfo()
 end
 
-local function formatCapacityMetric(charge_uah, energy_uwh)
-  if charge_uah then
-    return string.format("%d mAh", Math.round(charge_uah / 1000))
-  elseif energy_uwh then
-    return string.format("%.2f Wh", energy_uwh / 1000000)
-  end
-end
-
-local function formatZeroSafeSigned(format_str, value, unit_scale, zero_epsilon)
-  local scaled = math.abs(value) < zero_epsilon and 0 or value / unit_scale
-  return string.format(format_str, scaled)
-end
-
 function SystemStat:appendBatteryInfo()
   if not Device:hasBattery() then
     return
   end
 
-  local stats = Device:getPowerDevice():getBatteryStats()
-  if not stats then
-    return
-  end
-
+  local powerd = Device:getPowerDevice()
   local rows = {}
   local function addRow(label, value)
     if value ~= nil then
@@ -605,62 +588,23 @@ function SystemStat:appendBatteryInfo()
     end
   end
 
-  addRow(gettext("Status"), stats.status)
-  addRow(
-    gettext("Level"),
-    stats.capacity and string.format("%d%%", stats.capacity) or nil
-  )
+  addRow(gettext("Status"), powerd:readBatteryStatusStrOrNil())
+  addRow(gettext("Level"), powerd:readBatteryCapacityStrOrNil())
   addRow(
     gettext("Designed full capacity"),
-    formatCapacityMetric(stats.charge_full_design, stats.energy_full_design)
+    powerd:readBatteryChargeFullDesignStrOrNil()
   )
-
-  local full_cap = formatCapacityMetric(stats.charge_full, stats.energy_full)
-  if full_cap then
-    local current_full, design
-    if stats.charge_full then
-      current_full, design = stats.charge_full, stats.charge_full_design
-    elseif stats.energy_full then
-      current_full, design = stats.energy_full, stats.energy_full_design
-    end
-    if design and design > 0 then
-      full_cap = full_cap
-        .. " ("
-        .. Math.round((current_full / design) * 100)
-        .. "%)"
-    end
-  end
-  addRow(gettext("Current full capacity"), full_cap)
-
   addRow(
-    gettext("Current capacity"),
-    formatCapacityMetric(stats.charge_now, stats.energy_now)
+    gettext("Current full capacity"),
+    powerd:readBatteryChargeFullStrOrNil()
   )
+  addRow(gettext("Current capacity"), powerd:readBatteryChargeNowStrOrNil())
   -- @translators Electric current (in milliamperes)
-  addRow(
-    gettext("Current"),
-    stats.current_now
-        and formatZeroSafeSigned("%.1f mA", stats.current_now, 1000, 50)
-      or nil
-  )
-  addRow(
-    gettext("Power"),
-    stats.power_now
-        and formatZeroSafeSigned("%.2f W", stats.power_now, 1000000, 5000)
-      or nil
-  )
-  addRow(
-    gettext("Voltage"),
-    stats.voltage_now
-        and formatZeroSafeSigned("%.2f V", stats.voltage_now, 1000000, 5000)
-      or nil
-  )
-  addRow(
-    gettext("Temperature"),
-    stats.temp and formatZeroSafeSigned("%.1f °C", stats.temp, 10, 0.5) or nil
-  )
-  addRow(gettext("Health"), stats.health)
-  addRow(gettext("Cycle count"), stats.cycle_count)
+  addRow(gettext("Current"), powerd:readBatteryCurrentStrOrNil())
+  addRow(gettext("Voltage"), powerd:readBatteryVoltageStrOrNil())
+  addRow(gettext("Temperature"), powerd:readBatteryTempStrOrNil())
+  addRow(gettext("Health"), powerd:readBatteryHealthStrOrNil())
+  addRow(gettext("Cycle count"), powerd:readBatteryCycleCountStrOrNil())
 
   if #rows == 0 then
     return

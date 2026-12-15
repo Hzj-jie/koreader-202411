@@ -331,8 +331,7 @@ function BasePowerD:readBatteryStatus()
   )
 end
 
---- Read standard Linux power_supply attributes for the active battery.
-function BasePowerD:getBatteryStats()
+local function readOptionalSysfsInt(self, attr)
   if not self.battery_sysfs then
     return nil
   end
@@ -340,40 +339,94 @@ function BasePowerD:getBatteryStats()
     util.directoryExists(self.battery_sysfs),
     "battery sysfs directory does not exist: " .. self.battery_sysfs
   )
-  if self.charger_sysfs then
-    assert(
-      util.directoryExists(self.charger_sysfs),
-      "charger sysfs directory does not exist: " .. self.charger_sysfs
-    )
-  end
+  return self:unchecked_read_int_file(self.battery_sysfs .. "/" .. attr)
+end
 
-  local stats = {}
-  for _, attr in ipairs({ "status", "health" }) do
-    local dir = (attr == "status" and self.charger_sysfs)
-      or self.battery_sysfs
-    stats[attr] = self:unchecked_read_str_file(dir .. "/" .. attr)
-  end
-  for _, attr in ipairs({
-    "capacity",
-    "cycle_count",
-    "charge_full_design",
-    "charge_full",
-    "charge_now",
-    "energy_full_design",
-    "energy_full",
-    "energy_now",
-    "current_now",
-    "power_now",
-    "voltage_now",
-    "temp",
-  }) do
-    stats[attr] =
-      self:unchecked_read_int_file(self.battery_sysfs .. "/" .. attr)
-  end
-  if next(stats) == nil then
+local function readOptionalSysfsStr(self, dir, attr)
+  if not dir then
     return nil
   end
-  return stats
+  assert(
+    util.directoryExists(dir),
+    "battery sysfs directory does not exist: " .. dir
+  )
+  return self:unchecked_read_str_file(dir .. "/" .. attr)
+end
+
+local function formatMah(uah)
+  return string.format("%d mAh", Math.round(uah / 1000))
+end
+
+--- Read formatted battery or charger sysfs `status`, or nil if unset/absent.
+function BasePowerD:readBatteryStatusStrOrNil()
+  return readOptionalSysfsStr(
+    self,
+    self.charger_sysfs or self.battery_sysfs,
+    "status"
+  )
+end
+
+--- Read formatted battery `capacity` percentage string, or nil if unset/absent.
+function BasePowerD:readBatteryCapacityStrOrNil()
+  local v = readOptionalSysfsInt(self, "capacity")
+  return v and string.format("%d%%", v) or nil
+end
+
+--- Read formatted battery `charge_full_design` in mAh, or nil if unset/absent.
+function BasePowerD:readBatteryChargeFullDesignStrOrNil()
+  local v = readOptionalSysfsInt(self, "charge_full_design")
+  return v and formatMah(v) or nil
+end
+
+--- Read formatted battery `charge_full` in mAh with health percentage, or nil if unset/absent.
+function BasePowerD:readBatteryChargeFullStrOrNil()
+  local full = readOptionalSysfsInt(self, "charge_full")
+  if not full then
+    return nil
+  end
+  local design = readOptionalSysfsInt(self, "charge_full_design")
+  local str = formatMah(full)
+  if design and design > 0 then
+    return str .. " (" .. Math.round((full / design) * 100) .. "%)"
+  end
+  return str
+end
+
+--- Read formatted battery `charge_now` in mAh, or nil if unset/absent.
+function BasePowerD:readBatteryChargeNowStrOrNil()
+  local v = readOptionalSysfsInt(self, "charge_now")
+  return v and formatMah(v) or nil
+end
+
+--- Read formatted battery `current_now` in mA, guarding tiny sub-threshold negatives from `-0.0 mA`.
+function BasePowerD:readBatteryCurrentStrOrNil()
+  local v = readOptionalSysfsInt(self, "current_now")
+  return v
+      and string.format("%.1f mA", math.abs(v) < 50 and 0 or v / 1000)
+    or nil
+end
+
+--- Read formatted battery `voltage_now` in V, or nil if unset/absent.
+function BasePowerD:readBatteryVoltageStrOrNil()
+  local v = readOptionalSysfsInt(self, "voltage_now")
+  return v and string.format("%.2f V", v / 1000000) or nil
+end
+
+--- Read formatted battery `temp` in degrees Celsius, or nil if unset/absent.
+function BasePowerD:readBatteryTempStrOrNil()
+  local v = readOptionalSysfsInt(self, "temp")
+  return v and string.format("%.1f °C", v == 0 and 0 or v / 10) or nil
+end
+
+--- Read trimmed battery `health` string, or nil if unset/absent.
+function BasePowerD:readBatteryHealthStrOrNil()
+  return readOptionalSysfsStr(self, self.battery_sysfs, "health")
+end
+
+--- Read battery `cycle_count` string, or nil if unset/absent.
+function BasePowerD:readBatteryCycleCountStrOrNil()
+  local v = readOptionalSysfsInt(self, "cycle_count")
+  return v and tostring(v) or nil
 end
 
 function BasePowerD:normalizeIntensity(intensity)
