@@ -494,26 +494,92 @@ describe("Kindle device", function()
       local cases = {
         { serial = "B024123456789012", model = "KindlePaperWhite", battery_sysfs = nil, batt_capacity_file = yoshi_cap },
         { serial = "B00F123456789012", model = "KindleTouch", battery_sysfs = nil, batt_capacity_file = yoshi_cap },
-        { serial = "B0D4123456789012", model = "KindlePaperWhite2", battery_sysfs = "/sys/class/power_supply/max77696-battery", batt_capacity_file = wario_cap },
-        { serial = "B0C6123456789012", model = "KindleBasic", battery_sysfs = "/sys/class/power_supply/max77696-battery", batt_capacity_file = wario_cap },
-        { serial = "B013123456789012", model = "KindleVoyage", battery_sysfs = "/sys/class/power_supply/max77696-battery", batt_capacity_file = wario_cap },
-        { serial = "G090G11234567890", model = "KindlePaperWhite3", battery_sysfs = "/sys/class/power_supply/max77696-battery", batt_capacity_file = wario_cap },
-        { serial = "G0B0GC1234567890", model = "KindleOasis", battery_sysfs = "/sys/class/power_supply/max77696-battery", batt_capacity_file = wario_cap },
+        {
+          serial = "B0D4123456789012",
+          model = "KindlePaperWhite2",
+          battery_sysfs = "/sys/class/power_supply/max77696-battery",
+          batt_capacity_file = wario_cap,
+          batt_charge_scale = 1,
+          batt_design_charge_scale = false,
+          batt_current_scale = 1,
+          batt_voltage_scale = 1000,
+          batt_temp_unit = "f",
+        },
+        {
+          serial = "B0C6123456789012",
+          model = "KindleBasic",
+          battery_sysfs = "/sys/class/power_supply/max77696-battery",
+          batt_capacity_file = wario_cap,
+          batt_charge_scale = 1,
+          batt_design_charge_scale = false,
+          batt_current_scale = 1,
+          batt_voltage_scale = 1000,
+          batt_temp_unit = "f",
+        },
+        {
+          serial = "B013123456789012",
+          model = "KindleVoyage",
+          battery_sysfs = "/sys/class/power_supply/max77696-battery",
+          batt_capacity_file = wario_cap,
+          batt_charge_scale = 1,
+          batt_design_charge_scale = false,
+          batt_current_scale = 1,
+          batt_voltage_scale = 1000,
+          batt_temp_unit = "f",
+        },
+        {
+          serial = "G090G11234567890",
+          model = "KindlePaperWhite3",
+          battery_sysfs = "/sys/class/power_supply/max77696-battery",
+          batt_capacity_file = wario_cap,
+          batt_charge_scale = 1,
+          batt_design_charge_scale = false,
+          batt_current_scale = 1,
+          batt_voltage_scale = 1000,
+          batt_temp_unit = "f",
+        },
+        {
+          serial = "G0B0GC1234567890",
+          model = "KindleOasis",
+          battery_sysfs = "/sys/class/power_supply/max77696-battery",
+          batt_capacity_file = wario_cap,
+          batt_charge_scale = 1,
+          batt_design_charge_scale = false,
+          batt_current_scale = 1,
+          batt_voltage_scale = 1000,
+          batt_temp_unit = "f",
+        },
         {
           serial = "G000LM1234567890",
           model = "KindleOasis2",
           battery_sysfs = "/sys/class/power_supply/max77796-battery",
           charger_sysfs = "/sys/class/power_supply/max77796-charger",
+          batt_charge_scale = 1,
+          batt_current_scale = 1,
+          batt_voltage_scale = 1000,
         },
         {
           serial = "G0011L1234567890",
           model = "KindleOasis3",
           battery_sysfs = "/sys/class/power_supply/max77796-battery",
           charger_sysfs = "/sys/class/power_supply/max77796-charger",
+          batt_charge_scale = 1,
+          batt_current_scale = 1,
+          batt_voltage_scale = 1000,
         },
         { serial = "G000DU1234567890", model = "KindleBasic2", battery_sysfs = "/sys/class/power_supply/bd7181x_bat" },
-        { serial = "G000PP1234567890", model = "KindlePaperWhite4", battery_sysfs = "/sys/class/power_supply/bd71827_bat" },
-        { serial = "G0010L1234567890", model = "KindleBasic3", battery_sysfs = "/sys/class/power_supply/bd71827_bat" },
+        {
+          serial = "G000PP1234567890",
+          model = "KindlePaperWhite4",
+          battery_sysfs = "/sys/class/power_supply/bd71827_bat",
+          batt_temp_unit = "f",
+        },
+        {
+          serial = "G0010L1234567890",
+          model = "KindleBasic3",
+          battery_sysfs = "/sys/class/power_supply/bd71827_bat",
+          batt_temp_unit = "f",
+        },
         { serial = "G001LG1234567890", model = "KindlePaperWhite5", battery_sysfs = "/sys/class/power_supply/bd71827_bat" },
         { serial = "G0022D1234567890", model = "KindleBasic4", battery_sysfs = "/sys/class/power_supply/bd71827_bat" },
         { serial = "G0027J1234567890", model = "KindleScribe", battery_sysfs = "/sys/class/power_supply/bd71827_bat" },
@@ -527,6 +593,15 @@ describe("Kindle device", function()
         assert.are.equal(case.battery_sysfs, powerd.battery_sysfs)
         assert.are.equal(case.charger_sysfs, powerd.charger_sysfs)
         assert.are.equal(case.batt_capacity_file, powerd.batt_capacity_file)
+        assert.are.equal(case.batt_charge_scale or 1000, powerd.batt_charge_scale)
+        assert.are.equal(
+          case.batt_design_charge_scale == nil and 1000
+            or case.batt_design_charge_scale,
+          powerd.batt_design_charge_scale
+        )
+        assert.are.equal(case.batt_current_scale or 1000, powerd.batt_current_scale)
+        assert.are.equal(case.batt_voltage_scale or 1000000, powerd.batt_voltage_scale)
+        assert.are.equal(case.batt_temp_unit or "deci_c", powerd.batt_temp_unit)
         assert.is_nil(powerd.batt_status_file)
       end
     end)
