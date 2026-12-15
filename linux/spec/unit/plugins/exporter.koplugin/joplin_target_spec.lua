@@ -466,19 +466,38 @@ describe("Joplin Exporter target", function()
 
     it("handles multi-chunk JSON and malformed responses cleanly without legacy json", function()
       assert.is_nil(package.loaded["json"])
+      local bad_post_body
       stub(http, "request", function(req)
         if req.url:find("/ping") then
           req.sink("JoplinClipperServer")
         elseif req.url:find("/folders%?") and req.method == "GET" then
-          req.sink('{"items":[')
-          req.sink(']}')
+          if bad_post_body then
+            req.sink('{"items":[]}')
+          else
+            req.sink('{"items":[{"id":"multi_chunk_nb",')
+            req.sink('"title":"KOReader Notes"}]}')
+          end
         elseif req.url:find("/folders%?") and req.method == "POST" then
-          req.sink("{invalid json")
+          req.sink(bad_post_body)
+        elseif req.url:find("/notes%?") and req.method == "GET" then
+          req.sink('{"has_more":false,')
+          req.sink('"items":[]}')
+        elseif req.url:find("/notes%?") and req.method == "POST" then
+          req.sink('{"id":')
+          req.sink('"created_note_id"}')
         end
         return 1, 200, {}
       end)
 
-      assert.is_false(JoplinExporter:export(book_notes))
+      assert.is_true(JoplinExporter:export(book_notes))
+      assert.are.equal("multi_chunk_nb", JoplinExporter.settings.notebook_guid)
+
+      for _, body in ipairs({ "{invalid json", "123", "null" }) do
+        JoplinExporter.settings.notebook_guid = nil
+        bad_post_body = body
+        assert.is_false(JoplinExporter:export(book_notes))
+        assert.is_nil(JoplinExporter.settings.notebook_guid)
+      end
     end)
   end)
 end)

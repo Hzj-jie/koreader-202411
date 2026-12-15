@@ -616,16 +616,21 @@ describe("Readerdictionary module", function()
 
         Trapper.dismissablePopen = function()
           return true,
-            '[{"dict":"D1","word":"w1","definition":"def1"}]\n{malformed\nnull\n[{"dict":"D2","word":"w2","definition":"def2"}]'
+            '[{"dict":"D1","word":"w1","definition":"def1"}]\n{malformed\nnull\n123\n[{"dict":"D2","word":"w2","definition":"def2"}]'
         end
 
-        local cancelled, results = dictionary:rawSdcv({ "w1", "bad", "null", "w2" }, nil, false)
+        local cancelled, results = dictionary:rawSdcv(
+          { "w1", "bad", "null", "scalar", "w2" },
+          nil,
+          false
+        )
         assert.is_false(cancelled)
-        assert.are.equal(4, #results)
+        assert.are.equal(5, #results)
         assert.are.equal("def1", results[1][1].definition)
         assert.are.same({}, results[2])
         assert.are.same({}, results[3])
-        assert.are.equal("def2", results[4][1].definition)
+        assert.are.same({}, results[4])
+        assert.are.equal("def2", results[5][1].definition)
       end
     )
   end)
