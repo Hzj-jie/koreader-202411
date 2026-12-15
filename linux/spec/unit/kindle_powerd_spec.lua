@@ -14,11 +14,13 @@ describe("KindlePowerD", function()
   local hall_dir = "/tmp/test_kindle_hall_" .. ffiUtil.getpid()
   local hall_enable_file = hall_dir .. "/hall_enable"
   local hall_trig_file = hall_dir .. "/hall_trig_wkup"
+  local bat_dir = "/tmp/test_kindle_bat_" .. ffiUtil.getpid()
 
   setup(function()
     require("commonrequire")
     KindlePowerD = require("device/kindle/powerd")
     lfs.mkdir(hall_dir)
+    assert(lfs.mkdir(bat_dir))
   end)
 
   local function write_file(path, content)
@@ -40,6 +42,9 @@ describe("KindlePowerD", function()
     for _, path in ipairs(tmp_files) do
       os.remove(path)
     end
+    os.remove(bat_dir .. "/capacity")
+    os.remove(bat_dir .. "/status")
+    lfs.rmdir(bat_dir)
     os.remove(hall_enable_file)
     os.remove(hall_trig_file)
     lfs.rmdir(hall_dir)
@@ -128,12 +133,13 @@ describe("KindlePowerD", function()
 
     write_file(hall_enable_file, "1")
     write_file(hall_trig_file, "0")
+    write_file(bat_dir .. "/capacity", "85")
+    write_file(bat_dir .. "/status", "Full")
 
     mock_powerd = KindlePowerD:new({
       device = mock_device,
       fl_intensity_file = create_temp_file("10"),
-      batt_capacity_file = create_temp_file("85"),
-      batt_status_file = create_temp_file("Full"),
+      battery_sysfs = bat_dir,
       hall_file = hall_enable_file,
     })
     mock_powerd:UIManagerReady(mock_uimgr)
@@ -251,6 +257,12 @@ describe("KindlePowerD", function()
     end)
 
     it("should query battery level and charging status", function()
+      local chg_dir = "/tmp/test_kindle_chg_" .. ffiUtil.getpid()
+      finally(function()
+        os.remove(chg_dir .. "/status")
+        lfs.rmdir(chg_dir)
+      end)
+
       mock_lipc.props["com.lab126.powerd:battLevel"] = 82
       mock_lipc.props["com.lab126.powerd:isCharging"] = 1
       assert.are.equal(82, mock_powerd:getCapacityHW())
@@ -260,6 +272,37 @@ describe("KindlePowerD", function()
       assert.is_false(mock_powerd:isChargingHW())
 
       assert.is_true(mock_powerd:isChargedHW())
+      write_file(bat_dir .. "/status", "Charging")
+      assert.is_false(mock_powerd:isChargedHW())
+
+      assert(lfs.mkdir(chg_dir))
+      write_file(chg_dir .. "/status", "Full")
+      local split_powerd = KindlePowerD:new({
+        device = mock_device,
+        fl_intensity_file = create_temp_file("10"),
+        battery_sysfs = bat_dir,
+        charger_sysfs = chg_dir,
+      })
+      assert.is_true(split_powerd:isChargedHW())
+
+      local legacy_powerd = KindlePowerD:new({
+        device = mock_device,
+        fl_intensity_file = create_temp_file("10"),
+      })
+      assert.is_false(legacy_powerd:isChargedHW())
+
+      LibLipcs.isFake = function()
+        return true
+      end
+      assert.are.equal(85, mock_powerd:getCapacityHW())
+
+      local wario_powerd = KindlePowerD:new({
+        device = mock_device,
+        fl_intensity_file = create_temp_file("10"),
+        battery_sysfs = bat_dir,
+        batt_capacity_file = create_temp_file("63"),
+      })
+      assert.are.equal(63, wario_powerd:getCapacityHW())
     end)
 
     it("should query and toggle hall effect sensor", function()
@@ -304,8 +347,7 @@ describe("KindlePowerD", function()
       local powerd = KindlePowerD:new({
         device = mock_device,
         fl_intensity_file = create_temp_file("10"),
-        batt_capacity_file = create_temp_file("85"),
-        batt_status_file = create_temp_file("Full"),
+        battery_sysfs = bat_dir,
         hall_file = hall_enable_file,
       })
       powerd:UIManagerReady(mock_uimgr)
@@ -456,8 +498,7 @@ describe("KindlePowerD", function()
         local powerd_so = KindlePowerD:new({
           device = mock_device,
           fl_intensity_file = create_temp_file("10"),
-          batt_capacity_file = create_temp_file("85"),
-          batt_status_file = create_temp_file("Full"),
+          battery_sysfs = bat_dir,
           hall_file = hall_enable_file,
         })
         powerd_so:UIManagerReady(mock_uimgr)

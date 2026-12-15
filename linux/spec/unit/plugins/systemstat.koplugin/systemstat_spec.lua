@@ -14,7 +14,7 @@ describe("systemstat", function()
     local Device = require("device")
     orig_getPowerDevice = Device.getPowerDevice
     Device.getPowerDevice = function()
-      return {
+      return require("device/generic/powerd"):new({
         isCharging = function()
           return true
         end,
@@ -30,7 +30,7 @@ describe("systemstat", function()
         isAuxCharged = function()
           return false
         end,
-      }
+      })
     end
 
     -- Monkey-patch UIManager.show
@@ -1226,5 +1226,272 @@ describe("systemstat", function()
     for _, pair in ipairs(kvp.kv_pairs) do
       assert.are_not.equal(label, pair[1])
     end
+  end)
+
+  describe("battery statistics", function()
+    local function extractBatteryRows(kv_pairs)
+      local gettext = require("gettext")
+      local net_label = "  " .. gettext("Network")
+      local batt_label = "  " .. gettext("Battery")
+      local net_idx, batt_idx
+      local in_batt = false
+      local rows = {}
+      local row_keys = {}
+      for i, pair in ipairs(kv_pairs) do
+        if pair[1] == net_label then
+          net_idx = i
+        elseif pair[1] == batt_label then
+          batt_idx = i
+          in_batt = true
+        elseif in_batt then
+          if pair[1] and pair[1]:match("^    ") then
+            rows[pair[1]] = pair[2]
+            table.insert(row_keys, pair[1])
+          else
+            in_batt = false
+          end
+        end
+      end
+      return net_idx, batt_idx, rows, row_keys
+    end
+
+    it("shows battery stats after Network using BasePowerD readBattery*StrOrNil methods", function()
+      local BasePowerD = require("device/generic/powerd")
+      local Device = require("device")
+      local gettext = require("gettext")
+      local saved_get_pd = Device.getPowerDevice
+      local saved_has_batt = Device.hasBattery
+      finally(function()
+        Device.getPowerDevice = saved_get_pd
+        Device.hasBattery = saved_has_batt
+      end)
+
+      Device.hasBattery = function()
+        return true
+      end
+      Device.getPowerDevice = function()
+        return BasePowerD:new({
+          readBatteryStatusStrOrNil = function()
+            return "Discharging"
+          end,
+          readBatteryCapacityStrOrNil = function()
+            return "82%"
+          end,
+          readBatteryChargeFullDesignStrOrNil = function()
+            return "1500 mAh"
+          end,
+          readBatteryChargeFullStrOrNil = function()
+            return "1350 mAh (90%)"
+          end,
+          readBatteryChargeNowStrOrNil = function()
+            return "1107 mAh"
+          end,
+          readBatteryCurrentStrOrNil = function()
+            return "-125.0 mA"
+          end,
+          readBatteryVoltageStrOrNil = function()
+            return "3.95 V"
+          end,
+          readBatteryTempStrOrNil = function()
+            return "28.5 °C"
+          end,
+          readBatteryHealthStrOrNil = function()
+            return "Good"
+          end,
+          readBatteryCycleCountStrOrNil = function()
+            return "19"
+          end,
+        })
+      end
+
+      local widget = SystemStatWidget:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+      })
+      widget:onShowSysStatistics()
+      local kvp = spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
+      local net_idx, batt_idx, rows, row_keys = extractBatteryRows(kvp.kv_pairs)
+
+      assert.is_number(net_idx)
+      assert.is_number(batt_idx)
+      assert.is_true(batt_idx > net_idx)
+      assert.are.same({
+        "    " .. gettext("Status"),
+        "    " .. gettext("Level"),
+        "    " .. gettext("Designed full capacity"),
+        "    " .. gettext("Current full capacity"),
+        "    " .. gettext("Current capacity"),
+        "    " .. gettext("Current"),
+        "    " .. gettext("Voltage"),
+        "    " .. gettext("Temperature"),
+        "    " .. gettext("Health"),
+        "    " .. gettext("Cycle count"),
+      }, row_keys)
+      assert.are.equal("Discharging", rows["    " .. gettext("Status")])
+      assert.are.equal("82%", rows["    " .. gettext("Level")])
+      assert.are.equal("1500 mAh", rows["    " .. gettext("Designed full capacity")])
+      assert.are.equal("1350 mAh (90%)", rows["    " .. gettext("Current full capacity")])
+      assert.are.equal("1107 mAh", rows["    " .. gettext("Current capacity")])
+      assert.are.equal("-125.0 mA", rows["    " .. gettext("Current")])
+      assert.are.equal("3.95 V", rows["    " .. gettext("Voltage")])
+      assert.are.equal("28.5 °C", rows["    " .. gettext("Temperature")])
+      assert.are.equal("Good", rows["    " .. gettext("Health")])
+      assert.are.equal("19", rows["    " .. gettext("Cycle count")])
+    end)
+
+    it("omits nil battery metrics while rendering present fields from BasePowerD mock", function()
+      local BasePowerD = require("device/generic/powerd")
+      local Device = require("device")
+      local gettext = require("gettext")
+      local saved_get_pd = Device.getPowerDevice
+      local saved_has_batt = Device.hasBattery
+      finally(function()
+        Device.getPowerDevice = saved_get_pd
+        Device.hasBattery = saved_has_batt
+      end)
+
+      Device.hasBattery = function()
+        return true
+      end
+      Device.getPowerDevice = function()
+        return BasePowerD:new({
+          readBatteryStatusStrOrNil = function()
+            return "Charging"
+          end,
+          readBatteryCurrentStrOrNil = function()
+            return "0.0 mA"
+          end,
+        })
+      end
+
+      local widget = SystemStatWidget:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+      })
+      widget:onShowSysStatistics()
+      local kvp = spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
+      local _, batt_idx, rows, keys = extractBatteryRows(kvp.kv_pairs)
+      assert.is_number(batt_idx)
+      assert.are.same({
+        "    " .. gettext("Status"),
+        "    " .. gettext("Current"),
+      }, keys)
+      assert.are.equal("Charging", rows["    " .. gettext("Status")])
+      assert.are.equal("0.0 mA", rows["    " .. gettext("Current")])
+    end)
+
+    it("omits Battery section when hasBattery is false or all battery methods return nil", function()
+      local BasePowerD = require("device/generic/powerd")
+      local Device = require("device")
+      local saved_get_pd = Device.getPowerDevice
+      local saved_has_batt = Device.hasBattery
+      finally(function()
+        Device.getPowerDevice = saved_get_pd
+        Device.hasBattery = saved_has_batt
+      end)
+
+      local has_batt = false
+      local mock_pd = BasePowerD:new({
+        readBatteryStatusStrOrNil = function()
+          return "Charging"
+        end,
+      })
+      Device.hasBattery = function()
+        return has_batt
+      end
+      Device.getPowerDevice = function()
+        return mock_pd
+      end
+
+      local widget = SystemStatWidget:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+      })
+
+      widget:onShowSysStatistics()
+      local _, batt_idx1 = extractBatteryRows(
+        spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2].kv_pairs
+      )
+      assert.is_nil(batt_idx1)
+
+      has_batt = true
+      mock_pd = BasePowerD:new({})
+      widget:onShowSysStatistics()
+      local _, batt_idx2 = extractBatteryRows(
+        spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2].kv_pairs
+      )
+      assert.is_nil(batt_idx2)
+    end)
+
+    it("reads battery sysfs end-to-end through real BasePowerD", function()
+      local BasePowerD = require("device/generic/powerd")
+      local Device = require("device")
+      local ffiUtil = require("ffi/util")
+      local lfs = require("libs/libkoreader-lfs")
+      local gettext = require("gettext")
+
+      local tmp_dir = "/tmp/test_sysstat_batt_" .. ffiUtil.getpid() .. "_" .. os.time()
+      assert(lfs.mkdir(tmp_dir))
+      local files = {}
+      local function writeAttr(name, val)
+        local path = tmp_dir .. "/" .. name
+        local f = assert(io.open(path, "wb"))
+        f:write(val)
+        f:close()
+        table.insert(files, path)
+      end
+
+      local saved_get_pd = Device.getPowerDevice
+      local saved_has_batt = Device.hasBattery
+      finally(function()
+        Device.getPowerDevice = saved_get_pd
+        Device.hasBattery = saved_has_batt
+        for _, path in ipairs(files) do
+          os.remove(path)
+        end
+        lfs.rmdir(tmp_dir)
+      end)
+
+      writeAttr("status", "Charging\n")
+      writeAttr("capacity", "100\n")
+      writeAttr("charge_full_design", "2000000\n")
+      writeAttr("charge_full", "1900000\n")
+      writeAttr("charge_now", "1900000\n")
+      writeAttr("current_now", "250000\n")
+      writeAttr("voltage_now", "4200000\n")
+      writeAttr("temp", "285\n")
+      writeAttr("health", "Good\n")
+      writeAttr("cycle_count", "19\n")
+
+      local real_powerd = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = Device,
+        battery_sysfs = tmp_dir,
+      })
+      Device.hasBattery = function()
+        return true
+      end
+      Device.getPowerDevice = function()
+        return real_powerd
+      end
+
+      local widget = SystemStatWidget:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+      })
+      widget:onShowSysStatistics()
+
+      local _, batt_idx, rows = extractBatteryRows(
+        spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2].kv_pairs
+      )
+      assert.is_number(batt_idx)
+      assert.are.equal("Charging", rows["    " .. gettext("Status")])
+      assert.are.equal("100%", rows["    " .. gettext("Level")])
+      assert.are.equal("2000 mAh", rows["    " .. gettext("Designed full capacity")])
+      assert.are.equal("1900 mAh (95%)", rows["    " .. gettext("Current full capacity")])
+      assert.are.equal("1900 mAh", rows["    " .. gettext("Current capacity")])
+      assert.are.equal("250.0 mA", rows["    " .. gettext("Current")])
+      assert.are.equal("4.20 V", rows["    " .. gettext("Voltage")])
+      assert.are.equal("28.5 °C", rows["    " .. gettext("Temperature")])
+      assert.are.equal("Good", rows["    " .. gettext("Health")])
+      assert.are.equal("19", rows["    " .. gettext("Cycle count")])
+    end)
   end)
 end)

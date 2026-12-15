@@ -1,18 +1,26 @@
 -- luacheck: ignore 122
 require("commonrequire")
 local Remarkable_PowerD = require("device/remarkable/powerd")
+local ffiUtil = require("ffi/util")
+local lfs = require("libs/libkoreader-lfs")
 
 describe("Remarkable_PowerD", function()
   local mock_device
   local powerd
-  local status_content = "Discharging"
-  local capacity_content = 80
+  local tmp_bat_dir
   local events_broadcast = {}
-  local orig_open = io.open
+
+  local function writeFile(path, content)
+    local f = assert(io.open(path, "w"))
+    f:write(content)
+    f:close()
+  end
 
   before_each(function()
-    status_content = "Discharging"
-    capacity_content = 80
+    tmp_bat_dir = "/tmp/test_remarkable_powerd_bat_" .. ffiUtil.getpid()
+    assert(lfs.mkdir(tmp_bat_dir))
+    writeFile(tmp_bat_dir .. "/capacity", "80\n")
+    writeFile(tmp_bat_dir .. "/status", "Discharging\n")
     events_broadcast = {}
 
     mock_device = {
@@ -29,29 +37,9 @@ describe("Remarkable_PowerD", function()
       total_suspend_time = 0,
     }
 
-    io.open = function(path, mode)
-      if path == "/tmp/mock_capacity" then
-        return {
-          read = function(self, fmt)
-            return capacity_content
-          end,
-          close = function(self) end,
-        }
-      elseif path == "/tmp/mock_status" then
-        return {
-          read = function(self, fmt)
-            return status_content
-          end,
-          close = function(self) end,
-        }
-      end
-      return orig_open(path, mode)
-    end
-
     powerd = Remarkable_PowerD:new({
       device = mock_device,
-      capacity_file = "/tmp/mock_capacity",
-      status_file = "/tmp/mock_status",
+      battery_sysfs = tmp_bat_dir,
     })
     powerd:UIManagerReady({
       flushSettings = function() end,
@@ -63,12 +51,17 @@ describe("Remarkable_PowerD", function()
   end)
 
   after_each(function()
-    io.open = orig_open
+    if tmp_bat_dir then
+      os.remove(tmp_bat_dir .. "/capacity")
+      os.remove(tmp_bat_dir .. "/status")
+      lfs.rmdir(tmp_bat_dir)
+      tmp_bat_dir = nil
+    end
   end)
 
   describe("capacity and frontlight", function()
     it("reads battery capacity from sysfs capacity file", function()
-      capacity_content = 95
+      writeFile(tmp_bat_dir .. "/capacity", "95\n")
       assert.are.equal(95, powerd:getCapacityHW())
     end)
 
@@ -87,13 +80,31 @@ describe("Remarkable_PowerD", function()
 
   describe("charging status", function()
     it("reports true when sysfs status is Charging", function()
-      status_content = "Charging"
+      writeFile(tmp_bat_dir .. "/status", "Charging\n")
       assert.is_true(powerd:isChargingHW())
     end)
 
     it("reports false when sysfs status is Discharging", function()
-      status_content = "Discharging"
+      writeFile(tmp_bat_dir .. "/status", "Discharging\n")
       assert.is_false(powerd:isChargingHW())
+    end)
+
+    it("honors separate charger_sysfs for status", function()
+      local tmp_chg_dir = "/tmp/test_remarkable_powerd_chg_" .. ffiUtil.getpid()
+      assert(lfs.mkdir(tmp_chg_dir))
+      finally(function()
+        os.remove(tmp_chg_dir .. "/status")
+        lfs.rmdir(tmp_chg_dir)
+      end)
+      writeFile(tmp_chg_dir .. "/status", "Charging\n")
+
+      local split_powerd = Remarkable_PowerD:new({
+        device = mock_device,
+        battery_sysfs = tmp_bat_dir,
+        charger_sysfs = tmp_chg_dir,
+      })
+      assert.are.equal(80, split_powerd:getCapacityHW())
+      assert.is_true(split_powerd:isChargingHW())
     end)
   end)
 end)

@@ -572,6 +572,48 @@ function SystemStat:appendSystemInfo()
     "    " .. gettext("Tx since start"),
     util.getFriendlySize(self.net_session.tx_bytes),
   })
+  self:appendBatteryInfo()
+end
+
+function SystemStat:appendBatteryInfo()
+  if not Device:hasBattery() then
+    return
+  end
+
+  local powerd = Device:getPowerDevice()
+  local rows = {}
+  local function addRow(label, value)
+    if value ~= nil then
+      table.insert(rows, { "    " .. label, value })
+    end
+  end
+
+  addRow(gettext("Status"), powerd:readBatteryStatusStrOrNil())
+  addRow(gettext("Level"), powerd:readBatteryCapacityStrOrNil())
+  addRow(
+    gettext("Designed full capacity"),
+    powerd:readBatteryChargeFullDesignStrOrNil()
+  )
+  addRow(
+    gettext("Current full capacity"),
+    powerd:readBatteryChargeFullStrOrNil()
+  )
+  addRow(gettext("Current capacity"), powerd:readBatteryChargeNowStrOrNil())
+  -- @translators Electric current (in milliamperes)
+  addRow(gettext("Current"), powerd:readBatteryCurrentStrOrNil())
+  addRow(gettext("Voltage"), powerd:readBatteryVoltageStrOrNil())
+  addRow(gettext("Temperature"), powerd:readBatteryTempStrOrNil())
+  addRow(gettext("Health"), powerd:readBatteryHealthStrOrNil())
+  addRow(gettext("Cycle count"), powerd:readBatteryCycleCountStrOrNil())
+
+  if #rows == 0 then
+    return
+  end
+
+  self:put({ "  " .. gettext("Battery"), "" })
+  for _, row in ipairs(rows) do
+    self:put(row)
+  end
 end
 
 function SystemStat:appendProcessInfo()

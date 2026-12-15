@@ -752,5 +752,442 @@ describe("device/generic/powerd", function()
       end
     )
   end)
+
+  local ffiUtil = require("ffi/util")
+  local lfs = require("libs/libkoreader-lfs")
+  local root_seq = 0
+
+  local function createTempTree()
+    root_seq = root_seq + 1
+    local base = "/tmp/test_generic_powerd_batt_" .. ffiUtil.getpid() .. "_" .. root_seq .. "_" .. os.time()
+    assert(lfs.mkdir(base))
+    local created_dirs = { base }
+    local created_files = {}
+
+    local function makeDir(rel)
+      local full = base .. "/" .. rel
+      assert(lfs.mkdir(full))
+      table.insert(created_dirs, full)
+      return full
+    end
+
+    local function writeAttr(dir, name, content)
+      local path = dir .. "/" .. name
+      local f = assert(io.open(path, "wb"))
+      f:write(content)
+      f:close()
+      table.insert(created_files, path)
+    end
+
+    local function cleanup()
+      for i = #created_files, 1, -1 do
+        os.remove(created_files[i])
+      end
+      for i = #created_dirs, 1, -1 do
+        lfs.rmdir(created_dirs[i])
+      end
+    end
+
+    return base, makeDir, writeAttr, cleanup
+  end
+
+  local function assertFailsWith(fn, pattern)
+    local ok, err = pcall(fn)
+    assert.is_false(ok)
+    assert.truthy(tostring(err):match(pattern), "unexpected error: " .. tostring(err))
+  end
+
+  describe("sysfs file readers", function()
+    it("reads integers and trimmed strings via read_* and unchecked_read_* helpers", function()
+      local base, _, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      writeAttr(base, "zero", "0\n")
+      writeAttr(base, "int_val", "42\n")
+      writeAttr(base, "empty", "")
+      writeAttr(base, "spaces", "   \n")
+      writeAttr(base, "padded", "  Charging \n")
+
+      local missing = base .. "/missing"
+      assert.is_nil(powerd:unchecked_read_int_file(missing))
+      assert.are.equal(0, powerd:read_int_file(missing))
+      assert.is_nil(powerd:unchecked_read_str_file(missing))
+      assert.are.equal("", powerd:read_str_file(missing))
+
+      assert.is_nil(powerd:unchecked_read_int_file(base .. "/empty"))
+      assert.are.equal(0, powerd:read_int_file(base .. "/empty"))
+      assert.is_nil(powerd:unchecked_read_int_file(base .. "/spaces"))
+      assert.are.equal(0, powerd:read_int_file(base .. "/spaces"))
+      assert.are.equal(0, powerd:unchecked_read_int_file(base .. "/zero"))
+      assert.are.equal(0, powerd:read_int_file(base .. "/zero"))
+      assert.are.equal(42, powerd:unchecked_read_int_file(base .. "/int_val"))
+      assert.are.equal(42, powerd:read_int_file(base .. "/int_val"))
+
+      assert.is_nil(powerd:unchecked_read_str_file(base .. "/empty"))
+      assert.are.equal("", powerd:read_str_file(base .. "/empty"))
+      assert.is_nil(powerd:unchecked_read_str_file(base .. "/spaces"))
+      assert.are.equal("", powerd:read_str_file(base .. "/spaces"))
+      assert.are.equal("Charging", powerd:unchecked_read_str_file(base .. "/padded"))
+      assert.are.equal("Charging", powerd:read_str_file(base .. "/padded"))
+    end)
+  end)
+
+  describe("battery sysfs stats", function()
+    it("reads formatted strings for all 10 readBattery*StrOrNil methods from battery_sysfs", function()
+      local _, makeDir, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      local bat_dir = makeDir("bat0")
+      writeAttr(bat_dir, "status", "  Discharging \n")
+      writeAttr(bat_dir, "capacity", "82\n")
+      writeAttr(bat_dir, "charge_full_design", "1500000\n")
+      writeAttr(bat_dir, "charge_full", "1350000\n")
+      writeAttr(bat_dir, "charge_now", "1107000\n")
+      writeAttr(bat_dir, "current_now", "-125000\n")
+      writeAttr(bat_dir, "voltage_now", "3950000\n")
+      writeAttr(bat_dir, "temp", "285\n")
+      writeAttr(bat_dir, "health", "  Good \n")
+      writeAttr(bat_dir, "cycle_count", "19\n")
+
+      local p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = bat_dir,
+      })
+      assert.are.equal("Discharging", p:readBatteryStatusStrOrNil())
+      assert.are.equal("82%", p:readBatteryCapacityStrOrNil())
+      assert.are.equal("1500 mAh", p:readBatteryChargeFullDesignStrOrNil())
+      assert.are.equal("1350 mAh (90%)", p:readBatteryChargeFullStrOrNil())
+      assert.are.equal("1107 mAh", p:readBatteryChargeNowStrOrNil())
+      assert.are.equal("-125.0 mA", p:readBatteryCurrentStrOrNil())
+      assert.are.equal("3.95 V", p:readBatteryVoltageStrOrNil())
+      assert.are.equal("28.5 °C", p:readBatteryTempStrOrNil())
+      assert.are.equal("Good", p:readBatteryHealthStrOrNil())
+      assert.are.equal("19", p:readBatteryCycleCountStrOrNil())
+    end)
+
+    it("returns nil when battery_sysfs is unset or optional sysfs files are absent or empty", function()
+      local _, makeDir, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      local unset_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+      })
+      for _, method in ipairs({
+        "readBatteryStatusStrOrNil",
+        "readBatteryCapacityStrOrNil",
+        "readBatteryChargeFullDesignStrOrNil",
+        "readBatteryChargeFullStrOrNil",
+        "readBatteryChargeNowStrOrNil",
+        "readBatteryCurrentStrOrNil",
+        "readBatteryVoltageStrOrNil",
+        "readBatteryTempStrOrNil",
+        "readBatteryHealthStrOrNil",
+        "readBatteryCycleCountStrOrNil",
+      }) do
+        assert.is_nil(unset_p[method](unset_p))
+      end
+
+      local empty_bat = makeDir("empty_bat")
+      writeAttr(empty_bat, "health", "   \n")
+      writeAttr(empty_bat, "capacity", "\n")
+      local empty_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = empty_bat,
+      })
+      for _, method in ipairs({
+        "readBatteryStatusStrOrNil",
+        "readBatteryCapacityStrOrNil",
+        "readBatteryChargeFullDesignStrOrNil",
+        "readBatteryChargeFullStrOrNil",
+        "readBatteryChargeNowStrOrNil",
+        "readBatteryCurrentStrOrNil",
+        "readBatteryVoltageStrOrNil",
+        "readBatteryTempStrOrNil",
+        "readBatteryHealthStrOrNil",
+        "readBatteryCycleCountStrOrNil",
+      }) do
+        assert.is_nil(empty_p[method](empty_p))
+      end
+    end)
+
+    it("formats zeros, sub-threshold negative currents, negative temps, and charge_full design edge cases", function()
+      local _, makeDir, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      local bat_dir = makeDir("bat_edge")
+      writeAttr(bat_dir, "capacity", "0\n")
+      writeAttr(bat_dir, "charge_full", "1350000\n")
+      writeAttr(bat_dir, "current_now", "-10\n")
+      writeAttr(bat_dir, "voltage_now", "0\n")
+      writeAttr(bat_dir, "temp", "0\n")
+      writeAttr(bat_dir, "cycle_count", "0\n")
+
+      local p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = bat_dir,
+      })
+      assert.are.equal("0%", p:readBatteryCapacityStrOrNil())
+      assert.are.equal("1350 mAh", p:readBatteryChargeFullStrOrNil())
+      assert.are.equal("0.0 mA", p:readBatteryCurrentStrOrNil())
+      assert.are.equal("0.00 V", p:readBatteryVoltageStrOrNil())
+      assert.are.equal("0.0 °C", p:readBatteryTempStrOrNil())
+      assert.are.equal("0", p:readBatteryCycleCountStrOrNil())
+
+      writeAttr(bat_dir, "charge_full_design", "0\n")
+      writeAttr(bat_dir, "current_now", "-100\n")
+      writeAttr(bat_dir, "temp", "-5\n")
+      assert.are.equal("0 mAh", p:readBatteryChargeFullDesignStrOrNil())
+      assert.are.equal("1350 mAh", p:readBatteryChargeFullStrOrNil())
+      assert.are.equal("-0.1 mA", p:readBatteryCurrentStrOrNil())
+      assert.are.equal("-0.5 °C", p:readBatteryTempStrOrNil())
+
+      writeAttr(bat_dir, "charge_full_design", "1500000\n")
+      assert.are.equal("1500 mAh", p:readBatteryChargeFullDesignStrOrNil())
+      assert.are.equal("1350 mAh (90%)", p:readBatteryChargeFullStrOrNil())
+    end)
+
+    it("honors charger_sysfs override in readBatteryStatusStrOrNil while keeping health on battery_sysfs", function()
+      local _, makeDir, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      local bat_dir = makeDir("bat0")
+      writeAttr(bat_dir, "status", "Discharging\n")
+      writeAttr(bat_dir, "health", "Good\n")
+      local chg_dir = makeDir("chg0")
+      writeAttr(chg_dir, "status", "Charging\n")
+      writeAttr(chg_dir, "health", "Dead\n")
+      local empty_chg_dir = makeDir("empty_chg")
+
+      local split_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = bat_dir,
+        charger_sysfs = chg_dir,
+      })
+      assert.are.equal("Charging", split_p:readBatteryStatusStrOrNil())
+      assert.are.equal("Good", split_p:readBatteryHealthStrOrNil())
+
+      local missing_status_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = bat_dir,
+        charger_sysfs = empty_chg_dir,
+      })
+      assert.is_nil(missing_status_p:readBatteryStatusStrOrNil())
+      assert.are.equal("Good", missing_status_p:readBatteryHealthStrOrNil())
+
+      local chg_only_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        charger_sysfs = chg_dir,
+      })
+      assert.are.equal("Charging", chg_only_p:readBatteryStatusStrOrNil())
+      assert.is_nil(chg_only_p:readBatteryHealthStrOrNil())
+    end)
+
+    it("asserts in readBattery*StrOrNil when configured battery_sysfs or charger_sysfs directory does not exist", function()
+      local base, makeDir, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      local bat_dir = makeDir("bat0")
+      writeAttr(bat_dir, "capacity", "55\n")
+      writeAttr(base, "not_a_dir", "x\n")
+
+      local missing_bat_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = base .. "/missing_bat",
+      })
+      assertFailsWith(function()
+        missing_bat_p:readBatteryStatusStrOrNil()
+      end, "battery sysfs directory does not exist")
+      assertFailsWith(function()
+        missing_bat_p:readBatteryHealthStrOrNil()
+      end, "battery sysfs directory does not exist")
+      assertFailsWith(function()
+        missing_bat_p:readBatteryCapacityStrOrNil()
+      end, "battery sysfs directory does not exist")
+
+      local file_bat_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = base .. "/not_a_dir",
+      })
+      assertFailsWith(function()
+        file_bat_p:readBatteryStatusStrOrNil()
+      end, "battery sysfs directory does not exist")
+      assertFailsWith(function()
+        file_bat_p:readBatteryCycleCountStrOrNil()
+      end, "battery sysfs directory does not exist")
+
+      local missing_chg_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = bat_dir,
+        charger_sysfs = base .. "/missing_chg",
+      })
+      assertFailsWith(function()
+        missing_chg_p:readBatteryStatusStrOrNil()
+      end, "battery sysfs directory does not exist")
+      assert.are.equal("55%", missing_chg_p:readBatteryCapacityStrOrNil())
+
+      local file_chg_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = bat_dir,
+        charger_sysfs = base .. "/not_a_dir",
+      })
+      assertFailsWith(function()
+        file_chg_p:readBatteryStatusStrOrNil()
+      end, "battery sysfs directory does not exist")
+    end)
+
+    it("reads capacity and status via readBatteryCapacity, readBatteryStatus, and getCapacityHW", function()
+      local _, makeDir, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      local bat_dir = makeDir("bat0")
+      writeAttr(bat_dir, "capacity", "80\n")
+      writeAttr(bat_dir, "status", "  Charging \n")
+      local chg_dir = makeDir("chg0")
+      writeAttr(chg_dir, "status", "Full\n")
+
+      local unset_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+      })
+      assert.are.equal(0, unset_p:getCapacityHW())
+
+      local single_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = bat_dir,
+      })
+      assert.are.equal(80, single_p:readBatteryCapacity())
+      assert.are.equal(80, single_p:getCapacityHW())
+      assert.are.equal("Charging", single_p:readBatteryStatus())
+
+      local child_proto = BasePowerD:new({
+        battery_sysfs = bat_dir,
+      })
+      local child_p = child_proto:new({
+        device = mock_device,
+      })
+      assert.are.equal(80, child_p:getCapacityHW())
+
+      local split_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = bat_dir,
+        charger_sysfs = chg_dir,
+      })
+      assert.are.equal(80, split_p:readBatteryCapacity())
+      assert.are.equal("Full", split_p:readBatteryStatus())
+
+      writeAttr(bat_dir, "capacity", "0\n")
+      writeAttr(chg_dir, "status", "   \n")
+      assert.are.equal(0, split_p:getCapacityHW())
+      assert.are.equal("", split_p:readBatteryStatus())
+    end)
+
+    it("asserts when readBatteryCapacity, readBatteryStatus, or getCapacityHW dir or file is invalid", function()
+      local base, makeDir, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      local unconfigured_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+      })
+      assertFailsWith(function()
+        unconfigured_p:readBatteryCapacity()
+      end, "battery sysfs directory is not configured")
+      assertFailsWith(function()
+        unconfigured_p:readBatteryStatus()
+      end, "battery sysfs directory is not configured")
+
+      local empty_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = "",
+      })
+      assertFailsWith(function()
+        empty_p:readBatteryCapacity()
+      end, "battery sysfs directory does not exist")
+      assertFailsWith(function()
+        empty_p:getCapacityHW()
+      end, "battery sysfs directory does not exist")
+
+      local missing_dir_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = base .. "/missing_bat",
+      })
+      assertFailsWith(function()
+        missing_dir_p:readBatteryCapacity()
+      end, "battery sysfs directory does not exist")
+
+      writeAttr(base, "not_a_dir", "x\n")
+      local non_dir_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = base .. "/not_a_dir",
+      })
+      assertFailsWith(function()
+        non_dir_p:readBatteryCapacity()
+      end, "battery sysfs directory does not exist")
+
+      local empty_bat = makeDir("empty_bat")
+      local missing_files_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = empty_bat,
+      })
+      assertFailsWith(function()
+        missing_files_p:readBatteryCapacity()
+      end, "battery sysfs file does not exist")
+      assertFailsWith(function()
+        missing_files_p:getCapacityHW()
+      end, "battery sysfs file does not exist")
+      assertFailsWith(function()
+        missing_files_p:readBatteryStatus()
+      end, "battery sysfs file does not exist")
+
+      local valid_bat = makeDir("valid_bat")
+      writeAttr(valid_bat, "status", "Charging\n")
+      local bad_chg_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = valid_bat,
+        charger_sysfs = empty_bat,
+      })
+      assertFailsWith(function()
+        bad_chg_p:readBatteryStatus()
+      end, "battery sysfs file does not exist")
+    end)
+  end)
 end)
 -- luacheck: pop
