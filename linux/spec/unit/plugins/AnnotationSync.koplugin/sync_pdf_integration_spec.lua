@@ -545,5 +545,125 @@ describe("AnnotationSync PDF Core Integration", function()
         readerui.highlight:clear()
       end
     )
+
+    it(
+      "serializes sparse numeric ext tables through write_annotations_json and _startSync trash upload",
+      function()
+        local annotations = require("plugins/AnnotationSync.koplugin/annotations")
+        local h1 = {
+          page = 5,
+          pos0 = { x = 10, y = 20, page = 5, zoom = 1, rotation = 0 },
+          pos1 = { x = 30, y = 40, page = 6, zoom = 1, rotation = 0 },
+          drawer = "lighten",
+          color = "yellow",
+          text = "sparse 5-6",
+          datetime = "2026-01-01 10:00:00",
+          ext = {
+            [5] = {
+              pos0 = { x = 10, y = 20, page = 5 },
+              pos1 = { x = 30, y = 40, page = 5 },
+              pboxes = { { x = 10, y = 20, w = 20, h = 20 } },
+            },
+            [6] = {
+              pos0 = { x = 10, y = 20, page = 6 },
+              pos1 = { x = 30, y = 40, page = 6 },
+              pboxes = { { x = 10, y = 20, w = 20, h = 20 } },
+            },
+          },
+        }
+        local trash_ann = {
+          page = 2,
+          pos0 = { x = 12, y = 22, page = 2, zoom = 1, rotation = 0 },
+          pos1 = { x = 32, y = 42, page = 3, zoom = 1, rotation = 0 },
+          drawer = "lighten",
+          color = "yellow",
+          text = "sparse trash 2-3",
+          datetime = "2026-01-01 11:00:00",
+          deleted = true,
+          ext = {
+            [2] = {
+              pos0 = { x = 12, y = 22, page = 2 },
+              pos1 = { x = 32, y = 42, page = 2 },
+              pboxes = { { x = 12, y = 22, w = 20, h = 20 } },
+            },
+            [3] = {
+              pos0 = { x = 12, y = 22, page = 3 },
+              pos1 = { x = 32, y = 42, page = 3 },
+              pboxes = { { x = 12, y = 22, w = 20, h = 20 } },
+            },
+          },
+        }
+
+        local written_path = annotations.write_annotations_json(
+          { h1 },
+          DataStorage:getTmpDir(),
+          "pdf_sparse_ext_test.json"
+        )
+        local uploads = {}
+        local orig_sync = SyncService.sync
+        SyncService.sync = function(
+          server,
+          local_path,
+          callback,
+          upload_only,
+          finish_cb
+        )
+          local f_up = assert(io.open(local_path, "r"))
+          table.insert(uploads, f_up:read("*all"))
+          f_up:close()
+          return orig_sync(server, local_path, callback, upload_only, finish_cb)
+        end
+
+        finally(function()
+          SyncService.sync = orig_sync
+          if type(written_path) == "string" then
+            os.remove(written_path)
+          end
+          sync_instance.manager.running = nil
+          readerui.annotation.annotations = {}
+          readerui.highlight:clear()
+        end)
+
+        assert.is_string(written_path)
+        local raw_direct = assert(util.readFromFile(written_path, "r"))
+        assert.are.equal("[", raw_direct:sub(1, 1))
+        assert.is_nil(raw_direct:find("[null", 1, true))
+        local decoded_direct = json.decode(raw_direct)
+        assert.is_table(decoded_direct[1].ext["5"])
+        assert.is_table(decoded_direct[1].ext["6"])
+
+        readerui.annotation.annotations = { h1 }
+        sync_instance.manager:_writeChangedDocumentsFile({ readerui.document.file })
+        sync_instance.manager.running = readerui.document.file
+        sync_instance.manager:_startSync(readerui.document.file, nil, { trash_ann })
+
+        assert.are.equal(1, #uploads)
+        assert.are.equal("[", uploads[1]:sub(1, 1))
+        assert.is_nil(uploads[1]:find("[null", 1, true))
+        local first_payload = json.decode(uploads[1])
+        assert.are.equal(2, #first_payload)
+        assert.is_table(first_payload[1].ext["5"])
+        assert.is_table(first_payload[1].ext["6"])
+        assert.is_true(first_payload[2].deleted)
+        assert.is_table(first_payload[2].ext["2"])
+        assert.is_table(first_payload[2].ext["3"])
+        assert.is_nil(first_payload[2].ext["1"])
+
+        readerui.annotation.annotations = {}
+        os.remove(sync_instance.manager:getSyncCachePath(readerui.document.file))
+        sync_instance.manager:_writeChangedDocumentsFile({ readerui.document.file })
+        sync_instance.manager.running = readerui.document.file
+        sync_instance.manager:_startSync(readerui.document.file, nil, { trash_ann })
+
+        assert.are.equal(2, #uploads)
+        assert.are.equal("[", uploads[2]:sub(1, 1))
+        assert.is_nil(uploads[2]:find("[null", 1, true))
+        local empty_snapshot_payload = json.decode(uploads[2])
+        assert.are.equal(1, #empty_snapshot_payload)
+        assert.is_true(empty_snapshot_payload[1].deleted)
+        assert.is_table(empty_snapshot_payload[1].ext["2"])
+        assert.is_table(empty_snapshot_payload[1].ext["3"])
+      end
+    )
   end)
 end)
