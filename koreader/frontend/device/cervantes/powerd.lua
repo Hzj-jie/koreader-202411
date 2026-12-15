@@ -133,12 +133,8 @@ function CervantesPowerD:setWarmthHW(warmth)
   self.fl:setWarmth(warmth)
 end
 
-function CervantesPowerD:getCapacityHW()
-  return self:read_int_file(self:batteryCapacityFile())
-end
-
 function CervantesPowerD:isChargingHW()
-  return self:read_str_file(self:batteryStatusFile()) == "Charging"
+  return self:readBatteryStatus() == "Charging"
 end
 
 function CervantesPowerD:beforeSuspendHW()

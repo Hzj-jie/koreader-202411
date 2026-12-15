@@ -10,12 +10,11 @@ local notification
 
 local function resolveSysfsAttrFile(sysfs_dir, filename)
   assert(sysfs_dir, "battery sysfs directory is not configured")
-  local dir = sysfs_dir:gsub("/+$", "")
   assert(
-    util.directoryExists(dir),
-    "battery sysfs directory does not exist: " .. dir
+    util.directoryExists(sysfs_dir),
+    "battery sysfs directory does not exist: " .. sysfs_dir
   )
-  local path = dir .. "/" .. filename
+  local path = sysfs_dir .. "/" .. filename
   assert(util.fileExists(path), "battery sysfs file does not exist: " .. path)
   return path
 end
@@ -74,7 +73,7 @@ end
 --- @note: Unlike the "public" setWarmth, this one takes a value in the *native* scale!
 function BasePowerD:setWarmthHW(_warmth) end
 function BasePowerD:getCapacityHW()
-  return 0
+  return self.battery_sysfs and self:readBatteryCapacity() or 0
 end
 function BasePowerD:getAuxCapacityHW()
   return 0
@@ -320,16 +319,15 @@ function BasePowerD:read_str_file(file)
   return self:unchecked_read_str_file(file) or ""
 end
 
---- Return the validated path to the battery sysfs `capacity` attribute file.
-function BasePowerD:batteryCapacityFile()
-  return resolveSysfsAttrFile(self.battery_sysfs, "capacity")
+--- Read the battery sysfs `capacity` integer attribute.
+function BasePowerD:readBatteryCapacity()
+  return self:read_int_file(resolveSysfsAttrFile(self.battery_sysfs, "capacity"))
 end
 
---- Return the validated path to the battery or charger sysfs `status` attribute file.
-function BasePowerD:batteryStatusFile()
-  return resolveSysfsAttrFile(
-    self.charger_sysfs or self.battery_sysfs,
-    "status"
+--- Read the trimmed battery or charger sysfs `status` string attribute.
+function BasePowerD:readBatteryStatus()
+  return self:read_str_file(
+    resolveSysfsAttrFile(self.charger_sysfs or self.battery_sysfs, "status")
   )
 end
 

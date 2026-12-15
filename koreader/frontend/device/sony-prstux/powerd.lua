@@ -17,12 +17,8 @@ end
 
 function SonyPRSTUX_PowerD:setIntensityHW(_intensity) end
 
-function SonyPRSTUX_PowerD:getCapacityHW()
-  return self:read_int_file(self:batteryCapacityFile())
-end
-
 function SonyPRSTUX_PowerD:isChargingHW()
-  return self:read_str_file(self:batteryStatusFile()) == "Charging"
+  return self:readBatteryStatus() == "Charging"
 end
 
 return SonyPRSTUX_PowerD
