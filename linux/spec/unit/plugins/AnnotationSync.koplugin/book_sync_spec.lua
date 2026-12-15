@@ -421,8 +421,26 @@ describe("AnnotationSync manager book sync engine", function()
         return orig_show(self_ui, w, ...)
       end
 
+      local raw_uploaded
+      local sync_calls = 0
+      local orig_sync = SyncService.sync
+      SyncService.sync = function(
+        server,
+        local_path,
+        callback,
+        upload_only,
+        finish_cb
+      )
+        sync_calls = sync_calls + 1
+        local f = assert(io.open(local_path, "r"))
+        raw_uploaded = f:read("*all")
+        f:close()
+        return orig_sync(server, local_path, callback, upload_only, finish_cb)
+      end
+
       finally(function()
         UIManager.show = orig_show
+        SyncService.sync = orig_sync
         for _, b in ipairs(boxes) do
           UIManager:close(b)
         end
@@ -433,6 +451,13 @@ describe("AnnotationSync manager book sync engine", function()
 
       assert.are.equal(1, #boxes)
       boxes[1].ok_callback()
+
+      assert.are.equal(2, sync_calls)
+      assert.is_string(raw_uploaded)
+      assert.are.equal("[", raw_uploaded:sub(1, 1))
+      local decoded_uploaded = json.decode(raw_uploaded)
+      assert.is_table(decoded_uploaded)
+      assert.are.equal(2, #decoded_uploaded)
 
       local b = base(book_b)
       assert.is_not_nil(b)
