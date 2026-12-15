@@ -446,13 +446,13 @@ function BasePowerD:readBatteryTempStrOrNil()
   if unit == "f" then
     celsius = (v - 32) * 5 / 9
   elseif unit == "c" then
-    celsius = v == 0 and 0 or v
+    celsius = v
   else
     assert(
       unit == "deci_c",
       "unsupported temp_unit: " .. tostring(unit)
     )
-    celsius = v == 0 and 0 or v / 10
+    celsius = v / 10
   end
   return string.format("%.1f °C", celsius)
 end

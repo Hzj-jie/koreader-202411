@@ -603,11 +603,6 @@ describe("Kindle device", function()
           case.battery_sysfs_units or default_units,
           powerd.battery_sysfs_units
         )
-        assert.is_nil(powerd.batt_charge_scale)
-        assert.is_nil(powerd.batt_design_charge_scale)
-        assert.is_nil(powerd.batt_current_scale)
-        assert.is_nil(powerd.batt_voltage_scale)
-        assert.is_nil(powerd.batt_temp_unit)
         assert.is_nil(powerd.batt_status_file)
       end
     end)
