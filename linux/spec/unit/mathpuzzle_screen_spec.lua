@@ -2214,6 +2214,7 @@ describe("MathPuzzle Screen and Plugin", function()
         end)
 
         Generator.generateProblems = function(mode_arg, count)
+          assert.are.equal("mul_intro", mode_arg.id)
           local probs = orig_generate(mode_arg, count)
           for _, prob in ipairs(probs) do
             prob.a = 9
@@ -2226,6 +2227,14 @@ describe("MathPuzzle Screen and Plugin", function()
 
         local Screen = require("device").screen
         screen = createScreen(nil, "mul_intro")
+        assert.are.equal(
+          "9 × 5 = 9 + 9 + 9 + 9 + 9 =",
+          screen.problems[1].text
+        )
+        assert.are.equal(
+          "9 × 5 = 9 + 9 + 9 + 9 + 9 =",
+          screen.problems[5].text
+        )
         UIManager:show(screen)
         screen:paintTo(
           Screen.bb or Blitbuffer.new(Screen:getWidth(), Screen:getHeight()),
@@ -2265,7 +2274,10 @@ describe("MathPuzzle Screen and Plugin", function()
 
         Generator.generateProblems = function(mode_arg, count)
           local probs = orig_generate(mode_arg, count)
-          if mode_arg == "mul_intro" then
+          if
+            (type(mode_arg) == "table" and mode_arg.id or mode_arg)
+            == "mul_intro"
+          then
             probs[1].a = 3
             probs[1].b = 2
             probs[1].answer = 6
@@ -2280,6 +2292,11 @@ describe("MathPuzzle Screen and Plugin", function()
 
         local Screen = require("device").screen
         screen = createScreen(nil, "mul_intro")
+        assert.are.equal("3 × 2 = 3 + 3 =", screen.problems[1].text)
+        assert.are.equal(
+          "9 × 5 = 9 + 9 + 9 + 9 + 9 =",
+          screen.problems[2].text
+        )
         UIManager:show(screen)
         screen:paintTo(
           Screen.bb or Blitbuffer.new(Screen:getWidth(), Screen:getHeight()),
