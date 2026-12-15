@@ -753,44 +753,80 @@ describe("device/generic/powerd", function()
     )
   end)
 
-  describe("battery sysfs stats", function()
-    local ffiUtil = require("ffi/util")
-    local lfs = require("libs/libkoreader-lfs")
-    local root_seq = 0
+  local ffiUtil = require("ffi/util")
+  local lfs = require("libs/libkoreader-lfs")
+  local root_seq = 0
 
-    local function createTempTree()
-      root_seq = root_seq + 1
-      local base = "/tmp/test_generic_powerd_batt_" .. ffiUtil.getpid() .. "_" .. root_seq .. "_" .. os.time()
-      assert(lfs.mkdir(base))
-      local created_dirs = { base }
-      local created_files = {}
+  local function createTempTree()
+    root_seq = root_seq + 1
+    local base = "/tmp/test_generic_powerd_batt_" .. ffiUtil.getpid() .. "_" .. root_seq .. "_" .. os.time()
+    assert(lfs.mkdir(base))
+    local created_dirs = { base }
+    local created_files = {}
 
-      local function makeDir(rel)
-        local full = base .. "/" .. rel
-        assert(lfs.mkdir(full))
-        table.insert(created_dirs, full)
-        return full
-      end
-
-      local function writeAttr(dir, name, content)
-        local path = dir .. "/" .. name
-        local f = assert(io.open(path, "wb"))
-        f:write(content)
-        f:close()
-        table.insert(created_files, path)
-      end
-
-      local function cleanup()
-        for i = #created_files, 1, -1 do
-          os.remove(created_files[i])
-        end
-        for i = #created_dirs, 1, -1 do
-          lfs.rmdir(created_dirs[i])
-        end
-      end
-
-      return base, makeDir, writeAttr, cleanup
+    local function makeDir(rel)
+      local full = base .. "/" .. rel
+      assert(lfs.mkdir(full))
+      table.insert(created_dirs, full)
+      return full
     end
+
+    local function writeAttr(dir, name, content)
+      local path = dir .. "/" .. name
+      local f = assert(io.open(path, "wb"))
+      f:write(content)
+      f:close()
+      table.insert(created_files, path)
+    end
+
+    local function cleanup()
+      for i = #created_files, 1, -1 do
+        os.remove(created_files[i])
+      end
+      for i = #created_dirs, 1, -1 do
+        lfs.rmdir(created_dirs[i])
+      end
+    end
+
+    return base, makeDir, writeAttr, cleanup
+  end
+
+  describe("sysfs file readers", function()
+    it("reads integers and trimmed strings via read_* and unchecked_read_* helpers", function()
+      local base, _, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      writeAttr(base, "zero", "0\n")
+      writeAttr(base, "int_val", "42\n")
+      writeAttr(base, "empty", "")
+      writeAttr(base, "spaces", "   \n")
+      writeAttr(base, "padded", "  Charging \n")
+
+      local missing = base .. "/missing"
+      assert.is_nil(powerd:unchecked_read_int_file(missing))
+      assert.are.equal(0, powerd:read_int_file(missing))
+      assert.is_nil(powerd:unchecked_read_str_file(missing))
+      assert.are.equal("", powerd:read_str_file(missing))
+
+      assert.is_nil(powerd:unchecked_read_int_file(base .. "/empty"))
+      assert.are.equal(0, powerd:read_int_file(base .. "/empty"))
+      assert.is_nil(powerd:unchecked_read_int_file(base .. "/spaces"))
+      assert.are.equal(0, powerd:read_int_file(base .. "/spaces"))
+      assert.are.equal(0, powerd:unchecked_read_int_file(base .. "/zero"))
+      assert.are.equal(0, powerd:read_int_file(base .. "/zero"))
+      assert.are.equal(42, powerd:unchecked_read_int_file(base .. "/int_val"))
+      assert.are.equal(42, powerd:read_int_file(base .. "/int_val"))
+
+      assert.is_nil(powerd:unchecked_read_str_file(base .. "/empty"))
+      assert.are.equal("", powerd:read_str_file(base .. "/empty"))
+      assert.is_nil(powerd:unchecked_read_str_file(base .. "/spaces"))
+      assert.are.equal("", powerd:read_str_file(base .. "/spaces"))
+      assert.are.equal("Charging", powerd:unchecked_read_str_file(base .. "/padded"))
+      assert.are.equal("Charging", powerd:read_str_file(base .. "/padded"))
+    end)
+  end)
+
+  describe("battery sysfs stats", function()
 
     it("reads charge-family attributes from explicit battery_sysfs and strips trailing slash", function()
       local _, makeDir, writeAttr, cleanup = createTempTree()

@@ -304,17 +304,6 @@ function BasePowerD:frontlightWarmth()
   return self.fl_warmth
 end
 
-function BasePowerD:read_int_file(file)
-  local fd = io.open(file, "r")
-  if fd then
-    local int = fd:read("*number")
-    fd:close()
-    return int or 0
-  else
-    return 0
-  end
-end
-
 function BasePowerD:unchecked_read_int_file(file)
   local fd = io.open(file, "r")
   if fd then
@@ -324,6 +313,10 @@ function BasePowerD:unchecked_read_int_file(file)
   else
     return nil
   end
+end
+
+function BasePowerD:read_int_file(file)
+  return self:unchecked_read_int_file(file) or 0
 end
 
 function BasePowerD:unchecked_read_str_file(file)
@@ -339,6 +332,10 @@ function BasePowerD:unchecked_read_str_file(file)
     end
   end
   return nil
+end
+
+function BasePowerD:read_str_file(file)
+  return self:unchecked_read_str_file(file) or ""
 end
 
 --- Return the validated path to the battery sysfs `capacity` attribute file.
@@ -418,17 +415,6 @@ function BasePowerD:getBatteryStats()
     return nil
   end
   return stats
-end
-
-function BasePowerD:read_str_file(file)
-  local fd = io.open(file, "r")
-  if fd then
-    local str = fd:read("*line")
-    fd:close()
-    return str
-  else
-    return ""
-  end
 end
 
 function BasePowerD:normalizeIntensity(intensity)
