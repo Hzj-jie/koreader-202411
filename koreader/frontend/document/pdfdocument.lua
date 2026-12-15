@@ -382,6 +382,9 @@ function PdfDocument:getPageDimensions(pageno, zoom, rotation)
 end
 
 function PdfDocument:getCoverPageImage()
+  if self.is_locked then
+    return nil
+  end
   return self.koptinterface:getCoverPageImage(self)
 end
 
