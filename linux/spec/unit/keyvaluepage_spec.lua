@@ -203,4 +203,111 @@ describe("KeyValuePage UI component", function()
     assert.are.equal(0, page.pages)
     assert.are.equal(1, page.show_page)
   end)
+
+  describe("setKvPairs", function()
+    it(
+      "replaces displayed items, normalizes separators, and schedules repaint",
+      function()
+        local spy = require("luassert.spy")
+        local gettext = require("gettext")
+        local T = require("ffi/util").template
+
+        local page = KeyValuePage:new({
+          title = "Refreshable KV",
+          kv_pairs = {
+            { "Old 1", "A" },
+            { "Old 2", "B" },
+          },
+        })
+        UIManager:show(page)
+        local schedule_spy = spy.on(UIManager, "scheduleWidgetRepaint")
+        finally(function()
+          schedule_spy:revert()
+          UIManager:close(page)
+        end)
+
+        page:setKvPairs({
+          "---", -- Leading separator must be ignored.
+          { "New 1", "X" },
+          "----------------------------",
+          "Solo Item",
+        })
+
+        assert.are.equal(2, #page.kv_pairs)
+        assert.are.equal("New 1", page.kv_pairs[1][1])
+        assert.is_true(page.kv_pairs[1].separator)
+        assert.are.same({ "Solo Item", "---" }, page.kv_pairs[2])
+        assert.are.equal(1, page.pages)
+        assert.are.equal(1, page.show_page)
+        assert.are.equal(2, #page.layout)
+        assert.are.equal("New 1", page.layout[1][1].key)
+        assert.are.equal("X", page.layout[1][1].value)
+        assert.are.equal("Solo Item", page.layout[2][1].key)
+        assert.are.equal("---", page.layout[2][1].value)
+        assert.are.equal(
+          T(gettext("Page %1 of %2"), 1, 1),
+          page.page_info_text.text
+        )
+        assert.spy(schedule_spy).was_called_with(UIManager, page)
+      end
+    )
+
+    it(
+      "preserves show_page in bounds and clamps it when pages shrink or become empty",
+      function()
+        local gettext = require("gettext")
+        local T = require("ffi/util").template
+
+        local initial = {}
+        for i = 1, 15 do
+          table.insert(initial, { "Init " .. i, "Val " .. i })
+        end
+        local page = KeyValuePage:new({
+          title = "Paginated Refreshable KV",
+          kv_pairs = initial,
+        })
+        assert.are.equal(3, page.pages)
+
+        page:goToPage(2)
+        assert.are.equal(2, page.show_page)
+
+        local same_size = {}
+        for i = 1, 15 do
+          table.insert(same_size, { "Updated " .. i, "NewVal " .. i })
+        end
+        page:setKvPairs(same_size)
+        assert.are.equal(3, page.pages)
+        assert.are.equal(2, page.show_page)
+        assert.are.equal(
+          T(gettext("Page %1 of %2"), 2, 3),
+          page.page_info_text.text
+        )
+        assert.are.equal("Updated 6", page.layout[1][1].key)
+        assert.are.equal("NewVal 6", page.layout[1][1].value)
+
+        page:goToPage(3)
+        assert.are.equal(3, page.show_page)
+
+        local smaller = {}
+        for i = 1, 7 do
+          table.insert(smaller, { "Small " .. i, "SV " .. i })
+        end
+        page:setKvPairs(smaller)
+        assert.are.equal(2, page.pages)
+        assert.are.equal(2, page.show_page)
+        assert.are.equal(
+          T(gettext("Page %1 of %2"), 2, 2),
+          page.page_info_text.text
+        )
+        assert.are.equal("Small 6", page.layout[1][1].key)
+
+        page:setKvPairs({})
+        assert.are.equal(0, #page.kv_pairs)
+        assert.are.equal(0, page.pages)
+        assert.are.equal(1, page.show_page)
+        assert.are.equal(0, #page.layout)
+        assert.are.equal(gettext("No items"), page.page_info_text.text)
+      end
+    )
+  end)
 end)
