@@ -1,29 +1,12 @@
 local Event = require("ui/event")
 local Math = require("optmath")
 local gettext = require("gettext")
-local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
 local time = require("ui/time")
 local util = require("util")
 
 local UIManager
 local notification
-
-local BATTERY_STR_ATTRS = { "status", "health" }
-local BATTERY_INT_ATTRS = {
-  "capacity",
-  "cycle_count",
-  "charge_full_design",
-  "charge_full",
-  "charge_now",
-  "energy_full_design",
-  "energy_full",
-  "energy_now",
-  "current_now",
-  "power_now",
-  "voltage_now",
-  "temp",
-}
 
 local function resolveSysfsAttrFile(sysfs_dir, filename)
   assert(sysfs_dir, "battery sysfs directory is not configured")
@@ -48,7 +31,6 @@ local BasePowerD = {
   aux_batt_capacity = 0, -- auxiliary battery capacity
   battery_sysfs = nil, -- path to Linux power_supply battery sysfs directory
   charger_sysfs = nil, -- optional override path for charger power_supply sysfs status
-  power_supply_root = "/sys/class/power_supply",
   device = nil, -- device object
 
   last_capacity_pull_time = time.s(-61), -- timestamp of last pull
@@ -351,65 +333,44 @@ function BasePowerD:batteryStatusFile()
   )
 end
 
-function BasePowerD:_resolveBatterySysfs()
-  if self.battery_sysfs then
-    local dir = self.battery_sysfs:gsub("/+$", "")
-    if util.directoryExists(dir) then
-      return dir
-    end
-    return nil
-  end
-
-  if not (self.device and self.device:hasBattery()) then
-    return nil
-  end
-
-  local iter, dir_obj = lfs.dir(self.power_supply_root)
-  if not iter then
-    return nil
-  end
-
-  local entries = {}
-  for entry in iter, dir_obj do
-    if entry ~= "." and entry ~= ".." then
-      table.insert(entries, entry)
-    end
-  end
-  table.sort(entries)
-
-  local root = self.power_supply_root:gsub("/+$", "")
-  for _, entry in ipairs(entries) do
-    local dir = root .. "/" .. entry
-    if self:unchecked_read_str_file(dir .. "/type") == "Battery" then
-      local present = self:unchecked_read_int_file(dir .. "/present")
-      if present == nil or present ~= 0 then
-        return dir
-      end
-    end
-  end
-  return nil
-end
-
 --- Read standard Linux power_supply attributes for the active battery.
 function BasePowerD:getBatteryStats()
-  local dir = self:_resolveBatterySysfs()
-  if not dir then
+  if not self.battery_sysfs then
     return nil
+  end
+  assert(
+    util.directoryExists(self.battery_sysfs),
+    "battery sysfs directory does not exist: " .. self.battery_sysfs
+  )
+  if self.charger_sysfs then
+    assert(
+      util.directoryExists(self.charger_sysfs),
+      "charger sysfs directory does not exist: " .. self.charger_sysfs
+    )
   end
 
   local stats = {}
-  for _, attr in ipairs(BATTERY_STR_ATTRS) do
+  for _, attr in ipairs({ "status", "health" }) do
+    local dir = (attr == "status" and self.charger_sysfs)
+      or self.battery_sysfs
     stats[attr] = self:unchecked_read_str_file(dir .. "/" .. attr)
   end
-  if self.charger_sysfs then
-    local chg_dir = self.charger_sysfs:gsub("/+$", "")
-    if chg_dir ~= "" then
-      stats.status = self:unchecked_read_str_file(chg_dir .. "/status")
-        or stats.status
-    end
-  end
-  for _, attr in ipairs(BATTERY_INT_ATTRS) do
-    stats[attr] = self:unchecked_read_int_file(dir .. "/" .. attr)
+  for _, attr in ipairs({
+    "capacity",
+    "cycle_count",
+    "charge_full_design",
+    "charge_full",
+    "charge_now",
+    "energy_full_design",
+    "energy_full",
+    "energy_now",
+    "current_now",
+    "power_now",
+    "voltage_now",
+    "temp",
+  }) do
+    stats[attr] =
+      self:unchecked_read_int_file(self.battery_sysfs .. "/" .. attr)
   end
   if next(stats) == nil then
     return nil
