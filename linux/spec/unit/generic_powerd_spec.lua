@@ -1057,6 +1057,131 @@ describe("device/generic/powerd", function()
       end, "battery sysfs directory does not exist")
     end)
 
+    it("applies per-model scales and temperature units for Kindle PMIC configurations", function()
+      local _, makeDir, writeAttr, cleanup = createTempTree()
+      finally(cleanup)
+
+      local wario_dir = makeDir("wario_bat")
+      writeAttr(wario_dir, "status", "Discharging\n")
+      writeAttr(wario_dir, "capacity", "39\n")
+      writeAttr(wario_dir, "cycle_count", "5\n")
+      writeAttr(wario_dir, "voltage_now", "3758\n")
+      writeAttr(wario_dir, "current_now", "-115\n")
+      writeAttr(wario_dir, "charge_full", "1293\n")
+      writeAttr(wario_dir, "charge_now", "525\n")
+      writeAttr(wario_dir, "charge_full_design", "790000\n")
+      writeAttr(wario_dir, "temp", "75\n")
+
+      local wario_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = wario_dir,
+        battery_sysfs_units = {
+          charge_scale = 1,
+          design_charge_scale = false,
+          current_scale = 1,
+          voltage_scale = 1000,
+          temp_unit = "f",
+        },
+      })
+      assert.are.equal("Discharging", wario_p:readBatteryStatusStrOrNil())
+      assert.are.equal("39%", wario_p:readBatteryCapacityStrOrNil())
+      assert.are.equal("5", wario_p:readBatteryCycleCountStrOrNil())
+      assert.are.equal("3.76 V", wario_p:readBatteryVoltageStrOrNil())
+      assert.are.equal("-115.0 mA", wario_p:readBatteryCurrentStrOrNil())
+      assert.are.equal("1293 mAh", wario_p:readBatteryChargeFullStrOrNil())
+      assert.are.equal("525 mAh", wario_p:readBatteryChargeNowStrOrNil())
+      assert.is_nil(wario_p:readBatteryChargeFullDesignStrOrNil())
+      assert.are.equal("23.9 °C", wario_p:readBatteryTempStrOrNil())
+
+      writeAttr(wario_dir, "temp", "32\n")
+      writeAttr(wario_dir, "current_now", "0\n")
+      assert.are.equal("0.0 °C", wario_p:readBatteryTempStrOrNil())
+      assert.are.equal("0.0 mA", wario_p:readBatteryCurrentStrOrNil())
+
+      local oasis_dir = makeDir("oasis3_bat")
+      writeAttr(oasis_dir, "charge_full", "1136\n")
+      writeAttr(oasis_dir, "charge_full_design", "1136000\n")
+      writeAttr(oasis_dir, "charge_now", "793\n")
+      writeAttr(oasis_dir, "voltage_now", "4018\n")
+      writeAttr(oasis_dir, "current_now", "-140\n")
+      writeAttr(oasis_dir, "temp", "222\n")
+
+      local oasis_units = {
+        charge_scale = 1,
+        current_scale = 1,
+        voltage_scale = 1000,
+      }
+      local oasis_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = oasis_dir,
+        battery_sysfs_units = oasis_units,
+      })
+      assert.are.equal("1136 mAh", oasis_p:readBatteryChargeFullDesignStrOrNil())
+      assert.are.equal("1136 mAh (100%)", oasis_p:readBatteryChargeFullStrOrNil())
+      assert.are.equal("793 mAh", oasis_p:readBatteryChargeNowStrOrNil())
+      assert.are.equal("4.02 V", oasis_p:readBatteryVoltageStrOrNil())
+      assert.are.equal("-140.0 mA", oasis_p:readBatteryCurrentStrOrNil())
+      assert.are.equal("22.2 °C", oasis_p:readBatteryTempStrOrNil())
+      assert.is_nil(oasis_units.design_charge_scale)
+      assert.is_nil(oasis_units.temp_unit)
+
+      local pw4_dir = makeDir("pw4_bat")
+      writeAttr(pw4_dir, "temp", "77\n")
+      writeAttr(pw4_dir, "voltage_now", "4101500\n")
+      writeAttr(pw4_dir, "current_now", "-88578\n")
+      writeAttr(pw4_dir, "charge_full_design", "1500000\n")
+      writeAttr(pw4_dir, "charge_full", "1425000\n")
+      writeAttr(pw4_dir, "charge_now", "1100000\n")
+
+      local pw4_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = pw4_dir,
+        battery_sysfs_units = {
+          temp_unit = "f",
+        },
+      })
+      assert.are.equal("25.0 °C", pw4_p:readBatteryTempStrOrNil())
+      assert.are.equal("4.10 V", pw4_p:readBatteryVoltageStrOrNil())
+      assert.are.equal("-88.6 mA", pw4_p:readBatteryCurrentStrOrNil())
+      assert.are.equal("1500 mAh", pw4_p:readBatteryChargeFullDesignStrOrNil())
+      assert.are.equal("1425 mAh (95%)", pw4_p:readBatteryChargeFullStrOrNil())
+      assert.are.equal("1100 mAh", pw4_p:readBatteryChargeNowStrOrNil())
+
+      local design_false_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = oasis_dir,
+        battery_sysfs_units = {
+          charge_scale = 1,
+          design_charge_scale = false,
+        },
+      })
+      assert.is_nil(design_false_p:readBatteryChargeFullDesignStrOrNil())
+      assert.are.equal("1136 mAh", design_false_p:readBatteryChargeFullStrOrNil())
+      assert.are.equal("793 mAh", design_false_p:readBatteryChargeNowStrOrNil())
+      assert.are.equal("22.2 °C", design_false_p:readBatteryTempStrOrNil())
+
+      local bad_temp_p = BasePowerD:new({
+        fl_min = 0,
+        fl_max = 10,
+        device = mock_device,
+        battery_sysfs = pw4_dir,
+        battery_sysfs_units = {
+          temp_unit = "c",
+        },
+      })
+      assertFailsWith(function()
+        bad_temp_p:readBatteryTempStrOrNil()
+      end, "unsupported temp_unit: c")
+    end)
+
     it("reads capacity and status via readBatteryCapacity, readBatteryStatus, and getCapacityHW", function()
       local _, makeDir, writeAttr, cleanup = createTempTree()
       finally(cleanup)

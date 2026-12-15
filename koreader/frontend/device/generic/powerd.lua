@@ -19,6 +19,13 @@ local BasePowerD = {
   aux_batt_capacity = 0, -- auxiliary battery capacity
   battery_sysfs = nil, -- path to Linux power_supply battery sysfs directory
   charger_sysfs = nil, -- optional override path for charger power_supply sysfs status
+  battery_sysfs_units = {
+    charge_scale = 1000, -- raw sysfs units per 1 mAh for charge_full / charge_now
+    design_charge_scale = 1000, -- raw sysfs units per 1 mAh for charge_full_design (false suppresses invalid kernel values)
+    current_scale = 1000, -- raw sysfs units per 1 mA for current_now
+    voltage_scale = 1000000, -- raw sysfs units per 1 V for voltage_now
+    temp_unit = "deci_c", -- "deci_c" for standard 0.1 °C, "f" for integer °F
+  },
   device = nil, -- device object
 
   last_capacity_pull_time = time.s(-61), -- timestamp of last pull
@@ -348,8 +355,19 @@ function BasePowerD:_readBattSysfsStrOrNil(attr)
   return dir and self:unchecked_read_str_file(dir .. "/" .. attr) or nil
 end
 
-function BasePowerD:_formatMah(uah)
-  return string.format("%d mAh", Math.round(uah / 1000))
+function BasePowerD:_battSysfsUnit(key)
+  assert(
+    BasePowerD.battery_sysfs_units[key] ~= nil,
+    "unknown battery_sysfs_units key: " .. tostring(key)
+  )
+  if self.battery_sysfs_units and self.battery_sysfs_units[key] ~= nil then
+    return self.battery_sysfs_units[key]
+  end
+  return BasePowerD.battery_sysfs_units[key]
+end
+
+function BasePowerD:_formatMah(mah)
+  return string.format("%d mAh", Math.round(mah))
 end
 
 --- Read formatted battery or charger sysfs `status`, or nil if unset/absent.
@@ -363,10 +381,14 @@ function BasePowerD:readBatteryCapacityStrOrNil()
   return v and string.format("%d%%", v) or nil
 end
 
---- Read formatted battery `charge_full_design` in mAh, or nil if unset/absent.
+--- Read formatted battery `charge_full_design` in mAh, or nil if unset/absent/suppressed.
 function BasePowerD:readBatteryChargeFullDesignStrOrNil()
+  local scale = self:_battSysfsUnit("design_charge_scale")
+  if not scale then
+    return nil
+  end
   local v = self:_readBattSysfsIntOrNil("charge_full_design")
-  return v and self:_formatMah(v) or nil
+  return v and self:_formatMah(v / scale) or nil
 end
 
 --- Read formatted battery `charge_full` in mAh with health percentage, or nil if unset/absent.
@@ -375,10 +397,16 @@ function BasePowerD:readBatteryChargeFullStrOrNil()
   if not full then
     return nil
   end
-  local design = self:_readBattSysfsIntOrNil("charge_full_design")
-  local str = self:_formatMah(full)
+  local full_mah = full / self:_battSysfsUnit("charge_scale")
+  local str = self:_formatMah(full_mah)
+  local design_scale = self:_battSysfsUnit("design_charge_scale")
+  local design = design_scale
+    and self:_readBattSysfsIntOrNil("charge_full_design")
   if design and design > 0 then
-    return str .. " (" .. Math.round((full / design) * 100) .. "%)"
+    return str
+      .. " ("
+      .. Math.round((full_mah / (design / design_scale)) * 100)
+      .. "%)"
   end
   return str
 end
@@ -386,27 +414,45 @@ end
 --- Read formatted battery `charge_now` in mAh, or nil if unset/absent.
 function BasePowerD:readBatteryChargeNowStrOrNil()
   local v = self:_readBattSysfsIntOrNil("charge_now")
-  return v and self:_formatMah(v) or nil
+  return v and self:_formatMah(v / self:_battSysfsUnit("charge_scale")) or nil
 end
 
 --- Read formatted battery `current_now` in mA, guarding tiny sub-threshold negatives from `-0.0 mA`.
 function BasePowerD:readBatteryCurrentStrOrNil()
   local v = self:_readBattSysfsIntOrNil("current_now")
-  return v
-      and string.format("%.1f mA", math.abs(v) < 50 and 0 or v / 1000)
-    or nil
+  if not v then
+    return nil
+  end
+  local ma = v / self:_battSysfsUnit("current_scale")
+  return string.format("%.1f mA", math.abs(ma) < 0.05 and 0 or ma)
 end
 
 --- Read formatted battery `voltage_now` in V, or nil if unset/absent.
 function BasePowerD:readBatteryVoltageStrOrNil()
   local v = self:_readBattSysfsIntOrNil("voltage_now")
-  return v and string.format("%.2f V", v / 1000000) or nil
+  return v
+      and string.format("%.2f V", v / self:_battSysfsUnit("voltage_scale"))
+    or nil
 end
 
 --- Read formatted battery `temp` in degrees Celsius, or nil if unset/absent.
 function BasePowerD:readBatteryTempStrOrNil()
   local v = self:_readBattSysfsIntOrNil("temp")
-  return v and string.format("%.1f °C", v == 0 and 0 or v / 10) or nil
+  if not v then
+    return nil
+  end
+  local unit = self:_battSysfsUnit("temp_unit")
+  local celsius
+  if unit == "f" then
+    celsius = (v - 32) * 5 / 9
+  else
+    assert(
+      unit == "deci_c",
+      "unsupported temp_unit: " .. tostring(unit)
+    )
+    celsius = v == 0 and 0 or v / 10
+  end
+  return string.format("%.1f °C", celsius)
 end
 
 --- Read trimmed battery `health` string, or nil if unset/absent.
