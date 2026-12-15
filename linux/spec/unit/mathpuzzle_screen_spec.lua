@@ -2178,4 +2178,193 @@ describe("MathPuzzle Screen and Plugin", function()
       end
     )
   end)
+
+  describe("mul_intro", function()
+    it("should initialize in single column and paint without errors", function()
+      local screen = createScreen(nil, "mul_intro")
+      finally(function()
+        if screen then
+          UIManager:close(screen)
+        end
+      end)
+
+      assert.is_true(screen.mode.single_column)
+      assert.are.equal(5, #screen.problems)
+      assert.are.equal(5, #screen.input_buttons)
+
+      UIManager:show(screen)
+      local Screen = require("device").screen
+      screen:paintTo(
+        Screen.bb or Blitbuffer.new(Screen:getWidth(), Screen:getHeight()),
+        0,
+        0
+      )
+    end)
+
+    it(
+      "should fit worst-case repeated addition expressions within screen dimensions",
+      function()
+        local orig_generate = Generator.generateProblems
+        local screen
+        finally(function()
+          Generator.generateProblems = orig_generate
+          if screen then
+            UIManager:close(screen)
+          end
+        end)
+
+        Generator.generateProblems = function(mode_arg, count)
+          local probs = orig_generate(mode_arg, count)
+          for _, prob in ipairs(probs) do
+            prob.a = 9
+            prob.b = 5
+            prob.answer = 45
+            prob.text = "9 × 5 = 9 + 9 + 9 + 9 + 9 ="
+          end
+          return probs
+        end
+
+        local Screen = require("device").screen
+        screen = createScreen(nil, "mul_intro")
+        UIManager:show(screen)
+        screen:paintTo(
+          Screen.bb or Blitbuffer.new(Screen:getWidth(), Screen:getHeight()),
+          0,
+          0
+        )
+
+        local row_w = screen.columns_container:getSize().w
+        assert.is_true(row_w > 0 and row_w <= Screen:getWidth())
+        assert.is_true(screen[1][1]:getSize().h <= Screen:getHeight())
+        for i = 1, 5 do
+          local btn = screen.input_buttons[i]
+          local mc = screen.mark_containers[i]
+          assert.is_true(btn.dimen.x >= 0)
+          assert.is_true(btn.dimen.x + btn.dimen.w <= Screen:getWidth())
+          assert.is_true(mc.dimen.x >= 0)
+          assert.is_true(mc.dimen.x + mc.dimen.w <= Screen:getWidth())
+        end
+      end
+    )
+
+    it(
+      "should right-align answer columns across mixed addend counts while keeping inline blanks centered",
+      function()
+        local orig_generate = Generator.generateProblems
+        local screen
+        local ap_screen
+        finally(function()
+          Generator.generateProblems = orig_generate
+          if screen then
+            UIManager:close(screen)
+          end
+          if ap_screen then
+            UIManager:close(ap_screen)
+          end
+        end)
+
+        Generator.generateProblems = function(mode_arg, count)
+          local probs = orig_generate(mode_arg, count)
+          if mode_arg == "mul_intro" then
+            probs[1].a = 3
+            probs[1].b = 2
+            probs[1].answer = 6
+            probs[1].text = "3 × 2 = 3 + 3 ="
+            probs[2].a = 9
+            probs[2].b = 5
+            probs[2].answer = 45
+            probs[2].text = "9 × 5 = 9 + 9 + 9 + 9 + 9 ="
+          end
+          return probs
+        end
+
+        local Screen = require("device").screen
+        screen = createScreen(nil, "mul_intro")
+        UIManager:show(screen)
+        screen:paintTo(
+          Screen.bb or Blitbuffer.new(Screen:getWidth(), Screen:getHeight()),
+          0,
+          0
+        )
+
+        assert.are.equal("right", screen.columns_container[1][1].align)
+        local first_btn = screen.input_buttons[1]
+        local first_right = first_btn.dimen.x + first_btn.dimen.w
+        local first_mc_x = screen.mark_containers[1].dimen.x
+        for i = 2, 5 do
+          local btn = screen.input_buttons[i]
+          assert.are.equal(first_btn.dimen.x, btn.dimen.x)
+          assert.are.equal(first_right, btn.dimen.x + btn.dimen.w)
+          assert.are.equal(first_mc_x, screen.mark_containers[i].dimen.x)
+        end
+
+        ap_screen = createScreen(nil, "arithmetic_progression_30_entry")
+        UIManager:show(ap_screen)
+        assert.are.equal("center", ap_screen.columns_container[1][1].align)
+      end
+    )
+
+    it(
+      "should handle keypad input, backspace, mode menu launch, and check marks for mul_intro",
+      function()
+        local plugin = createMockPlugin()
+        plugin:showPuzzle(Generator.getModeById("add_sub_100"))
+        local menu
+        finally(function()
+          if plugin.screen then
+            UIManager:close(plugin.screen)
+          end
+          if menu then
+            UIManager:close(menu)
+          end
+        end)
+
+        menu = plugin:showModeSelection(plugin.screen)
+        local mul_intro_idx
+        local mul_100_idx
+        local mul_intro_item
+        local expected_title =
+          gettext("Multiplication Basics (Repeated Addition)")
+        local mul_100_title = gettext("Multiplication within 100")
+        for i, item in ipairs(menu.item_table) do
+          if item.text == expected_title then
+            mul_intro_idx = i
+            mul_intro_item = item
+          elseif item.text == mul_100_title then
+            mul_100_idx = i
+          end
+        end
+        assert.is_not_nil(mul_intro_item)
+        assert.are.equal(mul_100_idx - 1, mul_intro_idx)
+        mul_intro_item.callback()
+
+        local screen = plugin.screen
+        assert.are.equal("mul_intro", screen.mode.id)
+
+        screen:selectField(1)
+        screen:inputDigit("9")
+        screen:inputDigit("8")
+        assert.are.equal("98", screen.problems[1].user_answer)
+        screen:backspace()
+        assert.are.equal("9", screen.problems[1].user_answer)
+        screen:backspace()
+        assert.are.equal("", screen.problems[1].user_answer)
+        for digit in tostring(screen.problems[1].answer):gmatch(".") do
+          screen:inputDigit(digit)
+        end
+
+        screen:selectField(2)
+        for digit in tostring(screen.problems[2].answer + 1):gmatch(".") do
+          screen:inputDigit(digit)
+        end
+
+        screen:checkAnswers()
+        assert.is_true(screen.problems[1].is_correct)
+        assert.are.equal(" ✓", screen.mark_widgets[1].text)
+        assert.is_false(screen.problems[2].is_correct)
+        assert.is_truthy(screen.mark_widgets[2].text:find("✗"))
+        assert.is_false(screen.problems[3].is_correct)
+      end
+    )
+  end)
 end)
