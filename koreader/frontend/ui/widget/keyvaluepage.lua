@@ -299,26 +299,30 @@ local KeyValuePage = FocusManager:extend({
   modal = true,
 })
 
-function KeyValuePage:init()
-  local kv_pairs = self.kv_pairs
-  self.kv_pairs = {}
+function KeyValuePage:_normalizeKvPairs(kv_pairs)
+  local normalized = {}
   -- deprecated, use separator=true on a regular k/v table
   -- (kept in case some user plugins would use this)
   for _, value in pairs(kv_pairs) do
     if type(value) == "string" then
       if string.match(value, "^-+$") then
         -- Never add a separator before the very first item.
-        if #self.kv_pairs > 0 then
-          self.kv_pairs[#self.kv_pairs].separator = true
+        if #normalized > 0 then
+          normalized[#normalized].separator = true
         end
       else
-        table.insert(self.kv_pairs, { value, "---" })
+        table.insert(normalized, { value, "---" })
       end
     else
       assert(type(value) == "table")
-      table.insert(self.kv_pairs, value)
+      table.insert(normalized, value)
     end
   end
+  return normalized
+end
+
+function KeyValuePage:init()
+  self.kv_pairs = self:_normalizeKvPairs(self.kv_pairs)
   self.dimen = Geom:new({
     w = self.width or Screen:getWidth(),
     h = self.height or Screen:getHeight(),
@@ -788,6 +792,13 @@ function KeyValuePage:_populateItems()
     bit.bor(FocusManager.FOCUS_ONLY_ON_NT, FocusManager.NOT_UNFOCUS)
   )
   self:scheduleRepaint()
+end
+
+function KeyValuePage:setKvPairs(kv_pairs)
+  self.kv_pairs = self:_normalizeKvPairs(kv_pairs)
+  self.pages = math.ceil(#self.kv_pairs / self.items_per_page)
+  self.show_page = math.max(1, math.min(self.show_page, self.pages))
+  self:_populateItems()
 end
 
 function KeyValuePage:removeKeyValueItem(kv_item)

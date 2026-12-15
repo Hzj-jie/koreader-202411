@@ -733,7 +733,7 @@ function SystemStat:onNotCharging()
   self.discharge_count = self.discharge_count + 1
 end
 
-function SystemStat:showStatistics()
+function SystemStat:_collectStatistics()
   self.kv_pairs = {}
   self.sys_stat = systemInfo()
   self.sys_stat.network = self:sampleNetwork()
@@ -744,9 +744,22 @@ function SystemStat:showStatistics()
   self:appendStorageInfo()
   self:putSeparator()
   self:appendSystemInfo()
+  self:putSeparator()
+  self:put({
+    gettext("Tap to refresh."),
+    "",
+    callback = function(kv_page)
+      assert(kv_page ~= nil)
+      kv_page:setKvPairs(self:_collectStatistics())
+    end,
+  })
+  return self.kv_pairs
+end
+
+function SystemStat:showStatistics()
   UIManager:show(KeyValuePage:new({
     title = gettext("System statistics"),
-    kv_pairs = self.kv_pairs,
+    kv_pairs = self:_collectStatistics(),
   }))
 end
 

@@ -430,7 +430,7 @@ describe("systemstat", function()
       local values = {}
       local sections = {}
       for _, pair in ipairs(key_value_page.kv_pairs) do
-        if pair[2] == "" and pair[1] ~= net_section then
+        if pair[2] == "" and pair[1] ~= net_section and not pair.callback then
           section = pair[1]
           table.insert(sections, section)
         else
@@ -743,13 +743,17 @@ describe("systemstat", function()
         if pair[1] == net_section then
           rows[top_section .. "::" .. pair[1]] = pair
           section = net_section
-        elseif pair[2] == "" then
+        elseif pair[2] == "" and not pair.callback then
           if not pair[1]:match("^  ") then
             top_section = pair[1]
           end
           section = pair[1]
         elseif pair[1] then
-          rows[section .. "::" .. pair[1]] = pair
+          rows[section .. "::" .. pair[1]] = {
+            pair[1],
+            pair[2],
+            callback = pair.callback,
+          }
         end
       end
       return rows
@@ -1493,5 +1497,115 @@ describe("systemstat", function()
       assert.are.equal("Good", rows["    " .. gettext("Health")])
       assert.are.equal("19", rows["    " .. gettext("Cycle count")])
     end)
+  end)
+
+  describe("refresh button", function()
+    local function findRowValue(kv_pairs, key)
+      for _, pair in ipairs(kv_pairs) do
+        if pair[1] == key then
+          return pair[2]
+        end
+      end
+      return nil
+    end
+
+    it(
+      "places Tap to refresh item after a separator at the end of kv_pairs",
+      function()
+        local gettext = require("gettext")
+        local widget = SystemStatWidget:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+        widget:onShowSysStatistics()
+
+        local kvp =
+          spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
+        assert.is_true(#kvp.kv_pairs >= 2)
+        local prev_row = kvp.kv_pairs[#kvp.kv_pairs - 1]
+        local refresh_row = kvp.kv_pairs[#kvp.kv_pairs]
+        assert.is_true(prev_row.separator)
+        assert.are.equal(gettext("Tap to refresh."), refresh_row[1])
+        assert.are.equal("", refresh_row[2])
+        assert.is_function(refresh_row.callback)
+        assert.has.errors(function()
+          refresh_row.callback(nil)
+        end)
+      end
+    )
+
+    it(
+      "refreshes statistics in place via KeyValueItem:onTap while preserving last page and supporting repeated taps",
+      function()
+        local gettext = require("gettext")
+        local orig_kpp = G_reader_settings:readInt("keyvalues_per_page")
+        local orig_get_book_count = mock_bookinfomanager.getBookCount
+        finally(function()
+          if orig_kpp ~= nil then
+            G_reader_settings:save("keyvalues_per_page", orig_kpp)
+          else
+            G_reader_settings:delete("keyvalues_per_page")
+          end
+          mock_bookinfomanager.getBookCount = orig_get_book_count
+        end)
+
+        G_reader_settings:save("keyvalues_per_page", 10)
+        local book_count = 123
+        mock_bookinfomanager.getBookCount = function()
+          return book_count
+        end
+
+        local widget = SystemStatWidget:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+        })
+        local show_calls_before = #spy_uimanager_show.calls
+        widget:onShowSysStatistics()
+        assert.are.equal(show_calls_before + 1, #spy_uimanager_show.calls)
+
+        local kvp =
+          spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2]
+        assert.is_true(kvp.pages > 1)
+        kvp:goToPage(kvp.pages)
+        local last_page = kvp.show_page
+
+        local indexed_label = "  " .. gettext("Indexed files")
+        local wakeup_label = gettext("  Wake-ups")
+          .. " / "
+          .. gettext("  sleeps"):gsub("^%s+", "")
+        assert.are.equal(123, findRowValue(kvp.kv_pairs, indexed_label))
+        local initial_wakeups = findRowValue(kvp.kv_pairs, wakeup_label)
+        assert.is_number(initial_wakeups)
+
+        local refresh_item = kvp.layout[#kvp.layout][1]
+        assert.is_not_nil(refresh_item)
+        assert.are.equal(gettext("Tap to refresh."), refresh_item.key)
+
+        book_count = 456
+        widget:onResume()
+        refresh_item:onTap()
+
+        assert.are.equal(show_calls_before + 1, #spy_uimanager_show.calls)
+        assert.are.equal(last_page, kvp.show_page)
+        assert.are.equal(456, findRowValue(kvp.kv_pairs, indexed_label))
+        assert.are.equal(
+          initial_wakeups + 1,
+          findRowValue(kvp.kv_pairs, wakeup_label)
+        )
+
+        book_count = 789
+        widget:onResume()
+        local second_refresh_item = kvp.layout[#kvp.layout][1]
+        assert.is_not_nil(second_refresh_item)
+        assert.are.equal(gettext("Tap to refresh."), second_refresh_item.key)
+        second_refresh_item:onTap()
+
+        assert.are.equal(show_calls_before + 1, #spy_uimanager_show.calls)
+        assert.are.equal(last_page, kvp.show_page)
+        assert.are.equal(789, findRowValue(kvp.kv_pairs, indexed_label))
+        assert.are.equal(
+          initial_wakeups + 2,
+          findRowValue(kvp.kv_pairs, wakeup_label)
+        )
+      end
+    )
   end)
 end)
