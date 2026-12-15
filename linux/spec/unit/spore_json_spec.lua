@@ -47,6 +47,12 @@ describe("Spore JSON support", function()
             "method": "POST",
             "optional_payload": true,
             "expected_status": [200]
+          },
+          "get_item_tolerant": {
+            "path": "/item",
+            "method": "POST",
+            "optional_payload": true,
+            "expected_status": [200, 502]
           }
         }
       }
@@ -89,21 +95,33 @@ describe("Spore JSON support", function()
         return { status = 200, headers = {}, body = "<html>bad</html>" }
       end,
     })
-    assert.has_error(function()
-      client:get_item({})
-    end)
+    local ok_200, err_200 = pcall(client.get_item, client, {})
+    assert.is_false(ok_200)
+    assert.are.equal(200, err_200.response.status)
+    assert.are.not_equal("200 not expected", err_200.reason)
 
     client:reset_middlewares()
     client:enable("Format.JSON")
     client:enable("Mock", {
       "/item$",
-      function()
-        return { status = 502, headers = {}, body = "<html>bad gateway</html>" }
+      function(req)
+        return {
+          request = req,
+          status = 502,
+          headers = {},
+          body = "<html>bad gateway</html>",
+        }
       end,
     })
-    assert.has_error(function()
-      client:get_item({})
-    end)
+    local ok_502, err_502 = pcall(client.get_item, client, {})
+    assert.is_false(ok_502)
+    assert.are.equal("502 not expected", err_502.reason)
+    assert.are.equal(502, err_502.response.status)
+    assert.are.equal("<html>bad gateway</html>", err_502.response.body)
+
+    local tolerant_res = client:get_item_tolerant({})
+    assert.are.equal(502, tolerant_res.status)
+    assert.are.equal("<html>bad gateway</html>", tolerant_res.body)
   end)
 
   it("raises a descriptive error on invalid Swagger and Discovery specs", function()
