@@ -284,8 +284,11 @@ function MathPuzzleScreen:_buildUI()
   local mark_width = math.floor(Screen:scaleByDPI(25) * col_scale)
   local row_padding = Screen:scaleByDPI(is_single_column and 16 or 22)
 
-  local left_col =
-    VerticalGroup:new({ align = is_single_column and "center" or "left" })
+  local left_col = VerticalGroup:new({
+    align = is_single_column
+        and (self.problems[1].inline_blanks and "center" or "right")
+      or "left",
+  })
   local right_col = VerticalGroup:new({ align = "left" })
 
   local font_face = Font:getFace("cfont")

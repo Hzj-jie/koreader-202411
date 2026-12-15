@@ -32,6 +32,16 @@ Generator.MODES = {
     max = 10000,
   },
   {
+    id = "mul_intro",
+    title = gettext("Multiplication Basics (Repeated Addition)"),
+    description = gettext(
+      "Learn multiplication as repeated addition (e.g. 3 × 2 = 3 + 3)"
+    ),
+    type = "mul_intro",
+    question_count = 5,
+    single_column = true,
+  },
+  {
     id = "mul_100",
     title = gettext("Multiplication within 100"),
     description = gettext("Multiplication table up to 10 × 10"),
@@ -235,6 +245,21 @@ local function generateSingleProblem(mode)
       end
       return makeBinaryProblem("-", a, b, a - b)
     end
+  elseif mode_type == "mul_intro" then
+    local a = math.random(2, 9)
+    local b = math.random(2, 5)
+    return {
+      op = "×",
+      a = a,
+      b = b,
+      answer = a * b,
+      text = string.format(
+        "%d × %d = %s =",
+        a,
+        b,
+        string.rep(a .. " + ", b - 1) .. a
+      ),
+    }
   elseif mode_type == "mul" then
     local a = math.random(2, 9)
     local b = math.random(2, 9)

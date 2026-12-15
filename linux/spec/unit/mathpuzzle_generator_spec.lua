@@ -1037,4 +1037,97 @@ describe("MathPuzzle Generator module", function()
       assert.is_true(probs[4].is_correct)
     end)
   end)
+
+  describe("mul_intro", function()
+    local gettext = require("gettext")
+
+    it(
+      "registers mul_intro right before mul_100 with expected metadata",
+      function()
+        local mul_intro_idx
+        local mul_100_idx
+        for i, mode in ipairs(Generator.getModes()) do
+          if mode.id == "mul_intro" then
+            mul_intro_idx = i
+          elseif mode.id == "mul_100" then
+            mul_100_idx = i
+          end
+        end
+
+        assert.is_not_nil(mul_intro_idx)
+        assert.is_not_nil(mul_100_idx)
+        assert.are.equal(mul_100_idx - 1, mul_intro_idx)
+
+        local mode = Generator.getModeById("mul_intro")
+        assert.is_not_nil(mode)
+        assert.are.equal("mul_intro", mode.type)
+        assert.are.equal(5, mode.question_count)
+        assert.is_true(mode.single_column)
+        assert.is_nil(mode.max)
+        assert.are.equal(
+          gettext("Multiplication Basics (Repeated Addition)"),
+          mode.title
+        )
+        assert.are.equal(
+          gettext(
+            "Learn multiplication as repeated addition (e.g. 3 × 2 = 3 + 3)"
+          ),
+          mode.description
+        )
+      end
+    )
+
+    it(
+      "generates deduplicated repeated-addition problems within bounds",
+      function()
+        for _ = 1, 20 do
+          local probs = Generator.generateProblems("mul_intro")
+          assert.are.equal(5, #probs)
+          local seen = {}
+          for _, prob in ipairs(probs) do
+            assert.are.equal("×", prob.op)
+            assert.is_number(prob.a)
+            assert.is_number(prob.b)
+            assert.is_true(prob.a >= 2 and prob.a <= 9)
+            assert.is_true(prob.b >= 2 and prob.b <= 5)
+            assert.are.equal(prob.a * prob.b, prob.answer)
+            local addends = {}
+            for _ = 1, prob.b do
+              table.insert(addends, tostring(prob.a))
+            end
+            assert.are.equal(
+              string.format(
+                "%d × %d = %s =",
+                prob.a,
+                prob.b,
+                table.concat(addends, " + ")
+              ),
+              prob.text
+            )
+            assert.is_nil(seen[prob.text])
+            seen[prob.text] = true
+          end
+        end
+      end
+    )
+
+    it("grades mul_intro answers correctly via checkAnswers", function()
+      local probs = Generator.generateProblems("mul_intro")
+      assert.are.equal(5, #probs)
+      probs[1].user_answer = tostring(probs[1].answer)
+      probs[2].user_answer = " " .. tostring(probs[2].answer) .. " "
+      probs[3].user_answer = tostring(probs[3].answer)
+      probs[4].user_answer = tostring(probs[4].answer + 1)
+      probs[5].user_answer = ""
+
+      local res = Generator.checkAnswers(probs)
+      assert.are.equal(5, res.total)
+      assert.are.equal(3, res.correct_count)
+      assert.is_true(probs[1].is_correct)
+      assert.is_true(probs[2].is_correct)
+      assert.is_true(probs[3].is_correct)
+      assert.is_false(probs[4].is_correct)
+      assert.is_false(probs[5].is_correct)
+    end)
+  end)
 end)
