@@ -952,6 +952,9 @@ describe("device/generic/powerd", function()
       writeAttr(bat_dir, "charge_full_design", "1500000\n")
       assert.are.equal("1500 mAh", p:readBatteryChargeFullDesignStrOrNil())
       assert.are.equal("1350 mAh (90%)", p:readBatteryChargeFullStrOrNil())
+
+      writeAttr(bat_dir, "charge_full", "1344600\n")
+      assert.are.equal("1345 mAh (90%)", p:readBatteryChargeFullStrOrNil())
     end)
 
     it("honors charger_sysfs override in readBatteryStatusStrOrNil while keeping health on battery_sysfs", function()
