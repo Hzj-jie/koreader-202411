@@ -13,10 +13,21 @@ usage:
     print(Parser:eval(root)) -- evaluate it later
 ]]
 
-local Parser = {}
+local T = require("ffi/util").template
+local gettext = require("gettext")
 
 local ParserHelp =
   require("plugins/calculator.koplugin/formulaparser/parserhelp")
+
+local Parser = {}
+
+local function errNoVariable()
+  return gettext("No variable")
+end
+
+local function errValueExpected()
+  return gettext("Value expected")
+end
 
 math.randomseed(os.time())
 
@@ -59,7 +70,7 @@ function Parser.getVar(var)
   if ret then
     return ret
   else
-    return nil, "Variable '" .. var .. "' not defined"
+    return nil, T(gettext("Variable '%1' not defined"), var)
   end
 end
 
@@ -97,7 +108,7 @@ end
 
 function Parser.storeTree(l, r, comment)
   if l == nil or r == nil then
-    return nil, "Nothing to store"
+    return nil, gettext("Nothing to store")
   end
   r.comment = comment
   Parser.setVar(l, r)
@@ -106,12 +117,12 @@ end
 
 function Parser.storeVal(l, r, comment)
   if l == nil or type(l) ~= "string" then
-    return nil, "No variable"
+    return nil, errNoVariable()
   end
   local rval, err
   rval, err = Parser:_eval(r)
   if not rval or err then
-    return nil, err or "Value expected"
+    return nil, err or errValueExpected()
   end
   local ret = { val = rval, comment = comment }
   Parser.setVar(l, ret)
@@ -120,16 +131,16 @@ end
 
 function Parser.incVal(l, r)
   if l == nil or type(l) ~= "string" then
-    return nil, "No variable"
+    return nil, errNoVariable()
   end
   local val, rval, err
   val, err = Parser:_eval(Parser.getVar(l))
   if not val or err then
-    return val, err or "Value expected"
+    return val, err or errValueExpected()
   end
   rval, err = Parser:_eval(r)
   if not rval or err then
-    return nil, err or "Value expected"
+    return nil, err or errValueExpected()
   end
   val = val + rval
   local ret = { val = val }
@@ -139,16 +150,16 @@ end
 
 function Parser.decVal(l, r)
   if l == nil or type(l) ~= "string" then
-    return nil, "No variable"
+    return nil, errNoVariable()
   end
   local val, rval, err
   val, err = Parser:_eval(Parser.getVar(l))
   if not val or err then
-    return val, err or "Value expected"
+    return val, err or errValueExpected()
   end
   rval, err = Parser:_eval(r)
   if not rval or err then
-    return nil, err or "Value expected"
+    return nil, err or errValueExpected()
   end
   val = val - rval
   local ret = { val = val }
@@ -158,16 +169,16 @@ end
 
 function Parser.mulVal(l, r)
   if l == nil or type(l) ~= "string" then
-    return nil, "No variable"
+    return nil, errNoVariable()
   end
   local val, rval, err
   val, err = Parser:_eval(Parser.getVar(l))
   if not val or err then
-    return nil, err or "Value expected"
+    return nil, err or errValueExpected()
   end
   rval, err = Parser:_eval(r)
   if not rval or err then
-    return nil, err or "Value expected"
+    return nil, err or errValueExpected()
   end
   val = val * rval
   local ret = { val = val }
@@ -177,16 +188,16 @@ end
 
 function Parser.divVal(l, r)
   if l == nil or type(l) ~= "string" then
-    return nil, "No variable"
+    return nil, errNoVariable()
   end
   local val, rval, err
   val, err = Parser:_eval(Parser.getVar(l))
   if not val or err then
-    return nil, err or "Value expected"
+    return nil, err or errValueExpected()
   end
   rval, err = Parser:_eval(r)
   if not rval or err then
-    return nil, err or "Value expected"
+    return nil, err or errValueExpected()
   end
   val = val / rval
   local ret = { val = val }
@@ -196,16 +207,16 @@ end
 
 function Parser.modVal(l, r)
   if l == nil or type(l) ~= "string" then
-    return nil, "No variable"
+    return nil, errNoVariable()
   end
   local val, rval, err
   val, err = Parser:_eval(Parser.getVar(l))
   if not val or err then
-    return nil, err or "Value expected"
+    return nil, err or errValueExpected()
   end
   rval, err = Parser:_eval(r)
   if not rval or err then
-    return nil, err or "Value expected"
+    return nil, err or errValueExpected()
   end
   val = val % rval
   local ret = { val = val }
@@ -453,7 +464,7 @@ function Parser:_parse(str)
       str = str:sub(1, ins_pos - 1) .. "*" .. str:sub(ins_pos)
       return self:_parse(str)
     else
-      return nil, "Syntax error"
+      return nil, gettext("Syntax error")
     end
   end
 end
@@ -605,7 +616,7 @@ function Parser:_eval(node, err)
       if node.left then
         return node.func(node.left.name, node.right, node.comment)
       else
-        return nil, "wrong variable"
+        return nil, gettext("wrong variable")
       end
     else
       local left_eval, left_err = self:_eval(node.left) -- evaluated first
@@ -652,7 +663,7 @@ function Parser:_eval(node, err)
     return ret, err
   elseif node.touch then
     node.touch = nil
-    return nil, "Recursive definition detected"
+    return nil, gettext("Recursive definition detected")
   end
 
   return nil, err -- todo check if error recognized

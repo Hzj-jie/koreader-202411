@@ -241,7 +241,7 @@ function NaturalLightWidget:createMainContent(width, height)
     width = self.text_width,
   })
   local button_defaults = Button:new({
-    text = "Restore Defaults",
+    text = gettext("Restore Defaults"),
     margin = Size.margin.small,
     radius = 0,
     width = math.floor(self.width * 0.35),
@@ -258,7 +258,7 @@ function NaturalLightWidget:createMainContent(width, height)
     end,
   })
   local button_cancel = Button:new({
-    text = "Cancel",
+    text = gettext("Cancel"),
     margin = Size.margin.small,
     radius = 0,
     width = math.floor(self.width * 0.2),
@@ -268,7 +268,7 @@ function NaturalLightWidget:createMainContent(width, height)
     end,
   })
   local button_ok = Button:new({
-    text = "Save",
+    text = gettext("Save"),
     margin = Size.margin.small,
     radius = 0,
     width = math.floor(self.width * 0.2),

@@ -1,5 +1,5 @@
 describe("Terminal Aliases plugin module", function()
-  local Aliases, lfs, UIManager, ffiUtil
+  local Aliases, lfs, UIManager, ffiUtil, gettext
   local saved_ui_show, saved_ui_close
   local shown_widgets, closed_widgets
 
@@ -12,6 +12,7 @@ describe("Terminal Aliases plugin module", function()
     ffiUtil = require("ffi/util")
     lfs = require("libs/libkoreader-lfs")
     Aliases = require("plugins/terminal.koplugin/aliases")
+    gettext = require("gettext")
   end)
 
   before_each(function()
@@ -176,9 +177,11 @@ describe("Terminal Aliases plugin module", function()
       assert.are.equal(close_cb, inst.close_callback)
       assert.are.equal(parent_obj, inst.parent)
       assert.is_not_nil(inst.alias_kv)
+      assert.are.equal(gettext("Aliases (Shortcuts)"), inst.alias_kv.title)
       assert.are.equal(1, #shown_widgets)
 
       inst:updateKeyValues()
+      assert.are.equal(gettext("Aliases (Shortcuts)"), inst.alias_kv.title)
       assert.are.equal(1, #closed_widgets)
       assert.are.equal(2, #shown_widgets)
 
@@ -206,7 +209,7 @@ describe("Terminal Aliases plugin module", function()
 
     -- Cancel button is buttons[1][1]
     local cancel_btn = dialog.buttons[1][1]
-    assert.are.equal("Cancel", cancel_btn.text)
+    assert.are.equal(gettext("Cancel"), cancel_btn.text)
     cancel_btn.callback()
     assert.are.equal(1, #closed_widgets)
   end)
@@ -244,7 +247,7 @@ describe("Terminal Aliases plugin module", function()
 
     -- Delete button is buttons[1][2]
     local delete_btn = dialog.buttons[1][2]
-    assert.are.equal("Delete", delete_btn.text)
+    assert.are.equal(gettext("Delete"), delete_btn.text)
     delete_btn.callback()
 
     assert.are.equal(1, #transmitted)
@@ -289,7 +292,7 @@ describe("Terminal Aliases plugin module", function()
 
       -- Save button is buttons[1][3]
       local save_btn = dialog.buttons[1][3]
-      assert.are.equal("Save", save_btn.text)
+      assert.are.equal(gettext("Save"), save_btn.text)
 
       -- Mock getFields to update alias to "gs" -> "git status -sb"
       dialog.getFields = function()
@@ -330,7 +333,7 @@ describe("Terminal Aliases plugin module", function()
 
     -- Execute button is buttons[1][4]
     local exec_btn = dialog.buttons[1][4]
-    assert.are.equal("Execute", exec_btn.text)
+    assert.are.equal(gettext("Execute"), exec_btn.text)
 
     dialog.getFields = function()
       return { "gs", "git status" }
