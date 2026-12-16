@@ -25,23 +25,32 @@ describe("ParserHelp module for Calculator", function()
     end)
 
     it("resolves help text and errors dynamically via gettext", function()
-      local help_msgid = ParserHelp.help_text
-      local bug_msgid = ParserHelp.bug_text
-      local orig_help = gettext.translation[help_msgid]
-      local orig_bug = gettext.translation[bug_msgid]
-      local orig_err = gettext.translation["Value expected!"]
+      local orig_translation = gettext.translation
       finally(function()
-        gettext.translation[help_msgid] = orig_help
-        gettext.translation[bug_msgid] = orig_bug
-        gettext.translation["Value expected!"] = orig_err
+        gettext.translation = orig_translation
       end)
 
-      gettext.translation[help_msgid] = "帮助信息"
-      gettext.translation[bug_msgid] = "错误报告"
-      gettext.translation["Value expected!"] = "需要数值！"
+      gettext.translation = {}
+      local help_msgid = ParserHelp.help_text
+      assert.is_truthy(
+        ParserHelp.bug_text:find(
+          "https://github.com/zwim/formulaparser",
+          1,
+          true
+        )
+      )
+
+      gettext.translation = {
+        [help_msgid] = "帮助信息",
+        ["You have triggered a BUG!\nPlease report an issue on\n%1\nPlease note the offending formula and the output of 'showvars()'.\n"] = "错误报告：%1",
+        ["Value expected!"] = "需要数值！",
+      }
 
       assert.are.equal("帮助信息", ParserHelp.help_text)
-      assert.are.equal("错误报告", ParserHelp.bug_text)
+      assert.are.equal(
+        "错误报告：https://github.com/zwim/formulaparser",
+        ParserHelp.bug_text
+      )
       local val, err = ParserHelp.sin(nil)
       assert.is_nil(val)
       assert.are.equal("需要数值！", err)

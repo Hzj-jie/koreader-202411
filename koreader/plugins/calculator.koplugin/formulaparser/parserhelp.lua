@@ -5,6 +5,7 @@
     Version: 1.1.0
 ]]
 
+local T = require("ffi/util").template
 local gettext = require("gettext")
 
 local angle_convert = 1 -- use 1 for RAD, pi/180 for Deg, pi/200 for Gon
@@ -132,11 +133,10 @@ Examples:
     1>2||2<10&&7 -> 7
 ]])
     elseif key == "bug_text" then
-      return gettext([[You have triggered a BUG!
-Please report an issue on
-https://github.com/zwim/formulaparser
-Please note the offending formula and the output of 'showvars()'.
-]])
+      return T(
+        gettext("You have triggered a BUG!\nPlease report an issue on\n%1\nPlease note the offending formula and the output of 'showvars()'.\n"),
+        "https://github.com/zwim/formulaparser"
+      )
     end
   end,
 })
