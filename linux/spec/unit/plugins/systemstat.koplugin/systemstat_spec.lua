@@ -1274,6 +1274,9 @@ describe("systemstat", function()
           readBatteryStatusStrOrNil = function()
             return "Discharging"
           end,
+          readBatteryChargeTypeStrOrNil = function()
+            return "Fast"
+          end,
           readBatteryCapacityStrOrNil = function()
             return "82%"
           end,
@@ -1289,17 +1292,41 @@ describe("systemstat", function()
           readBatteryCurrentStrOrNil = function()
             return "-125.0 mA"
           end,
+          readBatteryCurrentAvgStrOrNil = function()
+            return "-118.4 mA"
+          end,
+          readBatteryCurrentMaxStrOrNil = function()
+            return "500.0 mA"
+          end,
           readBatteryVoltageStrOrNil = function()
             return "3.95 V"
           end,
+          readBatteryVoltageAvgStrOrNil = function()
+            return "3.92 V"
+          end,
+          readBatteryVoltageMaxStrOrNil = function()
+            return "4.35 V"
+          end,
+          readBatteryVoltageMinStrOrNil = function()
+            return "3.20 V"
+          end,
           readBatteryTempStrOrNil = function()
             return "28.5 °C"
+          end,
+          readBatteryTimeToEmptyStrOrNil = function()
+            return "01:01:01"
+          end,
+          readBatteryTimeToFullStrOrNil = function()
+            return "1d01:01:01"
           end,
           readBatteryHealthStrOrNil = function()
             return "Good"
           end,
           readBatteryCycleCountStrOrNil = function()
             return "19"
+          end,
+          readBatteryTechnologyStrOrNil = function()
+            return "Li-poly"
           end,
         })
       end
@@ -1316,26 +1343,44 @@ describe("systemstat", function()
       assert.is_true(batt_idx > net_idx)
       assert.are.same({
         "    " .. gettext("Status"),
+        "    " .. gettext("Charge type"),
         "    " .. gettext("Level"),
         "    " .. gettext("Designed full capacity"),
         "    " .. gettext("Current full capacity"),
         "    " .. gettext("Current capacity"),
         "    " .. gettext("Current"),
+        "    " .. gettext("Average current"),
+        "    " .. gettext("Max current"),
         "    " .. gettext("Voltage"),
+        "    " .. gettext("Average voltage"),
+        "    " .. gettext("Max voltage"),
+        "    " .. gettext("Min voltage"),
         "    " .. gettext("Temperature"),
+        "    " .. gettext("Time to empty"),
+        "    " .. gettext("Time to full"),
         "    " .. gettext("Health"),
         "    " .. gettext("Cycle count"),
+        "    " .. gettext("Technology"),
       }, row_keys)
       assert.are.equal("Discharging", rows["    " .. gettext("Status")])
+      assert.are.equal("Fast", rows["    " .. gettext("Charge type")])
       assert.are.equal("82%", rows["    " .. gettext("Level")])
       assert.are.equal("1500 mAh", rows["    " .. gettext("Designed full capacity")])
       assert.are.equal("1350 mAh (90%)", rows["    " .. gettext("Current full capacity")])
       assert.are.equal("1107 mAh", rows["    " .. gettext("Current capacity")])
       assert.are.equal("-125.0 mA", rows["    " .. gettext("Current")])
+      assert.are.equal("-118.4 mA", rows["    " .. gettext("Average current")])
+      assert.are.equal("500.0 mA", rows["    " .. gettext("Max current")])
       assert.are.equal("3.95 V", rows["    " .. gettext("Voltage")])
+      assert.are.equal("3.92 V", rows["    " .. gettext("Average voltage")])
+      assert.are.equal("4.35 V", rows["    " .. gettext("Max voltage")])
+      assert.are.equal("3.20 V", rows["    " .. gettext("Min voltage")])
       assert.are.equal("28.5 °C", rows["    " .. gettext("Temperature")])
+      assert.are.equal("01:01:01", rows["    " .. gettext("Time to empty")])
+      assert.are.equal("1d01:01:01", rows["    " .. gettext("Time to full")])
       assert.are.equal("Good", rows["    " .. gettext("Health")])
       assert.are.equal("19", rows["    " .. gettext("Cycle count")])
+      assert.are.equal("Li-poly", rows["    " .. gettext("Technology")])
     end)
 
     it("omits nil battery metrics while rendering present fields from BasePowerD mock", function()
@@ -1360,6 +1405,12 @@ describe("systemstat", function()
           readBatteryCurrentStrOrNil = function()
             return "0.0 mA"
           end,
+          readBatteryVoltageMaxStrOrNil = function()
+            return "4.35 V"
+          end,
+          readBatteryTechnologyStrOrNil = function()
+            return "Li-ion"
+          end,
         })
       end
 
@@ -1373,9 +1424,13 @@ describe("systemstat", function()
       assert.are.same({
         "    " .. gettext("Status"),
         "    " .. gettext("Current"),
+        "    " .. gettext("Max voltage"),
+        "    " .. gettext("Technology"),
       }, keys)
       assert.are.equal("Charging", rows["    " .. gettext("Status")])
       assert.are.equal("0.0 mA", rows["    " .. gettext("Current")])
+      assert.are.equal("4.35 V", rows["    " .. gettext("Max voltage")])
+      assert.are.equal("Li-ion", rows["    " .. gettext("Technology")])
     end)
 
     it("omits Battery section when hasBattery is false or all battery methods return nil", function()
@@ -1450,15 +1505,24 @@ describe("systemstat", function()
       end)
 
       writeAttr("status", "Charging\n")
+      writeAttr("charge_type", "Fast\n")
       writeAttr("capacity", "100\n")
       writeAttr("charge_full_design", "2000000\n")
       writeAttr("charge_full", "1900000\n")
       writeAttr("charge_now", "1900000\n")
       writeAttr("current_now", "250000\n")
+      writeAttr("current_avg", "240000\n")
+      writeAttr("current_max", "500000\n")
       writeAttr("voltage_now", "4200000\n")
+      writeAttr("voltage_avg", "4180000\n")
+      writeAttr("voltage_max", "4350000\n")
+      writeAttr("voltage_min", "3200000\n")
       writeAttr("temp", "285\n")
+      writeAttr("time_to_empty_now", "3600\n")
+      writeAttr("time_to_full_now", "1800\n")
       writeAttr("health", "Good\n")
       writeAttr("cycle_count", "19\n")
+      writeAttr("technology", "Li-ion\n")
 
       local real_powerd = BasePowerD:new({
         fl_min = 0,
@@ -1483,15 +1547,24 @@ describe("systemstat", function()
       )
       assert.is_number(batt_idx)
       assert.are.equal("Charging", rows["    " .. gettext("Status")])
+      assert.are.equal("Fast", rows["    " .. gettext("Charge type")])
       assert.are.equal("100%", rows["    " .. gettext("Level")])
       assert.are.equal("2000 mAh", rows["    " .. gettext("Designed full capacity")])
       assert.are.equal("1900 mAh (95%)", rows["    " .. gettext("Current full capacity")])
       assert.are.equal("1900 mAh", rows["    " .. gettext("Current capacity")])
       assert.are.equal("250.0 mA", rows["    " .. gettext("Current")])
+      assert.are.equal("240.0 mA", rows["    " .. gettext("Average current")])
+      assert.are.equal("500.0 mA", rows["    " .. gettext("Max current")])
       assert.are.equal("4.20 V", rows["    " .. gettext("Voltage")])
+      assert.are.equal("4.18 V", rows["    " .. gettext("Average voltage")])
+      assert.are.equal("4.35 V", rows["    " .. gettext("Max voltage")])
+      assert.are.equal("3.20 V", rows["    " .. gettext("Min voltage")])
       assert.are.equal("28.5 °C", rows["    " .. gettext("Temperature")])
+      assert.are.equal("01:00:00", rows["    " .. gettext("Time to empty")])
+      assert.are.equal("00:30:00", rows["    " .. gettext("Time to full")])
       assert.are.equal("Good", rows["    " .. gettext("Health")])
       assert.are.equal("19", rows["    " .. gettext("Cycle count")])
+      assert.are.equal("Li-ion", rows["    " .. gettext("Technology")])
     end)
   end)
 end)

@@ -27,6 +27,7 @@ local OASIS_BATTERY_SYSFS_UNITS = {
   charge_scale = 1,
   current_scale = 1,
   voltage_scale = 1000,
+  time_unit = "m",
 }
 local REX_BATTERY_SYSFS_UNITS = {
   temp_unit = "c",

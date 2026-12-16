@@ -497,6 +497,7 @@ describe("Kindle device", function()
         current_scale = 1000,
         voltage_scale = 1000000,
         temp_unit = "deci_c",
+        time_unit = "s",
       }
       local wario_units = {
         charge_scale = 1,
@@ -509,6 +510,7 @@ describe("Kindle device", function()
         charge_scale = 1,
         current_scale = 1,
         voltage_scale = 1000,
+        time_unit = "m",
       }
       local rex_units = {
         temp_unit = "c",
