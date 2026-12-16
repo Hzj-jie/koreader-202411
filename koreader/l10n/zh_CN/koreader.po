@@ -21,7 +21,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: KOReader\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 08:14-0800\n"
+"POT-Creation-Date: 2026-12-16 08:37-0800\n"
 "PO-Revision-Date: 2024-11-13 14:06+0000\n"
 "Last-Translator: cyanjiang <cyanjiang@163.com>\n"
 "Language-Team: Chinese (Simplified Han script) <https://hosted.weblate.org/"
@@ -177,6 +177,13 @@ msgstr "现在同步"
 msgid "Synchronize settings"
 msgstr "同步设置"
 
+msgid ""
+"Download paused.\n"
+"Do you want to continue or abort downloading files?"
+msgstr ""
+"下载已暂停。\n"
+"是否要继续或中止下载文件？"
+
 msgid "No files to download from Dropbox."
 msgstr "没有文件需要从 Dropbox下载。"
 
@@ -197,6 +204,16 @@ msgstr ""
 
 msgid "Retrieving files…"
 msgstr "正在接收文件…"
+
+msgid ""
+"Downloading file (%1/%2):\n"
+"%3"
+msgstr ""
+"正在下载文件 (%1/%2)：\n"
+"%3"
+
+msgid "not set"
+msgstr "未设置"
 
 msgid ""
 "Dropbox folder:\n"
@@ -486,6 +503,9 @@ msgstr "描述："
 
 msgid "Pages:"
 msgstr "页数："
+
+msgid "%1 (%2 bytes)"
+msgstr "%1 (%2 字节)"
 
 msgid "Filename:"
 msgstr "文件名："
@@ -1427,9 +1447,6 @@ msgstr "选择文件"
 
 msgid "Use default"
 msgstr "使用默认值"
-
-msgid "not set"
-msgstr "未设置"
 
 #. @translators In which chapter title (%1) a note is found.
 msgid "in %1"
@@ -9372,24 +9389,24 @@ msgid "Wallpaper"
 msgstr "墙纸"
 
 msgid "Show book cover or fallback to custom images"
-msgstr ""
+msgstr "显示书籍封面或回退到自定义图片"
 
 msgid ""
 "Falls back to the custom image, random image folder, or default KOReader "
 "logo if the book has no cover or is excluded."
-msgstr ""
+msgstr "当书籍没有封面或被排除时，依次回退到自定义图片、随机图片文件夹或默认 KOReader 徽标。"
 
 msgid "Show one custom image"
-msgstr ""
+msgstr "显示单张自定义图片"
 
 msgid "Show random image from folder"
-msgstr ""
+msgstr "从文件夹显示随机图片"
 
 msgid "Show reading progress"
-msgstr ""
+msgstr "显示阅读进度"
 
 msgid "Show book status"
-msgstr ""
+msgstr "显示书籍状态"
 
 msgid "Leave screen as-is"
 msgstr "保持屏幕原样"
@@ -9441,19 +9458,19 @@ msgid "Custom images"
 msgstr "自定义图片"
 
 msgid "Choose one custom image"
-msgstr ""
+msgstr "选择单张自定义图片"
 
 msgid ""
 "Also used as the first fallback when other wallpaper modes have no image to "
 "show or a book cover is excluded."
-msgstr ""
+msgstr "当其他墙纸模式无图片可显示或书籍封面被排除时，也用作首选回退图片。"
 
 msgid "Choose random image folder"
 msgstr "选择随机图像文件夹"
 
 msgid ""
 "Also used as a fallback when no book cover or custom image is available."
-msgstr ""
+msgstr "当没有书籍封面和自定义图片时，也用作回退图片。"
 
 msgid "Sleep screen message"
 msgstr "屏保消息"
@@ -9743,6 +9760,18 @@ msgstr "无法获取网络信息。"
 
 msgid "Failed to initialize network control client: %1."
 msgstr "初始化网络管理器失败：%1。"
+
+msgid "An error occurred while scanning: %1."
+msgstr "扫描时出错：%1。"
+
+msgid "An error occurred while selecting network: %1."
+msgstr "选择网络时出错：%1。"
+
+msgid "An error occurred while setting passwordless mode: %1."
+msgstr "设置无密码模式时出错：%1。"
+
+msgid "An error occurred while setting password: %1."
+msgstr "设置密码时出错：%1。"
 
 msgid "Authenticating…"
 msgstr "认证中……"
@@ -10478,7 +10507,7 @@ msgid "Current random image folder:"
 msgstr "当前随机图像文件夹："
 
 msgid "Current custom image:"
-msgstr ""
+msgstr "当前自定义图片："
 
 msgid ""
 "Enter a custom message to be displayed on the sleep screen. The following "
@@ -11231,6 +11260,9 @@ msgstr "白色"
 msgid "Exponent"
 msgstr "伽马值"
 
+msgid "Restore Defaults"
+msgstr "恢复默认值"
+
 msgid "Obtaining IP address…"
 msgstr "正在获取 IP 地址……"
 
@@ -11893,209 +11925,213 @@ msgid "Enables exploring the content of zip archives."
 msgstr "启用浏览zip压缩包内内容。"
 
 msgid "You"
-msgstr ""
+msgstr "你"
 
 msgid "Assistant"
-msgstr ""
+msgstr "助手"
 
 msgid "Error: %1"
-msgstr ""
+msgstr "错误：%1"
 
 msgid "Ask %1"
-msgstr ""
+msgstr "询问 %1"
 
 msgid "Annotation saved."
-msgstr ""
+msgstr "标注已保存。"
 
 msgid "Label and prompt are required."
-msgstr ""
+msgstr "标签和提示词不能为空。"
 
 msgid "Edit quick prompt"
-msgstr ""
+msgstr "编辑快捷提示词"
 
 msgid "Add quick prompt"
-msgstr ""
+msgstr "添加快捷提示词"
 
 msgid "Label"
-msgstr ""
+msgstr "标签"
 
 msgid "Reset to defaults"
-msgstr ""
+msgstr "重置为默认值"
 
 msgid "Providers"
-msgstr ""
+msgstr "服务商"
 
 msgid "System prompt"
-msgstr ""
+msgstr "系统提示词"
 
 msgid "Annotation summary prompt"
-msgstr ""
+msgstr "标注摘要提示词"
 
 msgid "Highlight quick prompts"
-msgstr ""
+msgstr "高亮快捷提示词"
 
 msgid "Book quick prompts"
-msgstr ""
+msgstr "书籍快捷提示词"
 
 msgid "Ask %1 about this book"
-msgstr ""
+msgstr "向 %1 提问本书相关内容"
 
 msgid "Ask AI about this book"
-msgstr ""
+msgstr "向 AI 提问本书相关内容"
 
 msgid "AI Assistant settings"
-msgstr ""
+msgstr "AI 助手设置"
 
 msgid "AI Assistant"
-msgstr ""
+msgstr "AI 助手"
 
 msgid "Ask an AI provider about selected text or books."
-msgstr ""
+msgstr "就选中文本或书籍向 AI 服务商提问。"
 
 msgid "Failed to parse API response."
-msgstr ""
+msgstr "解析 API 响应失败。"
 
 msgid "API response contained no answer text."
-msgstr ""
+msgstr "API 响应中不包含回答文本。"
 
 msgid "Request failed."
-msgstr ""
+msgstr "请求失败。"
 
 msgid "Failed to parse model list."
-msgstr ""
+msgstr "解析模型列表失败。"
 
 msgid "No models returned by provider."
-msgstr ""
+msgstr "服务商未返回任何模型。"
 
 msgid "Fetching models…"
-msgstr ""
+msgstr "正在获取模型列表…"
 
 msgid "Current"
 msgstr "当前阅读统计"
 
 msgid "Select model"
-msgstr ""
+msgstr "选择模型"
 
 msgid "Testing connection…"
-msgstr ""
+msgstr "正在测试连接…"
 
 msgid ""
 "Connection failed:\n"
 "%1"
 msgstr ""
+"连接失败：\n"
+"%1"
 
 msgid ""
 "Connection succeeded:\n"
 "%1"
 msgstr ""
+"连接成功：\n"
+"%1"
 
 msgid "Edit provider"
-msgstr ""
+msgstr "编辑服务商"
 
 msgid "Add provider"
-msgstr ""
+msgstr "添加服务商"
 
 msgid "Name"
 msgstr "名称"
 
 msgid "Protocol (openai, responses, anthropic, gemini)"
-msgstr ""
+msgstr "协议 (openai, responses, anthropic, gemini)"
 
 msgid "Base URL"
-msgstr ""
+msgstr "基础 URL"
 
 msgid "API key"
-msgstr ""
+msgstr "API 密钥"
 
 msgid "API key (%1 — found; leave blank to keep)"
-msgstr ""
+msgstr "API 密钥 (%1 — 已找到；留空则保留)"
 
 msgid "API key (%1 — missing)"
-msgstr ""
+msgstr "API 密钥 (%1 — 缺失)"
 
 msgid "Model"
-msgstr ""
+msgstr "模型"
 
 msgid "Fetch models"
-msgstr ""
+msgstr "获取模型"
 
 msgid "Test"
-msgstr ""
+msgstr "测试"
 
 msgid "Failed to write API key file: %1"
-msgstr ""
+msgstr "写入 API 密钥文件失败：%1"
 
 msgid "Saved provider: %1"
-msgstr ""
+msgstr "已保存服务商：%1"
 
 msgid "Active"
-msgstr ""
+msgstr "当前启用"
 
 msgid "Set active"
-msgstr ""
+msgstr "设为当前"
 
 msgid "Active provider: %1"
-msgstr ""
+msgstr "当前服务商：%1"
 
 msgid "Model: %1"
-msgstr ""
+msgstr "模型：%1"
 
 msgid "Test connection"
-msgstr ""
+msgstr "测试连接"
 
 msgid "Delete provider %1?"
-msgstr ""
+msgstr "确定要删除服务商 %1 吗？"
 
 msgid "Background request failed unexpectedly."
-msgstr ""
+msgstr "后台请求意外失败。"
 
 msgid "Request timed out."
-msgstr ""
+msgstr "请求超时。"
 
 msgid "Save conversation as note"
-msgstr ""
+msgstr "将对话保存为笔记"
 
 msgid "Ask…"
-msgstr ""
+msgstr "提问…"
 
 msgid "Send"
-msgstr ""
+msgstr "发送"
 
 msgid "Please enter a question."
-msgstr ""
+msgstr "请输入问题。"
 
 msgid "You can tap %1 again to resend the request."
-msgstr ""
+msgstr "您可以再次点击 %1 重新发送请求。"
 
 msgid "Thinking…"
-msgstr ""
+msgstr "思考中…"
 
 msgid "Waiting for network…"
-msgstr ""
+msgstr "正在等待网络…"
 
 msgid "Explain"
-msgstr ""
+msgstr "解释"
 
 msgid "Summarize"
-msgstr ""
+msgstr "总结"
 
 msgid "Themes"
-msgstr ""
+msgstr "主题"
 
 msgid "Provider name is required."
-msgstr ""
+msgstr "服务商名称不能为空。"
 
 msgid "Provider name must contain letters or digits."
-msgstr ""
+msgstr "服务商名称必须包含字母或数字。"
 
 msgid "Provider name is too long."
-msgstr ""
+msgstr "服务商名称过长。"
 
 msgid "API key must not contain spaces."
-msgstr ""
+msgstr "API 密钥不能包含空格。"
 
 msgid "API key in %1 must not contain spaces."
-msgstr ""
+msgstr "%1 中的 API 密钥不能包含空格。"
 
 msgid ""
 "API key file not found or empty: %1\n"
@@ -12103,25 +12139,28 @@ msgid ""
 "Please create this file with your API key or enter the key in AI Assistant "
 "settings -> Providers, otherwise Ask will not work."
 msgstr ""
+"未找到 API 密钥文件或文件为空：%1\n"
+"\n"
+"请创建包含您 API 密钥的该文件，或在 AI 助手设置 -> 服务商中输入密钥，否则提问功能将无法使用。"
 
 msgid "Unsupported provider protocol."
-msgstr ""
+msgstr "不支持的服务商协议。"
 
 msgid "Base URL must start with http:// or https://."
-msgstr ""
+msgstr "基础 URL 必须以 http:// 或 https:// 开头。"
 
 msgid "Model is required."
-msgstr ""
+msgstr "模型不能为空。"
 
 msgid "Models URL must start with http:// or https://."
-msgstr ""
+msgstr "模型列表 URL 必须以 http:// 或 https:// 开头。"
 
 msgid "A provider named \"%1\" already exists. Choose a different name."
-msgstr ""
+msgstr "已存在名为“%1”的服务商。请选择其他名称。"
 
 msgid ""
 "Provider name conflicts with \"%1\" (both use %2). Choose a different name."
-msgstr ""
+msgstr "服务商名称与“%1”冲突（两者均使用 %2）。请选择其他名称。"
 
 msgid "Automatic dimmer"
 msgstr "自动亮度"
@@ -12709,11 +12748,41 @@ msgstr "此插件允许将书籍快捷方式添加到手势。"
 msgid "Convert"
 msgstr "转换"
 
+msgid "Length"
+msgstr "长度"
+
+msgid "Area"
+msgstr "面积"
+
+msgid "Volume"
+msgstr "体积"
+
+msgid "Speed"
+msgstr "速度"
+
+msgid "Energy"
+msgstr "能量"
+
 msgid "Power"
 msgstr "功率"
 
+msgid "Mass"
+msgstr "质量"
+
+msgid "Pressure"
+msgstr "压强"
+
+msgid "Temperature"
+msgstr "温度"
+
 msgid "Calculator settings"
 msgstr "计算器设置"
+
+msgid "Yes"
+msgstr "是"
+
+msgid "No"
+msgstr "否"
 
 msgid "Angle ∡"
 msgstr "角度 ∡"
@@ -12742,6 +12811,247 @@ msgstr " 源自："
 
 msgid " to:"
 msgstr " 转换至："
+
+msgid "No variable"
+msgstr "没有变量"
+
+msgid "Value expected"
+msgstr "缺少数值"
+
+msgid "Variable '%1' not defined"
+msgstr "变量“%1”未定义"
+
+msgid "Nothing to store"
+msgstr "没有可存储的内容"
+
+msgid "Syntax error"
+msgstr "语法错误"
+
+msgid "wrong variable"
+msgstr "错误的变量"
+
+msgid "Recursive definition detected"
+msgstr "检测到递归定义"
+
+msgid "Arithmetics on boolean?"
+msgstr "对布尔值进行算术运算？"
+
+msgid "Comparison on boolean?"
+msgstr "对布尔值进行比较？"
+
+msgid "Mixed comparison!"
+msgstr "混合类型比较！"
+
+msgid "Value expected!"
+msgstr "缺少数值！"
+
+msgid "Domain error!"
+msgstr "定义域错误！"
+
+msgid "Bitoperations only on integer values!"
+msgstr "按位运算仅支持整数！"
+
+msgid ""
+"Help:\n"
+"\n"
+"random generator is seeded by os.time()\n"
+"\n"
+"Variables names may start with [_A-Za-z] but not with [0-9]\n"
+"\n"
+"1.) Variables stored with \":=\":\n"
+"    If you define \"b=2,x:=4+b\" and then set \"b=5\", \"x\" evaluates to "
+"9.\n"
+"    So you can use the variable like a function.\n"
+"2.) Variables stored with \"=\":\n"
+"    If you define \"b=2,x=4+b\" and then set \"b=5\", \"x\" evaluates to 6\n"
+"\n"
+"Predefined constants:\n"
+"    \"e\"        Euler's number\n"
+"    \"pi\", \"π\"  Two pi :)\n"
+"\n"
+"Predefined var:\n"
+"    \"ans\"   42\n"
+"\n"
+"The following operators are supported with increasing priority:\n"
+"    \",\"  sequential\n"
+"    \":=\" store tree\n"
+"    \"+=\" increase evaluated value by\n"
+"    \"-=\" decrease evaluated value by\n"
+"    \"*=\" multiply evaluated value by\n"
+"    \"/=\" divide evaluated value by\n"
+"    \"=\"  store evaluated value,\n"
+"    \"?:\" ternary like in C\n"
+"    \"&&\" logical and, the lua way\n"
+"    \"||\" logical or, the lua way\n"
+"    \"##\" logical nand, the lua way, -> logical not\n"
+"    \"~~\" logical nand, the lua way\n"
+"    \"&\"  bitwise and\n"
+"    \"|\"  bitwise or\n"
+"    \"#\"  bitwise nand -> bitwise not\n"
+"    \"~\"  bitwise nand\n"
+"    \"<=\"\n"
+"    \"==\"\n"
+"    \">=\"\n"
+"    \"!=\"\n"
+"    \">\"\n"
+"    \"<\"\n"
+"    \"+\"  sign, add\n"
+"    \"-\"  sign, subtract\n"
+"    \"*\"  multiply\n"
+"    \"/\"  divide\n"
+"    \"%\"  modulo\n"
+"    \"^\"  power\n"
+"    \"!\"  factorial\n"
+"\n"
+"The following functions are supported:\n"
+"the angular functions can operate on degree, radiant and gon.\n"
+"\n"
+"    \"(\", braces for identity function\n"
+"    \"abs(\"\n"
+"    \"acos(\"\n"
+"    \"asin(\"\n"
+"    \"atan(\"\n"
+"    \"avg(\"      average of multiple parameters\n"
+"    \"bug(\"      show hints for a bug\n"
+"    \"c2k(\"      Celsius to Kelvin\n"
+"    \"cos(\"\n"
+"    \"exp(\"\n"
+"    \"f2k(\"      Fahrenheit to Kelvin\n"
+"    \"floor(\"    round down\n"
+"    \"getAngleMode(\" Info: degree, radiant, gon; not for calculations\n"
+"    \"k2c(\"      Kelvin to Celsius\n"
+"    \"k2f(\"      Kelvin to Fahrenheit\n"
+"    \"kill(\"     delete a variable\n"
+"    \"ld(\"       logarithmus dualis\n"
+"    \"ln(\"       logarithmus naturalis\n"
+"    \"log(\"      logarithmus decadis\n"
+"    \"rnd(\"      random\n"
+"    \"rndseed(\"  randomseed\n"
+"    \"round(\"    round\n"
+"    \"setdeg(\",  set angle mode to degree\n"
+"    \"setgon(\",  set angle mode to gon\n"
+"    \"setrad(\",  set angle mode to radiant\n"
+"    \"showvars(\",  show defined variables\n"
+"    \"sin(\"\n"
+"    \"sqrt(\"\n"
+"    \"tan(\"\n"
+"    \"√(\"\n"
+"\n"
+"Examples:\n"
+"    3+4*5    -> 23\n"
+"    ld(1024) -> 10\n"
+"    3<4      -> true\n"
+"    4!=4     -> false\n"
+"    x=3>4?1:-1 -> -1, set x=-1\n"
+"    x=2,y=4  -> 4, set x=2 and y=4\n"
+"    1>2||2<10&&7 -> 7\n"
+msgstr ""
+"帮助：\n"
+"\n"
+"随机数生成器以 os.time() 作为种子\n"
+"\n"
+"变量名可以 [_A-Za-z] 开头，但不能以 [0-9] 开头\n"
+"\n"
+"1.) 使用 \":=\" 存储表达式树：\n"
+"    如果定义 \"b=2,x:=4+b\"，再设置 \"b=5\"，则 \"x\" 求值为 9。\n"
+"    因此您可以像使用函数一样使用变量。\n"
+"2.) 使用 \"=\" 存储求值结果：\n"
+"    如果定义 \"b=2,x=4+b\"，再设置 \"b=5\"，则 \"x\" 求值为 6\n"
+"\n"
+"预定义常量：\n"
+"    \"e\"        欧拉数 (自然常数)\n"
+"    \"pi\", \"π\"  圆周率 :)\n"
+"\n"
+"预定义变量：\n"
+"    \"ans\"   42\n"
+"\n"
+"支持以下按优先级升序排列的运算符：\n"
+"    \",\"  顺序求值\n"
+"    \":=\" 存储表达式树\n"
+"    \"+=\" 将变量增加右侧求值\n"
+"    \"-=\" 将变量减少右侧求值\n"
+"    \"*=\" 将变量乘以右侧求值\n"
+"    \"/=\" 将变量除以右侧求值\n"
+"    \"=\"  存储求值结果，\n"
+"    \"?:\" 类 C 三元运算符\n"
+"    \"&&\" 逻辑与（Lua 方式）\n"
+"    \"||\" 逻辑或（Lua 方式）\n"
+"    \"##\" 逻辑与非（Lua 方式），-> 逻辑非\n"
+"    \"~~\" 逻辑同或（Lua 方式）\n"
+"    \"&\"  按位与\n"
+"    \"|\"  按位或\n"
+"    \"#\"  按位与非 -> 按位非\n"
+"    \"~\"  按位同或\n"
+"    \"<=\"\n"
+"    \"==\"\n"
+"    \">=\"\n"
+"    \"!=\"\n"
+"    \">\"\n"
+"    \"<\"\n"
+"    \"+\"  正号、加\n"
+"    \"-\"  负号、减\n"
+"    \"*\"  乘\n"
+"    \"/\"  除\n"
+"    \"%\"  取模\n"
+"    \"^\"  乘方\n"
+"    \"!\"  阶乘\n"
+"\n"
+"支持以下函数：\n"
+"三角函数可使用角度 (degree)、弧度 (radiant) 和百分度 (gon)。\n"
+"\n"
+"    \"(\", 括号（恒等函数）\n"
+"    \"abs(\"\n"
+"    \"acos(\"\n"
+"    \"asin(\"\n"
+"    \"atan(\"\n"
+"    \"avg(\"      多参数平均值\n"
+"    \"bug(\"      显示错误反馈提示\n"
+"    \"c2k(\"      摄氏度转开尔文\n"
+"    \"cos(\"\n"
+"    \"exp(\"\n"
+"    \"f2k(\"      华氏度转开尔文\n"
+"    \"floor(\"    向下取整\n"
+"    \"getAngleMode(\" 信息：degree、radiant、gon；不用于计算\n"
+"    \"k2c(\"      开尔文转摄氏度\n"
+"    \"k2f(\"      开尔文转华氏度\n"
+"    \"kill(\"     删除变量\n"
+"    \"ld(\"       以 2 为底的对数\n"
+"    \"ln(\"       自然对数\n"
+"    \"log(\"      以 10 为底的对数\n"
+"    \"rnd(\"      随机数\n"
+"    \"rndseed(\"  随机数种子\n"
+"    \"round(\"    四舍五入\n"
+"    \"setdeg(\",  设置角度模式为角度 (degree)\n"
+"    \"setgon(\",  设置角度模式为百分度 (gon)\n"
+"    \"setrad(\",  设置角度模式为弧度 (radiant)\n"
+"    \"showvars(\",  显示已定义的变量\n"
+"    \"sin(\"\n"
+"    \"sqrt(\"\n"
+"    \"tan(\"\n"
+"    \"√(\"\n"
+"\n"
+"示例：\n"
+"    3+4*5    -> 23\n"
+"    ld(1024) -> 10\n"
+"    3<4      -> true\n"
+"    4!=4     -> false\n"
+"    x=3>4?1:-1 -> -1，设 x=-1\n"
+"    x=2,y=4  -> 4，设 x=2 且 y=4\n"
+"    1>2||2<10&&7 -> 7\n"
+
+msgid ""
+"You have triggered a BUG!\n"
+"Please report an issue on\n"
+"https://github.com/zwim/formulaparser\n"
+"Please note the offending formula and the output of 'showvars()'.\n"
+msgstr ""
+"您触发了一个 BUG！\n"
+"请在以下地址提交问题：\n"
+"https://github.com/zwim/formulaparser\n"
+"请附上导致出错的公式及 'showvars()' 的输出。\n"
+
+msgid "No value allowed!"
+msgstr "不允许传入数值！"
 
 msgid "Radiant"
 msgstr "弧度"
@@ -12787,6 +13097,9 @@ msgstr ""
 
 msgid "Use file %1"
 msgstr "使用文件 %1"
+
+msgid "♺ Convert: %1"
+msgstr "♺ 转换：%1"
 
 msgid "Input error"
 msgstr "输入错误"
@@ -13731,6 +14044,9 @@ msgstr "设置 API 地址"
 msgid "Export to Flomo"
 msgstr "导出到 Flomo"
 
+msgid "All Books"
+msgstr "全部书籍"
+
 msgid "KOReader Notes"
 msgstr "KOReader 笔记"
 
@@ -13908,6 +14224,13 @@ msgstr "总是启用 OTG 模式"
 msgid "Keyboard disconnected"
 msgstr "键盘已断开"
 
+msgid ""
+"Error opening keyboard:\n"
+"%1"
+msgstr ""
+"打开键盘出错：\n"
+"%1"
+
 msgid "Keyboard connected"
 msgstr "键盘已连接"
 
@@ -14037,10 +14360,10 @@ msgid "Right side"
 msgstr "右侧"
 
 msgid "Diagonal"
-msgstr ""
+msgstr "对角线"
 
 msgid "Long diagonal swipe"
-msgstr ""
+msgstr "长对角线滑动"
 
 msgid "Short diagonal swipe"
 msgstr "短对角线滑动"
@@ -14875,6 +15198,21 @@ msgstr ""
 msgid "Moves/copies current book to archive folder"
 msgstr "将当前书籍移动/复制到存档文件夹"
 
+msgid "Network or remote server unavailable"
+msgstr "网络或远程服务器不可用"
+
+msgid "Remote server error or unavailable"
+msgstr "远程服务器错误或不可用"
+
+msgid "Incomplete content received"
+msgstr "接收到的内容不完整"
+
+msgid "Failed to download content for url: %1"
+msgstr "下载 URL 内容失败：%1"
+
+msgid "Untitled"
+msgstr "无标题"
+
 msgid "URL"
 msgstr "URL"
 
@@ -15022,12 +15360,6 @@ msgstr "包含图片？"
 
 msgid "Enable CSS filter?"
 msgstr "启用 CSS 筛选器？"
-
-msgid "Yes"
-msgstr "是"
-
-msgid "No"
-msgstr "否"
 
 msgid "Saving news feed list…"
 msgstr "正在保存新闻源列表…"
@@ -15534,8 +15866,17 @@ msgstr "经典的克朗代克纸牌游戏，支持摸1张/摸3张模式、计时
 msgid "Undo"
 msgstr "撤销"
 
+msgid "D3"
+msgstr "翻3"
+
+msgid "D1"
+msgstr "翻1"
+
 msgid "Stats"
 msgstr "统计"
+
+msgid "Moves: %1  |  Score: %2  |  Time: %3"
+msgstr "步数：%1  |  得分：%2  |  时间：%3"
 
 msgid "Nothing to undo."
 msgstr "无可撤销操作。"
@@ -15545,6 +15886,12 @@ msgstr "无可用移动。尝试从发牌区摸牌。"
 
 msgid "No cards can be automatically moved to foundations."
 msgstr "没有可以自动移至目标牌堆的牌。"
+
+msgid "Draw 3"
+msgstr "翻 3 张"
+
+msgid "Draw 1"
+msgstr "翻 1 张"
 
 #, lua-format
 msgid "Switched to %s mode"
@@ -15563,6 +15910,15 @@ msgstr "您确定要重置所有统计数据和排行榜数据吗？此操作无
 
 msgid "Statistics have been reset."
 msgstr "统计数据已重置。"
+
+msgid "🏆 New Best Score!"
+msgstr "🏆 新最高分！"
+
+msgid "⚡ New Best Time!"
+msgstr "⚡ 新最快纪录！"
+
+msgid "🎯 New Fewest Moves!"
+msgstr "🎯 新最少步数！"
 
 #, lua-format
 msgid ""
@@ -15583,6 +15939,81 @@ msgstr ""
 "模式：摸%d张%s\n"
 "\n"
 "连胜：%d"
+
+msgid "══════ GAME STATISTICS ══════"
+msgstr "══════ 游戏统计 ══════"
+
+msgid "Games Played:    %1"
+msgstr "已玩局数：%1"
+
+msgid "Games Won:       %1"
+msgstr "获胜局数：%1"
+
+msgid "Games Lost:      %1"
+msgstr "失败局数：%1"
+
+msgid "Win Rate:        %1%"
+msgstr "胜率：%1%"
+
+msgid "── Scores ──"
+msgstr "── 得分 ──"
+
+msgid "Best Score:      %1"
+msgstr "最高得分：%1"
+
+msgid "Average Score:   %1"
+msgstr "平均得分：%1"
+
+msgid "── Moves ──"
+msgstr "── 步数 ──"
+
+msgid "Fewest Moves:    %1"
+msgstr "最少步数：%1"
+
+msgid "Average Moves:   %1"
+msgstr "平均步数：%1"
+
+msgid "── Time ──"
+msgstr "── 时间 ──"
+
+msgid "Best Time:       %1"
+msgstr "最佳用时：%1"
+
+msgid "Average Time:    %1"
+msgstr "平均用时：%1"
+
+msgid "── Streaks ──"
+msgstr "── 连胜 ──"
+
+msgid "Current Streak:  %1 wins"
+msgstr "当前连胜：%1 局"
+
+msgid "Longest Streak:  %1 wins"
+msgstr "最长连胜：%1 局"
+
+msgid "── By Draw Mode ──"
+msgstr "── 按翻牌模式 ──"
+
+msgid "Draw-1:  %1/%2 (%3%)"
+msgstr "翻 1 张：%1/%2 (%3%)"
+
+msgid "Draw-3:  %1/%2 (%3%)"
+msgstr "翻 3 张：%1/%2 (%3%)"
+
+msgid ""
+"No games won yet!\n"
+"\n"
+"Win a game to see your scores here."
+msgstr ""
+"暂无获胜记录！\n"
+"\n"
+"赢得一局游戏即可在此查看您的成绩。"
+
+msgid "══════ BEST SCORES ══════"
+msgstr "══════ 最佳成绩 ══════"
+
+msgid "#%1  Score: %2  Moves: %3  Time: %4  %5"
+msgstr "#%1  得分：%2  步数：%3  用时：%4  %5"
 
 #. @translators: %1 is the SSH port, %2 is the network info.
 msgid ""
@@ -15812,13 +16243,6 @@ msgstr "空闲时自动同步"
 msgid "Reset statistics"
 msgstr "重置数据"
 
-msgid ""
-"Reading progress is not available.\n"
-"There is no data for the last week."
-msgstr ""
-"阅读进度不可用。\n"
-"没有上周的数据。"
-
 msgid "Time range"
 msgstr "时间范围"
 
@@ -16011,6 +16435,13 @@ msgstr[0] "已移除 %1 本书的统计信息。"
 
 msgid "No statistics removed."
 msgstr "没有移除任何书籍的统计信息。"
+
+msgid ""
+"Reading progress is not available.\n"
+"There is no data for the last week."
+msgstr ""
+"阅读进度不可用。\n"
+"没有上周的数据。"
 
 msgid "Current statistics"
 msgstr "当前统计数据"
@@ -16221,18 +16652,18 @@ msgid "  Number of processes"
 msgstr "  进程数"
 
 msgid "CPU"
-msgstr ""
+msgstr "CPU"
 
 msgid "Number of processors"
 msgstr "处理器数量"
 
 #. @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
 msgid "Total ticks (million)"
-msgstr ""
+msgstr "总时间片数（百万）"
 
 #. @translators Ticks is a highly technical term. See https://superuser.com/a/101202 The correct translation is likely to simply be "ticks".
 msgid "Idle ticks (million)"
-msgstr ""
+msgstr "空闲时间片数（百万）"
 
 msgid "1-min system workload"
 msgstr "1分钟系统工作负载"
@@ -16250,37 +16681,37 @@ msgid "Usage % since boot"
 msgstr "自启动以来的使用率 %"
 
 msgid "Memory (MB)"
-msgstr ""
+msgstr "内存 (MB)"
 
 msgid "Total"
 msgstr "总阅读统计"
 
 msgid "Free"
-msgstr ""
+msgstr "空闲"
 
 msgid "Available"
-msgstr ""
+msgstr "可用"
 
 msgid "%1 Rx"
-msgstr ""
+msgstr "%1 接收"
 
 msgid "%1 Tx"
-msgstr ""
+msgstr "%1 发送"
 
 msgid "Network interfaces"
-msgstr ""
+msgstr "网络接口"
 
 msgid "Rx since boot"
-msgstr ""
+msgstr "开机后接收"
 
 msgid "Tx since boot"
-msgstr ""
+msgstr "开机后发送"
 
 msgid "Rx since start"
-msgstr ""
+msgstr "启动后接收"
 
 msgid "Tx since start"
-msgstr ""
+msgstr "启动后发送"
 
 msgid "Process"
 msgstr "进程"
@@ -16329,6 +16760,9 @@ msgstr "系统统计"
 
 msgid "Shows system statistics."
 msgstr "显示系统状态。"
+
+msgid "Aliases (Shortcuts)"
+msgstr "别名（快捷方式）"
 
 msgid "Create a new alias"
 msgstr "创建新别名"
@@ -17113,6 +17547,60 @@ msgstr ""
 msgid "Synchronises articles with a Wallabag server."
 msgstr "与 Wallabag 服务器同步文章。"
 
+msgid "Currently feels like"
+msgstr "当前体感温度"
+
+msgid "Current condition"
+msgstr "当前天气"
+
+msgid "High of"
+msgstr "最高温"
+
+msgid "Low of"
+msgstr "最低温"
+
+msgid "Average temp."
+msgstr "平均气温"
+
+msgid "Condition"
+msgstr "天气状况"
+
+msgid "Moonrise"
+msgstr "月出"
+
+msgid "Moonset"
+msgstr "月落"
+
+msgid "Moon phase"
+msgstr "月相"
+
+msgid "Feels like"
+msgstr "体感温度"
+
+msgid "Precipitation"
+msgstr "降水量"
+
+msgid "Wind"
+msgstr "风力"
+
+msgid "Dewpoint"
+msgstr "露点"
+
+msgid "Heat Index"
+msgstr "炎热指数"
+
+msgid "Wind chill"
+msgstr "风寒指数"
+
+msgid "UV"
+msgstr "紫外线"
+
+msgid "High: %1, Low: %2"
+msgstr "最高：%1，最低：%2"
+
+msgid "Click for full forecast"
+msgstr "点击查看完整预报"
+
 msgid "Weather"
 msgstr "天气"
 
@@ -17156,19 +17644,19 @@ msgid "24 hour clock"
 msgstr "24小时制"
 
 msgid "Today's forecast"
-msgstr ""
+msgstr "今日天气预报"
 
 msgid "View weather forecast"
 msgstr "查看天气预报"
-
-msgid "Error: "
-msgstr "错误: "
 
 msgid "Weekly forecast for %1"
 msgstr "%1 的周预报"
 
 msgid "Hourly forecast"
 msgstr "逐小时预报"
+
+msgid "Click to view"
+msgstr "点击查看"
 
 msgid "%1 forecast"
 msgstr "%1 天气预报"
@@ -17261,6 +17749,9 @@ msgstr "Wallabag"
 
 msgid "annotations"
 msgstr "注释"
+
+#~ msgid "Error: "
+#~ msgstr "错误: "
 
 #~ msgid "♺ Convert"
 #~ msgstr "♺ 转换"
