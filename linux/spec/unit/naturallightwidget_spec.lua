@@ -1,5 +1,5 @@
 describe("NaturalLightWidget UI component", function()
-  local Device, PowerD, NaturalLightWidget, UIManager
+  local Device, PowerD, NaturalLightWidget, UIManager, gettext
 
   setup(function()
     require("commonrequire")
@@ -11,6 +11,7 @@ describe("NaturalLightWidget UI component", function()
     PowerD = require("device/generic/powerd")
     NaturalLightWidget = require("ui/widget/naturallightwidget")
     UIManager = require("ui/uimanager")
+    gettext = require("gettext")
   end)
 
   local powerd_mock
@@ -181,7 +182,7 @@ describe("NaturalLightWidget UI component", function()
     local vertical_group = nlw.fl_container[1]
     local button_group = vertical_group[#vertical_group]
     local button_defaults = button_group[1]
-    assert.are.equal("Restore Defaults", button_defaults.text)
+    assert.are.equal(gettext("Restore Defaults"), button_defaults.text)
 
     button_defaults.callback()
     assert.are.equal(25, powerd_mock.fl.white_gain)
@@ -211,7 +212,7 @@ describe("NaturalLightWidget UI component", function()
     local vertical_group = nlw.fl_container[1]
     local button_group = vertical_group[#vertical_group]
     local button_cancel = button_group[3]
-    assert.are.equal("Cancel", button_cancel.text)
+    assert.are.equal(gettext("Cancel"), button_cancel.text)
 
     button_cancel.callback()
     assert.are.equal(10, powerd_mock.fl.white_gain) -- Restored to old value
@@ -237,7 +238,7 @@ describe("NaturalLightWidget UI component", function()
     local vertical_group = nlw.fl_container[1]
     local button_group = vertical_group[#vertical_group]
     local button_ok = button_group[4]
-    assert.are.equal("Save", button_ok.text)
+    assert.are.equal(gettext("Save"), button_ok.text)
 
     button_ok.callback()
     assert.are.equal("natural_light_config", saved_section)
@@ -359,7 +360,7 @@ describe("NaturalLightWidget UI component", function()
       assert.are.equal(88, powerd_mock.fl.white_gain)
       local cancel_buttons =
         active_nlw.fl_container[1][#active_nlw.fl_container[1]]
-      assert.are.equal("Cancel", cancel_buttons[3].text)
+      assert.are.equal(gettext("Cancel"), cancel_buttons[3].text)
       cancel_buttons[3].callback()
       assert.are.equal(10, powerd_mock.fl.white_gain)
       assert.is_false(UIManager:isWindowWidget(active_nlw))
@@ -377,7 +378,7 @@ describe("NaturalLightWidget UI component", function()
       active_nlw:applyValues()
       local save_buttons =
         active_nlw.fl_container[1][#active_nlw.fl_container[1]]
-      assert.are.equal("Save", save_buttons[4].text)
+      assert.are.equal(gettext("Save"), save_buttons[4].text)
       save_buttons[4].callback()
       assert.are.equal("natural_light_config", saved_section)
       assert.are.equal(77, saved_val.white_gain)
@@ -385,6 +386,29 @@ describe("NaturalLightWidget UI component", function()
       active_nlw = nil
     end
   )
+
+  it("translates action button labels via gettext", function()
+    local keys = { "Restore Defaults", "Cancel", "Save" }
+    local saved = {}
+    for _, k in ipairs(keys) do
+      saved[k] = gettext.translation[k]
+    end
+    finally(function()
+      for _, k in ipairs(keys) do
+        gettext.translation[k] = saved[k]
+      end
+    end)
+
+    gettext.translation["Restore Defaults"] = "恢复默认设置"
+    gettext.translation["Cancel"] = "取消"
+    gettext.translation["Save"] = "保存"
+
+    local nlw = NaturalLightWidget:new({})
+    local button_group = nlw.fl_container[1][#nlw.fl_container[1]]
+    assert.are.equal("恢复默认设置", button_group[1].text)
+    assert.are.equal("取消", button_group[3].text)
+    assert.are.equal("保存", button_group[4].text)
+  end)
 
   it("should return dimensions via getSize", function()
     local nlw = NaturalLightWidget:new({})

@@ -1,5 +1,5 @@
 describe("Calculator main plugin module", function()
-  local Calculator, Parser, UIManager, VirtualKeyboard, Font
+  local Calculator, FFIUtil, Font, Parser, UIManager, VirtualKeyboard, gettext
 
   local function create_mock_calc(settings)
     settings = settings or {}
@@ -29,10 +29,12 @@ describe("Calculator main plugin module", function()
     require("document/canvascontext"):init(require("device"))
 
     Calculator = require("plugins/calculator.koplugin/main")
+    FFIUtil = require("ffi/util")
+    Font = require("ui/font")
     Parser = require("plugins/calculator.koplugin/formulaparser/formulaparser")
     UIManager = require("ui/uimanager")
     VirtualKeyboard = require("ui/widget/virtualkeyboard")
-    Font = require("ui/font")
+    gettext = require("gettext")
   end)
 
   teardown(function()
@@ -83,15 +85,32 @@ describe("Calculator main plugin module", function()
 
   it("should format string tables and status line", function()
     local calc = create_mock_calc()
-    assert.are.equal("Degree", calc:getString("degree", calc.angle_modes))
+    assert.are.equal(
+      gettext("Degree"),
+      calc:getString("degree", calc.angle_modes)
+    )
     assert.are.equal(
       "default",
       calc:getString("unknown_mode", calc.angle_modes)
     )
 
     local status = calc:getStatusLine()
-    assert.is_string(status)
-    assert.is_true(status:find("Format:") ~= nil)
+    local angle_label = calc:getString(
+      Parser:eval(Parser:parse("getAngleMode()")),
+      calc.angle_modes
+    )
+    angle_label = angle_label .. (" "):rep(7 - #angle_label)
+    local fmt_label = calc:getString(calc.number_format, calc.number_formats)
+    fmt_label = fmt_label .. (" "):rep(12 - #fmt_label)
+    assert.are.equal(
+      string.format(
+        gettext("∡ %s\tFormat: %s\t≈%d"),
+        angle_label,
+        fmt_label,
+        calc.significant_places
+      ),
+      status
+    )
 
     local tab_expanded = calc:expandTabs("A\tB\tC", 4)
     assert.are.equal("A    B    C", tab_expanded)
@@ -266,6 +285,10 @@ describe("Calculator main plugin module", function()
     local calc = create_mock_calc()
     calc:convertUnit("100 km\nignored line")
     assert.is_table(calc.convert_dialog)
+    assert.are.equal(
+      FFIUtil.template(gettext("♺ Convert: %1"), "100 km"),
+      calc.convert_dialog.title
+    )
 
     UIManager.show = orig_show
     UIManager.close = orig_close

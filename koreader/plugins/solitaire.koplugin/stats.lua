@@ -1,5 +1,7 @@
 local DataStorage = require("datastorage")
 local LuaSettings = require("luasettings")
+local gettext = require("gettext")
+local T = require("ffi/util").template
 
 local Stats = {}
 
@@ -194,69 +196,72 @@ end
 function Stats:getStatsText()
   local lines = {}
 
-  table.insert(lines, "══════ GAME STATISTICS ══════")
+  table.insert(lines, gettext("══════ GAME STATISTICS ══════"))
   table.insert(lines, "")
-  table.insert(lines, string.format("Games Played:    %d", self.games_played))
-  table.insert(lines, string.format("Games Won:       %d", self.games_won))
-  table.insert(lines, string.format("Games Lost:      %d", self.games_lost))
   table.insert(
     lines,
-    string.format("Win Rate:        %d%%", self:getWinPercentage())
+    T(gettext("Games Played:    %1"), self.games_played)
+  )
+  table.insert(lines, T(gettext("Games Won:       %1"), self.games_won))
+  table.insert(lines, T(gettext("Games Lost:      %1"), self.games_lost))
+  table.insert(
+    lines,
+    T(gettext("Win Rate:        %1%"), self:getWinPercentage())
   )
   table.insert(lines, "")
-  table.insert(lines, "── Scores ──")
-  table.insert(lines, string.format("Best Score:      %d", self.best_score))
+  table.insert(lines, gettext("── Scores ──"))
+  table.insert(lines, T(gettext("Best Score:      %1"), self.best_score))
   table.insert(
     lines,
-    string.format("Average Score:   %d", self:getAverageScore())
+    T(gettext("Average Score:   %1"), self:getAverageScore())
   )
   table.insert(lines, "")
-  table.insert(lines, "── Moves ──")
+  table.insert(lines, gettext("── Moves ──"))
   table.insert(
     lines,
-    string.format(
-      "Fewest Moves:    %s",
+    T(
+      gettext("Fewest Moves:    %1"),
       self.fewest_moves > 0 and tostring(self.fewest_moves) or "--"
     )
   )
   table.insert(
     lines,
-    string.format(
-      "Average Moves:   %s",
+    T(
+      gettext("Average Moves:   %1"),
       self.games_won > 0 and tostring(self:getAverageMoves()) or "--"
     )
   )
   table.insert(lines, "")
-  table.insert(lines, "── Time ──")
+  table.insert(lines, gettext("── Time ──"))
   table.insert(
     lines,
-    string.format("Best Time:       %s", self:formatTime(self.best_time))
+    T(gettext("Best Time:       %1"), self:formatTime(self.best_time))
   )
   table.insert(
     lines,
-    string.format("Average Time:    %s", self:formatTime(self:getAverageTime()))
+    T(gettext("Average Time:    %1"), self:formatTime(self:getAverageTime()))
   )
   table.insert(lines, "")
-  table.insert(lines, "── Streaks ──")
+  table.insert(lines, gettext("── Streaks ──"))
   table.insert(
     lines,
-    string.format("Current Streak:  %d wins", self.current_win_streak)
+    T(gettext("Current Streak:  %1 wins"), self.current_win_streak)
   )
   table.insert(
     lines,
-    string.format("Longest Streak:  %d wins", self.longest_win_streak)
+    T(gettext("Longest Streak:  %1 wins"), self.longest_win_streak)
   )
 
   if self.draw1_games_played > 0 or self.draw3_games_played > 0 then
     table.insert(lines, "")
-    table.insert(lines, "── By Draw Mode ──")
+    table.insert(lines, gettext("── By Draw Mode ──"))
     if self.draw1_games_played > 0 then
       local d1_pct =
         math.floor((self.draw1_games_won / self.draw1_games_played) * 100)
       table.insert(
         lines,
-        string.format(
-          "Draw-1:  %d/%d (%d%%)",
+        T(
+          gettext("Draw-1:  %1/%2 (%3%)"),
           self.draw1_games_won,
           self.draw1_games_played,
           d1_pct
@@ -268,8 +273,8 @@ function Stats:getStatsText()
         math.floor((self.draw3_games_won / self.draw3_games_played) * 100)
       table.insert(
         lines,
-        string.format(
-          "Draw-3:  %d/%d (%d%%)",
+        T(
+          gettext("Draw-3:  %1/%2 (%3%)"),
           self.draw3_games_won,
           self.draw3_games_played,
           d3_pct
@@ -284,20 +289,22 @@ end
 -- Get formatted leaderboard text for display
 function Stats:getLeaderboardText()
   if #self.leaderboard == 0 then
-    return "No games won yet!\n\nWin a game to see your scores here."
+    return gettext(
+      "No games won yet!\n\nWin a game to see your scores here."
+    )
   end
 
   local lines = {}
-  table.insert(lines, "══════ BEST SCORES ══════")
+  table.insert(lines, gettext("══════ BEST SCORES ══════"))
   table.insert(lines, "")
 
   for i, entry in ipairs(self.leaderboard) do
-    local mode_str = entry.draw_mode == 3 and "D3" or "D1"
+    local mode_str = entry.draw_mode == 3 and gettext("D3") or gettext("D1")
     local time_str = self:formatTime(entry.time)
     table.insert(
       lines,
-      string.format(
-        "#%d  Score: %d  Moves: %d  Time: %s  %s",
+      T(
+        gettext("#%1  Score: %2  Moves: %3  Time: %4  %5"),
         i,
         entry.score,
         entry.moves,
@@ -305,7 +312,7 @@ function Stats:getLeaderboardText()
         mode_str
       )
     )
-    table.insert(lines, string.format("     %s", entry.date))
+    table.insert(lines, "     " .. entry.date)
     if i < #self.leaderboard then
       table.insert(lines, "")
     end

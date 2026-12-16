@@ -16,6 +16,7 @@ local VerticalGroup = require("ui/widget/verticalgroup")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local Screen = Device.screen
 local gettext = require("gettext")
+local T = require("ffi/util").template
 
 local Game = require("plugins/solitaire.koplugin/game")
 local Stats = require("plugins/solitaire.koplugin/stats")
@@ -168,9 +169,6 @@ function SolitaireUI:buildUI()
 
   local game_area_height
 
-  -- Draw mode label
-  local draw_mode_label = self.game.draw_mode == 3 and "D3" or "D1"
-
   local button_bar = ButtonTable:new({
     width = self.screen_width,
     buttons = {
@@ -201,7 +199,7 @@ function SolitaireUI:buildUI()
           end,
         },
         {
-          text = gettext(draw_mode_label),
+          text = self.game.draw_mode == 3 and gettext("D3") or gettext("D1"),
           callback = function()
             self:toggleDrawMode()
           end,
@@ -234,12 +232,11 @@ function SolitaireUI:buildUI()
     - self.status_bar_height
     - self.button_bar_height
 
-  local time_str = self.game:formatTime()
-  local status_text = string.format(
-    "Moves: %d  |  Score: %d  |  Time: %s",
+  local status_text = T(
+    gettext("Moves: %1  |  Score: %2  |  Time: %3"),
     self.game.moves,
     self.game.score,
-    time_str
+    self.game:formatTime()
   )
 
   local status_bar = FrameContainer:new({
@@ -904,7 +901,8 @@ function SolitaireUI:toggleDrawMode()
   self:saveSettings()
   self:saveGame()
 
-  local mode_name = self.draw_mode_pref == 3 and "Draw 3" or "Draw 1"
+  local mode_name = self.draw_mode_pref == 3 and gettext("Draw 3")
+    or gettext("Draw 1")
   UIManager:show(InfoMessage:new({
     text = string.format(gettext("Switched to %s mode"), mode_name),
     timeout = 1,
@@ -1027,13 +1025,13 @@ function SolitaireUI:showWinMessage()
   -- Check if this is a new best
   local extra = ""
   if self.game.score >= self.stats.best_score then
-    extra = "\n🏆 New Best Score!"
+    extra = "\n" .. gettext("🏆 New Best Score!")
   end
   if self.stats.best_time == elapsed then
-    extra = extra .. "\n⚡ New Best Time!"
+    extra = extra .. "\n" .. gettext("⚡ New Best Time!")
   end
   if self.stats.fewest_moves == self.game.moves then
-    extra = extra .. "\n🎯 New Fewest Moves!"
+    extra = extra .. "\n" .. gettext("🎯 New Fewest Moves!")
   end
 
   self:deleteSave()
