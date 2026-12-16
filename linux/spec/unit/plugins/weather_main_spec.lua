@@ -628,5 +628,77 @@ describe("Weather main plugin module", function()
         assert.are.equal(weekly_kv, inst.kv)
       end
     )
+
+    it(
+      "translates error messages and hourly link dynamically via gettext",
+      function()
+        local FFIUtil = require("ffi/util")
+        local InfoMessage = require("ui/widget/infomessage")
+        local KeyValuePage = require("ui/widget/keyvaluepage")
+        local NetworkMgr = require("ui/network/manager")
+        local WeatherApi = require("plugins/weather.koplugin/weatherapi")
+        local gettext = require("gettext")
+        local tmp_file = os.tmpname()
+        local inst = Weather:new({
+          ui = { menu = { registerToMainMenu = function() end } },
+          settings_file = tmp_file,
+        })
+        inst:loadSettings()
+
+        local orig_translation = gettext.translation
+        local old_run_online = NetworkMgr.runWhenOnline
+        local old_get_forecast = WeatherApi.getForecast
+        local old_show = UIManager.show
+        local old_close = UIManager.close
+        finally(function()
+          gettext.translation = orig_translation
+          NetworkMgr.runWhenOnline = old_run_online
+          WeatherApi.getForecast = old_get_forecast
+          UIManager.show = old_show
+          UIManager.close = old_close
+          os.remove(tmp_file)
+        end)
+
+        gettext.translation = {
+          ["Error: %1"] = "错误：%1",
+          ["Click to view"] = "点击查看",
+        }
+
+        local menu_items = {}
+        inst:addToMainMenu(menu_items)
+        local sub_items = menu_items.weather.sub_item_table_func()
+
+        local shown_widgets = {}
+        local mock_response = { error = { message = "API quota exceeded" } }
+        NetworkMgr.runWhenOnline = function(_, cb)
+          return cb()
+        end
+        WeatherApi.getForecast = function()
+          return mock_response
+        end
+        UIManager.show = function(_, widget)
+          table.insert(shown_widgets, widget)
+        end
+        UIManager.close = function() end
+
+        sub_items[2].callback()
+        assert.are.equal(1, #shown_widgets)
+        assert.are.equal(InfoMessage, getmetatable(shown_widgets[1]))
+        assert.are.equal(
+          FFIUtil.template(gettext("Error: %1"), "API quota exceeded"),
+          shown_widgets[1].text
+        )
+        assert.are.equal("错误：API quota exceeded", shown_widgets[1].text)
+
+        mock_response = makeForecastResponse()
+        sub_items[2].callback()
+        assert.are.equal(2, #shown_widgets)
+        assert.are.equal(KeyValuePage, getmetatable(shown_widgets[2]))
+        local last_pair =
+          shown_widgets[2].kv_pairs[#shown_widgets[2].kv_pairs]
+        assert.are.equal(gettext("Click to view"), last_pair[2])
+        assert.are.equal("点击查看", last_pair[2])
+      end
+    )
   end)
 end)
