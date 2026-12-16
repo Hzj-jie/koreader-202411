@@ -2939,7 +2939,7 @@ msgstr "您确定要将所有 KOReader 标注写入 PDF 文件吗？"
 
 msgid "1 highlight written into PDF file"
 msgid_plural "%1 highlights written into PDF file"
-msgstr[0] "已将 1 个标注写入 PDF 文件"
+msgstr[0] "已将 %1 个标注写入 PDF 文件"
 
 msgid "Delete all highlights from PDF file"
 msgstr "删除 PDF 文件中的所有标注"
@@ -2949,7 +2949,7 @@ msgstr "您确定要从 PDF 文件中删除所有 KOReader 标注吗？"
 
 msgid "1 highlight deleted from PDF file"
 msgid_plural "%1 highlights deleted from PDF file"
-msgstr[0] "已从 PDF 文件中删除 1 个标注"
+msgstr[0] "已从 PDF 文件中删除 %1 个标注"
 
 msgid "Panel zoom (manga/comic)"
 msgstr "控制面板缩放 (日本漫画/连环漫画)"

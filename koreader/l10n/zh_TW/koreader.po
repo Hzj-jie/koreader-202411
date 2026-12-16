@@ -2935,7 +2935,7 @@ msgstr "您確定要將所有 KOReader 標註寫入 PDF 檔案嗎？"
 
 msgid "1 highlight written into PDF file"
 msgid_plural "%1 highlights written into PDF file"
-msgstr[0] "已將 1 個標註寫入 PDF 檔案"
+msgstr[0] "已將 %1 個標註寫入 PDF 檔案"
 
 msgid "Delete all highlights from PDF file"
 msgstr "刪除 PDF 檔案中的所有標註"
@@ -2945,7 +2945,7 @@ msgstr "您確定要從 PDF 檔案中刪除所有 KOReader 標註嗎？"
 
 msgid "1 highlight deleted from PDF file"
 msgid_plural "%1 highlights deleted from PDF file"
-msgstr[0] "已從 PDF 檔案中刪除 1 個標註"
+msgstr[0] "已從 PDF 檔案中刪除 %1 個標註"
 
 msgid "Panel zoom (manga/comic)"
 msgstr "格子縮放（漫畫）"
