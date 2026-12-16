@@ -5,19 +5,40 @@
     Version: 1.1.0
 ]]
 
+local gettext = require("gettext")
+
 local angle_convert = 1 -- use 1 for RAD, pi/180 for Deg, pi/200 for Gon
 
-local err_bool_arith = "Arithmetics on boolean?"
-local err_bool_comp = "Comparison on boolean?"
-local err_mixed_comp = "Mixed comparison!"
-local err_no_val = "Value expected!"
-local err_a_val = "No value allowed!"
-local err_domain = "Domain error!"
-local err_bitwise = "Bitoperations only on integer values!"
+local function errBoolArith()
+  return gettext("Arithmetics on boolean?")
+end
+
+local function errBoolComp()
+  return gettext("Comparison on boolean?")
+end
+
+local function errMixedComp()
+  return gettext("Mixed comparison!")
+end
+
+local function errNoVal()
+  return gettext("Value expected!")
+end
+
+local function errDomain()
+  return gettext("Domain error!")
+end
+
+local function errBitwise()
+  return gettext("Bitoperations only on integer values!")
+end
 
 local ParserHelp = {}
 
-ParserHelp.help_text = [[Help:
+setmetatable(ParserHelp, {
+  __index = function(_, key)
+    if key == "help_text" then
+      return gettext([[Help:
 
 random generator is seeded by os.time()
 
@@ -109,13 +130,16 @@ Examples:
     x=3>4?1:-1 -> -1, set x=-1
     x=2,y=4  -> 4, set x=2 and y=4
     1>2||2<10&&7 -> 7
-]]
-
-ParserHelp.bug_text = [[You have triggered a BUG!
+]])
+    elseif key == "bug_text" then
+      return gettext([[You have triggered a BUG!
 Please report an issue on
 https://github.com/zwim/formulaparser
 Please note the offending formula and the output of 'showvars()'.
-]]
+]])
+    end
+  end,
+})
 
 ---------------------- additions to math ------------
 math.e = math.exp(1)
@@ -141,9 +165,9 @@ end
 
 function ParserHelp.abs(l)
   if l == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   return math.abs(l)
 end
@@ -155,42 +179,42 @@ end
 
 function ParserHelp.acos(l)
   if l == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   return math.acos(l) / angle_convert
 end
 function ParserHelp.asin(l)
   if l == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   return math.asin(l) / angle_convert
 end
 function ParserHelp.atan(l)
   if l == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   return math.atan(l) / angle_convert
 end
 
 function ParserHelp.cos(l)
   if l == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   return ParserHelp.sin(l + math.pi / 2 / angle_convert)
 end
 function ParserHelp.sin(l)
   if l == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   --bring to unit circle
   local sign
@@ -218,9 +242,9 @@ function ParserHelp.sin(l)
 end
 function ParserHelp.tan(l)
   if l == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
 
   if (l * angle_convert) % math.pi == math.pi / 2 then
@@ -232,13 +256,13 @@ end
 
 function ParserHelp.factorial(l, r)
   if l == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   elseif r ~= nil then
-    return nil, err_a_val
+    return nil, gettext("No value allowed!")
   elseif l < 0 or math.floor(l) ~= l then
-    return nil, err_domain
+    return nil, errDomain()
   end
   local x = 1
   for i = 2, l do
@@ -249,49 +273,49 @@ end
 
 function ParserHelp.exp(l)
   if l == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   return math.exp(l)
 end
 
 function ParserHelp.ln(l)
   if l == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   elseif l <= 0 then
-    return nil, err_domain
+    return nil, errDomain()
   end
   return math.log(l)
 end
 function ParserHelp.log2(l)
   if l == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   elseif l <= 0 then
-    return nil, err_domain
+    return nil, errDomain()
   end
   return math.log(l) / math.log(2)
 end
 function ParserHelp.log(l)
   if l == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   elseif l <= 0 then
-    return nil, err_domain
+    return nil, errDomain()
   end
   return math.log10(l)
 end
 
 function ParserHelp.add(l, r)
   if r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" or type(r) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   elseif l == nil then
     return r
   else
@@ -300,9 +324,9 @@ function ParserHelp.add(l, r)
 end
 function ParserHelp.sub(l, r)
   if r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" or type(r) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   elseif l == nil then
     return -r
   else
@@ -312,51 +336,51 @@ end
 
 function ParserHelp.mul(l, r)
   if l == nil or r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" or type(r) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   return l * r
 end
 function ParserHelp.div(l, r)
   if l == nil or r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" or type(r) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   return l / r
 end
 function ParserHelp.mod(l, r)
   if l == nil or r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" or type(r) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   return l % r
 end
 
 function ParserHelp.pot(l, r)
   if l == nil or r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" or type(r) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   return l ^ r
 end
 
 function ParserHelp.floor(l)
   if l == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   return math.floor(l)
 end
 function ParserHelp.round(l)
   if l == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   return math.floor(l + 0.5)
 end
@@ -365,7 +389,7 @@ function ParserHelp.randomseed(l)
   if l == nil then
     return nil
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   if l > 0 then
     return math.randomseed(l)
@@ -377,7 +401,7 @@ function ParserHelp.rnd(l)
   if l == nil then
     return nil
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   if l > 0 then
     return math.random(0, l)
@@ -388,11 +412,11 @@ end
 
 function ParserHelp.sqrt(l)
   if l == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   elseif type(l) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   elseif l < 0 then
-    return nil, err_domain
+    return nil, errDomain()
   end
   return math.sqrt(l)
 end
@@ -441,12 +465,12 @@ end
 function ParserHelp.avg(...)
   local args = { ... }
   if #args == 0 then
-    return nil, err_no_val
+    return nil, errNoVal()
   end
   local retval = 0
   for _, v in ipairs(args) do
     if type(v) == "boolean" then
-      return nil, err_bool_arith
+      return nil, errBoolArith()
     end
     retval = retval + v
   end
@@ -455,7 +479,7 @@ end
 
 function ParserHelp.ternary(l, m, r)
   if l == nil or m == nil or r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   end
   if l then
     return m
@@ -466,79 +490,79 @@ end
 
 function ParserHelp.bitOr(l, r)
   if l == nil or r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   end
   if type(l) == "boolean" or type(r) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   if math.floor(l) ~= l or math.floor(r) ~= r then
-    return nil, err_bitwise
+    return nil, errBitwise()
   end
   return bit.bor(l, r)
 end
 function ParserHelp.bitAnd(l, r)
   if l == nil or r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   end
   if type(l) == "boolean" or type(r) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   if math.floor(l) ~= l or math.floor(r) ~= r then
-    return nil, err_bitwise
+    return nil, errBitwise()
   end
   return bit.band(l, r)
 end
 function ParserHelp.bitNand(l, r)
   if l == nil and r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   end
   if
     (l ~= nil and type(l) == "boolean") or (r ~= nil and type(r) == "boolean")
   then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   if l == nil then
     if math.floor(r) ~= r then
-      return nil, err_bitwise
+      return nil, errBitwise()
     end
     return bit.bnot(r)
   end
   if r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   end
   if math.floor(l) ~= l or math.floor(r) ~= r then
-    return nil, err_bitwise
+    return nil, errBitwise()
   end
   return bit.bnot(bit.band(l, r))
 end
 function ParserHelp.bitXor(l, r)
   if l == nil or r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   end
   if type(l) == "boolean" or type(r) == "boolean" then
-    return nil, err_bool_arith
+    return nil, errBoolArith()
   end
   if math.floor(l) ~= l or math.floor(r) ~= r then
-    return nil, err_bitwise
+    return nil, errBitwise()
   end
   return bit.bxor(l, r)
 end
 
 function ParserHelp.logOr(l, r)
   if l == nil or r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   end
   return l or r
 end
 function ParserHelp.logAnd(l, r)
   if l == nil or r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   end
   return l and r
 end
 function ParserHelp.logNand(l, r)
   if l == nil and r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   end
   if l == nil then
     return not r
@@ -547,7 +571,7 @@ function ParserHelp.logNand(l, r)
 end
 function ParserHelp.logXor(l, r)
   if l == nil or r == nil then
-    return nil, err_no_val
+    return nil, errNoVal()
   end
   return l ~= r
 end
@@ -556,7 +580,7 @@ function ParserHelp.lt(l, r)
   if l == nil or r == nil then
     return nil
   elseif type(l) == "boolean" or type(r) == "boolean" then
-    return nil, err_bool_comp
+    return nil, errBoolComp()
   end
   return (l < r)
 end
@@ -564,7 +588,7 @@ function ParserHelp.le(l, r)
   if l == nil or r == nil then
     return nil
   elseif type(l) == "boolean" or type(r) == "boolean" then
-    return nil, err_bool_comp
+    return nil, errBoolComp()
   end
   return (l <= r)
 end
@@ -572,7 +596,7 @@ function ParserHelp.ge(l, r)
   if l == nil or r == nil then
     return nil
   elseif type(l) == "boolean" or type(r) == "boolean" then
-    return nil, err_bool_comp
+    return nil, errBoolComp()
   end
   return (l >= r)
 end
@@ -580,7 +604,7 @@ function ParserHelp.gt(l, r)
   if l == nil or r == nil then
     return nil
   elseif type(l) == "boolean" or type(r) == "boolean" then
-    return nil, err_bool_comp
+    return nil, errBoolComp()
   end
   return (l > r)
 end
@@ -588,7 +612,7 @@ function ParserHelp.ne(l, r)
   if l == nil or r == nil then
     return nil
   elseif type(l) ~= type(r) then
-    return nil, err_mixed_comp
+    return nil, errMixedComp()
   end
   return (l ~= r)
 end
@@ -596,7 +620,7 @@ function ParserHelp.eq(l, r)
   if l == nil or r == nil then
     return nil
   elseif type(l) ~= type(r) then
-    return nil, err_mixed_comp
+    return nil, errMixedComp()
   end
   return (l == r)
 end
