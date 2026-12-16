@@ -255,6 +255,7 @@ describe("BookInfo", function()
     package.loaded["ui/bidi"] = mock_bidi
 
     clear_table(mock_gettext)
+    mock_gettext._translations = {}
     mock_gettext.pgettext = function(_, text)
       return text
     end
@@ -265,8 +266,8 @@ describe("BookInfo", function()
       return require("ffi/util").template(n == 1 and sing or plur, n, ...)
     end
     setmetatable(mock_gettext, {
-      __call = function(_, text)
-        return text
+      __call = function(self_gt, text)
+        return self_gt._translations[text] or text
       end,
     })
     package.loaded["gettext"] = mock_gettext
@@ -626,7 +627,14 @@ describe("BookInfo", function()
 
       assert.are.equal("file.epub", keys["Filename:"])
       assert.are.equal("EPUB", keys["Format:"])
-      assert.are.equal("12.3 kB (12,345 bytes)", keys["Size:"])
+      assert.are.equal(
+        require("ffi/util").template(
+          mock_gettext("%1 (%2 bytes)"),
+          "12.3 kB",
+          "12,345"
+        ),
+        keys["Size:"]
+      )
       assert.are.equal("2020-09-13 05:26:40", keys["Last open:"])
       assert.are.equal("2020-09-13 05:26:40", keys["File date:"])
       assert.are.equal("/books/", keys["Folder:"])
@@ -646,6 +654,20 @@ describe("BookInfo", function()
       assert.is_function(vals["Description:"].cb)
 
       assert.are.equal(400, keys["Pages:"])
+    end)
+
+    it("formats Size field using gettext template", function()
+      mock_gettext._translations["%1 (%2 bytes)"] = "%1 (%2 字节)"
+      local bi = BookInfo:new({})
+      local kv_pairs = bi:extract("/books/file.epub", { title = "T" })
+      local size_val
+      for _, kv in ipairs(kv_pairs) do
+        if kv[1] == "Size:" then
+          size_val = kv[2]
+          break
+        end
+      end
+      assert.are.equal("12.3 kB (12,345 字节)", size_val)
     end)
   end)
 

@@ -69,7 +69,7 @@ local function sizeStr(attr)
   local file_size = attr ~= nil and (attr.size or 0) or 0
   local size_f = util.getFriendlySize(file_size)
   local size_b = util.getFormattedSize(file_size)
-  return string.format("%s (%s bytes)", size_f, size_b)
+  return T(gettext("%1 (%2 bytes)"), size_f, size_b)
 end
 
 -- Extracts book information.

@@ -1,7 +1,7 @@
 local stub = require("luassert.stub")
 
 describe("WpaSupplicant network module", function()
-  local WpaSupplicant
+  local WpaSupplicant, gettext
   local mock_wpaclient
 
   setup(function()
@@ -15,6 +15,7 @@ describe("WpaSupplicant network module", function()
       end,
     }
     package.loaded["lj-wpaclient/wpaclient"] = mock_wpaclient
+    gettext = require("gettext")
     WpaSupplicant = require("ui/network/wpa_supplicant")
     WpaSupplicant.wpa_supplicant =
       { ctrl_interface = "/var/run/wpa_supplicant" }
@@ -318,10 +319,94 @@ describe("WpaSupplicant network module", function()
         password = "wrong",
       })
       assert.is_false(success)
-      assert.is_equal("Failed to authenticate", msg)
+      assert.is_equal(gettext("Failed to authenticate"), msg)
 
       WpaSupplicant.saveNetwork:revert()
       mock_wpaclient.new:revert()
+    end)
+
+    it("translates scan and network setup errors via gettext", function()
+      local keys = {
+        "An error occurred while scanning: %1.",
+        "An error occurred while selecting network: %1.",
+        "An error occurred while setting passwordless mode: %1.",
+        "An error occurred while setting password: %1.",
+      }
+      local saved = {}
+      for _, k in ipairs(keys) do
+        saved[k] = gettext.translation[k]
+      end
+      local mode = "scan"
+      local mock_cli = {
+        scanThenGetResults = function()
+          return nil, "timeout"
+        end,
+        addNetwork = function()
+          return 1
+        end,
+        setNetwork = function(_self, _id, field)
+          if field == "ssid" and mode == "ssid" then
+            return "FAIL", "bad_ssid"
+          elseif field == "key_mgmt" and mode == "open" then
+            return "FAIL", "no_open"
+          elseif field == "psk" and mode == "psk" then
+            return "FAIL", "bad_psk"
+          end
+          return "OK"
+        end,
+        removeNetwork = function()
+          return "OK"
+        end,
+        close = function() end,
+      }
+      stub(mock_wpaclient, "new", function()
+        return mock_cli
+      end)
+      stub(WpaSupplicant, "saveNetwork", function() end)
+      finally(function()
+        WpaSupplicant.saveNetwork:revert()
+        mock_wpaclient.new:revert()
+        for _, k in ipairs(keys) do
+          gettext.translation[k] = saved[k]
+        end
+      end)
+
+      gettext.translation["An error occurred while scanning: %1."] =
+        "扫描时出错：%1。"
+      gettext.translation["An error occurred while selecting network: %1."] =
+        "选择网络时出错：%1。"
+      gettext.translation["An error occurred while setting passwordless mode: %1."] =
+        "设置无密码模式时出错：%1。"
+      gettext.translation["An error occurred while setting password: %1."] =
+        "设置密码时出错：%1。"
+
+      local list, err = WpaSupplicant:getNetworkList()
+      assert.is_nil(list)
+      assert.are.equal("扫描时出错：timeout。", err)
+
+      mode = "ssid"
+      local ok, msg = WpaSupplicant:authenticateNetwork({
+        ssid = "Net",
+        password = "",
+      })
+      assert.is_false(ok)
+      assert.are.equal("选择网络时出错：bad_ssid。", msg)
+
+      mode = "open"
+      ok, msg = WpaSupplicant:authenticateNetwork({
+        ssid = "Net",
+        password = "",
+      })
+      assert.is_false(ok)
+      assert.are.equal("设置无密码模式时出错：no_open。", msg)
+
+      mode = "psk"
+      ok, msg = WpaSupplicant:authenticateNetwork({
+        ssid = "Net",
+        password = "secret",
+      })
+      assert.is_false(ok)
+      assert.are.equal("设置密码时出错：bad_psk。", msg)
     end)
   end)
 end)

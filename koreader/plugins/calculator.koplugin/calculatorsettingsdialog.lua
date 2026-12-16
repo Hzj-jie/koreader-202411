@@ -30,7 +30,6 @@ local Parser =
   require("plugins/calculator.koplugin/formulaparser/formulaparser")
 
 local CalculatorSettingsDialog = InputContainer:new({
-  title = gettext("Calculator settings"),
   modal = true,
   stop_events_propagation = true,
   width = math.floor(Screen:getWidth() * 0.8),
@@ -44,6 +43,7 @@ local CalculatorSettingsDialog = InputContainer:new({
 })
 
 function CalculatorSettingsDialog:init()
+  self.title = self.title or gettext("Calculator settings")
   -- Title & description
   self.title_widget = FrameContainer:new({
     padding = self.title_padding,
@@ -87,14 +87,14 @@ function CalculatorSettingsDialog:init()
   local radio_buttons_init = {}
   table.insert(radio_buttons_init, {
     {
-      text = "yes",
+      text = gettext("Yes"),
       checked = self.parent.use_init_file == "yes",
       provider = "yes",
     },
   })
   table.insert(radio_buttons_init, {
     {
-      text = "no",
+      text = gettext("No"),
       checked = self.parent.use_init_file == "no",
       provider = "no",
     },
