@@ -245,15 +245,6 @@ describe("AnnotationSync menus, lifecycle, and settings edge cases", function()
           FFIUtil.template(gettext("Last sync: %1"), gettext("Never")),
           root_sub[9].text_func()
         )
-        local orig_never = gettext.translation["Never"]
-        local orig_last_sync = gettext.translation["Last sync: %1"]
-        finally(function()
-          gettext.translation["Never"] = orig_never
-          gettext.translation["Last sync: %1"] = orig_last_sync
-        end)
-        gettext.translation["Never"] = "从未"
-        gettext.translation["Last sync: %1"] = "上次同步：%1"
-        assert.are.equal("上次同步：从未", root_sub[9].text_func())
         assert.are.equal("Never", sync_instance.settings.last_sync)
 
         sync_instance.fullname = "Annotation Sync"
@@ -263,6 +254,32 @@ describe("AnnotationSync menus, lifecycle, and settings edge cases", function()
         assert.is_truthy(
           shown_widgets[#shown_widgets].text:find("Annotation Sync", 1, true)
         )
+      end
+    )
+
+    it(
+      "translates Never placeholder dynamically in Last sync menu item",
+      function()
+        local orig_translation = gettext.translation
+        local orig_last_sync = sync_instance.settings.last_sync
+        finally(function()
+          gettext.translation = orig_translation
+          sync_instance.settings.last_sync = orig_last_sync
+        end)
+
+        sync_instance.settings.last_sync = "Never"
+        gettext.translation = {
+          ["Never"] = "从未",
+          ["Last sync: %1"] = "上次同步：%1",
+        }
+        local menu_items = {}
+        sync_instance:addToMainMenu(menu_items)
+        local root_sub = menu_items.annotation_sync_plugin.sub_item_table
+        assert.are.equal("上次同步：从未", root_sub[9].text_func())
+        assert.are.equal("Never", sync_instance.settings.last_sync)
+
+        sync_instance.settings.last_sync = "2026-01-01"
+        assert.are.equal("上次同步：2026-01-01", root_sub[9].text_func())
       end
     )
 
