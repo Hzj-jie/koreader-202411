@@ -233,7 +233,9 @@ function Weather:getSubMenuItems()
       },
     },
     {
-      text = gettext("Today's forecast"),
+      text_func = function()
+        return T(gettext("Today's forecast for %1"), self.postal_code)
+      end,
       keep_menu_open = true,
       callback = function()
         self:_fetchForecast(1, function(result)
@@ -246,7 +248,9 @@ function Weather:getSubMenuItems()
       end,
     },
     {
-      text = gettext("View weather forecast"),
+      text_func = function()
+        return T(gettext("Weekly forecast for %1"), self.postal_code)
+      end,
       keep_menu_open = true,
       callback = function()
         self:_fetchForecast(7, function(result)
@@ -329,8 +333,9 @@ function Weather:forecastForDay(data)
   -- Create the KV page
   self.kv = KeyValuePage:new({
     title = T(
-      gettext("%1 forecast"),
-      os.date("%a", data.location.localtime_epoch)
+      gettext("%1 forecast for %2"),
+      os.date("%a", data.location.localtime_epoch),
+      data.location.name
     ),
     return_button = true,
     kv_pairs = view_content,
