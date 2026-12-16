@@ -1,5 +1,5 @@
 describe("AnnotationSync menus, lifecycle, and settings edge cases", function()
-  local AnnotationSyncPlugin, DataStorage, Device, LuaDefaults, LuaSettings
+  local AnnotationSyncPlugin, DataStorage, Device, FFIUtil, LuaDefaults, LuaSettings
   local SettingsSelection, SyncService, UIManager, gettext
   local annotations, dump, json, menus, readhistory, remote, test_utils, util, utils
   local readerui, sync_instance
@@ -15,6 +15,7 @@ describe("AnnotationSync menus, lifecycle, and settings edge cases", function()
 
     DataStorage = require("datastorage")
     Device = require("device")
+    FFIUtil = require("ffi/util")
     LuaDefaults = require("luadefaults")
     LuaSettings = require("luasettings")
     SyncService = require("apps/cloudstorage/syncservice")
@@ -240,7 +241,20 @@ describe("AnnotationSync menus, lifecycle, and settings edge cases", function()
           shown_widgets[#shown_widgets].text
         )
 
-        assert.are.equal("Last sync: Never", root_sub[9].text_func())
+        assert.are.equal(
+          FFIUtil.template(gettext("Last sync: %1"), gettext("Never")),
+          root_sub[9].text_func()
+        )
+        local orig_never = gettext.translation["Never"]
+        local orig_last_sync = gettext.translation["Last sync: %1"]
+        finally(function()
+          gettext.translation["Never"] = orig_never
+          gettext.translation["Last sync: %1"] = orig_last_sync
+        end)
+        gettext.translation["Never"] = "从未"
+        gettext.translation["Last sync: %1"] = "上次同步：%1"
+        assert.are.equal("上次同步：从未", root_sub[9].text_func())
+        assert.are.equal("Never", sync_instance.settings.last_sync)
 
         sync_instance.fullname = "Annotation Sync"
         sync_instance.description = "Syncs annotations"
