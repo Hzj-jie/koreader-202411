@@ -317,7 +317,7 @@ function Calculator:convertUnit(text_containing_unit)
 
   self.convert_dialog = CalculatorConvertDialog:new({
     parent = self,
-    title = "♺ Convert: " .. text_containing_unit,
+    title = T(gettext("♺ Convert: %1"), text_containing_unit),
   })
   UIManager:show(self.convert_dialog)
 end
