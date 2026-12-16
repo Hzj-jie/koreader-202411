@@ -1,6 +1,7 @@
 describe("HTML Exporter target module", function()
   local HtmlExporter
   local ffiUtil
+  local gettext
 
   setup(function()
     require("commonrequire")
@@ -10,6 +11,7 @@ describe("HTML Exporter target module", function()
     HtmlExporter = require("plugins/exporter.koplugin/target/html")
     HtmlExporter.path = "plugins/exporter.koplugin"
     ffiUtil = require("ffi/util")
+    gettext = require("gettext")
   end)
 
   it("should generate HTML content for single or multiple books", function()
@@ -88,7 +90,15 @@ describe("HTML Exporter target module", function()
 
       local content = HtmlExporter:getRenderedContent({ book1, book2 })
       assert.is_string(content)
-      assert.is_truthy(content:find("All Books"))
+      assert.is_truthy(content:find(gettext("All Books"), 1, true))
+
+      local orig_all_books = gettext.translation["All Books"]
+      finally(function()
+        gettext.translation["All Books"] = orig_all_books
+      end)
+      gettext.translation["All Books"] = "全部书籍"
+      local zh_content = HtmlExporter:getRenderedContent({ book1, book2 })
+      assert.is_truthy(zh_content:find("全部书籍", 1, true))
     end
   )
 
