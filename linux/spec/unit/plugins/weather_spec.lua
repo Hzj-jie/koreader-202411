@@ -282,6 +282,8 @@ describe("Weather plugin, WeatherApi, and Composer", function()
     end)
 
     it("should create weekly forecast structure", function()
+      local FFIUtil = require("ffi/util")
+      local gettext = require("gettext")
       local comp = Composer:new({ settings = mock_settings_celsius })
       local weekly_data = {
         current = {},
@@ -306,6 +308,11 @@ describe("Weather plugin, WeatherApi, and Composer", function()
         clicked = true
       end)
       assert.is_table(weekly)
+      assert.are.equal(
+        FFIUtil.template(gettext("High: %1, Low: %2"), "25°C", "15°C"),
+        weekly[3][2]
+      )
+      assert.are.equal(gettext("Click for full forecast"), weekly[4][2])
     end)
   end)
 
