@@ -1,5 +1,5 @@
 describe("EpubDownloadBackend module", function()
-  local EpubDownloadBackend, socketutil, http, ffiUtil, lfs
+  local EpubDownloadBackend, socketutil, http, ffiUtil, gettext, lfs
   local saved_http_request
 
   setup(function()
@@ -8,6 +8,7 @@ describe("EpubDownloadBackend module", function()
     require("document/canvascontext"):init(require("device"))
 
     ffiUtil = require("ffi/util")
+    gettext = require("gettext")
     http = require("socket.http")
     lfs = require("libs/libkoreader-lfs")
     socketutil = require("socketutil")
@@ -269,6 +270,98 @@ describe("EpubDownloadBackend module", function()
 
       assert.is_not_nil(opf)
       assert.is_nil(opf:find("<dc:title>nil</dc:title>", 1, true))
+      assert.is_truthy(
+        opf:find("<dc:title>" .. gettext("Untitled") .. "</dc:title>", 1, true)
+      )
+    end
+  )
+
+  it(
+    "translates fallback EPUB title and download errors via gettext",
+    function()
+      local keys = {
+        "Untitled",
+        "Network or remote server unavailable",
+        "Remote server error or unavailable",
+        "Incomplete content received",
+        "Failed to download content for url: %1",
+      }
+      local saved = {}
+      for _, k in ipairs(keys) do
+        saved[k] = gettext.translation[k]
+      end
+      local tmp_epub = os.tmpname() .. "_" .. ffiUtil.getpid() .. ".epub"
+      finally(function()
+        os.remove(tmp_epub)
+        for _, k in ipairs(keys) do
+          gettext.translation[k] = saved[k]
+        end
+      end)
+
+      gettext.translation["Untitled"] = "无标题"
+      gettext.translation["Network or remote server unavailable"] =
+        "网络或远程服务器不可用"
+      gettext.translation["Remote server error or unavailable"] =
+        "远程服务器错误或不可用"
+      gettext.translation["Incomplete content received"] = "收到的内容不完整"
+      gettext.translation["Failed to download content for url: %1"] =
+        "下载 URL 内容失败：%1"
+
+      local ok_epub = EpubDownloadBackend:createEpub(
+        tmp_epub,
+        "<html><body><p>Body</p></body></html>",
+        "http://example.com/no-title",
+        false,
+        false
+      )
+      assert.is_true(ok_epub)
+      local p = io.popen(
+        "unzip -p " .. tmp_epub .. " OEBPS/content.opf 2>/dev/null",
+        "r"
+      )
+      local opf = p and p:read("*a")
+      if p then
+        p:close()
+      end
+      assert.is_truthy(opf:find("<dc:title>无标题</dc:title>", 1, true))
+
+      http.request = function()
+        return nil, "connection refused"
+      end
+      local ok, err = pcall(function()
+        EpubDownloadBackend:loadPage("http://example.com/down")
+      end)
+      assert.is_false(ok)
+      assert.is_truthy(err:find("网络或远程服务器不可用", 1, true))
+
+      http.request = function()
+        return 1, 500, {}, "500 Internal Server Error"
+      end
+      ok, err = pcall(function()
+        EpubDownloadBackend:loadPage("http://example.com/err")
+      end)
+      assert.is_false(ok)
+      assert.is_truthy(err:find("远程服务器错误或不可用", 1, true))
+
+      http.request = function(req)
+        if req.sink then
+          req.sink("abc")
+        end
+        return 1, 200, { ["content-length"] = "10" }, "200 OK"
+      end
+      ok, err = pcall(function()
+        EpubDownloadBackend:loadPage("http://example.com/short")
+      end)
+      assert.is_false(ok)
+      assert.is_truthy(err:find("收到的内容不完整", 1, true))
+
+      ok, err = pcall(function()
+        EpubDownloadBackend:getResponseAsString("http://example.com/fail")
+      end)
+      assert.is_false(ok)
+      assert.is_truthy(
+        err:find("下载 URL 内容失败：http://example.com/fail", 1, true)
+      )
     end
   )
 end)

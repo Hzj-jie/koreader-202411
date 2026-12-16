@@ -1,4 +1,5 @@
 local gettext = require("gettext")
+local T = require("ffi/util").template
 
 local Composer = {
   settings = {},
@@ -28,11 +29,11 @@ function Composer:createCurrentForecast(data)
 
   return {
     {
-      "Currently feels like ",
+      gettext("Currently feels like"),
       feelslike,
     },
     {
-      "Current condition",
+      gettext("Current condition"),
       condition,
     },
     "---",
@@ -69,41 +70,41 @@ function Composer:createForecastFromDay(data)
   -- Set and order the data
   return {
     {
-      "High of",
+      gettext("High of"),
       max_temp,
     },
     {
-      "Low of",
+      gettext("Low of"),
       min_temp,
     },
     {
-      "Average temp.",
+      gettext("Average temp."),
       avg_temp,
     },
     {
-      "Condition",
+      gettext("Condition"),
       condition,
     },
     "---",
     {
-      "Moonrise",
+      gettext("Moonrise"),
       moon_rise,
     },
     {
-      "Moonset",
+      gettext("Moonset"),
       moon_set,
     },
     {
-      "Moon phase",
+      gettext("Moon phase"),
       moon_phase,
     },
     "---",
     {
-      "Sunrise",
+      gettext("Sunrise"),
       sunrise,
     },
     {
-      "Sunset",
+      gettext("Sunset"),
       sunset,
     },
     "---",
@@ -138,7 +139,7 @@ function Composer:hourlyView(data, callback)
     end
 
     table.insert(view_content, {
-      gettext(time),
+      time,
       cell .. hourly_forecast[i + 1].condition.text,
       callback = function()
         callback(hourly_forecast[i + 1])
@@ -182,46 +183,46 @@ function Composer:forecastForHour(data)
 
   return {
     {
-      "Time",
+      gettext("Time"),
       time,
     },
     {
-      "Temperature",
+      gettext("Temperature"),
       temp,
     },
     {
-      "Feels like",
+      gettext("Feels like"),
       feelslike,
     },
     {
-      "Condition",
+      gettext("Condition"),
       condition,
     },
     "---",
     {
-      "Precipitation",
+      gettext("Precipitation"),
       precip,
     },
     {
-      "Wind",
+      gettext("Wind"),
       wind,
     },
     {
-      "Dewpoint",
+      gettext("Dewpoint"),
       dewpoint,
     },
     "---",
     {
-      "Heat Index",
+      gettext("Heat Index"),
       heatindex,
     },
     {
-      "Wind chill",
+      gettext("Wind chill"),
       windchill,
     },
     "---",
     {
-      "UV",
+      gettext("UV"),
       uv,
     },
   }
@@ -271,11 +272,11 @@ function Composer:createWeeklyForecast(data, callback)
       },
       {
         "",
-        "High: " .. max_temp .. ", Low: " .. min_temp,
+        T(gettext("High: %1, Low: %2"), max_temp, min_temp),
       },
       {
         "",
-        "Click for full forecast",
+        gettext("Click for full forecast"),
         callback = function()
           -- Prepare callback for hour view
           r.location = data.location
