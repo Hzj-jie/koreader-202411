@@ -195,7 +195,11 @@ describe("Solitaire Stats module", function()
         text:find(FFIUtil.template(gettext("Games Lost:      %1"), 1), 1, true)
       )
       assert.is_not_nil(
-        text:find(FFIUtil.template(gettext("Win Rate:        %1%"), 50), 1, true)
+        text:find(
+          FFIUtil.template(gettext("Win Rate:        %1%"), 50) .. "\n",
+          1,
+          true
+        )
       )
       assert.is_not_nil(
         text:find(FFIUtil.template(gettext("Best Score:      %1"), 500), 1, true)
