@@ -508,11 +508,18 @@ describe("Weather main plugin module", function()
           FFIUtil.template(gettext("%1 forecast"), os.date("%a", 1715774400)),
           shown_widgets[1].title
         )
-        assert.are.equal("Currently feels like ", shown_widgets[1].kv_pairs[1][1])
-        assert.are.equal("High of", shown_widgets[1].kv_pairs[3][1])
+        assert.are.equal(
+          gettext("Currently feels like"),
+          shown_widgets[1].kv_pairs[1][1]
+        )
+        assert.are.equal(gettext("High of"), shown_widgets[1].kv_pairs[3][1])
         assert.are.equal(
           gettext("Hourly forecast"),
           shown_widgets[1].kv_pairs[#shown_widgets[1].kv_pairs][1]
+        )
+        assert.are.equal(
+          gettext("Click to view"),
+          shown_widgets[1].kv_pairs[#shown_widgets[1].kv_pairs][2]
         )
       end
     )
@@ -520,6 +527,7 @@ describe("Weather main plugin module", function()
     it(
       "keeps weekly forecast on 7-day fetch, handles error/false payloads, and restores active kv on drill-down return",
       function()
+        local FFIUtil = require("ffi/util")
         local InfoMessage = require("ui/widget/infomessage")
         local KeyValuePage = require("ui/widget/keyvaluepage")
         local NetworkMgr = require("ui/network/manager")
@@ -597,7 +605,7 @@ describe("Weather main plugin module", function()
         assert.are.equal(4, #shown_widgets)
         assert.are.equal(InfoMessage, getmetatable(shown_widgets[4]))
         assert.are.equal(
-          gettext("Error: API quota exceeded"),
+          FFIUtil.template(gettext("Error: %1"), "API quota exceeded"),
           shown_widgets[4].text
         )
         assert.are.equal(weekly_kv, inst.kv)
@@ -607,7 +615,7 @@ describe("Weather main plugin module", function()
         assert.are.equal(5, #shown_widgets)
         assert.are.equal(InfoMessage, getmetatable(shown_widgets[5]))
         assert.are.equal(
-          gettext("Error: API quota exceeded"),
+          FFIUtil.template(gettext("Error: %1"), "API quota exceeded"),
           shown_widgets[5].text
         )
         assert.are.equal(weekly_kv, inst.kv)
