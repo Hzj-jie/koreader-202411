@@ -1,6 +1,6 @@
 describe("ExternalKeyboard main plugin module", function()
   local ExternalKeyboard, lfs, Device, UIManager, ffi, orig_loadlib
-  local FFIUtil, gettext
+  local gettext
 
   setup(function()
     require("commonrequire")
@@ -9,7 +9,6 @@ describe("ExternalKeyboard main plugin module", function()
 
     lfs = require("libs/libkoreader-lfs")
     Device = require("device")
-    FFIUtil = require("ffi/util")
     UIManager = require("ui/uimanager")
     ffi = require("ffi")
     gettext = require("gettext")
