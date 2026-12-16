@@ -465,27 +465,16 @@ describe("Weather main plugin module", function()
         local menu_items = {}
         inst:addToMainMenu(menu_items)
         local sub_items = menu_items.weather.sub_item_table_func()
-        local expected_today = FFIUtil.template(
-          gettext("Today's forecast for %1"),
-          inst.postal_code
-        )
-        local expected_weekly = FFIUtil.template(
-          gettext("Weekly forecast for %1"),
-          inst.postal_code
-        )
         local today_idx, weekly_idx
         for idx, item in ipairs(sub_items) do
-          local label = item.text_func and item.text_func()
-          if label == expected_today then
+          if item.text == gettext("Today's weather forecast") then
             today_idx = idx
-          elseif label == expected_weekly then
+          elseif item.text == gettext("Weekly weather forecast") then
             weekly_idx = idx
           end
         end
         assert.is_number(today_idx)
         assert.are.equal(today_idx + 1, weekly_idx)
-        assert.is_nil(sub_items[today_idx].text)
-        assert.is_nil(sub_items[weekly_idx].text)
         assert.is_true(sub_items[today_idx].keep_menu_open)
 
         local stale_kv = { title = "Stale Forecast" }
@@ -537,76 +526,6 @@ describe("Weather main plugin module", function()
     )
 
     it(
-      "updates forecast menu labels dynamically when saving a new postal code",
-      function()
-        local FFIUtil = require("ffi/util")
-        local gettext = require("gettext")
-        local tmp_file = os.tmpname()
-        local inst = Weather:new({
-          ui = { menu = { registerToMainMenu = function() end } },
-          settings_file = tmp_file,
-        })
-        inst:loadSettings()
-
-        local captured_dialog
-        local menu_updated = false
-        local old_show = UIManager.show
-        local old_close = UIManager.close
-        finally(function()
-          UIManager.show = old_show
-          UIManager.close = old_close
-          os.remove(tmp_file)
-        end)
-        UIManager.show = function(first, second)
-          captured_dialog = second or first
-        end
-        UIManager.close = function() end
-
-        local menu_items = {}
-        inst:addToMainMenu(menu_items)
-        local sub_items = menu_items.weather.sub_item_table_func()
-        local postal_item = sub_items[1].sub_item_table[1]
-        local today_item = sub_items[2]
-        local weekly_item = sub_items[3]
-
-        assert.are.equal(
-          FFIUtil.template(
-            gettext("Today's forecast for %1"),
-            inst.default_postal_code
-          ),
-          today_item.text_func()
-        )
-        assert.are.equal(
-          FFIUtil.template(
-            gettext("Weekly forecast for %1"),
-            inst.default_postal_code
-          ),
-          weekly_item.text_func()
-        )
-
-        postal_item.callback({
-          updateItems = function()
-            menu_updated = true
-          end,
-        })
-        assert.is_table(captured_dialog)
-        captured_dialog:setInputText("94043")
-        captured_dialog.buttons[1][2].callback()
-
-        assert.is_true(menu_updated)
-        assert.are.equal("94043", inst.postal_code)
-        assert.are.equal(
-          FFIUtil.template(gettext("Today's forecast for %1"), "94043"),
-          today_item.text_func()
-        )
-        assert.are.equal(
-          FFIUtil.template(gettext("Weekly forecast for %1"), "94043"),
-          weekly_item.text_func()
-        )
-      end
-    )
-
-    it(
       "keeps weekly forecast on 7-day fetch, handles error/false payloads, and restores active kv on drill-down return",
       function()
         local FFIUtil = require("ffi/util")
@@ -637,20 +556,11 @@ describe("Weather main plugin module", function()
         local menu_items = {}
         inst:addToMainMenu(menu_items)
         local sub_items = menu_items.weather.sub_item_table_func()
-        local expected_today = FFIUtil.template(
-          gettext("Today's forecast for %1"),
-          inst.postal_code
-        )
-        local expected_weekly = FFIUtil.template(
-          gettext("Weekly forecast for %1"),
-          inst.postal_code
-        )
         local today_item, weekly_item
         for _, item in ipairs(sub_items) do
-          local label = item.text_func and item.text_func()
-          if label == expected_today then
+          if item.text == gettext("Today's weather forecast") then
             today_item = item
-          elseif label == expected_weekly then
+          elseif item.text == gettext("Weekly weather forecast") then
             weekly_item = item
           end
         end
