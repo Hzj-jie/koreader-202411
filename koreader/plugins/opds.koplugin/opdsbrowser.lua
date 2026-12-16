@@ -519,7 +519,7 @@ function OPDSBrowser:genItemTableFromCatalog(catalog, item_url)
         end
       end
     end
-    local title = "Unknown"
+    local title = gettext("Unknown")
     if type(entry.title) == "string" then
       title = entry.title
     elseif type(entry.title) == "table" then
@@ -528,7 +528,7 @@ function OPDSBrowser:genItemTableFromCatalog(catalog, item_url)
       end
     end
     item.text = title
-    local author = "Unknown Author"
+    local author = gettext("Unknown Author")
     if type(entry.author) == "table" and entry.author.name then
       author = entry.author.name
       if type(author) == "table" then
