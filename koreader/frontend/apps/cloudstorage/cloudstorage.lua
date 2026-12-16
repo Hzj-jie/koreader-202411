@@ -499,7 +499,9 @@ function CloudStorage:synchronizeCloud(item)
     local Trapper = require("ui/trapper")
     Trapper:wrap(function()
       Trapper:setPausedText(
-        "Download paused.\nDo you want to continue or abort downloading files?"
+        gettext(
+          "Download paused.\nDo you want to continue or abort downloading files?"
+        )
       )
       if self:generateDropBoxAccessToken() then
         local ok, downloaded_files, failed_files =
@@ -587,8 +589,8 @@ function CloudStorage:downloadListFiles(item)
     if file.download then
       proccessed_files = proccessed_files + 1
       print(file.url)
-      local text = string.format(
-        "Downloading file (%d/%d):\n%s",
+      local text = T(
+        gettext("Downloading file (%1/%2):\n%3"),
         proccessed_files,
         files_to_download,
         file.text
@@ -615,8 +617,8 @@ end
 
 function CloudStorage:synchronizeSettings(item)
   local syn_dialog
-  local dropbox_sync_folder = item.sync_source_folder or "not set"
-  local local_sync_folder = item.sync_dest_folder or "not set"
+  local dropbox_sync_folder = item.sync_source_folder or gettext("not set")
+  local local_sync_folder = item.sync_dest_folder or gettext("not set")
   syn_dialog = ButtonDialog:new({
     title = T(
       gettext("Dropbox folder:\n%1\nLocal folder:\n%2"),

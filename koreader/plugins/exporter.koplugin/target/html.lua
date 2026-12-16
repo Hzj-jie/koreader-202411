@@ -1,3 +1,4 @@
+local gettext = require("gettext")
 local logger = require("logger")
 local slt2 = require("plugins/exporter.koplugin/template/slt2")
 
@@ -38,7 +39,7 @@ function HtmlExporter:getRenderedContent(t)
   if #t == 1 then
     title = t[1].title
   else
-    title = "All Books"
+    title = gettext("All Books")
   end
   local template = slt2.loadfile(self.path .. "/template/note.tpl")
   local clipplings = {}

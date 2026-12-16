@@ -23,7 +23,6 @@ local gettext = require("gettext")
 local Screen = require("device").screen
 
 local CalculatorUnitsDialog = InputContainer:new({
-  title = gettext("Units to convert"),
   modal = true,
   stop_events_propagation = true,
   width = math.floor(Screen:getWidth() * 0.8),
@@ -37,6 +36,7 @@ local CalculatorUnitsDialog = InputContainer:new({
 })
 
 function CalculatorUnitsDialog:init()
+  self.title = self.title or gettext("Units to convert")
   -- Title & description
   self.title_widget = FrameContainer:new({
     padding = self.title_padding,

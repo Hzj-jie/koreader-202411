@@ -514,11 +514,33 @@ describe("SolitaireUI plugin module", function()
       assert.are.equal(1, #inst.game.foundations[1])
       assert.are.equal(0, #inst.game.tableau[1])
 
+      local FFIUtil = require("ffi/util")
+      local gettext = require("gettext")
+
       assert.are.equal(1, inst.draw_mode_pref)
+      assert.are.equal(gettext("D1"), inst[1][1][3].buttons[1][5].text)
+      assert.are.equal(
+        FFIUtil.template(
+          gettext("Moves: %1  |  Score: %2  |  Time: %3"),
+          inst.game.moves,
+          inst.game.score,
+          inst.game:formatTime()
+        ),
+        inst[1][1][1][1][1].text
+      )
       inst:toggleDrawMode()
       assert.are.equal(3, inst.draw_mode_pref)
+      assert.are.equal(
+        string.format(gettext("Switched to %s mode"), gettext("Draw 3")),
+        shown_widgets[#shown_widgets].text
+      )
+      assert.are.equal(gettext("D3"), inst[1][1][3].buttons[1][5].text)
       inst:toggleDrawMode()
       assert.are.equal(1, inst.draw_mode_pref)
+      assert.are.equal(
+        string.format(gettext("Switched to %s mode"), gettext("Draw 1")),
+        shown_widgets[#shown_widgets].text
+      )
 
       local before_dialogs = #shown_widgets
       inst:showStats()
@@ -537,6 +559,10 @@ describe("SolitaireUI plugin module", function()
       local prev_wins = inst.stats.games_won or 0
       inst:showWinMessage()
       assert.are.equal(prev_wins + 1, inst.stats.games_won)
+      local win_text = shown_widgets[#shown_widgets].text
+      assert.is_not_nil(win_text:find(gettext("🏆 New Best Score!"), 1, true))
+      assert.is_not_nil(win_text:find(gettext("⚡ New Best Time!"), 1, true))
+      assert.is_not_nil(win_text:find(gettext("🎯 New Fewest Moves!"), 1, true))
 
       inst:confirmResetStats()
       inst:showMoreMenu()

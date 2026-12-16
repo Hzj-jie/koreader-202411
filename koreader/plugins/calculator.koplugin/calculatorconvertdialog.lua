@@ -121,15 +121,15 @@ local temperature_table = {
 }
 
 local CalculatorConvertDialog = ButtonDialog:extend({
-  title = gettext("Convert"),
   title_align = "center",
   modal = true,
 })
 
 function CalculatorConvertDialog:init()
+  self.title = self.title or gettext("Convert")
   local convert_buttons = {
     ["01_length"] = {
-      text = "Length",
+      text = gettext("Length"),
       callback = function()
         UIManager:close(self)
         self.units_dialog = CalculatorUnitsDialog:new({
@@ -140,7 +140,7 @@ function CalculatorConvertDialog:init()
       end,
     },
     ["02_area"] = {
-      text = "Area",
+      text = gettext("Area"),
       callback = function()
         UIManager:close(self)
         self.units_dialog = CalculatorUnitsDialog:new({
@@ -151,7 +151,7 @@ function CalculatorConvertDialog:init()
       end,
     },
     ["03_volume"] = {
-      text = "Volume",
+      text = gettext("Volume"),
       callback = function()
         UIManager:close(self)
         self.units_dialog = CalculatorUnitsDialog:new({
@@ -162,7 +162,7 @@ function CalculatorConvertDialog:init()
       end,
     },
     ["04_speed"] = {
-      text = "Speed",
+      text = gettext("Speed"),
       callback = function()
         UIManager:close(self)
         self.units_dialog = CalculatorUnitsDialog:new({
@@ -173,7 +173,7 @@ function CalculatorConvertDialog:init()
       end,
     },
     ["05_time"] = {
-      text = "Time",
+      text = gettext("Time"),
       callback = function()
         UIManager:close(self)
         self.units_dialog = CalculatorUnitsDialog:new({
@@ -184,7 +184,7 @@ function CalculatorConvertDialog:init()
       end,
     },
     ["06_energy"] = {
-      text = "Energy",
+      text = gettext("Energy"),
       callback = function()
         UIManager:close(self)
         self.units_dialog = CalculatorUnitsDialog:new({
@@ -206,7 +206,7 @@ function CalculatorConvertDialog:init()
       end,
     },
     ["08_mass"] = {
-      text = "Mass",
+      text = gettext("Mass"),
       is_enter_default = true,
       callback = function()
         UIManager:close(self)
@@ -218,7 +218,7 @@ function CalculatorConvertDialog:init()
       end,
     },
     ["09_pressure"] = {
-      text = "Pressure",
+      text = gettext("Pressure"),
       callback = function()
         UIManager:close(self)
         self.units_dialog = CalculatorUnitsDialog:new({
@@ -229,7 +229,7 @@ function CalculatorConvertDialog:init()
       end,
     },
     ["10_temperature"] = {
-      text = "Temperature",
+      text = gettext("Temperature"),
       callback = function()
         UIManager:close(self)
         self.units_dialog = CalculatorUnitsDialog:new({
