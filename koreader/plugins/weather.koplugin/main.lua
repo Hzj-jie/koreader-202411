@@ -234,9 +234,7 @@ function Weather:getSubMenuItems()
       },
     },
     {
-      text_func = function()
-        return T(gettext("Today's forecast for %1"), self.postal_code)
-      end,
+      text = gettext("Today's weather forecast"),
       keep_menu_open = true,
       callback = function()
         self:_fetchForecast(1, function(result)
@@ -249,9 +247,7 @@ function Weather:getSubMenuItems()
       end,
     },
     {
-      text_func = function()
-        return T(gettext("Weekly forecast for %1"), self.postal_code)
-      end,
+      text = gettext("Weekly weather forecast"),
       keep_menu_open = true,
       callback = function()
         self:_fetchForecast(7, function(result)
