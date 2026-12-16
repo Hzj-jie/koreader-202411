@@ -425,6 +425,7 @@ describe("CloudStorage", function()
     }
 
     local mock_gettext = setmetatable({
+      _translations = {},
       ngettext = function(singular, plural, n)
         return n == 1 and singular or plural
       end,
@@ -432,8 +433,8 @@ describe("CloudStorage", function()
         return require("ffi/util").template(n == 1 and sing or plur, n, ...)
       end,
     }, {
-      __call = function(_, text)
-        return text
+      __call = function(self_gt, text)
+        return self_gt._translations[text] or text
       end,
     })
     package.loaded["gettext"] = mock_gettext
@@ -935,6 +936,69 @@ describe("CloudStorage", function()
       cs:synchronizeCloud(item)
       assert.is_true(#mock_uimanager.shown_widgets >= 1)
     end)
+
+    it(
+      "translates sync paused text, progress text, and unset folder labels",
+      function()
+        local gt = package.loaded["gettext"]
+        local trapper = package.loaded["ui/trapper"]
+        local orig_set_paused = trapper.setPausedText
+        local orig_info = trapper.info
+        local paused_text
+        local progress_texts = {}
+        finally(function()
+          gt._translations = {}
+          trapper.setPausedText = orig_set_paused
+          trapper.info = orig_info
+        end)
+
+        gt._translations["Download paused.\nDo you want to continue or abort downloading files?"] =
+          "下载已暂停。\n是否继续或中止下载文件？"
+        gt._translations["Downloading file (%1/%2):\n%3"] =
+          "正在下载文件 (%1/%2)：\n%3"
+        gt._translations["not set"] = "未设置"
+
+        trapper.setPausedText = function(_self, txt)
+          paused_text = txt
+        end
+        trapper.info = function(_self, txt)
+          table.insert(progress_texts, txt)
+          return true
+        end
+
+        local cs = CloudStorage:new()
+        mock_dropbox.show_files_response = {
+          { text = "book1.epub", size = 1000, url = "/remote/book1.epub" },
+        }
+        mock_lfs.dirs["/local/sync"] = {}
+        mock_lfs.files["/local/sync/book1.epub"] = nil
+
+        cs:synchronizeCloud({
+          name = "DropboxSync",
+          type = "dropbox",
+          password = "token",
+          sync_source_folder = "/remote",
+          sync_dest_folder = "/local/sync",
+        })
+        assert.are.equal(
+          "下载已暂停。\n是否继续或中止下载文件？",
+          paused_text
+        )
+        assert.are.equal(2, #progress_texts)
+        assert.are.equal(
+          "正在下载文件 (1/1)：\nbook1.epub",
+          progress_texts[2]
+        )
+
+        mock_uimanager.shown_widgets = {}
+        cs:synchronizeSettings({ name = "DropboxSync", type = "dropbox" })
+        local syn_dialog = mock_uimanager.shown_widgets[1]
+        assert.are.equal(
+          "Dropbox folder:\n未设置\nLocal folder:\n未设置",
+          syn_dialog.title
+        )
+      end
+    )
   end)
 
   describe("Defect verifications", function()

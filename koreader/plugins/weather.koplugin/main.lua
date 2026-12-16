@@ -269,7 +269,7 @@ function Weather:_fetchForecast(days, on_success)
     end
     if result.error ~= nil then
       UIManager:show(InfoMessage:new({
-        text = gettext("Error: " .. result.error.message),
+        text = T(gettext("Error: %1"), result.error.message),
         height = Screen:scaleBySize(400),
         show_icon = true,
       }))
@@ -323,7 +323,7 @@ function Weather:forecastForDay(data)
   -- Add an hourly forecast button to forecast
   table.insert(view_content, {
     gettext("Hourly forecast"),
-    "Click to view",
+    gettext("Click to view"),
     callback = function()
       self:hourlyForecast(data.hour)
     end,

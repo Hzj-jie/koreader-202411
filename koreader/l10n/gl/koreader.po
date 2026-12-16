@@ -12,7 +12,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: KOReader\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 08:14-0800\n"
+"POT-Creation-Date: 2026-12-16 09:11-0800\n"
 "PO-Revision-Date: 2024-11-14 04:33+0000\n"
 "Last-Translator: Juan Comesaña Fernández <xan.comesana@gmail.com>\n"
 "Language-Team: Galician <https://hosted.weblate.org/projects/koreader/"
@@ -172,6 +172,11 @@ msgstr "Sincronizar agora"
 msgid "Synchronize settings"
 msgstr "Sincronizar configuración"
 
+msgid ""
+"Download paused.\n"
+"Do you want to continue or abort downloading files?"
+msgstr ""
+
 msgid "No files to download from Dropbox."
 msgstr "Non hai ficheiros novos en Dropbox."
 
@@ -197,6 +202,14 @@ msgstr ""
 
 msgid "Retrieving files…"
 msgstr "A obter ficheiros…"
+
+msgid ""
+"Downloading file (%1/%2):\n"
+"%3"
+msgstr ""
+
+msgid "not set"
+msgstr "sen valor"
 
 msgid ""
 "Dropbox folder:\n"
@@ -491,6 +504,9 @@ msgstr "Descrición:"
 
 msgid "Pages:"
 msgstr "Páxinas:"
+
+msgid "%1 (%2 bytes)"
+msgstr ""
 
 msgid "Filename:"
 msgstr "Ficheiro:"
@@ -1459,9 +1475,6 @@ msgstr "Escoller ficheiro"
 
 msgid "Use default"
 msgstr "Usar valor por defecto"
-
-msgid "not set"
-msgstr "sen valor"
 
 #. @translators In which chapter title (%1) a note is found.
 msgid "in %1"
@@ -10156,6 +10169,18 @@ msgstr "Imposible obter información da rede."
 msgid "Failed to initialize network control client: %1."
 msgstr "A inicialización do cliente de control de rede fallou: %1."
 
+msgid "An error occurred while scanning: %1."
+msgstr ""
+
+msgid "An error occurred while selecting network: %1."
+msgstr ""
+
+msgid "An error occurred while setting passwordless mode: %1."
+msgstr ""
+
+msgid "An error occurred while setting password: %1."
+msgstr ""
+
 msgid "Authenticating…"
 msgstr "Autenticando…"
 
@@ -11711,6 +11736,9 @@ msgstr "Branco"
 msgid "Exponent"
 msgstr "Expoñente"
 
+msgid "Restore Defaults"
+msgstr ""
+
 msgid "Obtaining IP address…"
 msgstr "A obter o enderezo IP…"
 
@@ -13223,11 +13251,41 @@ msgstr "Este engadido permite asociar un atallo a un libro a un aceno."
 msgid "Convert"
 msgstr "Converter"
 
+msgid "Length"
+msgstr ""
+
+msgid "Area"
+msgstr ""
+
+msgid "Volume"
+msgstr ""
+
+msgid "Speed"
+msgstr ""
+
+msgid "Energy"
+msgstr ""
+
 msgid "Power"
+msgstr ""
+
+msgid "Mass"
+msgstr ""
+
+msgid "Pressure"
+msgstr ""
+
+msgid "Temperature"
 msgstr ""
 
 msgid "Calculator settings"
 msgstr ""
+
+msgid "Yes"
+msgstr "Si"
+
+msgid "No"
+msgstr "Non"
 
 msgid "Angle ∡"
 msgstr ""
@@ -13253,6 +13311,151 @@ msgid " from:"
 msgstr ""
 
 msgid " to:"
+msgstr ""
+
+msgid "No variable"
+msgstr ""
+
+msgid "Value expected"
+msgstr ""
+
+msgid "Variable '%1' not defined"
+msgstr ""
+
+msgid "Nothing to store"
+msgstr ""
+
+msgid "Syntax error"
+msgstr ""
+
+msgid "wrong variable"
+msgstr ""
+
+msgid "Recursive definition detected"
+msgstr ""
+
+msgid "Arithmetics on boolean?"
+msgstr ""
+
+msgid "Comparison on boolean?"
+msgstr ""
+
+msgid "Mixed comparison!"
+msgstr ""
+
+msgid "Value expected!"
+msgstr ""
+
+msgid "Domain error!"
+msgstr ""
+
+msgid "Bitoperations only on integer values!"
+msgstr ""
+
+msgid ""
+"Help:\n"
+"\n"
+"random generator is seeded by os.time()\n"
+"\n"
+"Variables names may start with [_A-Za-z] but not with [0-9]\n"
+"\n"
+"1.) Variables stored with \":=\":\n"
+"    If you define \"b=2,x:=4+b\" and then set \"b=5\", \"x\" evaluates to "
+"9.\n"
+"    So you can use the variable like a function.\n"
+"2.) Variables stored with \"=\":\n"
+"    If you define \"b=2,x=4+b\" and then set \"b=5\", \"x\" evaluates to 6\n"
+"\n"
+"Predefined constants:\n"
+"    \"e\"        Euler's number\n"
+"    \"pi\", \"π\"  Two pi :)\n"
+"\n"
+"Predefined var:\n"
+"    \"ans\"   42\n"
+"\n"
+"The following operators are supported with increasing priority:\n"
+"    \",\"  sequential\n"
+"    \":=\" store tree\n"
+"    \"+=\" increase evaluated value by\n"
+"    \"-=\" decrease evaluated value by\n"
+"    \"*=\" multiply evaluated value by\n"
+"    \"/=\" divide evaluated value by\n"
+"    \"=\"  store evaluated value,\n"
+"    \"?:\" ternary like in C\n"
+"    \"&&\" logical and, the lua way\n"
+"    \"||\" logical or, the lua way\n"
+"    \"##\" logical nand, the lua way, -> logical not\n"
+"    \"~~\" logical nand, the lua way\n"
+"    \"&\"  bitwise and\n"
+"    \"|\"  bitwise or\n"
+"    \"#\"  bitwise nand -> bitwise not\n"
+"    \"~\"  bitwise nand\n"
+"    \"<=\"\n"
+"    \"==\"\n"
+"    \">=\"\n"
+"    \"!=\"\n"
+"    \">\"\n"
+"    \"<\"\n"
+"    \"+\"  sign, add\n"
+"    \"-\"  sign, subtract\n"
+"    \"*\"  multiply\n"
+"    \"/\"  divide\n"
+"    \"%\"  modulo\n"
+"    \"^\"  power\n"
+"    \"!\"  factorial\n"
+"\n"
+"The following functions are supported:\n"
+"the angular functions can operate on degree, radiant and gon.\n"
+"\n"
+"    \"(\", braces for identity function\n"
+"    \"abs(\"\n"
+"    \"acos(\"\n"
+"    \"asin(\"\n"
+"    \"atan(\"\n"
+"    \"avg(\"      average of multiple parameters\n"
+"    \"bug(\"      show hints for a bug\n"
+"    \"c2k(\"      Celsius to Kelvin\n"
+"    \"cos(\"\n"
+"    \"exp(\"\n"
+"    \"f2k(\"      Fahrenheit to Kelvin\n"
+"    \"floor(\"    round down\n"
+"    \"getAngleMode(\" Info: degree, radiant, gon; not for calculations\n"
+"    \"k2c(\"      Kelvin to Celsius\n"
+"    \"k2f(\"      Kelvin to Fahrenheit\n"
+"    \"kill(\"     delete a variable\n"
+"    \"ld(\"       logarithmus dualis\n"
+"    \"ln(\"       logarithmus naturalis\n"
+"    \"log(\"      logarithmus decadis\n"
+"    \"rnd(\"      random\n"
+"    \"rndseed(\"  randomseed\n"
+"    \"round(\"    round\n"
+"    \"setdeg(\",  set angle mode to degree\n"
+"    \"setgon(\",  set angle mode to gon\n"
+"    \"setrad(\",  set angle mode to radiant\n"
+"    \"showvars(\",  show defined variables\n"
+"    \"sin(\"\n"
+"    \"sqrt(\"\n"
+"    \"tan(\"\n"
+"    \"√(\"\n"
+"\n"
+"Examples:\n"
+"    3+4*5    -> 23\n"
+"    ld(1024) -> 10\n"
+"    3<4      -> true\n"
+"    4!=4     -> false\n"
+"    x=3>4?1:-1 -> -1, set x=-1\n"
+"    x=2,y=4  -> 4, set x=2 and y=4\n"
+"    1>2||2<10&&7 -> 7\n"
+msgstr ""
+
+msgid ""
+"You have triggered a BUG!\n"
+"Please report an issue on\n"
+"%1\n"
+"Please note the offending formula and the output of 'showvars()'.\n"
+msgstr ""
+
+msgid "No value allowed!"
 msgstr ""
 
 msgid "Radiant"
@@ -13294,6 +13497,9 @@ msgid ""
 msgstr ""
 
 msgid "Use file %1"
+msgstr ""
+
+msgid "♺ Convert: %1"
 msgstr ""
 
 msgid "Input error"
@@ -14264,6 +14470,9 @@ msgstr "Configurar a URL da API"
 msgid "Export to Flomo"
 msgstr "Exportar a Flomo"
 
+msgid "All Books"
+msgstr ""
+
 msgid "KOReader Notes"
 msgstr "Notas de KOReader"
 
@@ -14442,6 +14651,11 @@ msgstr "Activar sempre o modo OTG"
 
 msgid "Keyboard disconnected"
 msgstr "Teclado desconectado"
+
+msgid ""
+"Error opening keyboard:\n"
+"%1"
+msgstr ""
 
 msgid "Keyboard connected"
 msgstr "Teclado conectado"
@@ -15456,6 +15670,21 @@ msgstr ""
 msgid "Moves/copies current book to archive folder"
 msgstr "Move ou copia o libro actual ao cartafol de arquivo"
 
+msgid "Network or remote server unavailable"
+msgstr ""
+
+msgid "Remote server error or unavailable"
+msgstr ""
+
+msgid "Incomplete content received"
+msgstr ""
+
+msgid "Failed to download content for url: %1"
+msgstr ""
+
+msgid "Untitled"
+msgstr ""
+
 msgid "URL"
 msgstr "URL"
 
@@ -15611,12 +15840,6 @@ msgstr "Incluír imaxes?"
 
 msgid "Enable CSS filter?"
 msgstr "Activar filtro CSS?"
-
-msgid "Yes"
-msgstr "Si"
-
-msgid "No"
-msgstr "Non"
 
 msgid "Saving news feed list…"
 msgstr "A gardar a lista de canles de novas…"
@@ -16135,7 +16358,16 @@ msgstr ""
 msgid "Undo"
 msgstr ""
 
+msgid "D3"
+msgstr ""
+
+msgid "D1"
+msgstr ""
+
 msgid "Stats"
+msgstr ""
+
+msgid "Moves: %1  |  Score: %2  |  Time: %3"
 msgstr ""
 
 msgid "Nothing to undo."
@@ -16145,6 +16377,12 @@ msgid "No moves available. Try drawing from stock."
 msgstr ""
 
 msgid "No cards can be automatically moved to foundations."
+msgstr ""
+
+msgid "Draw 3"
+msgstr ""
+
+msgid "Draw 1"
 msgstr ""
 
 #, lua-format
@@ -16165,6 +16403,15 @@ msgstr ""
 msgid "Statistics have been reset."
 msgstr ""
 
+msgid "🏆 New Best Score!"
+msgstr ""
+
+msgid "⚡ New Best Time!"
+msgstr ""
+
+msgid "🎯 New Fewest Moves!"
+msgstr ""
+
 #, lua-format
 msgid ""
 "Congratulations! You won!\n"
@@ -16175,6 +16422,78 @@ msgid ""
 "Mode: Draw-%d%s\n"
 "\n"
 "Win Streak: %d"
+msgstr ""
+
+msgid "══════ GAME STATISTICS ══════"
+msgstr ""
+
+msgid "Games Played:    %1"
+msgstr ""
+
+msgid "Games Won:       %1"
+msgstr ""
+
+msgid "Games Lost:      %1"
+msgstr ""
+
+msgid "Win Rate:        %1%"
+msgstr ""
+
+msgid "── Scores ──"
+msgstr ""
+
+msgid "Best Score:      %1"
+msgstr ""
+
+msgid "Average Score:   %1"
+msgstr ""
+
+msgid "── Moves ──"
+msgstr ""
+
+msgid "Fewest Moves:    %1"
+msgstr ""
+
+msgid "Average Moves:   %1"
+msgstr ""
+
+msgid "── Time ──"
+msgstr ""
+
+msgid "Best Time:       %1"
+msgstr ""
+
+msgid "Average Time:    %1"
+msgstr ""
+
+msgid "── Streaks ──"
+msgstr ""
+
+msgid "Current Streak:  %1 wins"
+msgstr ""
+
+msgid "Longest Streak:  %1 wins"
+msgstr ""
+
+msgid "── By Draw Mode ──"
+msgstr ""
+
+msgid "Draw-1:  %1/%2 (%3%)"
+msgstr ""
+
+msgid "Draw-3:  %1/%2 (%3%)"
+msgstr ""
+
+msgid ""
+"No games won yet!\n"
+"\n"
+"Win a game to see your scores here."
+msgstr ""
+
+msgid "══════ BEST SCORES ══════"
+msgstr ""
+
+msgid "#%1  Score: %2  Moves: %3  Time: %4  %5"
 msgstr ""
 
 #. @translators: %1 is the SSH port, %2 is the network info.
@@ -16415,13 +16734,6 @@ msgstr ""
 msgid "Reset statistics"
 msgstr "Reiniciar as estatísticas"
 
-msgid ""
-"Reading progress is not available.\n"
-"There is no data for the last week."
-msgstr ""
-"Progreso de lectura non dispoñible.\n"
-"Non hai datos da última semana."
-
 msgid "Time range"
 msgstr "Rango temporal"
 
@@ -16626,6 +16938,13 @@ msgstr[1] "Elimináronse as estatísticas de %1 libros."
 
 msgid "No statistics removed."
 msgstr "Non se eliminou ningunha estatística."
+
+msgid ""
+"Reading progress is not available.\n"
+"There is no data for the last week."
+msgstr ""
+"Progreso de lectura non dispoñible.\n"
+"Non hai datos da última semana."
 
 msgid "Current statistics"
 msgstr "Estatísticas actuais"
@@ -16944,6 +17263,9 @@ msgstr "Estatísticas do sistema"
 
 msgid "Shows system statistics."
 msgstr "Mostra estatísticas do sistema."
+
+msgid "Aliases (Shortcuts)"
+msgstr ""
 
 msgid "Create a new alias"
 msgstr "Crear un novo alias"
@@ -17748,6 +18070,60 @@ msgstr ""
 msgid "Synchronises articles with a Wallabag server."
 msgstr "Sincroniza artigos con un servidor Wallabag."
 
+msgid "Currently feels like"
+msgstr ""
+
+msgid "Current condition"
+msgstr ""
+
+msgid "High of"
+msgstr ""
+
+msgid "Low of"
+msgstr ""
+
+msgid "Average temp."
+msgstr ""
+
+msgid "Condition"
+msgstr ""
+
+msgid "Moonrise"
+msgstr ""
+
+msgid "Moonset"
+msgstr ""
+
+msgid "Moon phase"
+msgstr ""
+
+msgid "Feels like"
+msgstr ""
+
+msgid "Precipitation"
+msgstr ""
+
+msgid "Wind"
+msgstr ""
+
+msgid "Dewpoint"
+msgstr ""
+
+msgid "Heat Index"
+msgstr ""
+
+msgid "Wind chill"
+msgstr ""
+
+msgid "UV"
+msgstr ""
+
+msgid "High: %1, Low: %2"
+msgstr ""
+
+msgid "Click for full forecast"
+msgstr ""
+
 msgid "Weather"
 msgstr ""
 
@@ -17795,13 +18171,13 @@ msgstr ""
 msgid "View weather forecast"
 msgstr ""
 
-msgid "Error: "
-msgstr ""
-
 msgid "Weekly forecast for %1"
 msgstr ""
 
 msgid "Hourly forecast"
+msgstr ""
+
+msgid "Click to view"
 msgstr ""
 
 msgid "%1 forecast"
