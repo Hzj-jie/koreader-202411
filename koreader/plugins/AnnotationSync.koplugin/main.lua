@@ -300,7 +300,11 @@ function AnnotationSyncPlugin:addToMainMenu(menu_items)
       {
         enabled = false,
         text_func = function()
-          return T(gettext("Last sync: %1"), self.settings.last_sync)
+          return T(
+            gettext("Last sync: %1"),
+            self.settings.last_sync == "Never" and gettext("Never")
+              or self.settings.last_sync
+          )
         end,
       },
       {

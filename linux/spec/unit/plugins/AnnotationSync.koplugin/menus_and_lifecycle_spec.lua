@@ -1,5 +1,5 @@
 describe("AnnotationSync menus, lifecycle, and settings edge cases", function()
-  local AnnotationSyncPlugin, DataStorage, Device, LuaDefaults, LuaSettings
+  local AnnotationSyncPlugin, DataStorage, Device, FFIUtil, LuaDefaults, LuaSettings
   local SettingsSelection, SyncService, UIManager, gettext
   local annotations, dump, json, menus, readhistory, remote, test_utils, util, utils
   local readerui, sync_instance
@@ -15,6 +15,7 @@ describe("AnnotationSync menus, lifecycle, and settings edge cases", function()
 
     DataStorage = require("datastorage")
     Device = require("device")
+    FFIUtil = require("ffi/util")
     LuaDefaults = require("luadefaults")
     LuaSettings = require("luasettings")
     SyncService = require("apps/cloudstorage/syncservice")
@@ -240,7 +241,11 @@ describe("AnnotationSync menus, lifecycle, and settings edge cases", function()
           shown_widgets[#shown_widgets].text
         )
 
-        assert.are.equal("Last sync: Never", root_sub[9].text_func())
+        assert.are.equal(
+          FFIUtil.template(gettext("Last sync: %1"), gettext("Never")),
+          root_sub[9].text_func()
+        )
+        assert.are.equal("Never", sync_instance.settings.last_sync)
 
         sync_instance.fullname = "Annotation Sync"
         sync_instance.description = "Syncs annotations"
@@ -249,6 +254,32 @@ describe("AnnotationSync menus, lifecycle, and settings edge cases", function()
         assert.is_truthy(
           shown_widgets[#shown_widgets].text:find("Annotation Sync", 1, true)
         )
+      end
+    )
+
+    it(
+      "translates Never placeholder dynamically in Last sync menu item",
+      function()
+        local orig_translation = gettext.translation
+        local orig_last_sync = sync_instance.settings.last_sync
+        finally(function()
+          gettext.translation = orig_translation
+          sync_instance.settings.last_sync = orig_last_sync
+        end)
+
+        sync_instance.settings.last_sync = "Never"
+        gettext.translation = {
+          ["Never"] = "从未",
+          ["Last sync: %1"] = "上次同步：%1",
+        }
+        local menu_items = {}
+        sync_instance:addToMainMenu(menu_items)
+        local root_sub = menu_items.annotation_sync_plugin.sub_item_table
+        assert.are.equal("上次同步：从未", root_sub[9].text_func())
+        assert.are.equal("Never", sync_instance.settings.last_sync)
+
+        sync_instance.settings.last_sync = "2026-01-01"
+        assert.are.equal("上次同步：2026-01-01", root_sub[9].text_func())
       end
     )
 

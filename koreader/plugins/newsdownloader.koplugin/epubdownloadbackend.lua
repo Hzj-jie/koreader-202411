@@ -1,4 +1,6 @@
 local Version = require("version")
+local T = require("ffi/util").template
+local gettext = require("gettext")
 local http = require("socket.http")
 local logger = require("logger")
 local ltn12 = require("ltn12")
@@ -209,7 +211,7 @@ local function getUrlContent(url, cookies, timeout, maxtime, redirectCount)
   end
   if headers == nil then
     logger.warn("No HTTP headers:", status or code or "network unreachable")
-    return false, "Network or remote server unavailable"
+    return false, gettext("Network or remote server unavailable")
   end
   if not code or code < 200 or code > 299 then -- all 200..299 HTTP codes are OK
     if code and code > 299 and code < 400 and headers and headers.location then -- handle 301, 302...
@@ -230,13 +232,13 @@ local function getUrlContent(url, cookies, timeout, maxtime, redirectCount)
       )
     end
     logger.warn("HTTP status not okay:", status or code)
-    return false, "Remote server error or unavailable"
+    return false, gettext("Remote server error or unavailable")
   end
   if headers and headers["content-length"] then
     -- Check we really got the announced content size
     local content_length = tonumber(headers["content-length"])
     if #content ~= content_length then
-      return false, "Incomplete content received"
+      return false, gettext("Incomplete content received")
     end
   end
   logger.dbg("Returning content ok")
@@ -281,7 +283,7 @@ function EpubDownloadBackend:getResponseAsString(url, cookies)
   if success then
     return content
   else
-    error("Failed to download content for url: " .. tostring(url))
+    error(T(gettext("Failed to download content for url: %1"), tostring(url)))
   end
 end
 
@@ -336,7 +338,7 @@ function EpubDownloadBackend:createEpub(
     page_htmltitle = page_htmltitle:gsub("%s+", " "):match("^%s*(.-)%s*$")
   end
   if not page_htmltitle or page_htmltitle == "" then
-    page_htmltitle = "Untitled"
+    page_htmltitle = gettext("Untitled")
   end
   logger.dbg("page_htmltitle is ", page_htmltitle)
   --    local sections = html.sections -- Wikipedia provided TOC

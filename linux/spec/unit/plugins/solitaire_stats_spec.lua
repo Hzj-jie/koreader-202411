@@ -156,53 +156,100 @@ describe("Solitaire Stats module", function()
   it(
     "should format statistics text with all sections and draw modes",
     function()
+      local FFIUtil = require("ffi/util")
+      local gettext = require("gettext")
       local s = Stats:new()
       s.stats_path = tmp_stats_path
 
       -- Unplayed state
       local empty_text = s:getStatsText()
       assert.is_string(empty_text)
-      assert.is_not_nil(empty_text:find("Games Played:    0", 1, true))
-      assert.is_not_nil(empty_text:find("Fewest Moves:    --", 1, true))
-      assert.is_nil(empty_text:find("── By Draw Mode ──", 1, true))
+      assert.is_not_nil(
+        empty_text:find(
+          FFIUtil.template(gettext("Games Played:    %1"), 0),
+          1,
+          true
+        )
+      )
+      assert.is_not_nil(
+        empty_text:find(
+          FFIUtil.template(gettext("Fewest Moves:    %1"), "--"),
+          1,
+          true
+        )
+      )
+      assert.is_nil(empty_text:find(gettext("── By Draw Mode ──"), 1, true))
 
       -- Played state with wins and losses in both modes
       s:recordWin(500, 50, 100, 1)
       s:recordLoss(3)
 
       local text = s:getStatsText()
-      assert.is_not_nil(text:find("Games Played:    2", 1, true))
-      assert.is_not_nil(text:find("Games Won:       1", 1, true))
-      assert.is_not_nil(text:find("Games Lost:      1", 1, true))
-      assert.is_not_nil(text:find("Win Rate:        50%", 1, true))
-      assert.is_not_nil(text:find("Best Score:      500", 1, true))
-      assert.is_not_nil(text:find("Fewest Moves:    50", 1, true))
-      assert.is_not_nil(text:find("── By Draw Mode ──", 1, true))
-      assert.is_not_nil(text:find("Draw-1:  1/1 (100%)", 1, true))
-      assert.is_not_nil(text:find("Draw-3:  0/1 (0%)", 1, true))
+      assert.is_not_nil(
+        text:find(FFIUtil.template(gettext("Games Played:    %1"), 2), 1, true)
+      )
+      assert.is_not_nil(
+        text:find(FFIUtil.template(gettext("Games Won:       %1"), 1), 1, true)
+      )
+      assert.is_not_nil(
+        text:find(FFIUtil.template(gettext("Games Lost:      %1"), 1), 1, true)
+      )
+      assert.is_not_nil(
+        text:find(FFIUtil.template(gettext("Win Rate:        %1%"), 50), 1, true)
+      )
+      assert.is_not_nil(
+        text:find(FFIUtil.template(gettext("Best Score:      %1"), 500), 1, true)
+      )
+      assert.is_not_nil(
+        text:find(FFIUtil.template(gettext("Fewest Moves:    %1"), 50), 1, true)
+      )
+      assert.is_not_nil(text:find(gettext("── By Draw Mode ──"), 1, true))
+      assert.is_not_nil(
+        text:find(
+          FFIUtil.template(gettext("Draw-1:  %1/%2 (%3%)"), 1, 1, 100),
+          1,
+          true
+        )
+      )
+      assert.is_not_nil(
+        text:find(
+          FFIUtil.template(gettext("Draw-3:  %1/%2 (%3%)"), 0, 1, 0),
+          1,
+          true
+        )
+      )
     end
   )
 
   it("should format leaderboard text when empty vs populated", function()
+    local FFIUtil = require("ffi/util")
+    local gettext = require("gettext")
     local s = Stats:new()
     s.stats_path = tmp_stats_path
 
     assert.are.equal(
-      "No games won yet!\n\nWin a game to see your scores here.",
+      gettext("No games won yet!\n\nWin a game to see your scores here."),
       s:getLeaderboardText()
     )
 
     s:recordWin(750, 35, 90, 3)
     local board_text = s:getLeaderboardText()
     assert.is_not_nil(
+      board_text:find(gettext("══════ BEST SCORES ══════"), 1, true)
+    )
+    assert.is_not_nil(
       board_text:find(
-        "══════ BEST SCORES ══════",
+        FFIUtil.template(
+          gettext("#%1  Score: %2  Moves: %3  Time: %4  %5"),
+          1,
+          750,
+          35,
+          "1:30",
+          gettext("D3")
+        ),
         1,
         true
       )
-    )
-    assert.is_not_nil(
-      board_text:find("#1  Score: 750  Moves: 35  Time: 1:30  D3", 1, true)
     )
   end)
 
