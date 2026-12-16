@@ -4,6 +4,7 @@ describe("CalculatorSettingsDialog unit tests", function()
   local Parser
   local Widget
   local Geom
+  local gettext
 
   setup(function()
     require("commonrequire")
@@ -16,6 +17,7 @@ describe("CalculatorSettingsDialog unit tests", function()
     Parser = require("plugins/calculator.koplugin/formulaparser/formulaparser")
     Widget = require("ui/widget/widget")
     Geom = require("ui/geometry")
+    gettext = require("gettext")
   end)
 
   local function createMockParent()
@@ -53,11 +55,20 @@ describe("CalculatorSettingsDialog unit tests", function()
     local dialog = CalculatorSettingsDialog:new({ parent = parent })
 
     assert.is_not_nil(dialog)
+    assert.are.equal(gettext("Calculator settings"), dialog.title)
     assert.is_not_nil(dialog.title_widget)
     assert.is_not_nil(dialog.radio_button_table_angle)
     assert.is_not_nil(dialog.radio_button_table_format)
     assert.is_not_nil(dialog.radio_button_table_init)
     assert.is_not_nil(dialog.radio_button_table_significant)
+    assert.are.equal(
+      gettext("Yes"),
+      dialog.radio_button_table_init.radio_buttons[1][1].text
+    )
+    assert.are.equal(
+      gettext("No"),
+      dialog.radio_button_table_init.radio_buttons[2][1].text
+    )
 
     -- Check initial selections match parent properties
     assert.are.equal(

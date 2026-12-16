@@ -1,6 +1,8 @@
 require("commonrequire")
+local FFIUtil = require("ffi/util")
 local Parser =
   require("plugins/calculator.koplugin/formulaparser/formulaparser")
+local gettext = require("gettext")
 
 describe("Formulaparser module", function()
   before_each(function()
@@ -116,7 +118,13 @@ describe("Formulaparser module", function()
     it("should return error for undefined variable", function()
       local res, err = Parser:eval("undefined_var")
       assert.is_false(res)
-      assert.are.equal("Variable 'undefined_var' not defined", err)
+      assert.are.equal(
+        FFIUtil.template(
+          gettext("Variable '%1' not defined"),
+          "undefined_var"
+        ),
+        err
+      )
     end)
   end)
 
@@ -147,7 +155,46 @@ describe("Formulaparser module", function()
     it("should return error for incomplete expression", function()
       local res, err = Parser:eval("1+")
       assert.is_false(res)
-      assert.are.equal("Value expected!", err)
+      assert.are.equal(gettext("Value expected!"), err)
+    end)
+
+    it("translates parser errors dynamically via gettext", function()
+      local keys = {
+        "Variable '%1' not defined",
+        "Syntax error",
+        "Nothing to store",
+        "Recursive definition detected",
+      }
+      local saved = {}
+      for _, k in ipairs(keys) do
+        saved[k] = gettext.translation[k]
+      end
+      finally(function()
+        for _, k in ipairs(keys) do
+          gettext.translation[k] = saved[k]
+        end
+      end)
+
+      gettext.translation["Variable '%1' not defined"] = "变量“%1”未定义"
+      gettext.translation["Syntax error"] = "语法错误"
+      gettext.translation["Nothing to store"] = "无可存储内容"
+      gettext.translation["Recursive definition detected"] = "检测到递归定义"
+
+      local ok, err = Parser:eval("missing_var")
+      assert.is_false(ok)
+      assert.are.equal("变量“missing_var”未定义", err)
+
+      ok, err = Parser:_parse("$1")
+      assert.is_nil(ok)
+      assert.are.equal("语法错误", err)
+
+      local _, store_err = Parser.storeTree(nil, nil)
+      assert.are.equal("无可存储内容", store_err)
+
+      Parser:eval("r:=r+1")
+      ok, err = Parser:eval("r")
+      assert.is_false(ok)
+      assert.are.equal("检测到递归定义", err)
     end)
   end)
 end)
