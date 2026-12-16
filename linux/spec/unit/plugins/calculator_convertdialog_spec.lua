@@ -69,19 +69,36 @@ describe("CalculatorConvertDialog widget", function()
       end
 
       assert.are.equal(11, #button_texts)
-      assert.are.equal("Length", button_texts[1])
-      assert.are.equal("Area", button_texts[2])
-      assert.are.equal("Volume", button_texts[3])
-      assert.are.equal("Speed", button_texts[4])
-      assert.are.equal("Time", button_texts[5])
-      assert.are.equal("Energy", button_texts[6])
-      assert.are.equal("Power", button_texts[7])
-      assert.are.equal("Mass", button_texts[8])
-      assert.are.equal("Pressure", button_texts[9])
-      assert.are.equal("Temperature", button_texts[10])
+      assert.are.equal(gettext("Length"), button_texts[1])
+      assert.are.equal(gettext("Area"), button_texts[2])
+      assert.are.equal(gettext("Volume"), button_texts[3])
+      assert.are.equal(gettext("Speed"), button_texts[4])
+      assert.are.equal(gettext("Time"), button_texts[5])
+      assert.are.equal(gettext("Energy"), button_texts[6])
+      assert.are.equal(gettext("Power"), button_texts[7])
+      assert.are.equal(gettext("Mass"), button_texts[8])
+      assert.are.equal(gettext("Pressure"), button_texts[9])
+      assert.are.equal(gettext("Temperature"), button_texts[10])
       assert.are.equal("✕", button_texts[11])
     end
   )
+
+  it("uses runtime gettext translations for title and categories", function()
+    local orig_convert = gettext.translation["Convert"]
+    local orig_length = gettext.translation["Length"]
+    finally(function()
+      gettext.translation["Convert"] = orig_convert
+      gettext.translation["Length"] = orig_length
+    end)
+    gettext.translation["Convert"] = "转换"
+    gettext.translation["Length"] = "长度"
+
+    local dialog = CalculatorConvertDialog:new({
+      insert_callback = function() end,
+    })
+    assert.are.equal("转换", dialog.title)
+    assert.are.equal("长度", dialog.buttons[1][1].text)
+  end)
 
   it(
     "should close dialog and show CalculatorUnitsDialog on category button click",
@@ -92,7 +109,7 @@ describe("CalculatorConvertDialog widget", function()
 
       -- Find Length button (Row 1, Column 1)
       local length_btn = dialog.buttons[1][1]
-      assert.are.equal("Length", length_btn.text)
+      assert.are.equal(gettext("Length"), length_btn.text)
       length_btn.callback()
 
       -- Verify dialog was closed

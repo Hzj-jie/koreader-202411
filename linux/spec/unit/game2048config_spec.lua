@@ -1,10 +1,11 @@
 describe("Game2048Config module", function()
-  local Game2048Config, UIManager
+  local Game2048Config, UIManager, gettext
 
   setup(function()
     require("commonrequire")
     Game2048Config = require("plugins/game2048.koplugin/modules/game2048config")
     UIManager = require("ui/uimanager")
+    gettext = require("gettext")
   end)
 
   local orig_show, orig_close
@@ -66,6 +67,10 @@ describe("Game2048Config module", function()
     assert.are.equal(2, #config.options)
     assert.are.equal(config.options[1].options[1], config.options.size)
     assert.are.equal("game2048", config.options.size.prefix)
+    assert.are.equal(
+      gettext("Off"),
+      config.options[2].options[1].toggle[1]
+    )
     assert.is_false(config._did_show_size_notification)
   end)
 
@@ -125,7 +130,7 @@ describe("Game2048Config module", function()
     assert.are.equal(5, settings.size)
     assert.are.equal(1, #shown_widgets)
     assert.are.equal(
-      "Start a new game to change the size of the board",
+      gettext("Start a new game to change the size of the board"),
       shown_widgets[1].text
     )
 
