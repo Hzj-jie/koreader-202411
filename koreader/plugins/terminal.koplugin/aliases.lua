@@ -22,7 +22,7 @@ function Aliases:show(filename, close_callback, parent)
   self:load()
 
   self.alias_kv = KeyValuePage:new({
-    title = "Aliases (Shortcuts)",
+    title = gettext("Aliases (Shortcuts)"),
     kv_pairs = self.kv_pairs,
     close_callback = self.close_callback,
   })
@@ -33,7 +33,7 @@ function Aliases:updateKeyValues()
   self.alias_kv.kv_pairs = self.kv_pairs
   UIManager:close(self.alias_kv)
   self.alias_kv = KeyValuePage:new({
-    title = "Aliases (Shortcuts)",
+    title = gettext("Aliases (Shortcuts)"),
     kv_pairs = self.kv_pairs,
     close_callback = self.close_callback,
   })
