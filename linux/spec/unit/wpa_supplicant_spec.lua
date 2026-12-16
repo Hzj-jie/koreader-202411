@@ -1,7 +1,7 @@
 local stub = require("luassert.stub")
 
 describe("WpaSupplicant network module", function()
-  local WpaSupplicant, gettext
+  local WpaSupplicant, FFIUtil, gettext
   local mock_wpaclient
 
   setup(function()
@@ -15,6 +15,7 @@ describe("WpaSupplicant network module", function()
       end,
     }
     package.loaded["lj-wpaclient/wpaclient"] = mock_wpaclient
+    FFIUtil = require("ffi/util")
     gettext = require("gettext")
     WpaSupplicant = require("ui/network/wpa_supplicant")
     WpaSupplicant.wpa_supplicant =
@@ -246,12 +247,13 @@ describe("WpaSupplicant network module", function()
     end)
 
     it("handles authentication failure when setNetwork fails", function()
+      local orig_translation = gettext.translation
       local mock_cli = {
         addNetwork = function()
           return 1
         end,
         setNetwork = function()
-          return "FAIL"
+          return "FAIL", "boom"
         end,
         removeNetwork = function()
           return "OK"
@@ -261,15 +263,28 @@ describe("WpaSupplicant network module", function()
       stub(mock_wpaclient, "new", function()
         return mock_cli
       end)
+      finally(function()
+        gettext.translation = orig_translation
+        mock_wpaclient.new:revert()
+      end)
+
+      gettext.translation = {
+        ["An error occurred while selecting network: %1."] = "选择网络时出错：%1。",
+      }
 
       local success, msg = WpaSupplicant:authenticateNetwork({
         ssid = "FailingNet",
         password = "pwd",
       })
       assert.is_false(success)
-      assert.is_truthy(msg:find("error occurred", 1, true))
-
-      mock_wpaclient.new:revert()
+      assert.are.equal(
+        FFIUtil.template(
+          gettext("An error occurred while selecting network: %1."),
+          "boom"
+        ),
+        msg
+      )
+      assert.are.equal("选择网络时出错：boom。", msg)
     end)
 
     it("handles auth events with auth failure limit and timeouts", function()

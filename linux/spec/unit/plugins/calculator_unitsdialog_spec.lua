@@ -4,6 +4,7 @@ describe("CalculatorUnitsDialog widget", function()
   local Device
   local Geom
   local UIManager
+  local gettext
 
   setup(function()
     require("commonrequire")
@@ -12,6 +13,7 @@ describe("CalculatorUnitsDialog widget", function()
     CanvasContext:init(Device)
     Geom = require("ui/geometry")
     UIManager = require("ui/uimanager")
+    gettext = require("gettext")
 
     CalculatorUnitsDialog =
       require("plugins/calculator.koplugin/calculatorunitsdialog")
@@ -80,6 +82,39 @@ describe("CalculatorUnitsDialog widget", function()
         assert.is_table(dialog.dialog_frame)
         assert.is_table(dialog.movable)
         assert.is_table(dialog[1])
+      end
+    )
+
+    it(
+      "translates default title dynamically without mutating prototype and keeps explicit override",
+      function()
+        local orig_translation = gettext.translation
+        finally(function()
+          gettext.translation = orig_translation
+        end)
+
+        gettext.translation = {
+          ["Units to convert"] = "要转换的单位",
+        }
+
+        local units = {
+          { "cm", 0.01, true },
+          { "inch", 0.0254 },
+        }
+        local default_dialog = CalculatorUnitsDialog:new({
+          units = units,
+        })
+        assert.are.equal(gettext("Units to convert"), default_dialog.title)
+        assert.are.equal("要转换的单位", default_dialog.title)
+        assert.are.equal("要转换的单位", default_dialog.title_widget[1].text)
+        assert.is_nil(CalculatorUnitsDialog.title)
+
+        local custom_dialog = CalculatorUnitsDialog:new({
+          title = "Custom Units",
+          units = units,
+        })
+        assert.are.equal("Custom Units", custom_dialog.title)
+        assert.are.equal("Custom Units", custom_dialog.title_widget[1].text)
       end
     )
 
