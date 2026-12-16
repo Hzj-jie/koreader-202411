@@ -90,7 +90,7 @@ function Game2048Config:init()
         {
           name = "new_tile_delay",
           name_text = gettext("New Tile Delay"),
-          toggle = { "Off", "⅒ s", "¼ s", "½ s", "¾ s", "1 s" },
+          toggle = { gettext("Off"), "⅒ s", "¼ s", "½ s", "¾ s", "1 s" },
           values = { 0.0, 0.1, 0.25, 0.5, 0.75, 1.0 },
           default_value = Game2048Settings.DEFAULTS.new_tile_delay,
           event = "DummyEvent",

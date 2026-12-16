@@ -46,7 +46,7 @@ function WpaSupplicant:getNetworkList()
   list, err = wcli:scanThenGetResults()
   wcli:close()
   if list == nil then
-    return nil, T("An error occurred while scanning: %1.", err)
+    return nil, T(gettext("An error occurred while scanning: %1."), err)
   end
 
   local saved_networks = self:getAllSavedNetworks()
@@ -102,7 +102,8 @@ function WpaSupplicant:authenticateNetwork(network)
   reply, err = wcli:setNetwork(nw_id, "ssid", bin_to_hex(network.ssid))
   if reply == nil or reply == "FAIL" then
     wcli:removeNetwork(nw_id)
-    return false, T("An error occurred while selecting network: %1.", err)
+    return false,
+      T(gettext("An error occurred while selecting network: %1."), err)
   end
   -- if password is empty it’s an open AP
   if network.password and #network.password == 0 then -- Open AP
@@ -110,7 +111,7 @@ function WpaSupplicant:authenticateNetwork(network)
     if reply == nil or reply == "FAIL" then
       wcli:removeNetwork(nw_id)
       return false,
-        T("An error occurred while setting passwordless mode: %1.", err)
+        T(gettext("An error occurred while setting passwordless mode: %1."), err)
     end
     -- else it’s a WPA AP
   else
@@ -121,7 +122,8 @@ function WpaSupplicant:authenticateNetwork(network)
     reply, err = wcli:setNetwork(nw_id, "psk", network.psk)
     if reply == nil or reply == "FAIL" then
       wcli:removeNetwork(nw_id)
-      return false, T("An error occurred while setting password: %1.", err)
+      return false,
+        T(gettext("An error occurred while setting password: %1."), err)
     end
   end
   wcli:enableNetworkByID(nw_id)

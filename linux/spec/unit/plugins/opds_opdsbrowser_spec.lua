@@ -1,10 +1,11 @@
 -- luacheck: ignore 122
 describe("OPDS Browser plugin module", function()
-  local OPDSBrowser, http, socket, UIManager
+  local OPDSBrowser, gettext, http, socket, UIManager
 
   setup(function()
     require("commonrequire")
     OPDSBrowser = require("plugins/opds.koplugin/opdsbrowser")
+    gettext = require("gettext")
     http = require("socket.http")
     socket = require("socket")
     UIManager = require("ui/uimanager")
@@ -149,6 +150,48 @@ describe("OPDS Browser plugin module", function()
           "https://books.org/download/moby.epub",
           book.acquisitions[1].href
         )
+      end
+    )
+
+    it(
+      "uses gettext fallback for missing catalog entry title and author",
+      function()
+        local browser = create_mock_browser()
+        local orig_unknown = gettext.translation["Unknown"]
+        local orig_author = gettext.translation["Unknown Author"]
+        finally(function()
+          gettext.translation["Unknown"] = orig_unknown
+          gettext.translation["Unknown Author"] = orig_author
+        end)
+
+        local catalog = {
+          feed = {
+            entry = {
+              {
+                id = "urn:missing-meta",
+                link = {
+                  {
+                    rel = "http://opds-spec.org/acquisition",
+                    href = "/download/anon.epub",
+                    type = "application/epub+zip",
+                  },
+                },
+              },
+            },
+          },
+        }
+
+        local items =
+          browser:genItemTableFromCatalog(catalog, "https://books.org/catalog")
+        assert.are.equal(gettext("Unknown"), items[1].title)
+        assert.are.equal(gettext("Unknown Author"), items[1].author)
+
+        gettext.translation["Unknown"] = "未知"
+        gettext.translation["Unknown Author"] = "未知作者"
+        local zh_items =
+          browser:genItemTableFromCatalog(catalog, "https://books.org/catalog")
+        assert.are.equal("未知", zh_items[1].title)
+        assert.are.equal("未知作者", zh_items[1].author)
       end
     )
   end)
