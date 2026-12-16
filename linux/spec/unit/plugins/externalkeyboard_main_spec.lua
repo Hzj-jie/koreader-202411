@@ -1,5 +1,6 @@
 describe("ExternalKeyboard main plugin module", function()
   local ExternalKeyboard, lfs, Device, UIManager, ffi, orig_loadlib
+  local FFIUtil, gettext
 
   setup(function()
     require("commonrequire")
@@ -8,8 +9,10 @@ describe("ExternalKeyboard main plugin module", function()
 
     lfs = require("libs/libkoreader-lfs")
     Device = require("device")
+    FFIUtil = require("ffi/util")
     UIManager = require("ui/uimanager")
     ffi = require("ffi")
+    gettext = require("gettext")
 
     orig_loadlib = ffi.loadlib
     ffi.loadlib = function(lib, ver)
@@ -314,5 +317,45 @@ describe("ExternalKeyboard main plugin module", function()
         assert.are.equal(9, ffi.errno())
       end
     )
+
+    it("translates fdopen error InfoMessage via gettext", function()
+      local inst = ExternalKeyboard:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+      })
+      local orig_input = Device.input
+      local orig_show = UIManager.show
+      local orig_err = gettext.translation["Error opening keyboard:\n%1"]
+      local shown = {}
+      finally(function()
+        Device.input = orig_input
+        UIManager.show = orig_show
+        gettext.translation["Error opening keyboard:\n%1"] = orig_err
+        ExternalKeyboard.keyboard_fds = {}
+        ExternalKeyboard.connected_keyboards = 0
+      end)
+
+      Device.input = {
+        fdopen = function()
+          error("mock fd failure")
+        end,
+        event_map = {},
+      }
+      UIManager.show = function(_self, w)
+        table.insert(shown, w)
+      end
+      gettext.translation["Error opening keyboard:\n%1"] =
+        "打开键盘出错：\n%1"
+
+      inst:setupKeyboard({
+        event_fd = 9,
+        event_path = "/dev/input/event99",
+        name = "Broken Keyboard",
+        has_dpad = false,
+      })
+
+      assert.are.equal(1, #shown)
+      assert.is_truthy(shown[1].text:find("打开键盘出错：\n", 1, true))
+      assert.is_truthy(shown[1].text:find("mock fd failure", 1, true))
+    end)
   end)
 end)

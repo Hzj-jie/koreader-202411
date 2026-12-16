@@ -4,6 +4,7 @@ local InfoMessage = require("ui/widget/infomessage")
 local InputText = require("ui/widget/inputtext")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
+local T = require("ffi/util").template
 local gettext = require("gettext")
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
@@ -417,7 +418,7 @@ function ExternalKeyboard:setupKeyboard(data)
     )
     if not ok then
       UIManager:show(InfoMessage:new({
-        text = "Error opening keyboard:\n" .. tostring(fd),
+        text = T(gettext("Error opening keyboard:\n%1"), tostring(fd)),
       }))
       logger.warn("Error opening keyboard:", fd)
       return
