@@ -1236,7 +1236,7 @@ describe("systemstat", function()
     local function extractBatteryRows(kv_pairs)
       local gettext = require("gettext")
       local net_label = "  " .. gettext("Network")
-      local batt_label = "  " .. gettext("Battery")
+      local batt_label = "  " .. gettext("Battery (kernel; may differ from UI)")
       local net_idx, batt_idx
       local in_batt = false
       local rows = {}
