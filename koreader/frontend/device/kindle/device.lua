@@ -98,26 +98,22 @@ local function kindleDeleteNetwork(data)
     :set_string_property("com.lab126.wifid", "deleteProfile", data.ssid)
 end
 
-local function kindleGetScanList()
-  local lipc = LibLipcs:hash_accessor()
-  if not lipc then
-    return nil, gettext("Cannot find any Wi-Fi, please try again later.")
-  end
-  -- Wait at most 1s.
-  for _ = 0, 4 do
-    local result = lipc:read_hash_property("com.lab126.wifid", "scanList")
-    if result ~= nil then
-      -- This is a very edge case where the scanList call fails sometimes.
-      return result, nil
-    end
-    C.usleep(250 * 1000)
-  end
-  return nil, gettext("Cannot find any Wi-Fi, please try again later.")
-end
-
 local function kindleScanThenGetResults()
   if not LibLipcs:hash_accessor() then
     return nil, gettext("Unable to communicate with the Wi-Fi backend")
+  end
+  local function kindleGetScanList()
+    local hash_lipc = assert(LibLipcs:hash_accessor())
+    -- Wait at most 1s.
+    for _ = 0, 4 do
+      local result = hash_lipc:read_hash_property("com.lab126.wifid", "scanList")
+      if result ~= nil then
+        -- This is a very edge case where the scanList call fails sometimes.
+        return result, nil
+      end
+      C.usleep(250 * 1000)
+    end
+    return nil, gettext("Cannot find any Wi-Fi, please try again later.")
   end
   local lipc = LibLipcs:accessor()
 
