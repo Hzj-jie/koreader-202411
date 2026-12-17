@@ -320,6 +320,13 @@ cat %q
         assert.is_nil(acc.register_int_property)
         assert.is_nil(acc.close)
 
+        LibLipcs.lipc_get_prop = tmp_dir .. "/missing_get"
+        LibLipcs:resetLipcs()
+        assert.has.errors(function()
+          LibLipcs:accessor()
+        end)
+
+        LibLipcs.lipc_get_prop = get_bin
         os.remove(set_bin)
         LibLipcs:resetLipcs()
         assert.has.errors(function()
