@@ -991,7 +991,7 @@ describe("ui_benchmark tool and Kindle KUAL benchmark launcher", function()
           assert.are.same(1, #menu.items)
           local koreader_menu = menu.items[1]
           assert.are.same("KOReader", koreader_menu.name)
-          assert.are.same(3, #koreader_menu.items)
+          assert.are.same(4, #koreader_menu.items)
 
           assert.are.same("Start KOReader", koreader_menu.items[1].name)
           assert.are.same("--kual", koreader_menu.items[1].params)

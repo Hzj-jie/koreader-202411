@@ -380,6 +380,7 @@ KO_RC_USBMS=86
 KO_RC_HALT=88
 KO_RC_SWITCH_LUA=89
 KO_RC_BENCHMARK=90
+KO_RC_BATTERY_CALIBRATE=91
 # Because we *want* an initial fbdepth pass ;).
 RETURN_VALUE=${KO_RC_RESTART}
 while [ ${RETURN_VALUE} -ne 0 ]; do
@@ -404,6 +405,10 @@ while [ ${RETURN_VALUE} -ne 0 ]; do
     elif [ ${RETURN_VALUE} -eq ${KO_RC_BENCHMARK} ]; then
         ./fbink -q -y -5 -pm "Running Lua vs LuaJIT benchmark . . ." >>crash.log 2>&1
         sh ./tools/run_benchmark.sh >>crash.log 2>&1
+        RETURN_VALUE=${KO_RC_RESTART}
+    elif [ ${RETURN_VALUE} -eq ${KO_RC_BATTERY_CALIBRATE} ]; then
+        ./fbink -q -y -5 -pm "Running battery calibration . . ." >>crash.log 2>&1
+        sh ./tools/run_battery_calibrate.sh --confirmed >>crash.log 2>&1
         RETURN_VALUE=${KO_RC_RESTART}
     fi
 

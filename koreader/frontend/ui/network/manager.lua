@@ -208,7 +208,9 @@ function NetworkMgr:restoreWifiAndCheckAsync(msg)
     -- Note, here it needs only to turn off the wifi without any events, just in
     -- case the native OS decides to turn on the wifi for whatever reason.
     UIManager:scheduleIn(2, function()
-      self:_turnOffWifi()
+      if not self._skip_startup_wifi_off then
+        self:_turnOffWifi()
+      end
     end)
   end
 end
@@ -533,7 +535,20 @@ function NetworkMgr:_canPingMicrosoftCom()
 end
 --]]
 
+function NetworkMgr:enableWifi(complete_callback, interactive)
+  self._skip_startup_wifi_off = true
+  if self:isWifiOn() then
+    if complete_callback then
+      complete_callback()
+    end
+    return true
+  end
+  raiseNetworkEvent("Connecting")
+  return self:_turnOnWifi(complete_callback, interactive)
+end
+
 function NetworkMgr:toggleWifiOn()
+  self._skip_startup_wifi_off = true
   if self:isConnected() then
     return
   end

@@ -1,0 +1,1 @@
+../../koreader/tools/battery_calibrate.lua

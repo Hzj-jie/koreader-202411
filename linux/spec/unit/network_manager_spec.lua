@@ -1854,6 +1854,68 @@ describe("network_manager module", function()
           assert.is_true(disconnected_called)
         end
       )
+
+      it(
+        "exposes non-interactive enableWifi and prevents delayed startup _turnOffWifi",
+        function()
+          local orig_is_wifi_on = NetworkMgr.isWifiOn
+          local orig_should_restore = NetworkMgr.shouldRestoreWifi
+          local orig_turn_off = NetworkMgr._turnOffWifi
+          local orig_schedule = UIManager.scheduleIn
+          local turn_on_calls = {}
+          local turn_off_calls = 0
+          local delayed_cbs = {}
+
+          finally(function()
+            NetworkMgr.isWifiOn = orig_is_wifi_on
+            NetworkMgr.shouldRestoreWifi = orig_should_restore
+            NetworkMgr._turnOffWifi = orig_turn_off
+            UIManager.scheduleIn = orig_schedule
+            NetworkMgr._skip_startup_wifi_off = nil
+          end)
+
+          NetworkMgr._skip_startup_wifi_off = nil
+          NetworkMgr.shouldRestoreWifi = function()
+            return false
+          end
+          NetworkMgr._turnOnWifi = function(_, cb, interactive)
+            table.insert(turn_on_calls, { cb = cb, interactive = interactive })
+            return true
+          end
+          NetworkMgr._turnOffWifi = function()
+            turn_off_calls = turn_off_calls + 1
+          end
+          UIManager.scheduleIn = function(_, delay, fn)
+            table.insert(delayed_cbs, { delay = delay, fn = fn })
+          end
+
+          NetworkMgr:restoreWifiAndCheckAsync()
+          assert.are.equal(1, #delayed_cbs)
+          assert.are.equal(2, delayed_cbs[1].delay)
+
+          NetworkMgr.isWifiOn = function()
+            return false
+          end
+          assert.is_true(NetworkMgr:enableWifi())
+          assert.are.equal(1, #turn_on_calls)
+          assert.is_nil(turn_on_calls[1].interactive)
+
+          -- Startup 2s cleanup must not shut down Wi-Fi after enableWifi()
+          delayed_cbs[1].fn()
+          assert.are.equal(0, turn_off_calls)
+
+          -- Calling enableWifi when already on invokes callback without _turnOnWifi
+          NetworkMgr.isWifiOn = function()
+            return true
+          end
+          local cb_ran = false
+          assert.is_true(NetworkMgr:enableWifi(function()
+            cb_ran = true
+          end))
+          assert.is_true(cb_ran)
+          assert.are.equal(1, #turn_on_calls)
+        end
+      )
     end)
 
     describe(
