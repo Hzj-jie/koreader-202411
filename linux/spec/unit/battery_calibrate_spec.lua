@@ -62,6 +62,8 @@ describe("battery_calibrate tool and launchers #nocov", function()
         assert.are.equal(1, BatteryCalibrate.parseCpuList("0\n"))
         assert.are.equal(4, BatteryCalibrate.parseCpuList("0-3"))
         assert.are.equal(3, BatteryCalibrate.parseCpuList("0,2-3"))
+        assert.is_nil(BatteryCalibrate.parseCpuList("3-1"))
+        assert.is_nil(BatteryCalibrate.parseCpuList("0,3-1"))
         assert.is_nil(BatteryCalibrate.parseCpuList(""))
         assert.is_nil(BatteryCalibrate.parseCpuList("invalid"))
 
@@ -156,8 +158,12 @@ describe("battery_calibrate tool and launchers #nocov", function()
         assert.truthy(cmd:find("echo \"$!\" >> '/tmp/cal dir/worker.pids'", 1, true))
 
         assert.are.equal(
-          "ping -c 1 -W 1 '192.168.1.1' </dev/null >/dev/null 2>&1 & echo \"$!\"",
+          "ping -c 1 -w 1 '192.168.1.1' </dev/null >/dev/null 2>&1 & echo \"$!\"",
           BatteryCalibrate.buildPingCommand("192.168.1.1")
+        )
+        assert.are.equal(
+          "ping -c 1 '192.168.1.1' </dev/null >/dev/null 2>&1 & echo \"$!\"",
+          BatteryCalibrate.buildPingCommand("192.168.1.1", true)
         )
         assert.is_nil(BatteryCalibrate.buildPingCommand("192.168.1.1; rm -rf /"))
 
@@ -210,14 +216,18 @@ describe("battery_calibrate tool and launchers #nocov", function()
         local is_charging = false
         local capacity = 80
         local fl_was_on = true
+        local fl_intensity = 42
         local fl_off_calls = 0
-        local fl_on_calls = 0
+        local fl_set_calls = {}
+        local is_kindle = false
+        local has_dpad = false
         local keep_alive_calls = {}
         local scan_calls = 0
         local wifi_on = false
+        local async_wifi_bringup = false
         local wifi_connected = false
-        local turn_on_calls = 0
-        local turn_off_calls = 0
+        local enable_calls = 0
+        local disable_calls = 0
         local exec_cmds = {}
         local ping_cmds = {}
         local killed = {}
@@ -238,6 +248,12 @@ describe("battery_calibrate tool and launchers #nocov", function()
           hasNetwork = function()
             return true
           end,
+          isKindle = function()
+            return is_kindle
+          end,
+          hasDPad = function()
+            return has_dpad
+          end,
           setKeepAlive = function(_, enabled)
             table.insert(keep_alive_calls, enabled)
           end,
@@ -255,16 +271,19 @@ describe("battery_calibrate tool and launchers #nocov", function()
           isFrontlightOnHW = function()
             return fl_was_on
           end,
+          frontlightIntensity = function()
+            return fl_intensity
+          end,
           turnOffFrontlight = function()
             fl_off_calls = fl_off_calls + 1
           end,
-          turnOnFrontlight = function()
-            fl_on_calls = fl_on_calls + 1
+          setIntensity = function(_, intensity)
+            table.insert(fl_set_calls, intensity)
           end,
           isCharging = function()
             return is_charging
           end,
-          getCapacity = function()
+          getCapacityHW = function()
             return capacity
           end,
         }
@@ -274,12 +293,13 @@ describe("battery_calibrate tool and launchers #nocov", function()
             return wifi_on
           end,
           enableWifi = function()
-            turn_on_calls = turn_on_calls + 1
-            wifi_on = true
+            enable_calls = enable_calls + 1
+            if not async_wifi_bringup then
+              wifi_on = true
+            end
           end,
-          toggleWifiOff = function(_, interactive)
-            assert.is_false(interactive)
-            turn_off_calls = turn_off_calls + 1
+          disableWifi = function()
+            disable_calls = disable_calls + 1
             wifi_on = false
           end,
           isConnected = function()
@@ -373,7 +393,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
         assert.are.equal(1, fl_off_calls)
         assert.are.same({ true }, keep_alive_calls)
         assert.are.equal(1, #exec_cmds)
-        assert.are.equal(1, turn_on_calls)
+        assert.are.equal(1, enable_calls)
         assert.are.equal(1, scan_calls)
         assert.are.equal(0, #ping_cmds)
         assert.is_true(statuses[#statuses]:find(gettext("Draining battery..."), 1, true) ~= nil)
@@ -384,6 +404,10 @@ describe("battery_calibrate tool and launchers #nocov", function()
         popScheduled(25)()
         assert.are.equal(2, scan_calls)
         assert.are.equal(1, #ping_cmds)
+        assert.are.equal(
+          "ping -c 1 -w 1 '10.0.0.1' </dev/null >/dev/null 2>&1 & echo \"$!\"",
+          ping_cmds[1]
+        )
 
         now_s = now_s + 25
         popScheduled(25)()
@@ -401,7 +425,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
         is_charging = true
         session:syncChargingState()
         assert.are.same({ 5010, 5011 }, killed)
-        assert.are.equal(1, turn_off_calls)
+        assert.are.equal(1, disable_calls)
         assert.is_false(wifi_on)
         assert.truthy(
           statuses[#statuses]:find(gettext("Charger connected - unplug to continue"), 1, true)
@@ -412,22 +436,32 @@ describe("battery_calibrate tool and launchers #nocov", function()
         popScheduled(60)()
         assert.are.equal(60, session:getElapsedSeconds())
 
-        -- 4. Unplugging resumes drain and Wi-Fi automatically
+        -- 4. Unplugging resumes drain and Wi-Fi automatically (legacy D-pad Kindle ping & slow bring-up)
         is_charging = false
         capacity = 78
+        is_kindle = true
+        has_dpad = true
+        async_wifi_bringup = true
         session:syncChargingState()
-        assert.are.equal(2, turn_on_calls)
+        assert.are.equal(2, enable_calls)
         assert.are.equal(2, #exec_cmds)
+        assert.is_false(wifi_on)
+        popScheduled(25)()
+        assert.are.equal(2, #ping_cmds)
+        assert.are.equal(
+          "ping -c 1 '10.0.0.1' </dev/null >/dev/null 2>&1 & echo \"$!\"",
+          ping_cmds[2]
+        )
         now_s = now_s + 60 -- now 120s total drain time
         assert.are.equal(120, session:getElapsedSeconds())
 
-        -- 5. Close restores keepAlive=false, frontlight ON (since it was ON), Wi-Fi OFF (since calibration enabled it)
+        -- 5. Close restores keepAlive=false, frontlight intensity synchronously, and tears down in-flight Wi-Fi bring-up
         ping_alive = true
         session:close()
         session:close() -- idempotent
         assert.are.same({ true, false }, keep_alive_calls)
-        assert.are.equal(1, fl_on_calls)
-        assert.are.equal(2, turn_off_calls)
+        assert.are.same({ 42 }, fl_set_calls)
+        assert.are.equal(2, disable_calls)
         assert.are.same({ 5010, 5011, 5020, 5021, 9100 }, killed)
         assert.are.equal(0, #scheduled)
       end
@@ -437,9 +471,9 @@ describe("battery_calibrate tool and launchers #nocov", function()
       "starts paused when plugged in and preserves pre-existing Wi-Fi ON and frontlight OFF on Close",
       function()
         local is_charging = true
-        local fl_on_calls = 0
-        local turn_on_calls = 0
-        local turn_off_calls = 0
+        local fl_set_calls = {}
+        local enable_calls = 0
+        local disable_calls = 0
         local exec_calls = 0
         local mock_time = {
           monotonic = function()
@@ -460,6 +494,12 @@ describe("battery_calibrate tool and launchers #nocov", function()
             hasNetwork = function()
               return true
             end,
+            isKindle = function()
+              return false
+            end,
+            hasDPad = function()
+              return false
+            end,
             triggerWifiScan = function() end,
             getDefaultRoute = function()
               return nil
@@ -473,14 +513,17 @@ describe("battery_calibrate tool and launchers #nocov", function()
             isFrontlightOnHW = function()
               return false
             end,
+            frontlightIntensity = function()
+              return 0
+            end,
             turnOffFrontlight = function() end,
-            turnOnFrontlight = function()
-              fl_on_calls = fl_on_calls + 1
+            setIntensity = function(_, intensity)
+              table.insert(fl_set_calls, intensity)
             end,
             isCharging = function()
               return is_charging
             end,
-            getCapacity = function()
+            getCapacityHW = function()
               return 50
             end,
           },
@@ -496,10 +539,10 @@ describe("battery_calibrate tool and launchers #nocov", function()
                 return true
               end,
               enableWifi = function()
-                turn_on_calls = turn_on_calls + 1
+                enable_calls = enable_calls + 1
               end,
-              toggleWifiOff = function()
-                turn_off_calls = turn_off_calls + 1
+              disableWifi = function()
+                disable_calls = disable_calls + 1
               end,
               isConnected = function()
                 return false
@@ -527,11 +570,12 @@ describe("battery_calibrate tool and launchers #nocov", function()
         session:syncChargingState()
         assert.is_true(session.draining)
         assert.are.equal(1, exec_calls)
-        assert.are.equal(0, turn_on_calls)
+        -- Still calls enableWifi() to cancel any pending startup 2s _turnOffWifi task
+        assert.are.equal(1, enable_calls)
 
         session:close()
-        assert.are.equal(0, turn_off_calls)
-        assert.are.equal(0, fl_on_calls)
+        assert.are.equal(0, disable_calls)
+        assert.are.same({}, fl_set_calls)
       end
     )
   end)
@@ -540,6 +584,8 @@ describe("battery_calibrate tool and launchers #nocov", function()
     it(
       "renders StatusWidget usable with D-pad/Dismiss keys and forwards Charging/NotCharging events",
       function()
+        local Blitbuffer = require("ffi/blitbuffer")
+        local Screen = require("device").screen
         local UIManager = require("ui/uimanager")
         local closed = 0
         local sync_calls = 0
@@ -559,6 +605,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
         local saved_close = UIManager.close
         local saved_dirty = UIManager.setDirty
         local closed_widgets = {}
+        local dirty_calls = 0
         finally(function()
           UIManager.close = saved_close
           UIManager.setDirty = saved_dirty
@@ -566,7 +613,11 @@ describe("battery_calibrate tool and launchers #nocov", function()
         UIManager.close = function(_, w)
           table.insert(closed_widgets, w)
         end
-        UIManager.setDirty = function() end
+        UIManager.setDirty = function(_, w)
+          if w then
+            dirty_calls = dirty_calls + 1
+          end
+        end
 
         local widget = BatteryCalibrate.createStatusWidget(
           mock_session,
@@ -574,6 +625,24 @@ describe("battery_calibrate tool and launchers #nocov", function()
             on_close_cb = on_close_cb + 1
           end
         )
+        dirty_calls = 0
+
+        assert.is_true(widget.covers_fullscreen)
+        assert.are.equal(Blitbuffer.COLOR_WHITE, widget[1].background)
+        assert.are.equal(Screen:getWidth(), widget[1].width)
+        assert.are.equal(Screen:getHeight(), widget[1].height)
+        assert.are.equal(0, widget[1].bordersize)
+        assert.are.equal(0, widget[1].padding)
+
+        local before_h = widget.vgroup:getSize().h
+        widget:updateStatus(gettext("Draining battery..."))
+        assert.are.equal(0, dirty_calls)
+        assert.are.equal(before_h, widget.vgroup:getSize().h)
+
+        widget:updateStatus("Line 1\nLine 2\nLine 3\nLine 4")
+        assert.are.equal(1, dirty_calls)
+        assert.is_true(widget.vgroup:getSize().h > before_h)
+
         -- FocusManager layout must contain Close button for D-pad Press navigation
         assert.is_table(widget.layout)
         assert.is_table(widget.layout[1])
@@ -703,6 +772,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
             string.format("sh -n %q && dash -n %q", runner_src, runner_src)
           )
         )
+        assert.is_nil(readFile(runner_src):find("trap", 1, true))
 
         local sandbox = "/tmp/test_batt_cal_sh_" .. ffiUtil.getpid()
         local ko_dir = sandbox .. "/koreader"
@@ -996,7 +1066,8 @@ describe("battery_calibrate tool and launchers #nocov", function()
             .. "READER_FIRST\n"
             .. "EIPS: Running battery calibration . . .\n"
             .. "CAL ARGS=--confirmed\n"
-            .. "READER_SECOND\n",
+            .. "READER_SECOND\n"
+            .. "KILLALL: -TERM lua\n",
           readFile(calls_log)
         )
 

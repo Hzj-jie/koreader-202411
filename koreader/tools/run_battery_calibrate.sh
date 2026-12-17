@@ -62,9 +62,6 @@ cleanup_cal() {
 }
 
 rm -rf "${CAL_DATA_DIR}"
-trap 'cleanup_cal' 0
-trap 'cleanup_cal; exit 143' 15
-trap 'cleanup_cal; exit 130' 2
 
 mkdir -p "${CAL_DATA_DIR}/koreader" || {
     cleanup_cal

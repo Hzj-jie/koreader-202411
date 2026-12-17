@@ -332,6 +332,7 @@ else
             sh ./tools/run_benchmark.sh >>crash.log 2>&1
             RETURN_VALUE=85
         elif [ "${RETURN_VALUE}" -eq 91 ]; then
+            RUN_BATTERY_CALIBRATE="yes"
             logmsg "Running battery calibration . . ."
             if [ "${FROM_KUAL}" = "yes" ]; then
                 eips_print_bottom_centered "Running battery calibration . . ." 1

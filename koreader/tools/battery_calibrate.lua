@@ -11,12 +11,6 @@ so autosuspend and database/history writes never run.
 
 local BatteryCalibrate = {}
 
-BatteryCalibrate.REFRESH_INTERVAL_S = 60
-BatteryCalibrate.WIFI_SCAN_INTERVAL_S = 25
-BatteryCalibrate.PING_TIMEOUT_S = 1
-BatteryCalibrate.WORKER_CODE =
-  "local x=1.0001 while true do x=math.sin(x)+math.cos(x)+1.0001 end"
-
 function BatteryCalibrate.parseArgs(cli_args)
   local opts = {
     confirmed = false,
@@ -52,12 +46,12 @@ function BatteryCalibrate.parseCpuList(spec)
     if first_str then
       local first_num = tonumber(first_str)
       local last_num = tonumber(last_str)
-      if last_num >= first_num then
-        count = count + (last_num - first_num + 1)
+      if last_num < first_num then
+        return nil
       end
+      count = count + (last_num - first_num + 1)
     else
-      local single_num = token:match("^(%d+)$")
-      if not single_num then
+      if not token:match("^%d+$") then
         return nil
       end
       count = count + 1
@@ -67,8 +61,7 @@ function BatteryCalibrate.parseCpuList(spec)
 end
 
 function BatteryCalibrate.countOnlineCores(read_file_fn, list_dir_fn)
-  local util = require("util")
-  read_file_fn = read_file_fn or util.readFromFile
+  read_file_fn = read_file_fn or require("util").readFromFile
   if not list_dir_fn then
     local lfs = require("libs/libkoreader-lfs")
     list_dir_fn = function(path)
@@ -138,7 +131,11 @@ end
 
 function BatteryCalibrate.buildWorkerCommand(vm_bin, count, pid_file)
   local util = require("util")
-  local safe_vm = util.shell_escape({ vm_bin, "-e", BatteryCalibrate.WORKER_CODE })
+  local safe_vm = util.shell_escape({
+    vm_bin,
+    "-e",
+    "local x=1.0001 while true do x=math.sin(x)+math.cos(x)+1.0001 end",
+  })
   local safe_pid = util.shell_escape({ pid_file })
   local parts = { ": > " .. safe_pid }
   for _ = 1, count do
@@ -153,15 +150,17 @@ function BatteryCalibrate.buildWorkerCommand(vm_bin, count, pid_file)
   return table.concat(parts, "; ")
 end
 
-function BatteryCalibrate.buildPingCommand(gateway)
-  if type(gateway) ~= "string" or not gateway:match("^%d+%.%d+%.%d+%.%d+$") then
+function BatteryCalibrate.buildPingCommand(gateway, legacy_kindle)
+  if
+    type(gateway) ~= "string"
+    or not gateway:match("^%d+%.%d+%.%d+%.%d+$")
+  then
     return nil
   end
-  local safe_gw = require("util").shell_escape({ gateway })
-  return "ping -c 1 -W "
-    .. tostring(BatteryCalibrate.PING_TIMEOUT_S)
-    .. " "
-    .. safe_gw
+  -- NOTE: Old BusyBox on legacy D-pad Kindles (K2..K4) lacks ping timeout flags.
+  local prefix = legacy_kindle and "ping -c 1 " or "ping -c 1 -w 1 "
+  return prefix
+    .. require("util").shell_escape({ gateway })
     .. ' </dev/null >/dev/null 2>&1 & echo "$!"'
 end
 
@@ -182,21 +181,28 @@ function BatteryCalibrate.readPidFile(pid_file, open_fn)
   return pids
 end
 
+function BatteryCalibrate.defaultPidAlive(pid)
+  if type(pid) ~= "number" or pid <= 1 then
+    return false
+  end
+  local ffi = require("ffi")
+  require("ffi/posix_h")
+  return ffi.C.kill(pid, 0) == 0
+end
+
 function BatteryCalibrate.terminatePids(pids, kill_fn, alive_fn, sleep_fn)
   if not pids or #pids == 0 then
     return
   end
-  if not kill_fn or not alive_fn then
+  if not kill_fn then
     local ffi = require("ffi")
     require("ffi/posix_h")
     local C = ffi.C
-    kill_fn = kill_fn or function(pid, sig)
+    kill_fn = function(pid, sig)
       return C.kill(pid, sig) == 0
     end
-    alive_fn = alive_fn or function(pid)
-      return C.kill(pid, 0) == 0
-    end
   end
+  alive_fn = alive_fn or BatteryCalibrate.defaultPidAlive
   sleep_fn = sleep_fn
     or function(us)
       require("ffi/util").usleep(us)
@@ -235,15 +241,6 @@ function BatteryCalibrate.terminatePids(pids, kill_fn, alive_fn, sleep_fn)
   end
 end
 
-function BatteryCalibrate.defaultPidAlive(pid)
-  if type(pid) ~= "number" or pid <= 1 then
-    return false
-  end
-  local ffi = require("ffi")
-  require("ffi/posix_h")
-  return ffi.C.kill(pid, 0) == 0
-end
-
 function BatteryCalibrate.bootstrapEnvironment()
   require("setupkoenv")
   local DataStorage = require("datastorage")
@@ -255,10 +252,10 @@ function BatteryCalibrate.bootstrapEnvironment()
     G_defaults = LuaDefaults:open()
   end
 
-  local real_path = DataStorage:getDataDir() .. "/settings.reader.lua"
-  local loaded = LuaSettings:load(real_path)
   G_reader_settings = LuaSettings:extend({
-    data = util.tableDeepCopy(loaded),
+    data = util.tableDeepCopy(
+      LuaSettings:load(DataStorage:getDataDir() .. "/settings.reader.lua")
+    ),
     flush = function() end,
     close = function() end,
   })
@@ -304,8 +301,8 @@ function BatteryCalibrate.bootstrapEnvironment()
     end
   end
 
+  -- Requiring ui/uimanager initializes UIManager on load.
   local UIManager = require("ui/uimanager")
-  UIManager:init()
 
   return {
     Device = Device,
@@ -345,8 +342,7 @@ function BatteryCalibrate.createSession(deps)
     closed = false,
     draining = false,
     paused_for_charger = false,
-    fl_was_on = false,
-    wifi_was_on = nil,
+    saved_fl_intensity = nil,
     wifi_enabled_by_tool = false,
     elapsed_drain_s = 0,
     drain_started_mono = nil,
@@ -364,10 +360,15 @@ function BatteryCalibrate.createSession(deps)
     return elapsed
   end
 
+  function session:_freezeElapsedSeconds()
+    self.elapsed_drain_s = self:getElapsedSeconds()
+    self.drain_started_mono = nil
+  end
+
   function session:getStatusText()
     return BatteryCalibrate.formatStatusText({
       charging = self.paused_for_charger,
-      capacity = powerd:getCapacity(),
+      capacity = powerd:getCapacityHW(),
       elapsed_s = self:getElapsedSeconds(),
     }, deps.gettext, deps.template)
   end
@@ -382,25 +383,21 @@ function BatteryCalibrate.createSession(deps)
     if #self.worker_pids > 0 then
       return
     end
-    local cores = count_cores_fn()
-    local cmd = BatteryCalibrate.buildWorkerCommand(vm_bin, cores, pid_file)
-    exec_fn(cmd)
+    exec_fn(
+      BatteryCalibrate.buildWorkerCommand(vm_bin, count_cores_fn(), pid_file)
+    )
     self.worker_pids = read_pids_fn(pid_file)
   end
 
   function session:stopCpuWorkers()
     local pids = {}
     local seen = {}
-    for _, pid in ipairs(self.worker_pids) do
-      if not seen[pid] then
-        seen[pid] = true
-        table.insert(pids, pid)
-      end
-    end
-    for _, pid in ipairs(read_pids_fn(pid_file)) do
-      if not seen[pid] then
-        seen[pid] = true
-        table.insert(pids, pid)
+    for _, list in ipairs({ self.worker_pids, read_pids_fn(pid_file) }) do
+      for _, pid in ipairs(list) do
+        if not seen[pid] then
+          seen[pid] = true
+          table.insert(pids, pid)
+        end
       end
     end
     terminate_pids_fn(pids)
@@ -433,7 +430,10 @@ function BatteryCalibrate.createSession(deps)
       self.ping_pid = nil
     end
     local gw = Device:getDefaultRoute(NetworkMgr:getNetworkInterfaceName())
-    local cmd = BatteryCalibrate.buildPingCommand(gw)
+    local cmd = BatteryCalibrate.buildPingCommand(
+      gw,
+      Device:isKindle() and Device:hasDPad()
+    )
     if not cmd then
       return
     end
@@ -462,7 +462,7 @@ function BatteryCalibrate.createSession(deps)
         self:_scheduleWifiTick()
       end
     end
-    UIManager:scheduleIn(BatteryCalibrate.WIFI_SCAN_INTERVAL_S, self._wifi_tick_fn)
+    UIManager:scheduleIn(25, self._wifi_tick_fn)
   end
 
   function session:_unscheduleWifiTick()
@@ -477,26 +477,21 @@ function BatteryCalibrate.createSession(deps)
       return
     end
     local NetworkMgr = get_network_mgr()
-    if self.wifi_was_on == nil then
-      self.wifi_was_on = NetworkMgr:isWifiOn() == true
-    end
-    if not NetworkMgr:isWifiOn() then
-      NetworkMgr:enableWifi()
+    local was_on = NetworkMgr:isWifiOn() == true
+    NetworkMgr:enableWifi()
+    if not was_on then
       self.wifi_enabled_by_tool = true
     end
     self:triggerNetworkDrainTick()
     self:_scheduleWifiTick()
   end
 
-  function session:stopWifiDrain(reset_origin)
+  function session:stopWifiDrain()
     self:_unscheduleWifiTick()
     self:stopPingWorker()
     if Device:hasNetwork() and self.wifi_enabled_by_tool then
-      get_network_mgr():toggleWifiOff(false)
+      get_network_mgr():disableWifi()
       self.wifi_enabled_by_tool = false
-    end
-    if reset_origin then
-      self.wifi_was_on = nil
     end
   end
 
@@ -512,15 +507,11 @@ function BatteryCalibrate.createSession(deps)
   end
 
   function session:pauseDrain()
-    if self.drain_started_mono then
-      self.elapsed_drain_s = self.elapsed_drain_s
-        + math.max(0, time.to_s(time.monotonic() - self.drain_started_mono))
-      self.drain_started_mono = nil
-    end
+    self:_freezeElapsedSeconds()
     self.draining = false
     self.paused_for_charger = true
     self:stopCpuWorkers()
-    self:stopWifiDrain(false)
+    self:stopWifiDrain()
   end
 
   function session:syncChargingState()
@@ -553,10 +544,7 @@ function BatteryCalibrate.createSession(deps)
         self:_scheduleRefreshTick()
       end
     end
-    UIManager:scheduleIn(
-      BatteryCalibrate.REFRESH_INTERVAL_S,
-      self._refresh_tick_fn
-    )
+    UIManager:scheduleIn(60, self._refresh_tick_fn)
   end
 
   function session:_unscheduleRefreshTick()
@@ -571,8 +559,8 @@ function BatteryCalibrate.createSession(deps)
       return
     end
     self.started = true
-    if Device:hasFrontlight() then
-      self.fl_was_on = powerd:isFrontlightOnHW() == true
+    if Device:hasFrontlight() and powerd:isFrontlightOnHW() then
+      self.saved_fl_intensity = powerd:frontlightIntensity()
       powerd:turnOffFrontlight()
     end
     if Device:canKeepAlive() then
@@ -588,21 +576,17 @@ function BatteryCalibrate.createSession(deps)
     end
     self.closed = true
     self:_unscheduleRefreshTick()
-    if self.drain_started_mono then
-      self.elapsed_drain_s = self.elapsed_drain_s
-        + math.max(0, time.to_s(time.monotonic() - self.drain_started_mono))
-      self.drain_started_mono = nil
-    end
+    self:_freezeElapsedSeconds()
     self.draining = false
     self:stopCpuWorkers()
-    self:stopWifiDrain(true)
+    self:stopWifiDrain()
     if self.started then
       if Device:canKeepAlive() then
         Device:setKeepAlive(false)
       end
-      if self.fl_was_on and Device:hasFrontlight() then
-        powerd:turnOnFrontlight()
-        self.fl_was_on = false
+      if self.saved_fl_intensity and Device:hasFrontlight() then
+        powerd:setIntensity(self.saved_fl_intensity)
+        self.saved_fl_intensity = nil
       end
     end
   end
@@ -626,7 +610,9 @@ function BatteryCalibrate.createStatusWidget(session, on_close)
   local gettext = require("gettext")
   local Screen = Device.screen
 
-  local StatusWidget = FocusManager:extend({})
+  local StatusWidget = FocusManager:extend({
+    covers_fullscreen = true,
+  })
 
   function StatusWidget:init()
     local dialog_w = math.floor(
@@ -648,12 +634,6 @@ function BatteryCalibrate.createStatusWidget(session, on_close)
       return true
     end
 
-    local title_bar = TitleBar:new({
-      width = inner_w,
-      title = gettext("Battery calibration"),
-      with_bottom_line = true,
-      align = "center",
-    })
     self.status_text = TextBoxWidget:new({
       text = session:getStatusText(),
       face = Font:getFace("infofont"),
@@ -675,30 +655,46 @@ function BatteryCalibrate.createStatusWidget(session, on_close)
     self.layout = button_table.layout
     button_table.layout = nil
 
-    local frame = FrameContainer:new({
-      background = Blitbuffer.COLOR_WHITE,
-      bordersize = Size.border.window,
-      radius = Size.radius.window,
-      padding = 0,
-      VerticalGroup:new({
+    self.vgroup = VerticalGroup:new({
+      align = "center",
+      TitleBar:new({
+        width = inner_w,
+        title = gettext("Battery calibration"),
+        with_bottom_line = true,
         align = "center",
-        title_bar,
-        FrameContainer:new({
-          bordersize = 0,
-          padding = text_pad,
-          self.status_text,
-        }),
-        button_table,
       }),
+      FrameContainer:new({
+        bordersize = 0,
+        padding = text_pad,
+        self.status_text,
+      }),
+      button_table,
     })
-    self[1] = CenterContainer:new({
-      dimen = Screen:getSize(),
-      frame,
+    self[1] = FrameContainer:new({
+      width = Screen:getWidth(),
+      height = Screen:getHeight(),
+      bordersize = 0,
+      padding = 0,
+      background = Blitbuffer.COLOR_WHITE,
+      CenterContainer:new({
+        dimen = Screen:getSize(),
+        FrameContainer:new({
+          background = Blitbuffer.COLOR_WHITE,
+          bordersize = Size.border.window,
+          radius = Size.radius.window,
+          padding = 0,
+          self.vgroup,
+        }),
+      }),
     })
   end
 
   function StatusWidget:updateStatus(text)
+    if text == self.status_text.text then
+      return
+    end
     self.status_text:setText(text)
+    self.vgroup:resetLayout()
     UIManager:setDirty(self, "ui")
   end
 
@@ -736,9 +732,8 @@ function BatteryCalibrate.main(cli_args)
   local UIManager = env.UIManager
   local Device = env.Device
 
-  local session
   local status_widget
-  session = BatteryCalibrate.createSession({
+  local session = BatteryCalibrate.createSession({
     Device = Device,
     UIManager = UIManager,
     onStatusChange = function(text)
