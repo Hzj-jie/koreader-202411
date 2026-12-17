@@ -572,12 +572,15 @@ fi
           LibLipcs.hash_accessor = orig_hash_accessor
         end)
 
-        local scan_calls = 0
+        local set_int_calls = 0
+        local set_str_calls = 0
         LibLipcs.accessor = function()
           return {
-            set_int_property = function() end,
+            set_int_property = function()
+              set_int_calls = set_int_calls + 1
+            end,
             set_string_property = function()
-              scan_calls = scan_calls + 1
+              set_str_calls = set_str_calls + 1
             end,
           }
         end
@@ -598,7 +601,20 @@ fi
           gettext("Unable to communicate with the Wi-Fi backend"),
           err
         )
-        assert.are.equal(0, scan_calls)
+        assert.are.equal(0, set_str_calls)
+
+        set_int_calls = 0
+        set_str_calls = 0
+        assert.is_nil(net_mgr:getCurrentNetwork())
+        assert.has_no.errors(function()
+          net_mgr:saveNetwork({
+            ssid = "Test",
+            flags = "WPA2",
+            password = "pw",
+          })
+        end)
+        assert.are.equal(0, set_int_calls)
+        assert.are.equal(0, set_str_calls)
       end
     )
   end)
@@ -655,6 +671,7 @@ fi
         end)
 
         local blanket_val = "ad_screensaver,footer"
+        local blanket_queries = 0
         LibLipcs.accessor = function()
           return {
             get_int_property = function()
@@ -663,6 +680,7 @@ fi
             get_string_property = function(_, pub, prop)
               assert.are.equal("com.lab126.blanket", pub)
               assert.are.equal("load", prop)
+              blanket_queries = blanket_queries + 1
               return blanket_val
             end,
           }
@@ -686,6 +704,14 @@ fi
         initLoadedKindle(pw_so)
         assert.is_true(pw_so.isSpecialOffers)
         assert.is_false(pw_so:supportsScreensaver())
+        assert.are.equal(1, blanket_queries)
+
+        local pw_preset = loadKindleModel("B024123456789012")
+        pw_preset.isSpecialOffers = false
+        initLoadedKindle(pw_preset)
+        assert.is_false(pw_preset.isSpecialOffers)
+        assert.is_true(pw_preset:supportsScreensaver())
+        assert.are.equal(1, blanket_queries)
 
         blanket_val = "blanket_default"
         local pw_free = loadKindleModel("B024123456789012")
@@ -693,6 +719,47 @@ fi
         initLoadedKindle(pw_free)
         assert.is_false(pw_free.isSpecialOffers)
         assert.is_true(pw_free:supportsScreensaver())
+
+        blanket_val = nil
+        local pw_nil = loadKindleModel("B024123456789012")
+        assert.is_nil(pw_nil.isSpecialOffers)
+        initLoadedKindle(pw_nil)
+        assert.is_true(pw_nil.isSpecialOffers)
+        assert.is_false(pw_nil:supportsScreensaver())
+      end
+    )
+
+    it(
+      "leaves framework_lipc_handle nil without unloading blanket when STOP_FRAMEWORK is yes and accessor lacks register_int_property",
+      function()
+        local LibLipcs = require("liblipcs")
+        local orig_accessor = LibLipcs.accessor
+        finally(function()
+          LibLipcs.accessor = orig_accessor
+        end)
+
+        os.getenv = function(k) --luacheck: ignore
+          if k == "STOP_FRAMEWORK" then
+            return "yes"
+          end
+          return orig_getenv(k)
+        end
+
+        local set_str_calls = 0
+        LibLipcs.accessor = function()
+          return {
+            get_string_property = function() end,
+            set_string_property = function()
+              set_str_calls = set_str_calls + 1
+            end,
+            get_int_property = function() end,
+            set_int_property = function() end,
+          }
+        end
+
+        local dev_no_fw = loadKindleModel("B024123456789012")
+        assert.is_nil(dev_no_fw.framework_lipc_handle)
+        assert.are.equal(0, set_str_calls)
       end
     )
 
