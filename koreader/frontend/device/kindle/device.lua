@@ -42,13 +42,19 @@ local function isHardFP()
 end
 
 local function kindleGetSavedNetworks()
-  return LibLipcs:hash_accessor()
-    :read_hash_property("com.lab126.wifid", "profileData")
+  local lipc = LibLipcs:hash_accessor()
+  if not lipc then
+    return nil
+  end
+  return lipc:read_hash_property("com.lab126.wifid", "profileData")
 end
 
 local function kindleGetCurrentProfile()
-  local result = LibLipcs:hash_accessor()
-    :read_hash_property("com.lab126.wifid", "currentEssid")
+  local lipc = LibLipcs:hash_accessor()
+  if not lipc then
+    return nil
+  end
+  local result = lipc:read_hash_property("com.lab126.wifid", "currentEssid")
   if result == nil then
     return nil
   end
@@ -63,7 +69,7 @@ end
 
 local function kindleSaveNetwork(data)
   local lipc = LibLipcs:hash_accessor()
-  if LibLipcs:isFake(lipc) then
+  if not lipc then
     return
   end
   local profile = lipc:new_hasharray()
@@ -93,17 +99,13 @@ local function kindleDeleteNetwork(data)
 end
 
 local function kindleGetScanList()
-  --[[ This logic is strange :/
-  if kindleIsWifiConnected() then
-    -- return a fake scan list containing only the currently connected profile :)
-    local profile = kindleGetCurrentProfile()
-    return { profile }, nil
+  local lipc = LibLipcs:hash_accessor()
+  if not lipc then
+    return nil, gettext("Cannot find any Wi-Fi, please try again later.")
   end
-  --]]
   -- Wait at most 1s.
   for _ = 0, 4 do
-    local result = LibLipcs:hash_accessor()
-      :read_hash_property("com.lab126.wifid", "scanList")
+    local result = lipc:read_hash_property("com.lab126.wifid", "scanList")
     if result ~= nil then
       -- This is a very edge case where the scanList call fails sometimes.
       return result, nil
@@ -114,11 +116,7 @@ local function kindleGetScanList()
 end
 
 local function kindleScanThenGetResults()
-  if
-    not LibLipcs:supported()
-    or LibLipcs:isFake(LibLipcs:accessor())
-    or LibLipcs:isFake(LibLipcs:hash_accessor())
-  then
+  if not LibLipcs:hash_accessor() then
     return nil, gettext("Unable to communicate with the Wi-Fi backend")
   end
   local lipc = LibLipcs:accessor()
@@ -170,16 +168,15 @@ local function kindleScanThenGetResults()
   return nil, gettext("Scanning for Wi-Fi networks timed out")
 end
 
-local function kindleEnableWifi(toggle)
+local function kindleEnableWifi(dev, toggle)
   if toggle == nil then
     toggle = 0
   end
   assert(type(toggle) == "number")
   assert(toggle == 0 or toggle == 1)
   local lipc = LibLipcs:accessor()
-  if not LibLipcs:supported() then
-    -- No liblipclua on FW < 5.x ;)
-    -- Always kill 3G first...
+  if not dev:isFW5() then
+    -- Always kill 3G first on legacy FW < 5.x
     lipc:set_int_property("com.lab126.wan", "enable", 0)
   end
   -- Be extremely thorough... c.f., #6019
@@ -193,15 +190,8 @@ Test if a kindle device is flagged as a Special Offers device (i.e., ad supporte
 --]]
 local function isSpecialOffers()
   -- Look at the current blanket modules to see if the SO screensavers are enabled...
-  if not LibLipcs:supported() then
-    return true
-  end
-  local lipc = LibLipcs:accessor()
-  if LibLipcs:isFake(lipc) then
-    return true
-  end
   local loaded_blanket_modules =
-    lipc:get_string_property("com.lab126.blanket", "load")
+    LibLipcs:accessor():get_string_property("com.lab126.blanket", "load")
   if not loaded_blanket_modules then
     logger.warn("could not get lipc property")
     return true
@@ -221,11 +211,12 @@ local function hasSpecialOffers()
 end
 
 local function frameworkStopped()
-  if os.getenv("STOP_FRAMEWORK") ~= "yes" or not LibLipcs:supported() then
+  if os.getenv("STOP_FRAMEWORK") ~= "yes" then
     return nil
   end
   local lipc = LibLipcs:accessor()
-  local frameworkStarted = lipc:register_int_property("frameworkStarted", "r")
+  local frameworkStarted = lipc.register_int_property
+    and lipc:register_int_property("frameworkStarted", "r")
   if not frameworkStarted then
     return nil
   end
@@ -236,12 +227,8 @@ local function frameworkStopped()
 end
 
 local function initRotation(screen)
-  local lipc = LibLipcs:accessor()
-  if LibLipcs:isFake(lipc) then
-    return
-  end
   local orientation_code =
-    lipc:get_string_property("com.lab126.winmgr", "accelerometer")
+    LibLipcs:accessor():get_string_property("com.lab126.winmgr", "accelerometer")
   logger.dbg("orientation_code =", orientation_code)
   local rotation_mode = 0
   if orientation_code then
@@ -317,9 +304,10 @@ function Kindle:retrieveNetworkInfo()
 end
 
 function Kindle:initNetworkManager(NetworkMgr)
-  if LibLipcs:supported() then
-    function NetworkMgr:_turnOnWifi(complete_callback, interactive)
-      kindleEnableWifi(1)
+  local device = self
+  function NetworkMgr:_turnOnWifi(complete_callback, interactive)
+    kindleEnableWifi(device, 1)
+    if LibLipcs:hash_accessor() then
       if self:reconnect(complete_callback, interactive) then
         return true
       end
@@ -327,18 +315,14 @@ function Kindle:initNetworkManager(NetworkMgr)
       -- rely on the NetworkMgr:connectivityCheck to verify the state.
       return NetworkMgr.EBUSY
     end
-  else
     -- If we can't use the lipc Lua bindings, we can't support any kind of interactive Wi-Fi UI...
-    function NetworkMgr:_turnOnWifi(complete_callback, _interactive)
-      kindleEnableWifi(1)
-      if complete_callback then
-        complete_callback()
-      end
+    if complete_callback then
+      complete_callback()
     end
   end
 
   function NetworkMgr:_turnOffWifi()
-    kindleEnableWifi(0)
+    kindleEnableWifi(device, 0)
   end
 
   function NetworkMgr:getNetworkInterfaceName()
@@ -346,7 +330,7 @@ function Kindle:initNetworkManager(NetworkMgr)
   end
 
   function NetworkMgr:restoreWifiAsync()
-    kindleEnableWifi(1)
+    kindleEnableWifi(device, 1)
   end
 
   function NetworkMgr:authenticateNetwork(network)
@@ -367,7 +351,7 @@ function Kindle:initNetworkManager(NetworkMgr)
   end
 
   function NetworkMgr:getNetworkList()
-    kindleEnableWifi(1)
+    kindleEnableWifi(device, 1)
     local scan_list, err = kindleScanThenGetResults()
     if not scan_list then
       return nil, err
@@ -860,11 +844,7 @@ function Kindle:setEventHandlers(_uimgr)
 end
 
 function Kindle:ambientBrightnessLevel()
-  local lipc = LibLipcs:accessor()
-  if LibLipcs:isFake(lipc) then
-    return 0
-  end
-  local value = lipc:get_int_property("com.lab126.powerd", "alsLux")
+  local value = LibLipcs:accessor():get_int_property("com.lab126.powerd", "alsLux")
   if type(value) ~= "number" then
     return 0
   end
@@ -1327,29 +1307,25 @@ function KindleVoyage:init()
 end
 
 function KindleVoyage:pagePressPressure()
-  local lipc = LibLipcs:accessor()
-  assert(not LibLipcs:isFake(lipc))
-  return lipc:get_int_property("com.lab126.deviced", "fsrkeypadPressure")
+  return LibLipcs:accessor()
+    :get_int_property("com.lab126.deviced", "fsrkeypadPressure")
 end
 
 function KindleVoyage:setPagePressPressure(v)
   assert(v >= 0 and v <= 2)
-  local lipc = LibLipcs:accessor()
-  assert(not LibLipcs:isFake(lipc))
-  lipc:set_int_property("com.lab126.deviced", "fsrkeypadPressure", v)
+  LibLipcs:accessor()
+    :set_int_property("com.lab126.deviced", "fsrkeypadPressure", v)
 end
 
 function KindleVoyage:pagePressFeedback()
-  local lipc = LibLipcs:accessor()
-  assert(not LibLipcs:isFake(lipc))
-  return lipc:get_int_property("com.lab126.deviced", "hapticAmplitude")
+  return LibLipcs:accessor()
+    :get_int_property("com.lab126.deviced", "hapticAmplitude")
 end
 
 function KindleVoyage:setPagePressFeedback(v)
   assert(v >= 0 and v <= 3)
-  local lipc = LibLipcs:accessor()
-  assert(not LibLipcs:isFake(lipc))
-  lipc:set_int_property("com.lab126.deviced", "hapticAmplitude", v)
+  LibLipcs:accessor()
+    :set_int_property("com.lab126.deviced", "hapticAmplitude", v)
 end
 
 function KindlePaperWhite3:init()
@@ -1696,24 +1672,21 @@ function KindleScribe:init()
 
   --- @note The same quirks as on the Oasis 2 and 3 apply ;).
   -- Logic is slightly different, cannot use the initRotation.
-  local lipc = LibLipcs:accessor()
-  if not LibLipcs:isFake(lipc) then
-    local orientation_code =
-      lipc:get_string_property("com.lab126.winmgr", "accelerometer")
-    logger.dbg("orientation_code =", orientation_code)
-    local rotation_mode = 0
-    if orientation_code then
-      if orientation_code == "U" or orientation_code == "L" then
-        rotation_mode = self.screen.DEVICE_ROTATED_UPRIGHT
-      elseif orientation_code == "D" or orientation_code == "R" then
-        rotation_mode = self.screen.DEVICE_ROTATED_UPSIDE_DOWN
-      end
+  local orientation_code =
+    LibLipcs:accessor():get_string_property("com.lab126.winmgr", "accelerometer")
+  logger.dbg("orientation_code =", orientation_code)
+  local rotation_mode = 0
+  if orientation_code then
+    if orientation_code == "U" or orientation_code == "L" then
+      rotation_mode = self.screen.DEVICE_ROTATED_UPRIGHT
+    elseif orientation_code == "D" or orientation_code == "R" then
+      rotation_mode = self.screen.DEVICE_ROTATED_UPSIDE_DOWN
     end
-    if rotation_mode > 0 then
-      self.screen.native_rotation_mode = rotation_mode
-    end
-    self.screen:setRotationMode(rotation_mode)
   end
+  if rotation_mode > 0 then
+    self.screen.native_rotation_mode = rotation_mode
+  end
+  self.screen:setRotationMode(rotation_mode)
   -- put awesome back to sleep
   if os.getenv("AWESOME_STOPPED") == "yes" then
     os.execute("killall -STOP awesome")

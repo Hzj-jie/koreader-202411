@@ -19,51 +19,21 @@ describe("LibLipcs module", function()
   describe("Without Lipc Support (Default Linux)", function()
     local LibLipcs
     before_each(function()
-      -- liblipclua is not available, so require("liblipcs") will load in fake mode
       LibLipcs = require("liblipcs")
     end)
 
-    it("should not be supported", function()
-      assert.is_false(LibLipcs:supported())
-    end)
-
-    it("accessor should return Fake", function()
+    it("hash_accessor returns nil silently and accessor asserts missing CLI binaries", function()
       local logger = require("logger")
       local warn_spy = spy.on(logger, "warn")
       finally(function()
         warn_spy:revert()
       end)
-      local accessor = LibLipcs:accessor()
-      assert.truthy(accessor)
-      assert.is_true(LibLipcs:isFake(accessor))
+
+      assert.is_nil(LibLipcs:hash_accessor())
+      assert.has.errors(function()
+        LibLipcs:accessor()
+      end)
       assert.spy(warn_spy).was_not_called()
-    end)
-
-    it("hash_accessor should return Fake", function()
-      local accessor = LibLipcs:hash_accessor()
-      assert.truthy(accessor)
-      assert.is_true(LibLipcs:isFake(accessor))
-    end)
-
-    it("Fake string and int property methods should return nil", function()
-      local Fake = LibLipcs:accessor()
-      assert.is_nil(Fake:get_string_property())
-      assert.is_nil(Fake:set_string_property())
-      assert.is_nil(Fake:get_int_property())
-      assert.is_nil(Fake:set_int_property())
-    end)
-
-    it("Fake hash and hasharray property methods should return nil", function()
-      local Fake = LibLipcs:accessor()
-      assert.is_nil(Fake:access_hash_property())
-      assert.is_nil(Fake:new_hasharray())
-      assert.is_nil(Fake:read_hash_property())
-    end)
-
-    it("Fake register and lifecycle methods should return nil", function()
-      local Fake = LibLipcs:accessor()
-      assert.is_nil(Fake:register_int_property())
-      assert.is_nil(Fake:close())
     end)
   end)
 
@@ -146,16 +116,12 @@ describe("LibLipcs module", function()
       LibLipcs = require("liblipcs")
     end)
 
-    it("should be supported", function()
-      assert.is_true(LibLipcs:supported())
-    end)
-
     it(
       "accessor should return wrapped mock handle and safely read properties",
       function()
         local accessor = LibLipcs:accessor()
         assert.truthy(accessor)
-        assert.is_false(LibLipcs:isFake(accessor))
+        assert.is_function(accessor.read_hash_property)
         assert.are.equal("hello", accessor:get_string_property("valid_prop"))
         assert.is_nil(accessor:get_string_property("error_prop"))
       end
@@ -175,7 +141,7 @@ describe("LibLipcs module", function()
     it("hash_accessor should return wrapped mock handle", function()
       local accessor = LibLipcs:hash_accessor()
       assert.truthy(accessor)
-      assert.is_false(LibLipcs:isFake(accessor))
+      assert.is_function(accessor.read_hash_property)
 
       assert.are.equal(42, accessor:get_int_property("some_prop"))
     end)
@@ -221,7 +187,7 @@ describe("LibLipcs module", function()
     )
 
     it(
-      "falls back to Fake or CLI accessor when lipc.init returns nil while hash_accessor stays Fake",
+      "falls back to CLI accessor or asserts when lipc.init returns nil while hash_accessor returns nil",
       function()
         local ffiUtil = require("ffi/util")
         local lfs = require("libs/libkoreader-lfs")
@@ -244,9 +210,10 @@ describe("LibLipcs module", function()
         package.loaded["liblipcs"] = nil
         LibLipcs = require("liblipcs")
 
-        assert.is_true(LibLipcs:supported())
-        assert.is_true(LibLipcs:isFake(LibLipcs:accessor()))
-        assert.is_true(LibLipcs:isFake(LibLipcs:hash_accessor()))
+        assert.has.errors(function()
+          LibLipcs:accessor()
+        end)
+        assert.is_nil(LibLipcs:hash_accessor())
 
         for _, p in ipairs({ get_bin, set_bin }) do
           local f = assert(io.open(p, "w"))
@@ -257,8 +224,10 @@ describe("LibLipcs module", function()
         LibLipcs.lipc_get_prop = get_bin
         LibLipcs.lipc_set_prop = set_bin
 
-        assert.is_false(LibLipcs:isFake(LibLipcs:accessor()))
-        assert.is_true(LibLipcs:isFake(LibLipcs:hash_accessor()))
+        local acc = LibLipcs:accessor()
+        assert.is_function(acc.get_string_property)
+        assert.is_nil(acc.read_hash_property)
+        assert.is_nil(LibLipcs:hash_accessor())
       end
     )
   end)
@@ -336,21 +305,26 @@ cat %q
     end)
 
     it(
-      "returns non-fake CLI accessor only when both binaries exist while keeping supported false and hash_accessor Fake",
+      "returns scalar CLI accessor only when both binaries exist while keeping hash_accessor nil",
       function()
-        assert.is_false(LibLipcs:supported())
         local acc = LibLipcs:accessor()
-        assert.is_false(LibLipcs:isFake(acc))
-        assert.is_true(LibLipcs:isFake(LibLipcs:hash_accessor()))
-        assert.is_nil(acc:access_hash_property("pub", "prop"))
-        assert.is_nil(acc:new_hasharray())
-        assert.is_nil(acc:read_hash_property("pub", "prop"))
-        assert.is_nil(acc:register_int_property("prop", "r"))
-        assert.is_nil(acc:close())
+        assert.truthy(acc)
+        assert.is_function(acc.get_string_property)
+        assert.is_function(acc.set_string_property)
+        assert.is_function(acc.get_int_property)
+        assert.is_function(acc.set_int_property)
+        assert.is_nil(LibLipcs:hash_accessor())
+        assert.is_nil(acc.access_hash_property)
+        assert.is_nil(acc.new_hasharray)
+        assert.is_nil(acc.read_hash_property)
+        assert.is_nil(acc.register_int_property)
+        assert.is_nil(acc.close)
 
         os.remove(set_bin)
         LibLipcs:resetLipcs()
-        assert.is_true(LibLipcs:isFake(LibLipcs:accessor()))
+        assert.has.errors(function()
+          LibLipcs:accessor()
+        end)
       end
     )
 

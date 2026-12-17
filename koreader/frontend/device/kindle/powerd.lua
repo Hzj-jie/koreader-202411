@@ -25,11 +25,6 @@ function KindlePowerD:frontlightIntensityHW()
     return 0
   end
   -- Kindle stock software does not use intensity file directly, so go through lipc to keep us in sync.
-  if LibLipcs:isFake(LibLipcs:accessor()) then
-    -- NOTE: This fallback is of dubious use, as it will NOT match our expected [fl_min..fl_max] range,
-    --     each model has a specific curve.
-    return self:_readFLIntensity()
-  end
   local lipc_fl_intensity =
     LibLipcs:accessor():get_int_property("com.lab126.powerd", "flIntensity")
   if lipc_fl_intensity == nil then
@@ -185,11 +180,10 @@ function KindlePowerD:_readFLIntensity()
 end
 
 function KindlePowerD:toggleSuspend()
-  local lipc = LibLipcs:supported() and LibLipcs:accessor()
-  if not lipc or LibLipcs:isFake(lipc) then
+  if not self.device:isFW5() then
     os.execute("powerd_test -p")
   else
-    lipc:set_int_property("com.lab126.powerd", "powerButton", 1)
+    LibLipcs:accessor():set_int_property("com.lab126.powerd", "powerButton", 1)
   end
 end
 

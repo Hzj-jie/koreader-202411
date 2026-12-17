@@ -410,13 +410,17 @@ describe("Kindle device", function()
         lfs.mkdir(tmp_dir)
 
         local orig_accessor = LibLipcs.accessor
-        local orig_supported = LibLipcs.supported
+        local orig_hash_accessor = LibLipcs.hash_accessor
         local orig_get = LibLipcs.lipc_get_prop
         local orig_set = LibLipcs.lipc_set_prop
-        local mock_dev = setmetatable({}, { __index = KindlePaperWhite })
+        local mock_dev = setmetatable({
+          isFW5 = function()
+            return true
+          end,
+        }, { __index = KindlePaperWhite })
         finally(function()
           LibLipcs.accessor = orig_accessor
-          LibLipcs.supported = orig_supported
+          LibLipcs.hash_accessor = orig_hash_accessor
           LibLipcs.lipc_get_prop = orig_get
           LibLipcs.lipc_set_prop = orig_set
           LibLipcs:resetLipcs()
@@ -429,8 +433,8 @@ describe("Kindle device", function()
 
         local wifid_enable, cmd_enable, cm_state = 1, 1, "DISCONNECTED"
         local set_calls = {}
-        LibLipcs.supported = function()
-          return true
+        LibLipcs.hash_accessor = function()
+          return {}
         end
         LibLipcs.accessor = function()
           return {
@@ -513,13 +517,14 @@ fi
         end
 
         LibLipcs.accessor = orig_accessor
-        LibLipcs.supported = function()
-          return false
-        end
+        LibLipcs.hash_accessor = orig_hash_accessor
         LibLipcs.lipc_get_prop = get_bin
         LibLipcs.lipc_set_prop = set_bin
         LibLipcs:resetLipcs()
 
+        mock_dev.isFW5 = function()
+          return false
+        end
         mock_dev:initNetworkManager(net_mgr)
 
         local sf = assert(io.open(state_file, "w"))
@@ -535,6 +540,14 @@ fi
         os.remove(state_file)
         assert.is_false(net_mgr:isConnected())
 
+        local turn_on_cb_calls = 0
+        net_mgr:_turnOnWifi(function()
+          turn_on_cb_calls = turn_on_cb_calls + 1
+        end)
+        assert.are.equal(1, turn_on_cb_calls)
+        assert.are.equal(1, reconnect_calls)
+
+        os.remove(cmd_log)
         net_mgr:_turnOffWifi()
         local lf = assert(io.open(cmd_log, "r"))
         local logged = lf:read("*a")
@@ -549,77 +562,43 @@ fi
     )
 
     it(
-      "short-circuits getNetworkList and isSpecialOffers when supported but accessor or hash_accessor is Fake",
+      "short-circuits getNetworkList when hash_accessor is nil",
       function()
         local gettext = require("gettext")
         local orig_accessor = LibLipcs.accessor
         local orig_hash_accessor = LibLipcs.hash_accessor
-        local orig_is_fake = LibLipcs.isFake
-        local orig_supported = LibLipcs.supported
         finally(function()
           LibLipcs.accessor = orig_accessor
           LibLipcs.hash_accessor = orig_hash_accessor
-          LibLipcs.isFake = orig_is_fake
-          LibLipcs.supported = orig_supported
-          package.loaded["device/kindle/device"] = KindlePaperWhite
         end)
 
-        local string_queries = 0
         local scan_calls = 0
-        local fake_acc = {
-          get_string_property = function()
-            string_queries = string_queries + 1
-            return ""
-          end,
-          set_int_property = function() end,
-          set_string_property = function()
-            scan_calls = scan_calls + 1
-          end,
-        }
-        local real_acc = {
-          set_int_property = function() end,
-          set_string_property = function()
-            scan_calls = scan_calls + 1
-          end,
-        }
-        local fake_hash = {}
-        local cur_acc, cur_hash = fake_acc, fake_hash
-
-        LibLipcs.supported = function()
-          return true
-        end
         LibLipcs.accessor = function()
-          return cur_acc
+          return {
+            set_int_property = function() end,
+            set_string_property = function()
+              scan_calls = scan_calls + 1
+            end,
+          }
         end
         LibLipcs.hash_accessor = function()
-          return cur_hash
-        end
-        LibLipcs.isFake = function(_, v)
-          return v == fake_acc or v == fake_hash
+          return nil
         end
 
         local net_mgr = {}
-        setmetatable({}, { __index = KindlePaperWhite }):initNetworkManager(
-          net_mgr
-        )
+        setmetatable({
+          isFW5 = function()
+            return true
+          end,
+        }, { __index = KindlePaperWhite }):initNetworkManager(net_mgr)
 
-        local expected_err = gettext("Unable to communicate with the Wi-Fi backend")
         local list, err = net_mgr:getNetworkList()
         assert.is_nil(list)
-        assert.are.equal(expected_err, err)
-
-        cur_acc = real_acc
-        list, err = net_mgr:getNetworkList()
-        assert.is_nil(list)
-        assert.are.equal(expected_err, err)
+        assert.are.equal(
+          gettext("Unable to communicate with the Wi-Fi backend"),
+          err
+        )
         assert.are.equal(0, scan_calls)
-
-        cur_acc = fake_acc
-        local reloaded_dev = loadKindleModel("B024123456789012")
-        assert.is_nil(reloaded_dev.isSpecialOffers)
-        initLoadedKindle(reloaded_dev)
-        assert.is_true(reloaded_dev.isSpecialOffers)
-        assert.are.equal(0, string_queries)
       end
     )
   end)
@@ -670,22 +649,12 @@ fi
       "sets isSpecialOffers statically on legacy Kindles and resolves it during Kindle:init otherwise",
       function()
         local LibLipcs = require("liblipcs")
-        local orig_supported = LibLipcs.supported
-        local orig_is_fake = LibLipcs.isFake
         local orig_accessor = LibLipcs.accessor
         finally(function()
-          LibLipcs.supported = orig_supported
-          LibLipcs.isFake = orig_is_fake
           LibLipcs.accessor = orig_accessor
         end)
 
         local blanket_val = "ad_screensaver,footer"
-        LibLipcs.supported = function()
-          return true
-        end
-        LibLipcs.isFake = function()
-          return false
-        end
         LibLipcs.accessor = function()
           return {
             get_int_property = function()

@@ -17,18 +17,6 @@ if haslipc then
   openlipc = require("libopenlipclua")
 end
 
-local Fake = {}
-function Fake:get_string_property() end
-function Fake:set_string_property() end
-function Fake:get_int_property() end
-function Fake:set_int_property() end
-function Fake:access_hash_property() end
-function Fake:new_hasharray() end
-function Fake:register_int_property() end
-function Fake:close() end
--- Extensions
-function Fake:read_hash_property() end
-
 local function readCliProp(flag, publisher, prop)
   assert(type(publisher) == "string")
   assert(type(prop) == "string")
@@ -66,7 +54,7 @@ local function writeCliProp(flag, publisher, prop, formatted_value)
   )
 end
 
-local Cli = setmetatable({}, { __index = Fake })
+local Cli = {}
 
 function Cli:get_string_property(publisher, prop)
   local body = readCliProp("-s", publisher, prop)
@@ -97,14 +85,6 @@ function Cli:set_int_property(publisher, prop, value)
       and math.floor(value) == value
   )
   writeCliProp("-i", publisher, prop, string.format("%d", value))
-end
-
-function LibLipcs:supported()
-  return haslipc
-end
-
-function LibLipcs:isFake(v)
-  return v == Fake
 end
 
 local Wrapper = {}
@@ -187,18 +167,13 @@ function Wrapper:read_hash_property(publisher, prop)
   return t
 end
 
-function LibLipcs:_hasCli()
-  return util.fileExists(self.lipc_get_prop)
-    and util.fileExists(self.lipc_set_prop)
-end
-
 function LibLipcs:_check(v)
   if v then
-    assert(not self:isFake(v) and v ~= Cli)
+    assert(v ~= Cli)
     return Wrapper:new(v)
   end
   logger.warn("Couldn't get lipc handle")
-  return Fake
+  return nil
 end
 
 -- Clears cached LIPC handles in forked child subprocesses. LIPC connection sockets
@@ -212,14 +187,18 @@ end
 function LibLipcs:accessor()
   if not self._ins then
     if haslipc then
-      local v = self:_check(
+      self._ins = self:_check(
         lipc.init(
           "com.github.koreader-" .. tostring(require("ffi/util").getpid())
         )
       )
-      self._ins = self:isFake(v) and self:_hasCli() and Cli or v
-    else
-      self._ins = self:_hasCli() and Cli or Fake
+    end
+    if not self._ins then
+      assert(
+        util.fileExists(self.lipc_get_prop)
+          and util.fileExists(self.lipc_set_prop)
+      )
+      self._ins = Cli
     end
   end
   return self._ins
@@ -227,7 +206,7 @@ end
 
 function LibLipcs:hash_accessor()
   if not haslipc then
-    return Fake
+    return nil
   end
   if not self._no_name then
     self._no_name = self:_check(openlipc.open_no_name())

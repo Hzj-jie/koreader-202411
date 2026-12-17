@@ -8,7 +8,7 @@ describe("KindlePowerD", function()
   local KindlePowerD
   local mock_device, mock_powerd
   local mock_lipc, mock_uimgr
-  local orig_write_to_sysfs, orig_accessor, orig_is_fake, orig_supported
+  local orig_write_to_sysfs, orig_accessor
   local sys_ops
   local tmp_files = {}
   local hall_dir = "/tmp/test_kindle_hall_" .. ffiUtil.getpid()
@@ -81,16 +81,8 @@ describe("KindlePowerD", function()
     }
 
     orig_accessor = LibLipcs.accessor
-    orig_is_fake = LibLipcs.isFake
-    orig_supported = LibLipcs.supported
-    LibLipcs.supported = function()
-      return true
-    end
     LibLipcs.accessor = function()
       return mock_lipc
-    end
-    LibLipcs.isFake = function(self_l, acc)
-      return false
     end
 
     mock_device = {
@@ -104,6 +96,9 @@ describe("KindlePowerD", function()
         return true
       end,
       supportsScreensaver = function()
+        return true
+      end,
+      isFW5 = function()
         return true
       end,
       sysfsSuspend = Device.sysfsSuspend,
@@ -148,8 +143,6 @@ describe("KindlePowerD", function()
   after_each(function()
     ffiUtil.writeToSysfs = orig_write_to_sysfs
     LibLipcs.accessor = orig_accessor
-    LibLipcs.isFake = orig_is_fake
-    LibLipcs.supported = orig_supported
     mock_powerd:afterResume()
   end)
 
@@ -343,7 +336,7 @@ describe("KindlePowerD", function()
     end)
 
     it(
-      "uses powerd_test when LibLipcs is unsupported or Fake while delegating resetT1Timeout via accessor",
+      "uses powerd_test when device is not FW 5+ while delegating resetT1Timeout via accessor",
       function()
         local orig_execute = os.execute
         local executed = {}
@@ -355,27 +348,12 @@ describe("KindlePowerD", function()
           return 0
         end
 
-        for i, case in ipairs({
-          { supported = false, is_fake = false },
-          { supported = true, is_fake = true },
-        }) do
-          LibLipcs.supported = function()
-            return case.supported
-          end
-          LibLipcs.isFake = function()
-            return case.is_fake
-          end
-          mock_powerd:toggleSuspend()
-          assert.are.equal(i, #executed)
-          assert.are.equal("powerd_test -p", executed[i])
+        mock_device.isFW5 = function()
+          return false
         end
+        mock_powerd:toggleSuspend()
+        assert.are.same({ "powerd_test -p" }, executed)
 
-        LibLipcs.supported = function()
-          return false
-        end
-        LibLipcs.isFake = function()
-          return false
-        end
         mock_powerd:resetT1Timeout()
         assert.are.equal(
           1,
