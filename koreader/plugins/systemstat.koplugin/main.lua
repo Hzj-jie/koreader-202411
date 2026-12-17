@@ -619,7 +619,7 @@ function SystemStat:appendBatteryInfo()
     return
   end
 
-  self:put({ "  " .. gettext("Battery"), "" })
+  self:put({ "  " .. gettext("Battery (kernel; may differ from UI)"), "" })
   for _, row in ipairs(rows) do
     self:put(row)
   end
