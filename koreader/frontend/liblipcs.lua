@@ -1,6 +1,10 @@
 local logger = require("logger")
+local util = require("util")
 
-local LibLipcs = {}
+local LibLipcs = {
+  lipc_get_prop = "/usr/bin/lipc-get-prop",
+  lipc_set_prop = "/usr/bin/lipc-set-prop",
+}
 
 local haslipc, lipc = pcall(require, "liblipclua")
 
@@ -13,24 +17,74 @@ if haslipc then
   openlipc = require("libopenlipclua")
 end
 
-local Fake = {}
-function Fake:get_string_property() end
-function Fake:set_string_property() end
-function Fake:get_int_property() end
-function Fake:set_int_property() end
-function Fake:access_hash_property() end
-function Fake:new_hasharray() end
-function Fake:register_int_property() end
-function Fake:close() end
--- Extensions
-function Fake:read_hash_property() end
-
-function LibLipcs:supported()
-  return haslipc
+local function readCliProp(flag, publisher, prop)
+  assert(type(publisher) == "string")
+  assert(type(prop) == "string")
+  local std_out = io.popen(
+    util.shell_escape({ LibLipcs.lipc_get_prop, flag, publisher, prop })
+      .. " 2>/dev/null; printf '\\n%d' $?",
+    "r"
+  )
+  if not std_out then
+    return nil
+  end
+  local out = std_out:read("*a")
+  std_out:close()
+  if not out then
+    return nil
+  end
+  local body, code = out:match("^(.*)\n(%d+)$")
+  if code ~= "0" then
+    return nil
+  end
+  return body
 end
 
-function LibLipcs:isFake(v)
-  return v == Fake
+local function writeCliProp(flag, publisher, prop, formatted_value)
+  assert(type(publisher) == "string")
+  assert(type(prop) == "string")
+  os.execute(
+    util.shell_escape({
+      LibLipcs.lipc_set_prop,
+      flag,
+      publisher,
+      prop,
+      formatted_value,
+    }) .. " >/dev/null 2>&1"
+  )
+end
+
+local Cli = {}
+
+function Cli:get_string_property(publisher, prop)
+  local body = readCliProp("-s", publisher, prop)
+  if body == nil then
+    return nil
+  end
+  return (body:gsub("\r?\n$", ""))
+end
+
+function Cli:set_string_property(publisher, prop, value)
+  assert(type(value) == "string")
+  writeCliProp("-s", publisher, prop, value)
+end
+
+function Cli:get_int_property(publisher, prop)
+  local body = readCliProp("-i", publisher, prop)
+  if body == nil then
+    return nil
+  end
+  return tonumber(body:match("^%s*(-?%d+)%s*$"))
+end
+
+function Cli:set_int_property(publisher, prop, value)
+  assert(
+    type(value) == "number"
+      and value >= -2147483648
+      and value <= 2147483647
+      and math.floor(value) == value
+  )
+  writeCliProp("-i", publisher, prop, string.format("%d", value))
 end
 
 local Wrapper = {}
@@ -115,14 +169,11 @@ end
 
 function LibLipcs:_check(v)
   if v then
-    assert(not self:isFake(v))
-    v = Wrapper:new(v)
-  else
-    logger.warn("Couldn't get lipc handle")
-    v = Fake
-    assert(self:isFake(v))
+    assert(v ~= Cli)
+    return Wrapper:new(v)
   end
-  return v
+  logger.warn("Couldn't get lipc handle")
+  return nil
 end
 
 -- Clears cached LIPC handles in forked child subprocesses. LIPC connection sockets
@@ -134,22 +185,28 @@ function LibLipcs:resetLipcs()
 end
 
 function LibLipcs:accessor()
-  if not haslipc then
-    return Fake
-  end
   if not self._ins then
-    self._ins = self:_check(
-      lipc.init(
-        "com.github.koreader-" .. tostring(require("ffi/util").getpid())
+    if haslipc then
+      self._ins = self:_check(
+        lipc.init(
+          "com.github.koreader-" .. tostring(require("ffi/util").getpid())
+        )
       )
-    )
+    end
+    if not self._ins then
+      assert(
+        util.fileExists(self.lipc_get_prop)
+          and util.fileExists(self.lipc_set_prop)
+      )
+      self._ins = Cli
+    end
   end
   return self._ins
 end
 
 function LibLipcs:hash_accessor()
   if not haslipc then
-    return Fake
+    return nil
   end
   if not self._no_name then
     self._no_name = self:_check(openlipc.open_no_name())

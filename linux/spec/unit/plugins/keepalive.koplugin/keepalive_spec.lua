@@ -185,6 +185,80 @@ describe("KeepAlive plugin tests", function()
     package.unload("liblipcs")
   end)
 
+  it("supports Kindle via CLI fallback when liblipclua is unavailable", function()
+    local ffiUtil = require("ffi/util")
+    local lfs = require("libs/libkoreader-lfs")
+    local tmp_dir = "/tmp/test_keepalive_cli_" .. ffiUtil.getpid()
+    local get_bin = tmp_dir .. "/lipc-get-prop"
+    local set_bin = tmp_dir .. "/lipc-set-prop"
+    local cmd_log = tmp_dir .. "/cmd_log"
+    lfs.mkdir(tmp_dir)
+
+    Device.isKindle.returns(true)
+    package.loaded["liblipclua"] = nil
+    package.loaded["libopenlipclua"] = nil
+    package.unload("liblipcs")
+
+    local LibLipcs = require("liblipcs")
+    local orig_get = LibLipcs.lipc_get_prop
+    local orig_set = LibLipcs.lipc_set_prop
+    finally(function()
+      LibLipcs.lipc_get_prop = orig_get
+      LibLipcs.lipc_set_prop = orig_set
+      LibLipcs:resetLipcs()
+      package.unload("liblipcs")
+      os.remove(get_bin)
+      os.remove(set_bin)
+      os.remove(cmd_log)
+      lfs.rmdir(tmp_dir)
+    end)
+
+    for _, pair in ipairs({
+      { path = get_bin, body = "#!/bin/sh\nexit 0\n" },
+      {
+        path = set_bin,
+        body = string.format(
+          "#!/bin/sh\nprintf '%%s|%%s|%%s|%%s\\n' \"$1\" \"$2\" \"$3\" \"$4\" >> %q\n",
+          cmd_log
+        ),
+      },
+    }) do
+      local f = assert(io.open(pair.path, "w"))
+      f:write(pair.body)
+      f:close()
+      assert.are.equal(0, os.execute(string.format("chmod +x %q", pair.path)))
+    end
+
+    LibLipcs.lipc_get_prop = get_bin
+    LibLipcs.lipc_set_prop = set_bin
+    LibLipcs:resetLipcs()
+
+    local KeepAliveClass = dofile("plugins/keepalive.koplugin/main.lua")
+    local keepalive = KeepAliveClass:new({
+      ui = { menu = { registerToMainMenu = function() end } },
+    })
+    keepalive:init()
+
+    local menu_items = {}
+    keepalive:addToMainMenu(menu_items)
+    local menuItem = menu_items.keep_alive
+
+    local mock_touchmenu = { updateItems = function() end }
+    menuItem.callback(mock_touchmenu)
+    UIManager.show.calls[1].refs[2].ok_callback()
+    menuItem.callback(mock_touchmenu)
+
+    local lf = assert(io.open(cmd_log, "r"))
+    local logged = lf:read("*a")
+    lf:close()
+    assert.are.equal(
+      "-i|com.lab126.powerd|preventScreenSaver|1\n"
+        .. "-i|com.lab126.powerd|preventScreenSaver|0\n",
+      logged
+    )
+    assert.is_false(PluginShare.keepalive)
+  end)
+
   it("supports SDL and shows InfoMessage", function()
     Device.isSDL.returns(true)
 

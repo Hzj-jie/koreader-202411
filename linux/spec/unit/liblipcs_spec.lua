@@ -19,45 +19,21 @@ describe("LibLipcs module", function()
   describe("Without Lipc Support (Default Linux)", function()
     local LibLipcs
     before_each(function()
-      -- liblipclua is not available, so require("liblipcs") will load in fake mode
       LibLipcs = require("liblipcs")
     end)
 
-    it("should not be supported", function()
-      assert.is_false(LibLipcs:supported())
-    end)
+    it("hash_accessor returns nil silently and accessor asserts missing CLI binaries", function()
+      local logger = require("logger")
+      local warn_spy = spy.on(logger, "warn")
+      finally(function()
+        warn_spy:revert()
+      end)
 
-    it("accessor should return Fake", function()
-      local accessor = LibLipcs:accessor()
-      assert.truthy(accessor)
-      assert.is_true(LibLipcs:isFake(accessor))
-    end)
-
-    it("hash_accessor should return Fake", function()
-      local accessor = LibLipcs:hash_accessor()
-      assert.truthy(accessor)
-      assert.is_true(LibLipcs:isFake(accessor))
-    end)
-
-    it("Fake string and int property methods should return nil", function()
-      local Fake = LibLipcs:accessor()
-      assert.is_nil(Fake:get_string_property())
-      assert.is_nil(Fake:set_string_property())
-      assert.is_nil(Fake:get_int_property())
-      assert.is_nil(Fake:set_int_property())
-    end)
-
-    it("Fake hash and hasharray property methods should return nil", function()
-      local Fake = LibLipcs:accessor()
-      assert.is_nil(Fake:access_hash_property())
-      assert.is_nil(Fake:new_hasharray())
-      assert.is_nil(Fake:read_hash_property())
-    end)
-
-    it("Fake register and lifecycle methods should return nil", function()
-      local Fake = LibLipcs:accessor()
-      assert.is_nil(Fake:register_int_property())
-      assert.is_nil(Fake:close())
+      assert.is_nil(LibLipcs:hash_accessor())
+      assert.has.errors(function()
+        LibLipcs:accessor()
+      end)
+      assert.spy(warn_spy).was_not_called()
     end)
   end)
 
@@ -140,16 +116,12 @@ describe("LibLipcs module", function()
       LibLipcs = require("liblipcs")
     end)
 
-    it("should be supported", function()
-      assert.is_true(LibLipcs:supported())
-    end)
-
     it(
       "accessor should return wrapped mock handle and safely read properties",
       function()
         local accessor = LibLipcs:accessor()
         assert.truthy(accessor)
-        assert.is_false(LibLipcs:isFake(accessor))
+        assert.is_function(accessor.read_hash_property)
         assert.are.equal("hello", accessor:get_string_property("valid_prop"))
         assert.is_nil(accessor:get_string_property("error_prop"))
       end
@@ -169,7 +141,7 @@ describe("LibLipcs module", function()
     it("hash_accessor should return wrapped mock handle", function()
       local accessor = LibLipcs:hash_accessor()
       assert.truthy(accessor)
-      assert.is_false(LibLipcs:isFake(accessor))
+      assert.is_function(accessor.read_hash_property)
 
       assert.are.equal(42, accessor:get_int_property("some_prop"))
     end)
@@ -211,6 +183,251 @@ describe("LibLipcs module", function()
           "com.github.koreader-" .. tostring(current_pid),
           last_lipc_init_name
         )
+      end
+    )
+
+    it(
+      "falls back to CLI accessor or asserts when lipc.init returns nil while hash_accessor returns nil",
+      function()
+        local ffiUtil = require("ffi/util")
+        local lfs = require("libs/libkoreader-lfs")
+        local tmp_dir = "/tmp/test_liblipcs_init_" .. ffiUtil.getpid()
+        local get_bin = tmp_dir .. "/lipc-get-prop"
+        local set_bin = tmp_dir .. "/lipc-set-prop"
+        lfs.mkdir(tmp_dir)
+        finally(function()
+          os.remove(get_bin)
+          os.remove(set_bin)
+          lfs.rmdir(tmp_dir)
+        end)
+
+        package.loaded["liblipclua"].init = function()
+          return nil
+        end
+        package.loaded["libopenlipclua"].open_no_name = function()
+          return nil
+        end
+        package.loaded["liblipcs"] = nil
+        LibLipcs = require("liblipcs")
+
+        assert.has.errors(function()
+          LibLipcs:accessor()
+        end)
+        assert.is_nil(LibLipcs:hash_accessor())
+
+        for _, p in ipairs({ get_bin, set_bin }) do
+          local f = assert(io.open(p, "w"))
+          f:write("#!/bin/sh\nexit 0\n")
+          f:close()
+        end
+        LibLipcs:resetLipcs()
+        LibLipcs.lipc_get_prop = get_bin
+        LibLipcs.lipc_set_prop = set_bin
+
+        local acc = LibLipcs:accessor()
+        assert.is_function(acc.get_string_property)
+        assert.is_nil(acc.read_hash_property)
+        assert.is_nil(LibLipcs:hash_accessor())
+      end
+    )
+  end)
+
+  describe("With CLI Fallback (No liblipclua)", function()
+    local ffiUtil = require("ffi/util")
+    local lfs = require("libs/libkoreader-lfs")
+    local LibLipcs
+    local tmp_dir, get_bin, set_bin, val_file, meta_file, raw_file, fail_flag
+
+    local function writeScript(path, content)
+      local f = assert(io.open(path, "w"))
+      f:write(content)
+      f:close()
+      assert.are.equal(0, os.execute(string.format("chmod +x %q", path)))
+    end
+
+    before_each(function()
+      tmp_dir = "/tmp/test_liblipcs_cli_" .. ffiUtil.getpid()
+      get_bin = tmp_dir .. "/lipc-get-prop"
+      set_bin = tmp_dir .. "/lipc-set-prop"
+      val_file = tmp_dir .. "/value"
+      meta_file = tmp_dir .. "/meta"
+      raw_file = tmp_dir .. "/raw"
+      fail_flag = tmp_dir .. "/fail"
+      lfs.mkdir(tmp_dir)
+
+      writeScript(
+        set_bin,
+        string.format(
+          [[#!/bin/sh
+printf '%%s|%%s|%%s\n' "$1" "$2" "$3" > %q
+printf '%%s\n' "$4" > %q
+]],
+          meta_file,
+          val_file
+        )
+      )
+      writeScript(
+        get_bin,
+        string.format(
+          [[#!/bin/sh
+printf '%%s|%%s|%%s\n' "$1" "$2" "$3" > %q
+if [ -f %q ]; then
+  printf 'noisy failure output\n'
+  exit 1
+fi
+if [ -f %q ]; then
+  cat %q
+  exit 0
+fi
+cat %q
+]],
+          meta_file,
+          fail_flag,
+          raw_file,
+          raw_file,
+          val_file
+        )
+      )
+
+      LibLipcs = require("liblipcs")
+      LibLipcs.lipc_get_prop = get_bin
+      LibLipcs.lipc_set_prop = set_bin
+    end)
+
+    after_each(function()
+      os.remove(get_bin)
+      os.remove(set_bin)
+      os.remove(val_file)
+      os.remove(meta_file)
+      os.remove(raw_file)
+      os.remove(fail_flag)
+      lfs.rmdir(tmp_dir)
+    end)
+
+    it(
+      "returns scalar CLI accessor only when both binaries exist while keeping hash_accessor nil",
+      function()
+        local acc = LibLipcs:accessor()
+        assert.truthy(acc)
+        assert.is_function(acc.get_string_property)
+        assert.is_function(acc.set_string_property)
+        assert.is_function(acc.get_int_property)
+        assert.is_function(acc.set_int_property)
+        assert.is_nil(LibLipcs:hash_accessor())
+        assert.is_nil(acc.access_hash_property)
+        assert.is_nil(acc.new_hasharray)
+        assert.is_nil(acc.read_hash_property)
+        assert.is_nil(acc.register_int_property)
+        assert.is_nil(acc.close)
+
+        os.remove(set_bin)
+        LibLipcs:resetLipcs()
+        assert.has.errors(function()
+          LibLipcs:accessor()
+        end)
+      end
+    )
+
+    it(
+      "round-trips escaped strings, quotes, JSON, empty strings, and multiline values via CLI",
+      function()
+        local acc = LibLipcs:accessor()
+        local payloads = {
+          '{"activityIndicator":{"action":"start"}}',
+          "Bob's $(echo pwn) `id` Wi-Fi \"Guest\"",
+          "line1\nline2",
+          "",
+        }
+        for _, payload in ipairs(payloads) do
+          acc:set_string_property("com.lab126.wifid", "test'Prop", payload)
+          local f = assert(io.open(meta_file, "r"))
+          assert.are.equal("-s|com.lab126.wifid|test'Prop", f:read("*l"))
+          f:close()
+
+          assert.are.equal(
+            payload,
+            acc:get_string_property("com.lab126.wifid", "test'Prop")
+          )
+          local gm = assert(io.open(meta_file, "r"))
+          assert.are.equal("-s|com.lab126.wifid|test'Prop", gm:read("*l"))
+          gm:close()
+        end
+      end
+    )
+
+    it(
+      "round-trips zero, positive, negative, and integral division ints via CLI",
+      function()
+        local acc = LibLipcs:accessor()
+        for _, num in ipairs({ 0, 18, -7, 10 / 2, -2147483648, 2147483647 }) do
+          acc:set_int_property("com.lab126.powerd", "flIntensity", num)
+          local mf = assert(io.open(meta_file, "r"))
+          assert.are.equal("-i|com.lab126.powerd|flIntensity", mf:read("*l"))
+          mf:close()
+
+          assert.are.equal(
+            num,
+            acc:get_int_property("com.lab126.powerd", "flIntensity")
+          )
+          local gm = assert(io.open(meta_file, "r"))
+          assert.are.equal("-i|com.lab126.powerd|flIntensity", gm:read("*l"))
+          gm:close()
+        end
+      end
+    )
+
+    it(
+      "returns nil on non-zero exit or malformed int output and asserts invalid types",
+      function()
+        local acc = LibLipcs:accessor()
+        local ff = assert(io.open(fail_flag, "w"))
+        ff:write("1")
+        ff:close()
+
+        assert.is_nil(acc:get_string_property("com.lab126.wifid", "cmState"))
+        assert.is_nil(acc:get_int_property("com.lab126.powerd", "flIntensity"))
+        os.remove(fail_flag)
+
+        for _, bad_raw in ipairs({ "12abc\n", "1.5\n", "\n" }) do
+          local rf = assert(io.open(raw_file, "w"))
+          rf:write(bad_raw)
+          rf:close()
+          assert.is_nil(acc:get_int_property("com.lab126.powerd", "flIntensity"))
+        end
+
+        assert.has.errors(function()
+          acc:set_string_property("pub", "prop", 123)
+        end)
+        assert.has.errors(function()
+          acc:set_int_property("pub", "prop", "123")
+        end)
+        assert.has.errors(function()
+          acc:set_int_property("pub", "prop", 5.5)
+        end)
+        assert.has.errors(function()
+          acc:set_int_property("pub", "prop", 2147483648)
+        end)
+        assert.has.errors(function()
+          acc:set_int_property("pub", "prop", -2147483649)
+        end)
+        assert.has.errors(function()
+          acc:set_int_property("pub", "prop", 1e30)
+        end)
+        assert.has.errors(function()
+          acc:set_int_property("pub", "prop", 0 / 0)
+        end)
+        assert.has.errors(function()
+          acc:set_int_property("pub", "prop", math.huge)
+        end)
+        assert.has.errors(function()
+          acc:set_int_property("pub", "prop", -math.huge)
+        end)
+        assert.has.errors(function()
+          acc:get_string_property(nil, "prop")
+        end)
+        assert.has.errors(function()
+          acc:get_int_property("pub", 42)
+        end)
       end
     )
   end)

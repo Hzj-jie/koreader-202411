@@ -266,6 +266,22 @@ describe("device module", function()
   end)
 
   describe("kindle", function()
+    local function stub_liblipcs_accessor()
+      local LibLipcs = require("liblipcs")
+      local orig_accessor = LibLipcs.accessor
+      finally(function()
+        LibLipcs.accessor = orig_accessor
+      end)
+      LibLipcs.accessor = function()
+        return {
+          get_int_property = function() end,
+          set_int_property = function() end,
+          get_string_property = function() end,
+          set_string_property = function() end,
+        }
+      end
+    end
+
     local function make_io_open_kindle_model_override(model_no)
       return function(filename, mode)
         if filename == "/proc/usid" then
@@ -350,6 +366,7 @@ describe("device module", function()
     end)
 
     it("should initialize voyage without error", function()
+      stub_liblipcs_accessor()
       io.open = make_io_open_kindle_model_override("B013XX")
 
       local kindle_dev = require("device/kindle/device")
@@ -363,6 +380,7 @@ describe("device module", function()
     end)
 
     it("should toggle frontlight", function()
+      stub_liblipcs_accessor()
       io.open = function(filename, mode)
         if filename == "/proc/usid" then
           return {
@@ -403,6 +421,7 @@ describe("device module", function()
     end)
 
     it("oasis should interpret orientation event", function()
+      stub_liblipcs_accessor()
       package.unload("device/kindle/device")
       io.open = make_io_open_kindle_model_override("G0B0GCXXX")
 

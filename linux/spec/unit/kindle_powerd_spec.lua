@@ -8,7 +8,7 @@ describe("KindlePowerD", function()
   local KindlePowerD
   local mock_device, mock_powerd
   local mock_lipc, mock_uimgr
-  local orig_write_to_sysfs
+  local orig_write_to_sysfs, orig_accessor
   local sys_ops
   local tmp_files = {}
   local hall_dir = "/tmp/test_kindle_hall_" .. ffiUtil.getpid()
@@ -85,11 +85,9 @@ describe("KindlePowerD", function()
       end,
     }
 
+    orig_accessor = LibLipcs.accessor
     LibLipcs.accessor = function()
       return mock_lipc
-    end
-    LibLipcs.isFake = function(self_l, acc)
-      return false
     end
 
     mock_device = {
@@ -103,6 +101,9 @@ describe("KindlePowerD", function()
         return true
       end,
       supportsScreensaver = function()
+        return true
+      end,
+      isFW5 = function()
         return true
       end,
       sysfsSuspend = Device.sysfsSuspend,
@@ -147,6 +148,7 @@ describe("KindlePowerD", function()
 
   after_each(function()
     ffiUtil.writeToSysfs = orig_write_to_sysfs
+    LibLipcs.accessor = orig_accessor
     mock_powerd:afterResume()
   end)
 
@@ -223,6 +225,19 @@ describe("KindlePowerD", function()
       end
     )
 
+    it(
+      "falls back to sysfs intensity when lipc flIntensity returns nil",
+      function()
+        mock_lipc.props["com.lab126.powerd:flIntensity"] = nil
+        assert.are.equal(10, mock_powerd:frontlightIntensityHW())
+
+        mock_device.canTurnFrontlightOff = function()
+          return false
+        end
+        assert.are.equal(10, mock_powerd:frontlightIntensityHW())
+      end
+    )
+
     it("should set intensity via lipc and handle hardware turn off", function()
       mock_powerd:setIntensityHW(18)
       assert.are.equal(18, mock_lipc.props["com.lab126.powerd:flIntensity"])
@@ -258,20 +273,32 @@ describe("KindlePowerD", function()
 
     it("should query battery level and charging status", function()
       local chg_dir = "/tmp/test_kindle_chg_" .. ffiUtil.getpid()
+      local orig_popen = io.popen
       finally(function()
+        io.popen = orig_popen --luacheck: ignore
         os.remove(chg_dir .. "/status")
         lfs.rmdir(chg_dir)
       end)
 
-      mock_lipc.props["com.lab126.powerd:battLevel"] = 82
-      mock_lipc.props["com.lab126.powerd:isCharging"] = 1
-      assert.are.equal(82, mock_powerd:getCapacityHW())
-      assert.is_true(mock_powerd:isChargingHW())
+      local charging_file = create_temp_file("1")
+      local sysfs_powerd = KindlePowerD:new({
+        device = mock_device,
+        fl_intensity_file = create_temp_file("10"),
+        batt_capacity_file = create_temp_file("73"),
+        is_charging_file = charging_file,
+        hall_file = hall_enable_file,
+      })
 
+      mock_lipc.props["com.lab126.powerd:battLevel"] = 11
       mock_lipc.props["com.lab126.powerd:isCharging"] = 0
-      assert.is_false(mock_powerd:isChargingHW())
+      assert.are.equal(85, mock_powerd:getCapacityHW())
+      assert.are.equal(73, sysfs_powerd:getCapacityHW())
+      assert.is_true(sysfs_powerd:isChargingHW())
 
+      write_file(charging_file, "0")
+      assert.is_false(sysfs_powerd:isChargingHW())
       assert.is_true(mock_powerd:isChargedHW())
+      assert.is_false(sysfs_powerd:isChargedHW())
       write_file(bat_dir .. "/status", "Charging")
       assert.is_false(mock_powerd:isChargedHW())
 
@@ -291,11 +318,6 @@ describe("KindlePowerD", function()
       })
       assert.is_false(legacy_powerd:isChargedHW())
 
-      LibLipcs.isFake = function()
-        return true
-      end
-      assert.are.equal(85, mock_powerd:getCapacityHW())
-
       local wario_powerd = KindlePowerD:new({
         device = mock_device,
         fl_intensity_file = create_temp_file("10"),
@@ -303,6 +325,22 @@ describe("KindlePowerD", function()
         batt_capacity_file = create_temp_file("63"),
       })
       assert.are.equal(63, wario_powerd:getCapacityHW())
+
+      local gasgauge_powerd = KindlePowerD:new({
+        device = mock_device,
+        fl_intensity_file = create_temp_file("10"),
+        is_charging_file = charging_file,
+      })
+      io.popen = function(cmd) --luacheck: ignore
+        assert.are.equal("gasgauge-info -c 2>/dev/null", cmd)
+        return {
+          read = function()
+            return 91
+          end,
+          close = function() end,
+        }
+      end
+      assert.are.equal(91, gasgauge_powerd:getCapacityHW())
     end)
 
     it("should query and toggle hall effect sensor", function()
@@ -331,6 +369,33 @@ describe("KindlePowerD", function()
       mock_lipc.props["com.lab126.powerd:state"] = "screenSaver"
       assert.are.equal("screenSaver", mock_powerd:getPowerdState())
     end)
+
+    it(
+      "uses powerd_test when device is not FW 5+ while delegating resetT1Timeout via accessor",
+      function()
+        local orig_execute = os.execute
+        local executed = {}
+        finally(function()
+          os.execute = orig_execute --luacheck: ignore
+        end)
+        os.execute = function(cmd) --luacheck: ignore
+          table.insert(executed, cmd)
+          return 0
+        end
+
+        mock_device.isFW5 = function()
+          return false
+        end
+        mock_powerd:toggleSuspend()
+        assert.are.same({ "powerd_test -p" }, executed)
+
+        mock_powerd:resetT1Timeout()
+        assert.are.equal(
+          1,
+          mock_lipc.props["com.lab126.powerd:touchScreenSaverTimeout"]
+        )
+      end
+    )
   end)
 
   describe("Disabled Hall sensor wakeup handling", function()

@@ -49,13 +49,23 @@ logmsg() {
     echo "${1}"
 }
 
+FW_VERSION="$(sed -n -r 's/^Kindle[[:blank:]]+([[:digit:]]+\.[[:digit:]\.]+).*$/\1/p' /etc/prettyversion.txt 2>/dev/null | head -n 1)"
+FW_MAJOR="${FW_VERSION%%.*}"
+if [ -n "${FW_MAJOR}" ] && [ "${FW_MAJOR}" -ge 5 ] 2>/dev/null; then
+    export KINDLE_FW_5="yes"
+else
+    export KINDLE_FW_5="no"
+fi
+
 # Go away if we're on FW 5.0, it's not supported
 if [ "${INIT_TYPE}" = "upstart" ]; then
-    if grep '^Kindle 5\.0' /etc/prettyversion.txt >/dev/null 2>&1; then
-        logmsg "FW 5.0 is not supported. Update to 5.1!"
-        # And... scene!
-        exit 0
-    fi
+    case "${FW_VERSION}" in
+        5.0|5.0.*)
+            logmsg "FW 5.0 is not supported. Update to 5.1!"
+            # And... scene!
+            exit 0
+            ;;
+    esac
 fi
 
 ko_update_check() {
@@ -217,8 +227,6 @@ if [ "${STOP_FRAMEWORK}" = "no" ] && [ "${INIT_TYPE}" = "upstart" ]; then
     if [ "${kpv_launch_count}" = "" ] || [ "${kpv_launch_count}" = "0" ]; then
         # NOTE: Dump the fb so we can restore something useful on exit...
         cat /dev/fb0 >/var/tmp/koreader-fb.dump
-        # We're going to need our current FW version...
-        FW_VERSION="$(grep '^Kindle 5' /etc/prettyversion.txt 2>&1 | sed -n -r 's/^(Kindle)([[:blank:]]*)([[:digit:]\.]*)(.*?)$/\3/p')"
         # NOTE: We want to disable the status bar (at the very least). Unfortunately, the soft hide/unhide method doesn't work properly anymore since FW 5.6.5...
         if [ "$(version "${FW_VERSION}")" -ge "$(version "5.6.5")" ]; then
             export PILLOW_HARD_DISABLED="yes"

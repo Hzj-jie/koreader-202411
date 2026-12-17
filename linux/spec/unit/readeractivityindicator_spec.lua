@@ -11,22 +11,20 @@ describe("ReaderActivityIndicator module", function()
     LibLipcs = require("liblipcs")
   end)
 
-  local orig_isKindle, orig_isTouchDevice, orig_getenv
-  local orig_isFake, orig_accessor
+  local orig_isKindle, orig_isFW5, orig_getenv
+  local orig_accessor
 
   before_each(function()
     orig_isKindle = Device.isKindle
-    orig_isTouchDevice = Device.isTouchDevice
+    orig_isFW5 = Device.isFW5
     orig_getenv = os.getenv
-    orig_isFake = LibLipcs.isFake
     orig_accessor = LibLipcs.accessor
   end)
 
   after_each(function()
     Device.isKindle = orig_isKindle
-    Device.isTouchDevice = orig_isTouchDevice
+    Device.isFW5 = orig_isFW5
     os.getenv = orig_getenv
-    LibLipcs.isFake = orig_isFake
     LibLipcs.accessor = orig_accessor
     package.loaded["apps/reader/modules/readeractivityindicator"] = nil
   end)
@@ -46,12 +44,12 @@ describe("ReaderActivityIndicator module", function()
   end)
 
   it(
-    "should return stub implementation on Kindle devices without touch support",
+    "should return stub implementation on Kindle devices not running FW 5+",
     function()
       Device.isKindle = function()
         return true
       end
-      Device.isTouchDevice = function()
+      Device.isFW5 = function()
         return false
       end
 
@@ -68,7 +66,7 @@ describe("ReaderActivityIndicator module", function()
       Device.isKindle = function()
         return true
       end
-      Device.isTouchDevice = function()
+      Device.isFW5 = function()
         return true
       end
 
@@ -101,47 +99,12 @@ describe("ReaderActivityIndicator module", function()
   )
 
   it(
-    "should initialize active indicator on Kindle and handle fake LibLipcs",
+    "should start and stop activity indicator via LibLipcs on FW 5+ Kindle",
     function()
       Device.isKindle = function()
         return true
       end
-      Device.isTouchDevice = function()
-        return true
-      end
-
-      LibLipcs.isFake = function()
-        return true
-      end
-
-      package.loaded["apps/reader/modules/readeractivityindicator"] = nil
-      local ActiveIndicator =
-        require("apps/reader/modules/readeractivityindicator")
-
-      assert.is_table(ActiveIndicator)
-      assert.is_false(ActiveIndicator:isStub())
-
-      local inst = ActiveIndicator:new({
-        document = {
-          configurable = {
-            text_wrap = 1,
-          },
-        },
-      })
-
-      assert.is_true(inst:onStartActivityIndicator())
-      assert.is_nil(inst.indicator_started)
-      assert.is_true(inst:onStopActivityIndicator())
-    end
-  )
-
-  it(
-    "should start and stop activity indicator via LibLipcs on supported Kindle",
-    function()
-      Device.isKindle = function()
-        return true
-      end
-      Device.isTouchDevice = function()
+      Device.isFW5 = function()
         return true
       end
 
@@ -152,9 +115,6 @@ describe("ReaderActivityIndicator module", function()
         end,
       }
 
-      LibLipcs.isFake = function()
-        return false
-      end
       LibLipcs.accessor = function()
         return mock_accessor
       end

@@ -30,6 +30,37 @@ describe("Kindle device", function()
     KindlePaperWhite = loadKindleModel("B024123456789012")
   end)
 
+  local function initLoadedKindle(dev)
+    local orig_mxcfb = package.loaded["ffi/framebuffer_mxcfb"]
+    package.loaded["ffi/framebuffer_mxcfb"] = {
+      new = function()
+        return {
+          getRawSize = function()
+            return { w = 600, h = 800 }
+          end,
+          setDPI = function() end,
+          getHWNightmode = function()
+            return false
+          end,
+          setNightmode = function() end,
+          getRotationMode = function()
+            return 0
+          end,
+          setRotationMode = function() end,
+          setupDithering = function() end,
+        }
+      end,
+    }
+    dev.input = {
+      gesture_detector = { init = function() end },
+      registerEventAdjustHook = function() end,
+    }
+    dev.openInputDevices = function() end
+    local ok, err = pcall(dev.init, dev)
+    package.loaded["ffi/framebuffer_mxcfb"] = orig_mxcfb
+    assert(ok, err)
+  end
+
   teardown(function()
     if tmp_usid then
       os.remove(tmp_usid)
@@ -333,7 +364,7 @@ describe("Kindle device", function()
     )
   end)
 
-  describe("NetworkMgr.isConnected", function()
+  describe("NetworkMgr.isConnected and Kindle Wi-Fi LIPC delegation", function()
     local LibLipcs
 
     before_each(function()
@@ -347,7 +378,6 @@ describe("Kindle device", function()
 
         local cm_state_queries = 0
         local orig_accessor = LibLipcs.accessor
-        local orig_popen = io.popen
         local mock_dev = setmetatable({
           isWifiUp = function()
             return false
@@ -355,16 +385,16 @@ describe("Kindle device", function()
         }, { __index = KindlePaperWhite })
         finally(function()
           LibLipcs.accessor = orig_accessor
-          io.popen = orig_popen
         end)
 
         LibLipcs.accessor = function()
           cm_state_queries = cm_state_queries + 1
-          return {}
-        end
-        io.popen = function() --luacheck: ignore
-          cm_state_queries = cm_state_queries + 1
-          return nil
+          return {
+            get_string_property = function()
+              cm_state_queries = cm_state_queries + 1
+              return "CONNECTED"
+            end,
+          }
         end
 
         local net_mgr = {}
@@ -377,74 +407,440 @@ describe("Kindle device", function()
     )
 
     it(
-      "checks cmState == CONNECTED via LibLipcs or lipc-get-prop fallback when isWifiUp is true",
+      "checks cmState == CONNECTED and isWifiUp via LibLipcs accessor including real CLI fallback",
       function()
-        local cm_state = "DISCONNECTED"
-        local is_fake = false
+        local lfs = require("libs/libkoreader-lfs")
+        local tmp_dir = "/tmp/test_kindle_lipc_" .. ffiUtil.getpid()
+        local get_bin = tmp_dir .. "/lipc-get-prop"
+        local set_bin = tmp_dir .. "/lipc-set-prop"
+        local state_file = tmp_dir .. "/cm_state"
+        local cmd_log = tmp_dir .. "/cmd_log"
+        lfs.mkdir(tmp_dir)
+
         local orig_accessor = LibLipcs.accessor
-        local orig_is_fake = LibLipcs.isFake
-        local orig_popen = io.popen
+        local orig_hash_accessor = LibLipcs.hash_accessor
+        local orig_get = LibLipcs.lipc_get_prop
+        local orig_set = LibLipcs.lipc_set_prop
         local mock_dev = setmetatable({
-          isWifiUp = function()
+          isFW5 = function()
             return true
           end,
         }, { __index = KindlePaperWhite })
         finally(function()
           LibLipcs.accessor = orig_accessor
-          LibLipcs.isFake = orig_is_fake
-          io.popen = orig_popen
+          LibLipcs.hash_accessor = orig_hash_accessor
+          LibLipcs.lipc_get_prop = orig_get
+          LibLipcs.lipc_set_prop = orig_set
+          LibLipcs:resetLipcs()
+          os.remove(get_bin)
+          os.remove(set_bin)
+          os.remove(state_file)
+          os.remove(cmd_log)
+          lfs.rmdir(tmp_dir)
         end)
 
-        local queried_props = {}
-        LibLipcs.isFake = function()
-          return is_fake
+        local wifid_enable, cmd_enable, cm_state = 1, 1, "DISCONNECTED"
+        local set_calls = {}
+        LibLipcs.hash_accessor = function()
+          return {}
         end
         LibLipcs.accessor = function()
           return {
+            get_int_property = function(_, pub, prop)
+              if pub == "com.lab126.wifid" and prop == "enable" then
+                return wifid_enable
+              elseif pub == "com.lab126.cmd" and prop == "wirelessEnable" then
+                return cmd_enable
+              end
+            end,
             get_string_property = function(_, pub, prop)
-              table.insert(queried_props, pub .. ":" .. prop)
+              assert.are.equal("com.lab126.wifid", pub)
+              assert.are.equal("cmState", prop)
               return cm_state
             end,
-          }
-        end
-        local popen_cmds = {}
-        io.popen = function(cmd) --luacheck: ignore
-          table.insert(popen_cmds, cmd)
-          if not cm_state then
-            return nil
-          end
-          return {
-            read = function()
-              return cm_state
+            set_int_property = function(_, pub, prop, val)
+              table.insert(set_calls, { pub = pub, prop = prop, val = val })
             end,
-            close = function() end,
           }
         end
 
-        local net_mgr = {}
+        local reconnect_calls = 0
+        local net_mgr = {
+          EBUSY = "EBUSY",
+          reconnect = function()
+            reconnect_calls = reconnect_calls + 1
+            return false
+          end,
+        }
         mock_dev:initNetworkManager(net_mgr)
 
         assert.is_true(net_mgr:isWifiOn())
         assert.is_false(net_mgr:isConnected())
-        assert.are.same({ "com.lab126.wifid:cmState" }, queried_props)
 
         cm_state = "CONNECTED"
         assert.is_true(net_mgr:isConnected())
 
-        is_fake = true
-        cm_state = "READY"
+        cmd_enable = 0
+        assert.is_false(net_mgr:isWifiOn())
         assert.is_false(net_mgr:isConnected())
 
-        cm_state = "CONNECTED"
-        assert.is_true(net_mgr:isConnected())
-
-        cm_state = nil
-        assert.is_false(net_mgr:isConnected())
+        assert.are.equal("EBUSY", net_mgr:_turnOnWifi())
+        assert.are.equal(1, reconnect_calls)
         assert.are.same({
-          "lipc-get-prop com.lab126.wifid cmState",
-          "lipc-get-prop com.lab126.wifid cmState",
-          "lipc-get-prop com.lab126.wifid cmState",
-        }, popen_cmds)
+          { pub = "com.lab126.cmd", prop = "wirelessEnable", val = 1 },
+          { pub = "com.lab126.wifid", prop = "enable", val = 1 },
+        }, set_calls)
+
+        -- Also test legacy not-supported branch turning off wan and delegating through CLI fallback.
+        for _, pair in ipairs({
+          {
+            path = get_bin,
+            body = string.format(
+              [[#!/bin/sh
+if [ "$1" = "-s" ] && [ "$2" = "com.lab126.wifid" ] && [ "$3" = "cmState" ]; then
+  cat %q 2>/dev/null || exit 1
+elif [ "$1" = "-i" ] && [ "$2" = "com.lab126.wifid" ] && [ "$3" = "enable" ]; then
+  echo 1
+elif [ "$1" = "-i" ] && [ "$2" = "com.lab126.cmd" ] && [ "$3" = "wirelessEnable" ]; then
+  echo 1
+else
+  exit 1
+fi
+]],
+              state_file
+            ),
+          },
+          {
+            path = set_bin,
+            body = string.format(
+              "#!/bin/sh\nprintf '%%s|%%s|%%s|%%s\\n' \"$1\" \"$2\" \"$3\" \"$4\" >> %q\n",
+              cmd_log
+            ),
+          },
+        }) do
+          local f = assert(io.open(pair.path, "w"))
+          f:write(pair.body)
+          f:close()
+          assert.are.equal(0, os.execute(string.format("chmod +x %q", pair.path)))
+        end
+
+        LibLipcs.accessor = orig_accessor
+        LibLipcs.hash_accessor = orig_hash_accessor
+        LibLipcs.lipc_get_prop = get_bin
+        LibLipcs.lipc_set_prop = set_bin
+        LibLipcs:resetLipcs()
+
+        mock_dev.isFW5 = function()
+          return false
+        end
+        mock_dev:initNetworkManager(net_mgr)
+
+        local sf = assert(io.open(state_file, "w"))
+        sf:write("READY\n")
+        sf:close()
+        assert.is_false(net_mgr:isConnected())
+
+        sf = assert(io.open(state_file, "w"))
+        sf:write("CONNECTED\n")
+        sf:close()
+        assert.is_true(net_mgr:isConnected())
+
+        os.remove(state_file)
+        assert.is_false(net_mgr:isConnected())
+
+        local turn_on_cb_calls = 0
+        net_mgr:_turnOnWifi(function()
+          turn_on_cb_calls = turn_on_cb_calls + 1
+        end)
+        assert.are.equal(1, turn_on_cb_calls)
+        assert.are.equal(1, reconnect_calls)
+
+        os.remove(cmd_log)
+        net_mgr:_turnOffWifi()
+        local lf = assert(io.open(cmd_log, "r"))
+        local logged = lf:read("*a")
+        lf:close()
+        assert.are.equal(
+          "-i|com.lab126.wan|enable|0\n"
+            .. "-i|com.lab126.cmd|wirelessEnable|0\n"
+            .. "-i|com.lab126.wifid|enable|0\n",
+          logged
+        )
+      end
+    )
+
+    it(
+      "short-circuits getNetworkList when hash_accessor is nil",
+      function()
+        local gettext = require("gettext")
+        local orig_accessor = LibLipcs.accessor
+        local orig_hash_accessor = LibLipcs.hash_accessor
+        finally(function()
+          LibLipcs.accessor = orig_accessor
+          LibLipcs.hash_accessor = orig_hash_accessor
+        end)
+
+        local scan_calls = 0
+        LibLipcs.accessor = function()
+          return {
+            set_int_property = function() end,
+            set_string_property = function()
+              scan_calls = scan_calls + 1
+            end,
+          }
+        end
+        LibLipcs.hash_accessor = function()
+          return nil
+        end
+
+        local net_mgr = {}
+        setmetatable({
+          isFW5 = function()
+            return true
+          end,
+        }, { __index = KindlePaperWhite }):initNetworkManager(net_mgr)
+
+        local list, err = net_mgr:getNetworkList()
+        assert.is_nil(list)
+        assert.are.equal(
+          gettext("Unable to communicate with the Wi-Fi backend"),
+          err
+        )
+        assert.are.equal(0, scan_calls)
+      end
+    )
+  end)
+
+  describe("Kindle FW5 detection and init isSpecialOffers", function()
+    local lfs = require("libs/libkoreader-lfs")
+    local orig_getenv
+
+    before_each(function()
+      orig_getenv = os.getenv
+    end)
+
+    after_each(function()
+      os.getenv = orig_getenv --luacheck: ignore
+      package.loaded["device/kindle/device"] = KindlePaperWhite
+    end)
+
+    it(
+      "checks KINDLE_FW_5 values in Kindle:isFW5 and asserts when missing or invalid",
+      function()
+        local cur_env
+        os.getenv = function(k) --luacheck: ignore
+          if k == "KINDLE_FW_5" then
+            return cur_env
+          end
+          return orig_getenv(k)
+        end
+
+        cur_env = "yes"
+        assert.is_true(KindlePaperWhite:isFW5())
+        cur_env = "no"
+        assert.is_false(KindlePaperWhite:isFW5())
+
+        for _, bad in ipairs({ "", "1", "true" }) do
+          cur_env = bad
+          assert.has.errors(function()
+            KindlePaperWhite:isFW5()
+          end)
+        end
+        cur_env = nil
+        assert.has.errors(function()
+          KindlePaperWhite:isFW5()
+        end)
+      end
+    )
+
+    it(
+      "sets isSpecialOffers statically on legacy Kindles and resolves it during Kindle:init otherwise",
+      function()
+        local LibLipcs = require("liblipcs")
+        local orig_accessor = LibLipcs.accessor
+        finally(function()
+          LibLipcs.accessor = orig_accessor
+        end)
+
+        local blanket_val = "ad_screensaver,footer"
+        LibLipcs.accessor = function()
+          return {
+            get_int_property = function()
+              return 0
+            end,
+            get_string_property = function(_, pub, prop)
+              assert.are.equal("com.lab126.blanket", pub)
+              assert.are.equal("load", prop)
+              return blanket_val
+            end,
+          }
+        end
+
+        local k2 = loadKindleModel("B002123456789012")
+        assert.is_false(k2.isSpecialOffers)
+        assert.is_true(k2:supportsScreensaver())
+
+        local dxg = loadKindleModel("B009123456789012")
+        assert.is_false(dxg.isSpecialOffers)
+        assert.is_true(dxg:supportsScreensaver())
+
+        local k3 = loadKindleModel("B008123456789012")
+        assert.is_boolean(k3.isSpecialOffers)
+        local k4 = loadKindleModel("B00E123456789012")
+        assert.is_boolean(k4.isSpecialOffers)
+
+        local pw_so = loadKindleModel("B024123456789012")
+        assert.is_nil(pw_so.isSpecialOffers)
+        initLoadedKindle(pw_so)
+        assert.is_true(pw_so.isSpecialOffers)
+        assert.is_false(pw_so:supportsScreensaver())
+
+        blanket_val = "blanket_default"
+        local pw_free = loadKindleModel("B024123456789012")
+        assert.is_nil(pw_free.isSpecialOffers)
+        initLoadedKindle(pw_free)
+        assert.is_false(pw_free.isSpecialOffers)
+        assert.is_true(pw_free:supportsScreensaver())
+      end
+    )
+
+    it(
+      "parses /etc/prettyversion.txt in koreader.sh to export KINDLE_FW_5 and reject FW 5.0",
+      function()
+        local ko_root = orig_getenv("KO_WORKSPACE_DIR")
+        assert.truthy(ko_root)
+        local f = assert(io.open(ko_root .. "/kindle/koreader.sh", "r"))
+        local raw_sh = f:read("*a")
+        f:close()
+
+        local sandbox = "/tmp/test_ksh_fw5_" .. ffiUtil.getpid()
+        local ko_dir = sandbox .. "/ko"
+        local vartmp = sandbox .. "/vartmp"
+        local bin_dir = sandbox .. "/bin"
+        local pv_file = sandbox .. "/prettyversion.txt"
+        local out_log = sandbox .. "/out.log"
+        for _, d in ipairs({ sandbox, ko_dir, vartmp, bin_dir }) do
+          assert(lfs.mkdir(d))
+        end
+        local created_files = {
+          sandbox .. "/koreader.sh",
+          vartmp .. "/koreader.sh",
+          vartmp .. "/ko_update.sh",
+          ko_dir .. "/fbink",
+          vartmp .. "/fbink",
+          ko_dir .. "/libkohelper.sh",
+          ko_dir .. "/luajit",
+          ko_dir .. "/crash.log",
+          ko_dir .. "/crash.prev.log",
+          bin_dir .. "/lipc-set-prop",
+          bin_dir .. "/pidof",
+          bin_dir .. "/usleep",
+          bin_dir .. "/nice",
+          bin_dir .. "/iptables",
+          bin_dir .. "/stop",
+          bin_dir .. "/start",
+          pv_file,
+          out_log,
+        }
+        finally(function()
+          for _, p in ipairs(created_files) do
+            os.remove(p)
+          end
+          for _, d in ipairs({ bin_dir, vartmp, ko_dir, sandbox }) do
+            lfs.rmdir(d)
+          end
+        end)
+
+        local test_sh = raw_sh
+          :gsub("/mnt/us/koreader([^%.])", ko_dir .. "%1")
+          :gsub("/mnt/us/", sandbox .. "/")
+          :gsub("/var/tmp", vartmp)
+          :gsub("/etc/prettyversion%.txt", pv_file)
+          :gsub("/var/local/system/userpasswdenabled", sandbox .. "/no_pass")
+
+        local function writeExec(path, body)
+          local wf = assert(io.open(path, "w"))
+          wf:write(body)
+          wf:close()
+          assert.are.equal(0, os.execute(string.format("chmod +x %q", path)))
+        end
+
+        writeExec(sandbox .. "/koreader.sh", test_sh)
+        writeExec(ko_dir .. "/fbink", "#!/bin/sh\nexit 0\n")
+        writeExec(
+          ko_dir .. "/luajit",
+          string.format(
+            "#!/bin/sh\nprintf 'KINDLE_FW_5=%%s\\n' \"$KINDLE_FW_5\" > %q\nexit 0\n",
+            out_log
+          )
+        )
+        for _, tool in ipairs({
+          "lipc-set-prop",
+          "pidof",
+          "usleep",
+          "iptables",
+          "stop",
+          "start",
+        }) do
+          local exit_code = tool == "pidof" and "1" or "0"
+          writeExec(
+            bin_dir .. "/" .. tool,
+            "#!/bin/sh\nexit " .. exit_code .. "\n"
+          )
+        end
+        writeExec(bin_dir .. "/nice", "#!/bin/sh\necho 0\n")
+
+        local function runSh(init_type, extra_args, pv_content)
+          os.remove(out_log)
+          if pv_content then
+            local pf = assert(io.open(pv_file, "w"))
+            pf:write(pv_content)
+            pf:close()
+          else
+            os.remove(pv_file)
+          end
+          local hf = assert(io.open(ko_dir .. "/libkohelper.sh", "w"))
+          hf:write(string.format("INIT_TYPE=%q\n", init_type))
+          hf:close()
+          local pipe = assert(
+            io.popen(
+              string.format(
+                "PATH=%q:$PATH sh %q %s 2>&1",
+                bin_dir,
+                sandbox .. "/koreader.sh",
+                extra_args or ""
+              ),
+              "r"
+            )
+          )
+          local stdout = pipe:read("*a")
+          pipe:close()
+          local res
+          local lf = io.open(out_log, "r")
+          if lf then
+            res = lf:read("*a")
+            lf:close()
+          end
+          return stdout, res
+        end
+
+        local _, res = runSh("none", nil, nil)
+        assert.are.equal("KINDLE_FW_5=no\n", res)
+
+        _, res = runSh("none", nil, "Kindle 4.1.4 (2610150004)\n")
+        assert.are.equal("KINDLE_FW_5=no\n", res)
+
+        _, res = runSh("none", nil, "Kindle 5.16.2.1.1 (3864160027)\n")
+        assert.are.equal("KINDLE_FW_5=yes\n", res)
+
+        local out50, res50 = runSh("upstart", nil, "Kindle 5.0.1 (12345)\n")
+        assert.is_nil(res50)
+        assert.is_truthy(out50:find("FW 5.0 is not supported", 1, true))
+
+        local out510, res510 =
+          runSh("upstart", "--framework_stop", "Kindle 5.10.1 (12345)\n")
+        assert.is_nil(out510:find("FW 5.0 is not supported", 1, true))
+        assert.are.equal("KINDLE_FW_5=yes\n", res510)
       end
     )
   end)
@@ -456,12 +852,23 @@ describe("Kindle device", function()
       local orig_loaded_mxc = package.loaded["ffi/framebuffer_mxcfb"]
       local orig_loaded_eink = package.loaded["ffi/framebuffer_einkfb"]
       local orig_loaded_input = package.loaded["device/input"]
+      local LibLipcs = require("liblipcs")
+      local orig_accessor = LibLipcs.accessor
       finally(function()
         package.loaded["device/kindle/device"] = orig_loaded_dev
         package.loaded["ffi/framebuffer_mxcfb"] = orig_loaded_mxc
         package.loaded["ffi/framebuffer_einkfb"] = orig_loaded_eink
         package.loaded["device/input"] = orig_loaded_input
+        LibLipcs.accessor = orig_accessor
       end)
+      LibLipcs.accessor = function()
+        return {
+          get_int_property = function() end,
+          set_int_property = function() end,
+          get_string_property = function() end,
+          set_string_property = function() end,
+        }
+      end
 
       local mock_fb = {
         new = function()

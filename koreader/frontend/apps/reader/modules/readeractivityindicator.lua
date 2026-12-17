@@ -16,7 +16,7 @@ if Device:isKindle() then
     return ReaderActivityIndicator
   end
 
-  if not Device:isTouchDevice() then
+  if not Device:isFW5() then
     -- No lipc, bye!
     return ReaderActivityIndicator
   end
@@ -38,9 +38,6 @@ function ReaderActivityIndicator:isStub()
 end
 
 function ReaderActivityIndicator:onStartActivityIndicator()
-  if LibLipcs:isFake(LibLipcs:accessor()) then
-    return true
-  end
   -- check if activity indicator is needed
   if self.document.configurable.text_wrap == 1 then
     -- start indicator depends on pillow being enabled
@@ -58,9 +55,6 @@ function ReaderActivityIndicator:onStartActivityIndicator()
 end
 
 function ReaderActivityIndicator:onStopActivityIndicator()
-  if LibLipcs:isFake(LibLipcs:accessor()) then
-    return true
-  end
   if self.indicator_started then
     -- stop indicator depends on pillow being enabled
     LibLipcs:accessor():set_string_property(
