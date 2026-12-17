@@ -64,6 +64,83 @@ describe("Kobo device", function()
         Kobo:setKeepAlive(nil)
       end)
     end)
+
+    it(
+      "triggers non-blocking Wi-Fi scan via WpaClient and handles unavailable socket",
+      function()
+        local orig_wpa = package.loaded["lj-wpaclient/wpaclient"]
+        local orig_getenv = os.getenv
+        local env_iface
+        local opened_paths = {}
+        local mock_scan_reply, mock_scan_err
+        local mock_new_err
+        local scan_calls = 0
+        local close_calls = 0
+
+        finally(function()
+          package.loaded["lj-wpaclient/wpaclient"] = orig_wpa
+          os.getenv = orig_getenv
+        end)
+
+        os.getenv = function(var)
+          if var == "INTERFACE" then
+            return env_iface
+          end
+          return orig_getenv(var)
+        end
+
+        package.loaded["lj-wpaclient/wpaclient"] = {
+          new = function(path)
+            table.insert(opened_paths, path)
+            if mock_new_err then
+              return nil, mock_new_err
+            end
+            return {
+              doScan = function()
+                scan_calls = scan_calls + 1
+                return mock_scan_reply, mock_scan_err
+              end,
+              close = function()
+                close_calls = close_calls + 1
+              end,
+            }
+          end,
+        }
+
+        -- Uses INTERFACE when set and closes socket after doScan
+        env_iface = "wlan0"
+        mock_scan_reply = "OK"
+        local ok, err = Kobo:triggerWifiScan()
+        assert.is_true(ok)
+        assert.is_nil(err)
+        assert.are.same({ "/var/run/wpa_supplicant/wlan0" }, opened_paths)
+        assert.are.equal(1, scan_calls)
+        assert.are.equal(1, close_calls)
+
+        -- Falls back to eth0 when INTERFACE is unset
+        env_iface = nil
+        ok, err = Kobo:triggerWifiScan()
+        assert.is_true(ok)
+        assert.is_nil(err)
+        assert.are.equal("/var/run/wpa_supplicant/eth0", opened_paths[2])
+        assert.are.equal(2, close_calls)
+
+        -- Closes socket and returns false, err if doScan fails
+        mock_scan_reply = nil
+        mock_scan_err = "Timed out"
+        ok, err = Kobo:triggerWifiScan()
+        assert.is_false(ok)
+        assert.are.equal("Timed out", err)
+        assert.are.equal(3, close_calls)
+
+        -- Returns false, err cleanly if wpa_supplicant socket is not ready
+        mock_new_err = "No such file or directory"
+        ok, err = Kobo:triggerWifiScan()
+        assert.is_false(ok)
+        assert.are.equal("No such file or directory", err)
+        assert.are.equal(3, close_calls)
+      end
+    )
   end)
 
   describe("CPU cores and governor management", function()

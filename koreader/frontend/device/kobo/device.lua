@@ -1456,6 +1456,23 @@ function Kobo:setKeepAlive(enabled)
   require("pluginshare").pause_auto_suspend = enabled
 end
 
+function Kobo:triggerWifiScan()
+  local WpaClient = require("lj-wpaclient/wpaclient")
+  local wcli, err = WpaClient.new(
+    "/var/run/wpa_supplicant/" .. (os.getenv("INTERFACE") or "eth0")
+  )
+  if not wcli then
+    return false, err
+  end
+  local reply
+  reply, err = wcli:doScan()
+  wcli:close()
+  if not reply then
+    return false, err
+  end
+  return true
+end
+
 function Kobo:_NTXChargingLEDToggle(toggle)
   -- NOTE: While most/all Kobos actually have a charging LED, and it can usually be fiddled with in a similar fashion,
   --     we've seen *extremely* weird behavior in the past when playing with it on older devices (c.f., #5479).

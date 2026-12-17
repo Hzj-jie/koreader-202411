@@ -519,6 +519,11 @@ function Device:setKeepAlive(enabled)
   assert(type(enabled) == "boolean")
 end
 
+-- Hardware specific non-blocking Wi-Fi scan trigger
+function Device:triggerWifiScan()
+  return false
+end
+
 -- Hardware specific method to initialize network manager module
 function Device:initNetworkManager() end
 

@@ -1449,6 +1449,7 @@ describe("device module", function()
       assert.has.errors(function()
         Generic:setKeepAlive(nil)
       end)
+      assert.is_false(Generic:triggerWifiScan())
     end)
   end)
   -- luacheck: pop
