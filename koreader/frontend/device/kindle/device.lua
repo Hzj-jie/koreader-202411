@@ -264,8 +264,6 @@ end
 local Kindle = Generic:extend({
   model = "Kindle",
   isKindle = util.yes,
-  -- NOTE: We can cheat by adding a platform-specific entry here, because the only code that will check for this is here.
-  isSpecialOffers = isSpecialOffers(),
   hasWifiRestore = util.yes,
   -- NOTE: HW inversion is generally safe on mxcfb Kindles
   canHWInvert = util.yes,
@@ -466,6 +464,12 @@ function Kindle:isWifiUp()
     and (lipc:get_int_property("com.lab126.cmd", "wirelessEnable") or 0) == 1
 end
 
+function Kindle:isFW5()
+  local fw5 = os.getenv("KINDLE_FW_5")
+  assert(fw5 == "yes" or fw5 == "no")
+  return fw5 == "yes"
+end
+
 function Kindle:supportsScreensaver()
   return not self.isSpecialOffers
 end
@@ -612,6 +616,10 @@ function Kindle:init()
     elseif G_reader_settings:isFalse("kindle_hall_effect_sensor_enabled") then
       self.powerd:onToggleHallSensor(false)
     end
+  end
+
+  if self.isSpecialOffers == nil then
+    self.isSpecialOffers = isSpecialOffers()
   end
 
   Generic.init(self)
@@ -898,6 +906,7 @@ local Kindle2 = Kindle:extend({
   canModifyFBInfo = util.no,
   canUseWAL = util.no, -- Kernel too old to support mmap'ed I/O on /mnt/us
   supportsScreensaver = util.yes, -- The first ad-supported device was the K3
+  isSpecialOffers = false,
 })
 
 local KindleDXG = Kindle:extend({
@@ -913,6 +922,7 @@ local KindleDXG = Kindle:extend({
   canModifyFBInfo = util.no,
   canUseWAL = util.no, -- Kernel too old to support mmap'ed I/O on /mnt/us
   supportsScreensaver = util.yes, -- The first ad-supported device was the K3
+  isSpecialOffers = false,
 })
 
 local Kindle3 = Kindle:extend({

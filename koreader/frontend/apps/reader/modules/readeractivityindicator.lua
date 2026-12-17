@@ -16,7 +16,7 @@ if Device:isKindle() then
     return ReaderActivityIndicator
   end
 
-  if not Device:isTouchDevice() then
+  if not Device:isFW5() then
     -- No lipc, bye!
     return ReaderActivityIndicator
   end
