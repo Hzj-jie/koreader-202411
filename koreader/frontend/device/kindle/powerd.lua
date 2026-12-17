@@ -121,10 +121,6 @@ function KindlePowerD:setWarmthHW(warmth)
 end
 
 function KindlePowerD:getCapacityHW()
-  local lipc = LibLipcs:supported() and LibLipcs:accessor()
-  if lipc and not LibLipcs:isFake(lipc) then
-    return lipc:get_int_property("com.lab126.powerd", "battLevel")
-  end
   if self.batt_capacity_file then
     return self:read_int_file(self.batt_capacity_file)
   end
@@ -139,14 +135,7 @@ function KindlePowerD:getCapacityHW()
 end
 
 function KindlePowerD:isChargingHW()
-  local is_charging
-  local lipc = LibLipcs:supported() and LibLipcs:accessor()
-  if lipc and not LibLipcs:isFake(lipc) then
-    is_charging = lipc:get_int_property("com.lab126.powerd", "isCharging")
-  else
-    is_charging = self:read_int_file(self.is_charging_file)
-  end
-  return is_charging == 1
+  return self:read_int_file(self.is_charging_file) == 1
 end
 
 function KindlePowerD:isChargedHW()
