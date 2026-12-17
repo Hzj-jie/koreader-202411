@@ -115,26 +115,22 @@ local function kindleDeleteNetwork(data)
     :set_string_property("com.lab126.wifid", "deleteProfile", data.ssid)
 end
 
-local function kindleGetScanList()
-  local lipc = LibLipcs:hash_accessor()
-  if not lipc then
-    return nil, gettext("Cannot find any Wi-Fi, please try again later.")
-  end
-  -- Wait at most 1s.
-  for _ = 0, 4 do
-    local result = lipc:read_hash_property("com.lab126.wifid", "scanList")
-    if result ~= nil then
-      -- This is a very edge case where the scanList call fails sometimes.
-      return result, nil
-    end
-    C.usleep(250 * 1000)
-  end
-  return nil, gettext("Cannot find any Wi-Fi, please try again later.")
-end
-
 local function kindleScanThenGetResults()
   if not LibLipcs:hash_accessor() then
     return nil, gettext("Unable to communicate with the Wi-Fi backend")
+  end
+  local function kindleGetScanList()
+    local hash_lipc = assert(LibLipcs:hash_accessor())
+    -- Wait at most 1s.
+    for _ = 0, 4 do
+      local result = hash_lipc:read_hash_property("com.lab126.wifid", "scanList")
+      if result ~= nil then
+        -- This is a very edge case where the scanList call fails sometimes.
+        return result, nil
+      end
+      C.usleep(250 * 1000)
+    end
+    return nil, gettext("Cannot find any Wi-Fi, please try again later.")
   end
   local lipc = LibLipcs:accessor()
 
@@ -183,23 +179,6 @@ local function kindleScanThenGetResults()
   end
   logger.warn("kindleScanThenGetResults: Timed-out scanning for Wi-Fi networks")
   return nil, gettext("Scanning for Wi-Fi networks timed out")
-end
-
-local function kindleEnableWifi(dev, toggle)
-  if toggle == nil then
-    toggle = 0
-  end
-  assert(type(toggle) == "number")
-  assert(toggle == 0 or toggle == 1)
-  local lipc = LibLipcs:accessor()
-  if not dev:isFW5() then
-    -- Always kill 3G first on legacy FW < 5.x
-    lipc:set_int_property("com.lab126.wan", "enable", 0)
-  end
-  -- Be extremely thorough... c.f., #6019
-  -- NOTE: I *assume* this'll also ensure we prefer Wi-Fi over 3G/4G, which is a plus in my book...
-  lipc:set_int_property("com.lab126.cmd", "wirelessEnable", toggle)
-  lipc:set_int_property("com.lab126.wifid", "enable", toggle)
 end
 
 --[[
@@ -320,10 +299,28 @@ function Kindle:retrieveNetworkInfo()
   return results
 end
 
+function Kindle:_enableWifi(toggle)
+  if toggle == nil then
+    toggle = 0
+  end
+  assert(type(toggle) == "number")
+  assert(toggle == 0 or toggle == 1)
+  local lipc = LibLipcs:accessor()
+  -- TODO: This only preserves the previous FW < 5.x WAN gating; revisit separately instead of tying WAN existence to firmware version.
+  if not self:isFW5() then
+    -- Always kill 3G first on legacy FW < 5.x
+    lipc:set_int_property("com.lab126.wan", "enable", 0)
+  end
+  -- Be extremely thorough... c.f., #6019
+  -- NOTE: I *assume* this'll also ensure we prefer Wi-Fi over 3G/4G, which is a plus in my book...
+  lipc:set_int_property("com.lab126.cmd", "wirelessEnable", toggle)
+  lipc:set_int_property("com.lab126.wifid", "enable", toggle)
+end
+
 function Kindle:initNetworkManager(NetworkMgr)
   local device = self
   function NetworkMgr:_turnOnWifi(complete_callback, interactive)
-    kindleEnableWifi(device, 1)
+    device:_enableWifi(1)
     if LibLipcs:hash_accessor() then
       if self:reconnect(complete_callback, interactive) then
         return true
@@ -339,7 +336,7 @@ function Kindle:initNetworkManager(NetworkMgr)
   end
 
   function NetworkMgr:_turnOffWifi()
-    kindleEnableWifi(device, 0)
+    device:_enableWifi(0)
   end
 
   function NetworkMgr:getNetworkInterfaceName()
@@ -347,7 +344,7 @@ function Kindle:initNetworkManager(NetworkMgr)
   end
 
   function NetworkMgr:restoreWifiAsync()
-    kindleEnableWifi(device, 1)
+    device:_enableWifi(1)
   end
 
   function NetworkMgr:authenticateNetwork(network)
@@ -368,7 +365,7 @@ function Kindle:initNetworkManager(NetworkMgr)
   end
 
   function NetworkMgr:getNetworkList()
-    kindleEnableWifi(device, 1)
+    device:_enableWifi(1)
     local scan_list, err = kindleScanThenGetResults()
     if not scan_list then
       return nil, err
