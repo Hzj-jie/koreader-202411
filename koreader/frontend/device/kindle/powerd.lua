@@ -116,6 +116,11 @@ function KindlePowerD:setWarmthHW(warmth)
 end
 
 function KindlePowerD:getCapacityHW()
+  -- TODO: powerd smooths battLevel while raw sysfs fluctuates; revisit this branch later.
+  if self.device:isFW5() then
+    return LibLipcs:accessor()
+      :get_int_property("com.lab126.powerd", "battLevel")
+  end
   if self.batt_capacity_file then
     return self:read_int_file(self.batt_capacity_file)
   end
@@ -130,6 +135,11 @@ function KindlePowerD:getCapacityHW()
 end
 
 function KindlePowerD:isChargingHW()
+  -- TODO: Revisit reading is_charging_file directly across all models later.
+  if self.device:isFW5() then
+    return LibLipcs:accessor()
+      :get_int_property("com.lab126.powerd", "isCharging") == 1
+  end
   return self:read_int_file(self.is_charging_file) == 1
 end
 
@@ -180,6 +190,7 @@ function KindlePowerD:_readFLIntensity()
 end
 
 function KindlePowerD:toggleSuspend()
+  -- TODO: powerd_test -p works everywhere; tying this branch to isFW5() can be revisited separately.
   if not self.device:isFW5() then
     os.execute("powerd_test -p")
   else
