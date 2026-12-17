@@ -164,23 +164,6 @@ local function kindleScanThenGetResults()
   return nil, gettext("Scanning for Wi-Fi networks timed out")
 end
 
-local function kindleEnableWifi(dev, toggle)
-  if toggle == nil then
-    toggle = 0
-  end
-  assert(type(toggle) == "number")
-  assert(toggle == 0 or toggle == 1)
-  local lipc = LibLipcs:accessor()
-  if not dev:isFW5() then
-    -- Always kill 3G first on legacy FW < 5.x
-    lipc:set_int_property("com.lab126.wan", "enable", 0)
-  end
-  -- Be extremely thorough... c.f., #6019
-  -- NOTE: I *assume* this'll also ensure we prefer Wi-Fi over 3G/4G, which is a plus in my book...
-  lipc:set_int_property("com.lab126.cmd", "wirelessEnable", toggle)
-  lipc:set_int_property("com.lab126.wifid", "enable", toggle)
-end
-
 --[[
 Test if a kindle device is flagged as a Special Offers device (i.e., ad supported) (FW >= 5.x)
 --]]
@@ -299,10 +282,28 @@ function Kindle:retrieveNetworkInfo()
   return results
 end
 
+function Kindle:_enableWifi(toggle)
+  if toggle == nil then
+    toggle = 0
+  end
+  assert(type(toggle) == "number")
+  assert(toggle == 0 or toggle == 1)
+  local lipc = LibLipcs:accessor()
+  -- TODO: This only preserves the previous FW < 5.x WAN gating; revisit separately instead of tying WAN existence to firmware version.
+  if not self:isFW5() then
+    -- Always kill 3G first on legacy FW < 5.x
+    lipc:set_int_property("com.lab126.wan", "enable", 0)
+  end
+  -- Be extremely thorough... c.f., #6019
+  -- NOTE: I *assume* this'll also ensure we prefer Wi-Fi over 3G/4G, which is a plus in my book...
+  lipc:set_int_property("com.lab126.cmd", "wirelessEnable", toggle)
+  lipc:set_int_property("com.lab126.wifid", "enable", toggle)
+end
+
 function Kindle:initNetworkManager(NetworkMgr)
   local device = self
   function NetworkMgr:_turnOnWifi(complete_callback, interactive)
-    kindleEnableWifi(device, 1)
+    device:_enableWifi(1)
     if LibLipcs:hash_accessor() then
       if self:reconnect(complete_callback, interactive) then
         return true
@@ -318,7 +319,7 @@ function Kindle:initNetworkManager(NetworkMgr)
   end
 
   function NetworkMgr:_turnOffWifi()
-    kindleEnableWifi(device, 0)
+    device:_enableWifi(0)
   end
 
   function NetworkMgr:getNetworkInterfaceName()
@@ -326,7 +327,7 @@ function Kindle:initNetworkManager(NetworkMgr)
   end
 
   function NetworkMgr:restoreWifiAsync()
-    kindleEnableWifi(device, 1)
+    device:_enableWifi(1)
   end
 
   function NetworkMgr:authenticateNetwork(network)
@@ -347,7 +348,7 @@ function Kindle:initNetworkManager(NetworkMgr)
   end
 
   function NetworkMgr:getNetworkList()
-    kindleEnableWifi(device, 1)
+    device:_enableWifi(1)
     local scan_list, err = kindleScanThenGetResults()
     if not scan_list then
       return nil, err
