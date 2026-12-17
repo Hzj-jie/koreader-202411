@@ -312,26 +312,16 @@ describe("KindlePowerD", function()
     end)
 
     it(
-      "uses sysfs capacity/charging and powerd_test when LibLipcs is not supported while delegating resetT1Timeout via accessor",
+      "uses sysfs capacity/charging and powerd_test when LibLipcs is unsupported or Fake while delegating resetT1Timeout via accessor",
       function()
-        local is_charging_file = create_temp_file("1")
         local sysfs_powerd = KindlePowerD:new({
           device = mock_device,
           fl_intensity_file = create_temp_file("10"),
           batt_capacity_file = create_temp_file("73"),
-          is_charging_file = is_charging_file,
+          is_charging_file = create_temp_file("1"),
           batt_status_file = create_temp_file("Charging"),
           hall_file = hall_enable_file,
         })
-
-        LibLipcs.supported = function()
-          return false
-        end
-        mock_lipc.props["com.lab126.powerd:battLevel"] = 11
-        mock_lipc.props["com.lab126.powerd:isCharging"] = 0
-
-        assert.are.equal(73, sysfs_powerd:getCapacityHW())
-        assert.is_true(sysfs_powerd:isChargingHW())
 
         local orig_execute = os.execute
         local executed = {}
@@ -343,9 +333,32 @@ describe("KindlePowerD", function()
           return 0
         end
 
-        sysfs_powerd:toggleSuspend()
-        assert.are.same({ "powerd_test -p" }, executed)
+        mock_lipc.props["com.lab126.powerd:battLevel"] = 11
+        mock_lipc.props["com.lab126.powerd:isCharging"] = 0
 
+        for i, case in ipairs({
+          { supported = false, is_fake = false },
+          { supported = true, is_fake = true },
+        }) do
+          LibLipcs.supported = function()
+            return case.supported
+          end
+          LibLipcs.isFake = function()
+            return case.is_fake
+          end
+          assert.are.equal(73, sysfs_powerd:getCapacityHW())
+          assert.is_true(sysfs_powerd:isChargingHW())
+          sysfs_powerd:toggleSuspend()
+          assert.are.equal(i, #executed)
+          assert.are.equal("powerd_test -p", executed[i])
+        end
+
+        LibLipcs.supported = function()
+          return false
+        end
+        LibLipcs.isFake = function()
+          return false
+        end
         sysfs_powerd:resetT1Timeout()
         assert.are.equal(
           1,

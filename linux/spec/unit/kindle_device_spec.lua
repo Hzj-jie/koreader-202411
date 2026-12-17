@@ -454,11 +454,11 @@ describe("Kindle device", function()
             path = get_bin,
             body = string.format(
               [[#!/bin/sh
-if [ "$2" = "com.lab126.wifid" ] && [ "$3" = "cmState" ]; then
+if [ "$1" = "-s" ] && [ "$2" = "com.lab126.wifid" ] && [ "$3" = "cmState" ]; then
   cat %q 2>/dev/null || exit 1
-elif [ "$2" = "com.lab126.wifid" ] && [ "$3" = "enable" ]; then
+elif [ "$1" = "-i" ] && [ "$2" = "com.lab126.wifid" ] && [ "$3" = "enable" ]; then
   echo 1
-elif [ "$2" = "com.lab126.cmd" ] && [ "$3" = "wirelessEnable" ]; then
+elif [ "$1" = "-i" ] && [ "$2" = "com.lab126.cmd" ] && [ "$3" = "wirelessEnable" ]; then
   echo 1
 else
   exit 1
@@ -514,6 +514,79 @@ fi
             .. "-i|com.lab126.wifid|enable|0\n",
           logged
         )
+      end
+    )
+
+    it(
+      "short-circuits getNetworkList and isSpecialOffers when supported but accessor or hash_accessor is Fake",
+      function()
+        local gettext = require("gettext")
+        local orig_accessor = LibLipcs.accessor
+        local orig_hash_accessor = LibLipcs.hash_accessor
+        local orig_is_fake = LibLipcs.isFake
+        local orig_supported = LibLipcs.supported
+        finally(function()
+          LibLipcs.accessor = orig_accessor
+          LibLipcs.hash_accessor = orig_hash_accessor
+          LibLipcs.isFake = orig_is_fake
+          LibLipcs.supported = orig_supported
+          package.loaded["device/kindle/device"] = KindlePaperWhite
+        end)
+
+        local string_queries = 0
+        local scan_calls = 0
+        local fake_acc = {
+          get_string_property = function()
+            string_queries = string_queries + 1
+            return ""
+          end,
+          set_int_property = function() end,
+          set_string_property = function()
+            scan_calls = scan_calls + 1
+          end,
+        }
+        local real_acc = {
+          set_int_property = function() end,
+          set_string_property = function()
+            scan_calls = scan_calls + 1
+          end,
+        }
+        local fake_hash = {}
+        local cur_acc, cur_hash = fake_acc, fake_hash
+
+        LibLipcs.supported = function()
+          return true
+        end
+        LibLipcs.accessor = function()
+          return cur_acc
+        end
+        LibLipcs.hash_accessor = function()
+          return cur_hash
+        end
+        LibLipcs.isFake = function(_, v)
+          return v == fake_acc or v == fake_hash
+        end
+
+        local net_mgr = {}
+        setmetatable({}, { __index = KindlePaperWhite }):initNetworkManager(
+          net_mgr
+        )
+
+        local expected_err = gettext("Unable to communicate with the Wi-Fi backend")
+        local list, err = net_mgr:getNetworkList()
+        assert.is_nil(list)
+        assert.are.equal(expected_err, err)
+
+        cur_acc = real_acc
+        list, err = net_mgr:getNetworkList()
+        assert.is_nil(list)
+        assert.are.equal(expected_err, err)
+        assert.are.equal(0, scan_calls)
+
+        cur_acc = fake_acc
+        local reloaded_dev = loadKindleModel("B024123456789012")
+        assert.is_true(reloaded_dev.isSpecialOffers)
+        assert.are.equal(0, string_queries)
       end
     )
   end)

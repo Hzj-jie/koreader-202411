@@ -121,9 +121,9 @@ function KindlePowerD:setWarmthHW(warmth)
 end
 
 function KindlePowerD:getCapacityHW()
-  if LibLipcs:supported() then
-    return LibLipcs:accessor()
-      :get_int_property("com.lab126.powerd", "battLevel")
+  local lipc = LibLipcs:supported() and LibLipcs:accessor()
+  if lipc and not LibLipcs:isFake(lipc) then
+    return lipc:get_int_property("com.lab126.powerd", "battLevel")
   end
   if self.batt_capacity_file then
     return self:read_int_file(self.batt_capacity_file)
@@ -140,9 +140,9 @@ end
 
 function KindlePowerD:isChargingHW()
   local is_charging
-  if LibLipcs:supported() then
-    is_charging = LibLipcs:accessor()
-      :get_int_property("com.lab126.powerd", "isCharging")
+  local lipc = LibLipcs:supported() and LibLipcs:accessor()
+  if lipc and not LibLipcs:isFake(lipc) then
+    is_charging = lipc:get_int_property("com.lab126.powerd", "isCharging")
   else
     is_charging = self:read_int_file(self.is_charging_file)
   end
@@ -196,10 +196,11 @@ function KindlePowerD:_readFLIntensity()
 end
 
 function KindlePowerD:toggleSuspend()
-  if not LibLipcs:supported() then
+  local lipc = LibLipcs:supported() and LibLipcs:accessor()
+  if not lipc or LibLipcs:isFake(lipc) then
     os.execute("powerd_test -p")
   else
-    LibLipcs:accessor():set_int_property("com.lab126.powerd", "powerButton", 1)
+    lipc:set_int_property("com.lab126.powerd", "powerButton", 1)
   end
 end
 

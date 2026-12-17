@@ -114,7 +114,11 @@ local function kindleGetScanList()
 end
 
 local function kindleScanThenGetResults()
-  if not LibLipcs:supported() then
+  if
+    not LibLipcs:supported()
+    or LibLipcs:isFake(LibLipcs:accessor())
+    or LibLipcs:isFake(LibLipcs:hash_accessor())
+  then
     return nil, gettext("Unable to communicate with the Wi-Fi backend")
   end
   local lipc = LibLipcs:accessor()
@@ -192,8 +196,12 @@ local function isSpecialOffers()
   if not LibLipcs:supported() then
     return true
   end
+  local lipc = LibLipcs:accessor()
+  if LibLipcs:isFake(lipc) then
+    return true
+  end
   local loaded_blanket_modules =
-    LibLipcs:accessor():get_string_property("com.lab126.blanket", "load")
+    lipc:get_string_property("com.lab126.blanket", "load")
   if not loaded_blanket_modules then
     logger.warn("could not get lipc property")
     return true

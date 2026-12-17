@@ -32,9 +32,11 @@ function Fake:read_hash_property() end
 local function readCliProp(flag, publisher, prop)
   assert(type(publisher) == "string")
   assert(type(prop) == "string")
-  local cmd = util.shell_escape({ LibLipcs.lipc_get_prop, flag, publisher, prop })
-    .. " 2>/dev/null; printf '\\n%d' $?"
-  local std_out = io.popen(cmd, "r")
+  local std_out = io.popen(
+    util.shell_escape({ LibLipcs.lipc_get_prop, flag, publisher, prop })
+      .. " 2>/dev/null; printf '\\n%d' $?",
+    "r"
+  )
   if not std_out then
     return nil
   end
@@ -51,6 +53,8 @@ local function readCliProp(flag, publisher, prop)
 end
 
 local function writeCliProp(flag, publisher, prop, formatted_value)
+  assert(type(publisher) == "string")
+  assert(type(prop) == "string")
   os.execute(
     util.shell_escape({
       LibLipcs.lipc_set_prop,
@@ -73,8 +77,6 @@ function Cli:get_string_property(publisher, prop)
 end
 
 function Cli:set_string_property(publisher, prop, value)
-  assert(type(publisher) == "string")
-  assert(type(prop) == "string")
   assert(type(value) == "string")
   writeCliProp("-s", publisher, prop, value)
 end
@@ -88,13 +90,11 @@ function Cli:get_int_property(publisher, prop)
 end
 
 function Cli:set_int_property(publisher, prop, value)
-  assert(type(publisher) == "string")
-  assert(type(prop) == "string")
   assert(
     type(value) == "number"
+      and value >= -2147483648
+      and value <= 2147483647
       and math.floor(value) == value
-      and value ~= math.huge
-      and value ~= -math.huge
   )
   writeCliProp("-i", publisher, prop, string.format("%d", value))
 end
@@ -192,20 +192,13 @@ function LibLipcs:_hasCli()
     and util.fileExists(self.lipc_set_prop)
 end
 
-function LibLipcs:_fallback()
-  if self:_hasCli() then
-    return Cli
-  end
-  logger.warn("Couldn't get lipc handle")
-  return Fake
-end
-
 function LibLipcs:_check(v)
   if v then
     assert(not self:isFake(v) and v ~= Cli)
     return Wrapper:new(v)
   end
-  return self:_fallback()
+  logger.warn("Couldn't get lipc handle")
+  return Fake
 end
 
 -- Clears cached LIPC handles in forked child subprocesses. LIPC connection sockets
@@ -219,13 +212,14 @@ end
 function LibLipcs:accessor()
   if not self._ins then
     if haslipc then
-      self._ins = self:_check(
+      local v = self:_check(
         lipc.init(
           "com.github.koreader-" .. tostring(require("ffi/util").getpid())
         )
       )
+      self._ins = self:isFake(v) and self:_hasCli() and Cli or v
     else
-      self._ins = self:_fallback()
+      self._ins = self:_hasCli() and Cli or Fake
     end
   end
   return self._ins
@@ -236,14 +230,7 @@ function LibLipcs:hash_accessor()
     return Fake
   end
   if not self._no_name then
-    local v = openlipc.open_no_name()
-    if v then
-      assert(not self:isFake(v) and v ~= Cli)
-      self._no_name = Wrapper:new(v)
-    else
-      logger.warn("Couldn't get lipc handle")
-      self._no_name = Fake
-    end
+    self._no_name = self:_check(openlipc.open_no_name())
   end
   return self._no_name
 end
