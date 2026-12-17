@@ -30,13 +30,15 @@ function KindlePowerD:frontlightIntensityHW()
     --     each model has a specific curve.
     return self:_readFLIntensity()
   end
-  -- Handle the step 0 switcheroo on ! canTurnFrontlightOff devices...
-  if self.device:canTurnFrontlightOff() then
-    return LibLipcs:accessor()
-      :get_int_property("com.lab126.powerd", "flIntensity")
-  end
   local lipc_fl_intensity =
     LibLipcs:accessor():get_int_property("com.lab126.powerd", "flIntensity")
+  if lipc_fl_intensity == nil then
+    return self:_readFLIntensity()
+  end
+  -- Handle the step 0 switcheroo on ! canTurnFrontlightOff devices...
+  if self.device:canTurnFrontlightOff() then
+    return lipc_fl_intensity
+  end
   -- NOTE: If lipc returns 0, compare against what the kernel says,
   --     to avoid breaking on/off detection on devices where lipc 0 doesn't actually turn it off (<= PW3),
   --     c.f., #5986
@@ -119,7 +121,7 @@ function KindlePowerD:setWarmthHW(warmth)
 end
 
 function KindlePowerD:getCapacityHW()
-  if not LibLipcs:isFake(LibLipcs:accessor()) then
+  if LibLipcs:supported() then
     return LibLipcs:accessor()
       :get_int_property("com.lab126.powerd", "battLevel")
   end
@@ -138,7 +140,7 @@ end
 
 function KindlePowerD:isChargingHW()
   local is_charging
-  if not LibLipcs:isFake(LibLipcs:accessor()) then
+  if LibLipcs:supported() then
     is_charging = LibLipcs:accessor()
       :get_int_property("com.lab126.powerd", "isCharging")
   else
@@ -194,7 +196,7 @@ function KindlePowerD:_readFLIntensity()
 end
 
 function KindlePowerD:toggleSuspend()
-  if LibLipcs:isFake(LibLipcs:accessor()) then
+  if not LibLipcs:supported() then
     os.execute("powerd_test -p")
   else
     LibLipcs:accessor():set_int_property("com.lab126.powerd", "powerButton", 1)
@@ -227,13 +229,9 @@ function KindlePowerD:resetT1Timeout()
   -- NOTE: powerd will only send a t1TimerReset event every $(kdb get system/daemon/powerd/send_t1_reset_interval) (15s),
   --     which is just fine, as we should only request it at most every 5 minutes ;).
   -- NOTE: This will fail if the device is already showing the screensaver.
-  if LibLipcs:isFake(LibLipcs:accessor()) then
-    os.execute("lipc-set-prop -i com.lab126.powerd touchScreenSaverTimeout 1")
-  else
-    -- AFAIK, the value is irrelevant
-    LibLipcs:accessor()
-      :set_int_property("com.lab126.powerd", "touchScreenSaverTimeout", 1)
-  end
+  -- AFAIK, the value is irrelevant
+  LibLipcs:accessor()
+    :set_int_property("com.lab126.powerd", "touchScreenSaverTimeout", 1)
 end
 
 function KindlePowerD:afterResumeHW()

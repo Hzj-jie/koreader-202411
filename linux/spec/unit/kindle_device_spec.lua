@@ -325,7 +325,7 @@ describe("Kindle device", function()
     )
   end)
 
-  describe("NetworkMgr.isConnected", function()
+  describe("NetworkMgr.isConnected and Kindle Wi-Fi LIPC delegation", function()
     local LibLipcs
 
     before_each(function()
@@ -339,7 +339,6 @@ describe("Kindle device", function()
 
         local cm_state_queries = 0
         local orig_accessor = LibLipcs.accessor
-        local orig_popen = io.popen
         local mock_dev = setmetatable({
           isWifiUp = function()
             return false
@@ -347,16 +346,16 @@ describe("Kindle device", function()
         }, { __index = KindlePaperWhite })
         finally(function()
           LibLipcs.accessor = orig_accessor
-          io.popen = orig_popen
         end)
 
         LibLipcs.accessor = function()
           cm_state_queries = cm_state_queries + 1
-          return {}
-        end
-        io.popen = function() --luacheck: ignore
-          cm_state_queries = cm_state_queries + 1
-          return nil
+          return {
+            get_string_property = function()
+              cm_state_queries = cm_state_queries + 1
+              return "CONNECTED"
+            end,
+          }
         end
 
         local net_mgr = {}
@@ -369,74 +368,152 @@ describe("Kindle device", function()
     )
 
     it(
-      "checks cmState == CONNECTED via LibLipcs or lipc-get-prop fallback when isWifiUp is true",
+      "checks cmState == CONNECTED and isWifiUp via LibLipcs accessor including real CLI fallback",
       function()
-        local cm_state = "DISCONNECTED"
-        local is_fake = false
+        local lfs = require("libs/libkoreader-lfs")
+        local tmp_dir = "/tmp/test_kindle_lipc_" .. ffiUtil.getpid()
+        local get_bin = tmp_dir .. "/lipc-get-prop"
+        local set_bin = tmp_dir .. "/lipc-set-prop"
+        local state_file = tmp_dir .. "/cm_state"
+        local cmd_log = tmp_dir .. "/cmd_log"
+        lfs.mkdir(tmp_dir)
+
         local orig_accessor = LibLipcs.accessor
-        local orig_is_fake = LibLipcs.isFake
-        local orig_popen = io.popen
-        local mock_dev = setmetatable({
-          isWifiUp = function()
-            return true
-          end,
-        }, { __index = KindlePaperWhite })
+        local orig_supported = LibLipcs.supported
+        local orig_get = LibLipcs.lipc_get_prop
+        local orig_set = LibLipcs.lipc_set_prop
+        local mock_dev = setmetatable({}, { __index = KindlePaperWhite })
         finally(function()
           LibLipcs.accessor = orig_accessor
-          LibLipcs.isFake = orig_is_fake
-          io.popen = orig_popen
+          LibLipcs.supported = orig_supported
+          LibLipcs.lipc_get_prop = orig_get
+          LibLipcs.lipc_set_prop = orig_set
+          LibLipcs:resetLipcs()
+          os.remove(get_bin)
+          os.remove(set_bin)
+          os.remove(state_file)
+          os.remove(cmd_log)
+          lfs.rmdir(tmp_dir)
         end)
 
-        local queried_props = {}
-        LibLipcs.isFake = function()
-          return is_fake
+        local wifid_enable, cmd_enable, cm_state = 1, 1, "DISCONNECTED"
+        local set_calls = {}
+        LibLipcs.supported = function()
+          return true
         end
         LibLipcs.accessor = function()
           return {
+            get_int_property = function(_, pub, prop)
+              if pub == "com.lab126.wifid" and prop == "enable" then
+                return wifid_enable
+              elseif pub == "com.lab126.cmd" and prop == "wirelessEnable" then
+                return cmd_enable
+              end
+            end,
             get_string_property = function(_, pub, prop)
-              table.insert(queried_props, pub .. ":" .. prop)
+              assert.are.equal("com.lab126.wifid", pub)
+              assert.are.equal("cmState", prop)
               return cm_state
             end,
-          }
-        end
-        local popen_cmds = {}
-        io.popen = function(cmd) --luacheck: ignore
-          table.insert(popen_cmds, cmd)
-          if not cm_state then
-            return nil
-          end
-          return {
-            read = function()
-              return cm_state
+            set_int_property = function(_, pub, prop, val)
+              table.insert(set_calls, { pub = pub, prop = prop, val = val })
             end,
-            close = function() end,
           }
         end
 
-        local net_mgr = {}
+        local reconnect_calls = 0
+        local net_mgr = {
+          EBUSY = "EBUSY",
+          reconnect = function()
+            reconnect_calls = reconnect_calls + 1
+            return false
+          end,
+        }
         mock_dev:initNetworkManager(net_mgr)
 
         assert.is_true(net_mgr:isWifiOn())
         assert.is_false(net_mgr:isConnected())
-        assert.are.same({ "com.lab126.wifid:cmState" }, queried_props)
 
         cm_state = "CONNECTED"
         assert.is_true(net_mgr:isConnected())
 
-        is_fake = true
-        cm_state = "READY"
+        cmd_enable = 0
+        assert.is_false(net_mgr:isWifiOn())
         assert.is_false(net_mgr:isConnected())
 
-        cm_state = "CONNECTED"
-        assert.is_true(net_mgr:isConnected())
-
-        cm_state = nil
-        assert.is_false(net_mgr:isConnected())
+        assert.are.equal("EBUSY", net_mgr:_turnOnWifi())
+        assert.are.equal(1, reconnect_calls)
         assert.are.same({
-          "lipc-get-prop com.lab126.wifid cmState",
-          "lipc-get-prop com.lab126.wifid cmState",
-          "lipc-get-prop com.lab126.wifid cmState",
-        }, popen_cmds)
+          { pub = "com.lab126.cmd", prop = "wirelessEnable", val = 1 },
+          { pub = "com.lab126.wifid", prop = "enable", val = 1 },
+        }, set_calls)
+
+        -- Also test legacy not-supported branch turning off wan and delegating through CLI fallback.
+        for _, pair in ipairs({
+          {
+            path = get_bin,
+            body = string.format(
+              [[#!/bin/sh
+if [ "$2" = "com.lab126.wifid" ] && [ "$3" = "cmState" ]; then
+  cat %q 2>/dev/null || exit 1
+elif [ "$2" = "com.lab126.wifid" ] && [ "$3" = "enable" ]; then
+  echo 1
+elif [ "$2" = "com.lab126.cmd" ] && [ "$3" = "wirelessEnable" ]; then
+  echo 1
+else
+  exit 1
+fi
+]],
+              state_file
+            ),
+          },
+          {
+            path = set_bin,
+            body = string.format(
+              "#!/bin/sh\nprintf '%%s|%%s|%%s|%%s\\n' \"$1\" \"$2\" \"$3\" \"$4\" >> %q\n",
+              cmd_log
+            ),
+          },
+        }) do
+          local f = assert(io.open(pair.path, "w"))
+          f:write(pair.body)
+          f:close()
+          assert.are.equal(0, os.execute(string.format("chmod +x %q", pair.path)))
+        end
+
+        LibLipcs.accessor = orig_accessor
+        LibLipcs.supported = function()
+          return false
+        end
+        LibLipcs.lipc_get_prop = get_bin
+        LibLipcs.lipc_set_prop = set_bin
+        LibLipcs:resetLipcs()
+
+        mock_dev:initNetworkManager(net_mgr)
+
+        local sf = assert(io.open(state_file, "w"))
+        sf:write("READY\n")
+        sf:close()
+        assert.is_false(net_mgr:isConnected())
+
+        sf = assert(io.open(state_file, "w"))
+        sf:write("CONNECTED\n")
+        sf:close()
+        assert.is_true(net_mgr:isConnected())
+
+        os.remove(state_file)
+        assert.is_false(net_mgr:isConnected())
+
+        net_mgr:_turnOffWifi()
+        local lf = assert(io.open(cmd_log, "r"))
+        local logged = lf:read("*a")
+        lf:close()
+        assert.are.equal(
+          "-i|com.lab126.wan|enable|0\n"
+            .. "-i|com.lab126.cmd|wirelessEnable|0\n"
+            .. "-i|com.lab126.wifid|enable|0\n",
+          logged
+        )
       end
     )
   end)

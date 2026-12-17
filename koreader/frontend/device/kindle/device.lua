@@ -114,10 +114,10 @@ local function kindleGetScanList()
 end
 
 local function kindleScanThenGetResults()
-  local lipc = LibLipcs:accessor()
-  if LibLipcs:isFake(lipc) then
+  if not LibLipcs:supported() then
     return nil, gettext("Unable to communicate with the Wi-Fi backend")
   end
+  local lipc = LibLipcs:accessor()
 
   lipc:set_string_property("com.lab126.wifid", "scan", "") -- trigger a scan
 
@@ -173,18 +173,15 @@ local function kindleEnableWifi(toggle)
   assert(type(toggle) == "number")
   assert(toggle == 0 or toggle == 1)
   local lipc = LibLipcs:accessor()
-  if LibLipcs:isFake(lipc) then
+  if not LibLipcs:supported() then
     -- No liblipclua on FW < 5.x ;)
     -- Always kill 3G first...
-    os.execute("lipc-set-prop -i com.lab126.wan enable 0")
-    os.execute("lipc-set-prop -i com.lab126.cmd wirelessEnable " .. toggle)
-    os.execute("lipc-set-prop -i com.lab126.wifid enable " .. toggle)
-  else
-    -- Be extremely thorough... c.f., #6019
-    -- NOTE: I *assume* this'll also ensure we prefer Wi-Fi over 3G/4G, which is a plus in my book...
-    lipc:set_int_property("com.lab126.cmd", "wirelessEnable", toggle)
-    lipc:set_int_property("com.lab126.wifid", "enable", toggle)
+    lipc:set_int_property("com.lab126.wan", "enable", 0)
   end
+  -- Be extremely thorough... c.f., #6019
+  -- NOTE: I *assume* this'll also ensure we prefer Wi-Fi over 3G/4G, which is a plus in my book...
+  lipc:set_int_property("com.lab126.cmd", "wirelessEnable", toggle)
+  lipc:set_int_property("com.lab126.wifid", "enable", toggle)
 end
 
 --[[
@@ -192,12 +189,11 @@ Test if a kindle device is flagged as a Special Offers device (i.e., ad supporte
 --]]
 local function isSpecialOffers()
   -- Look at the current blanket modules to see if the SO screensavers are enabled...
-  local lipc = LibLipcs:accessor()
-  if LibLipcs:isFake(lipc) then
+  if not LibLipcs:supported() then
     return true
   end
   local loaded_blanket_modules =
-    lipc:get_string_property("com.lab126.blanket", "load")
+    LibLipcs:accessor():get_string_property("com.lab126.blanket", "load")
   if not loaded_blanket_modules then
     logger.warn("could not get lipc property")
     return true
@@ -217,14 +213,14 @@ local function hasSpecialOffers()
 end
 
 local function frameworkStopped()
-  if os.getenv("STOP_FRAMEWORK") ~= "yes" then
+  if os.getenv("STOP_FRAMEWORK") ~= "yes" or not LibLipcs:supported() then
     return nil
   end
   local lipc = LibLipcs:accessor()
-  if LibLipcs:isFake(lipc) then
+  local frameworkStarted = lipc:register_int_property("frameworkStarted", "r")
+  if not frameworkStarted then
     return nil
   end
-  local frameworkStarted = lipc:register_int_property("frameworkStarted", "r")
   frameworkStarted.value = 1
   lipc:set_string_property("com.lab126.blanket", "unload", "splash")
   lipc:set_string_property("com.lab126.blanket", "unload", "screensaver")
@@ -434,19 +430,10 @@ function Kindle:initNetworkManager(NetworkMgr)
       -- Checking wifi up may be delayed and causes the consistency issue.
       return false
     end
-    local lipc = LibLipcs:accessor()
-    if not LibLipcs:isFake(lipc) then
-      return lipc:get_string_property("com.lab126.wifid", "cmState")
-        == "CONNECTED"
-    end
-
-    local std_out = io.popen("lipc-get-prop com.lab126.wifid cmState", "r")
-    if not std_out then
-      return false
-    end
-    local result = std_out:read("*l")
-    std_out:close()
-    return result == "CONNECTED"
+    return LibLipcs:accessor():get_string_property(
+      "com.lab126.wifid",
+      "cmState"
+    ) == "CONNECTED"
   end
 end
 
@@ -467,34 +454,8 @@ function Kindle:isWifiUp()
     return false
   end
   local lipc = LibLipcs:accessor()
-  if not LibLipcs:isFake(lipc) then
-    return (lipc:get_int_property("com.lab126.wifid", "enable") or 0) == 1
-      and (lipc:get_int_property("com.lab126.cmd", "wirelessEnable") or 0)
-        == 1
-  end
-  local std_out = io.popen("lipc-get-prop -i com.lab126.wifid enable", "r")
-  if not std_out then
-    return false
-  end
-  local result = std_out:read("*number")
-  std_out:close()
-
-  if not result or result ~= 1 then
-    return false
-  end
-
-  std_out = io.popen("lipc-get-prop -i com.lab126.cmd wirelessEnable", "r")
-  if not std_out then
-    return false
-  end
-  result = std_out:read("*number")
-  std_out:close()
-
-  if not result or result ~= 1 then
-    return false
-  end
-
-  return true
+  return (lipc:get_int_property("com.lab126.wifid", "enable") or 0) == 1
+    and (lipc:get_int_property("com.lab126.cmd", "wirelessEnable") or 0) == 1
 end
 
 function Kindle:supportsScreensaver()

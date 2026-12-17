@@ -8,7 +8,7 @@ describe("KindlePowerD", function()
   local KindlePowerD
   local mock_device, mock_powerd
   local mock_lipc, mock_uimgr
-  local orig_write_to_sysfs
+  local orig_write_to_sysfs, orig_accessor, orig_is_fake, orig_supported
   local sys_ops
   local tmp_files = {}
   local hall_dir = "/tmp/test_kindle_hall_" .. ffiUtil.getpid()
@@ -80,6 +80,12 @@ describe("KindlePowerD", function()
       end,
     }
 
+    orig_accessor = LibLipcs.accessor
+    orig_is_fake = LibLipcs.isFake
+    orig_supported = LibLipcs.supported
+    LibLipcs.supported = function()
+      return true
+    end
     LibLipcs.accessor = function()
       return mock_lipc
     end
@@ -141,6 +147,9 @@ describe("KindlePowerD", function()
 
   after_each(function()
     ffiUtil.writeToSysfs = orig_write_to_sysfs
+    LibLipcs.accessor = orig_accessor
+    LibLipcs.isFake = orig_is_fake
+    LibLipcs.supported = orig_supported
     mock_powerd:afterResume()
   end)
 
@@ -217,6 +226,19 @@ describe("KindlePowerD", function()
       end
     )
 
+    it(
+      "falls back to sysfs intensity when lipc flIntensity returns nil",
+      function()
+        mock_lipc.props["com.lab126.powerd:flIntensity"] = nil
+        assert.are.equal(10, mock_powerd:frontlightIntensityHW())
+
+        mock_device.canTurnFrontlightOff = function()
+          return false
+        end
+        assert.are.equal(10, mock_powerd:frontlightIntensityHW())
+      end
+    )
+
     it("should set intensity via lipc and handle hardware turn off", function()
       mock_powerd:setIntensityHW(18)
       assert.are.equal(18, mock_lipc.props["com.lab126.powerd:flIntensity"])
@@ -288,6 +310,49 @@ describe("KindlePowerD", function()
       mock_lipc.props["com.lab126.powerd:state"] = "screenSaver"
       assert.are.equal("screenSaver", mock_powerd:getPowerdState())
     end)
+
+    it(
+      "uses sysfs capacity/charging and powerd_test when LibLipcs is not supported while delegating resetT1Timeout via accessor",
+      function()
+        local is_charging_file = create_temp_file("1")
+        local sysfs_powerd = KindlePowerD:new({
+          device = mock_device,
+          fl_intensity_file = create_temp_file("10"),
+          batt_capacity_file = create_temp_file("73"),
+          is_charging_file = is_charging_file,
+          batt_status_file = create_temp_file("Charging"),
+          hall_file = hall_enable_file,
+        })
+
+        LibLipcs.supported = function()
+          return false
+        end
+        mock_lipc.props["com.lab126.powerd:battLevel"] = 11
+        mock_lipc.props["com.lab126.powerd:isCharging"] = 0
+
+        assert.are.equal(73, sysfs_powerd:getCapacityHW())
+        assert.is_true(sysfs_powerd:isChargingHW())
+
+        local orig_execute = os.execute
+        local executed = {}
+        finally(function()
+          os.execute = orig_execute --luacheck: ignore
+        end)
+        os.execute = function(cmd) --luacheck: ignore
+          table.insert(executed, cmd)
+          return 0
+        end
+
+        sysfs_powerd:toggleSuspend()
+        assert.are.same({ "powerd_test -p" }, executed)
+
+        sysfs_powerd:resetT1Timeout()
+        assert.are.equal(
+          1,
+          mock_lipc.props["com.lab126.powerd:touchScreenSaverTimeout"]
+        )
+      end
+    )
   end)
 
   describe("Disabled Hall sensor wakeup handling", function()
