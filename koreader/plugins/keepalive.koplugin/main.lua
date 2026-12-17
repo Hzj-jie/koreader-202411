@@ -40,10 +40,10 @@ end
 
 if Device:canKeepAlive() then
   enable = function()
-    Device:setKeepAlive(true)
+    Device:toggleKeepAlive(true)
   end
   disable = function()
-    Device:setKeepAlive(false)
+    Device:toggleKeepAlive(false)
   end
 elseif Device:isSDL() then
   local InfoMessage = require("ui/widget/infomessage")

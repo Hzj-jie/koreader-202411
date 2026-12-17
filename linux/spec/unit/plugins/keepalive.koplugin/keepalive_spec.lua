@@ -21,7 +21,7 @@ describe("KeepAlive plugin tests", function()
     PluginShare = require("pluginshare")
 
     stub(Device, "canKeepAlive")
-    stub(Device, "setKeepAlive")
+    stub(Device, "toggleKeepAlive")
     stub(Device, "isSDL")
 
     stub(UIManager, "show")
@@ -29,7 +29,7 @@ describe("KeepAlive plugin tests", function()
 
   after_each(function()
     Device.canKeepAlive:revert()
-    Device.setKeepAlive:revert()
+    Device.toggleKeepAlive:revert()
     Device.isSDL:revert()
     UIManager.show:revert()
 
@@ -39,7 +39,7 @@ describe("KeepAlive plugin tests", function()
   end)
 
   it(
-    "delegates enable and disable to Device:setKeepAlive when canKeepAlive is true",
+    "delegates enable and disable to Device:toggleKeepAlive when canKeepAlive is true",
     function()
       Device.canKeepAlive.returns(true)
 
@@ -69,7 +69,7 @@ describe("KeepAlive plugin tests", function()
       }
       menuItem.callback(mock_touchmenu)
 
-      assert.stub(Device.setKeepAlive).was_called_with(Device, true)
+      assert.stub(Device.toggleKeepAlive).was_called_with(Device, true)
       assert.stub(UIManager.show).was_called()
       local confirm_box = UIManager.show.calls[1].refs[2]
       assert.are.equal(gettext("Close"), confirm_box.cancel_text)
@@ -80,7 +80,7 @@ describe("KeepAlive plugin tests", function()
       assert.spy(mock_touchmenu.updateItems).was_called()
 
       menuItem.callback(mock_touchmenu)
-      assert.stub(Device.setKeepAlive).was_called_with(Device, false)
+      assert.stub(Device.toggleKeepAlive).was_called_with(Device, false)
       assert.is_false(PluginShare.keepalive)
     end
   )
@@ -141,7 +141,7 @@ describe("KeepAlive plugin tests", function()
     assert.is_true(KeepAliveClass.disabled)
   end)
 
-  it("calls setKeepAlive(false) when ConfirmBox is cancelled", function()
+  it("calls toggleKeepAlive(false) when ConfirmBox is cancelled", function()
     Device.canKeepAlive.returns(true)
     PluginShare.keepalive = false
 
@@ -159,13 +159,13 @@ describe("KeepAlive plugin tests", function()
     local mock_touchmenu = { updateItems = function() end }
     menuItem.callback(mock_touchmenu)
 
-    assert.stub(Device.setKeepAlive).was_called_with(Device, true)
+    assert.stub(Device.toggleKeepAlive).was_called_with(Device, true)
     local confirm_box = UIManager.show.calls[#UIManager.show.calls].refs[2]
     assert.is_table(confirm_box)
 
     confirm_box.cancel_callback()
 
-    assert.stub(Device.setKeepAlive).was_called_with(Device, false)
+    assert.stub(Device.toggleKeepAlive).was_called_with(Device, false)
     assert.is_false(PluginShare.keepalive)
   end)
 end)

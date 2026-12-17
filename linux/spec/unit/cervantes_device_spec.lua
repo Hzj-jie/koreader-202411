@@ -42,19 +42,19 @@ describe("Cervantes device", function()
       end
     )
 
-    it("toggles pause_auto_suspend via setKeepAlive", function()
+    it("toggles pause_auto_suspend via toggleKeepAlive", function()
       local PluginShare = require("pluginshare")
       local orig_pause = PluginShare.pause_auto_suspend
       finally(function()
         PluginShare.pause_auto_suspend = orig_pause
       end)
 
-      Cervantes4:setKeepAlive(true)
+      Cervantes4:toggleKeepAlive(true)
       assert.is_true(PluginShare.pause_auto_suspend)
-      Cervantes4:setKeepAlive(false)
+      Cervantes4:toggleKeepAlive(false)
       assert.is_false(PluginShare.pause_auto_suspend)
       assert.has.errors(function()
-        Cervantes4:setKeepAlive("yes")
+        Cervantes4:toggleKeepAlive("yes")
       end)
     end)
 

@@ -254,8 +254,8 @@ describe("battery_calibrate tool and launchers #nocov", function()
           hasDPad = function()
             return has_dpad
           end,
-          setKeepAlive = function(_, enabled)
-            table.insert(keep_alive_calls, enabled)
+          toggleKeepAlive = function(_, toggle)
+            table.insert(keep_alive_calls, toggle)
           end,
           triggerWifiScan = function()
             scan_calls = scan_calls + 1

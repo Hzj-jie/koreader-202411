@@ -45,7 +45,7 @@ describe("Kindle device", function()
       assert.is_true(KindlePaperWhite:canKeepAlive())
     end)
 
-    it("toggles LIPC preventScreenSaver via setKeepAlive", function()
+    it("toggles LIPC preventScreenSaver via toggleKeepAlive", function()
       local LibLipcs = require("liblipcs")
       local orig_accessor = LibLipcs.accessor
       local calls = {}
@@ -61,14 +61,14 @@ describe("Kindle device", function()
         }
       end
 
-      KindlePaperWhite:setKeepAlive(true)
-      KindlePaperWhite:setKeepAlive(false)
+      KindlePaperWhite:toggleKeepAlive(true)
+      KindlePaperWhite:toggleKeepAlive(false)
       assert.are.same({
         { pub = "com.lab126.powerd", prop = "preventScreenSaver", val = 1 },
         { pub = "com.lab126.powerd", prop = "preventScreenSaver", val = 0 },
       }, calls)
       assert.has.errors(function()
-        KindlePaperWhite:setKeepAlive(1)
+        KindlePaperWhite:toggleKeepAlive(1)
       end)
     end)
 

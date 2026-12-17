@@ -1451,9 +1451,9 @@ function Kobo:reboot()
   os.execute("sleep 1 && reboot &")
 end
 
-function Kobo:setKeepAlive(enabled)
-  assert(type(enabled) == "boolean")
-  require("pluginshare").pause_auto_suspend = enabled
+function Kobo:toggleKeepAlive(toggle)
+  assert(type(toggle) == "boolean")
+  require("pluginshare").pause_auto_suspend = toggle
 end
 
 function Kobo:triggerWifiScan()

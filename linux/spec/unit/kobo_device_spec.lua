@@ -49,19 +49,19 @@ describe("Kobo device", function()
       assert.are.equal(15, Kobo.suspend_wait_timeout)
     end)
 
-    it("toggles pause_auto_suspend via setKeepAlive", function()
+    it("toggles pause_auto_suspend via toggleKeepAlive", function()
       local PluginShare = require("pluginshare")
       local orig_pause = PluginShare.pause_auto_suspend
       finally(function()
         PluginShare.pause_auto_suspend = orig_pause
       end)
 
-      Kobo:setKeepAlive(true)
+      Kobo:toggleKeepAlive(true)
       assert.is_true(PluginShare.pause_auto_suspend)
-      Kobo:setKeepAlive(false)
+      Kobo:toggleKeepAlive(false)
       assert.is_false(PluginShare.pause_auto_suspend)
       assert.has.errors(function()
-        Kobo:setKeepAlive(nil)
+        Kobo:toggleKeepAlive(nil)
       end)
     end)
 

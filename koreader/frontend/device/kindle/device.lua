@@ -918,12 +918,12 @@ function Kindle:powerOff()
   os.execute("shutdown -h now")
 end
 
-function Kindle:setKeepAlive(enabled)
-  assert(type(enabled) == "boolean")
+function Kindle:toggleKeepAlive(toggle)
+  assert(type(toggle) == "boolean")
   LibLipcs:accessor():set_int_property(
     "com.lab126.powerd",
     "preventScreenSaver",
-    enabled and 1 or 0
+    toggle and 1 or 0
   )
 end
 

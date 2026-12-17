@@ -515,8 +515,8 @@ function Device:powerOff() end
 function Device:reboot() end
 
 -- Hardware specific method to keep the device awake while active
-function Device:setKeepAlive(enabled)
-  assert(type(enabled) == "boolean")
+function Device:toggleKeepAlive(toggle)
+  assert(type(toggle) == "boolean")
 end
 
 -- Hardware specific non-blocking Wi-Fi scan trigger
