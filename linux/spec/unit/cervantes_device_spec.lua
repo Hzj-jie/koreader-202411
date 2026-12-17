@@ -36,10 +36,27 @@ describe("Cervantes device", function()
         assert.is_true(Cervantes4:canSuspend())
         assert.is_true(Cervantes4:canReboot())
         assert.is_true(Cervantes4:canPowerOff())
+        assert.is_true(Cervantes4:canKeepAlive())
         assert.are.equal("/mnt/public", Cervantes4.home_dir)
         assert.are.equal(300, Cervantes4.display_dpi)
       end
     )
+
+    it("toggles pause_auto_suspend via setKeepAlive", function()
+      local PluginShare = require("pluginshare")
+      local orig_pause = PluginShare.pause_auto_suspend
+      finally(function()
+        PluginShare.pause_auto_suspend = orig_pause
+      end)
+
+      Cervantes4:setKeepAlive(true)
+      assert.is_true(PluginShare.pause_auto_suspend)
+      Cervantes4:setKeepAlive(false)
+      assert.is_false(PluginShare.pause_auto_suspend)
+      assert.has.errors(function()
+        Cervantes4:setKeepAlive("yes")
+      end)
+    end)
 
     it("checks mass storage support via safemode file", function()
       io.open = function(path, mode)

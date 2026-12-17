@@ -68,6 +68,7 @@ local Kobo = Generic:extend({
   canReboot = util.yes,
   canPowerOff = util.yes,
   canSuspend = util.yes,
+  canKeepAlive = util.yes,
   supportsScreensaver = util.yes,
   -- most Kobos are MT-capable
   hasMultitouch = util.yes,
@@ -1448,6 +1449,11 @@ end
 
 function Kobo:reboot()
   os.execute("sleep 1 && reboot &")
+end
+
+function Kobo:setKeepAlive(enabled)
+  assert(type(enabled) == "boolean")
+  require("pluginshare").pause_auto_suspend = enabled
 end
 
 function Kobo:_NTXChargingLEDToggle(toggle)

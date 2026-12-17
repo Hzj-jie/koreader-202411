@@ -273,6 +273,7 @@ local Kindle = Generic:extend({
   canSuspend = util.yes,
   canReboot = util.yes,
   canPowerOff = util.yes,
+  canKeepAlive = util.yes,
   home_dir = "/mnt/us",
   -- New devices are REAGL-aware, default to REAGL
   isREAGL = util.yes,
@@ -914,6 +915,15 @@ end
 
 function Kindle:powerOff()
   os.execute("shutdown -h now")
+end
+
+function Kindle:setKeepAlive(enabled)
+  assert(type(enabled) == "boolean")
+  LibLipcs:accessor():set_int_property(
+    "com.lab126.powerd",
+    "preventScreenSaver",
+    enabled and 1 or 0
+  )
 end
 
 local Kindle2 = Kindle:extend({

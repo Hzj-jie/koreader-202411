@@ -45,7 +45,24 @@ describe("Kobo device", function()
       assert.are.equal("kobo", Kobo.ota_model)
       assert.is_true(Kobo:isKobo())
       assert.is_true(Kobo:isTouchDevice())
+      assert.is_true(Kobo:canKeepAlive())
       assert.are.equal(15, Kobo.suspend_wait_timeout)
+    end)
+
+    it("toggles pause_auto_suspend via setKeepAlive", function()
+      local PluginShare = require("pluginshare")
+      local orig_pause = PluginShare.pause_auto_suspend
+      finally(function()
+        PluginShare.pause_auto_suspend = orig_pause
+      end)
+
+      Kobo:setKeepAlive(true)
+      assert.is_true(PluginShare.pause_auto_suspend)
+      Kobo:setKeepAlive(false)
+      assert.is_false(PluginShare.pause_auto_suspend)
+      assert.has.errors(function()
+        Kobo:setKeepAlive(nil)
+      end)
     end)
   end)
 

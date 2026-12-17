@@ -38,24 +38,12 @@ local function showConfirmBox(menu)
   }))
 end
 
-if Device:isCervantes() or Device:isKobo() then
+if Device:canKeepAlive() then
   enable = function()
-    PluginShare.pause_auto_suspend = true
+    Device:setKeepAlive(true)
   end
   disable = function()
-    PluginShare.pause_auto_suspend = false
-  end
-elseif Device:isKindle() then
-  local LibLipcs = require("liblipcs")
-  local setter = function(v)
-    LibLipcs:accessor()
-      :set_int_property("com.lab126.powerd", "preventScreenSaver", v)
-  end
-  disable = function()
-    setter(0)
-  end
-  enable = function()
-    setter(1)
+    Device:setKeepAlive(false)
   end
 elseif Device:isSDL() then
   local InfoMessage = require("ui/widget/infomessage")

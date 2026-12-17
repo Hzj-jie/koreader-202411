@@ -38,6 +38,7 @@ local Cervantes = Generic:extend({
   canReboot = util.yes,
   canPowerOff = util.yes,
   canSuspend = util.yes,
+  canKeepAlive = util.yes,
   supportsScreensaver = util.yes,
   home_dir = "/mnt/public",
 
@@ -218,6 +219,11 @@ function Cervantes:reboot()
 end
 function Cervantes:powerOff()
   os.execute("sleep 1 && halt &")
+end
+
+function Cervantes:setKeepAlive(enabled)
+  assert(type(enabled) == "boolean")
+  require("pluginshare").pause_auto_suspend = enabled
 end
 
 -- This method is the same as the one in kobo/device.lua except the sleep cover part.

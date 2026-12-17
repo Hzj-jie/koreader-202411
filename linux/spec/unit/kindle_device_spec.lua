@@ -42,6 +42,34 @@ describe("Kindle device", function()
       assert.is_true(KindlePaperWhite:isKindle())
       assert.is_true(KindlePaperWhite:isTouchDevice())
       assert.is_true(KindlePaperWhite:hasFrontlight())
+      assert.is_true(KindlePaperWhite:canKeepAlive())
+    end)
+
+    it("toggles LIPC preventScreenSaver via setKeepAlive", function()
+      local LibLipcs = require("liblipcs")
+      local orig_accessor = LibLipcs.accessor
+      local calls = {}
+      finally(function()
+        LibLipcs.accessor = orig_accessor
+      end)
+
+      LibLipcs.accessor = function()
+        return {
+          set_int_property = function(_, pub, prop, val)
+            table.insert(calls, { pub = pub, prop = prop, val = val })
+          end,
+        }
+      end
+
+      KindlePaperWhite:setKeepAlive(true)
+      KindlePaperWhite:setKeepAlive(false)
+      assert.are.same({
+        { pub = "com.lab126.powerd", prop = "preventScreenSaver", val = 1 },
+        { pub = "com.lab126.powerd", prop = "preventScreenSaver", val = 0 },
+      }, calls)
+      assert.has.errors(function()
+        KindlePaperWhite:setKeepAlive(1)
+      end)
     end)
   end)
 
