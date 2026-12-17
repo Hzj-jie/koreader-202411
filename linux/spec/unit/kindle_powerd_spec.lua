@@ -280,7 +280,7 @@ describe("KindlePowerD", function()
         lfs.rmdir(chg_dir)
       end)
 
-      local charging_file = create_temp_file("1")
+      local charging_file = create_temp_file("0")
       local sysfs_powerd = KindlePowerD:new({
         device = mock_device,
         fl_intensity_file = create_temp_file("10"),
@@ -289,6 +289,23 @@ describe("KindlePowerD", function()
         hall_file = hall_enable_file,
       })
 
+      -- FW 5+: read smoothed battLevel and isCharging from LIPC, ignoring sysfs
+      mock_lipc.props["com.lab126.powerd:battLevel"] = 82
+      mock_lipc.props["com.lab126.powerd:isCharging"] = 1
+      assert.are.equal(82, sysfs_powerd:getCapacityHW())
+      assert.is_true(sysfs_powerd:isChargingHW())
+
+      write_file(charging_file, "1")
+      mock_lipc.props["com.lab126.powerd:isCharging"] = 0
+      assert.is_false(sysfs_powerd:isChargingHW())
+
+      assert.is_true(mock_powerd:isChargedHW())
+      assert.is_false(sysfs_powerd:isChargedHW())
+
+      -- Legacy (< FW 5): read sysfs / gasgauge directly, ignoring LIPC
+      mock_device.isFW5 = function()
+        return false
+      end
       mock_lipc.props["com.lab126.powerd:battLevel"] = 11
       mock_lipc.props["com.lab126.powerd:isCharging"] = 0
       assert.are.equal(85, mock_powerd:getCapacityHW())
@@ -296,6 +313,7 @@ describe("KindlePowerD", function()
       assert.is_true(sysfs_powerd:isChargingHW())
 
       write_file(charging_file, "0")
+      mock_lipc.props["com.lab126.powerd:isCharging"] = 1
       assert.is_false(sysfs_powerd:isChargingHW())
       assert.is_true(mock_powerd:isChargedHW())
       assert.is_false(sysfs_powerd:isChargedHW())
