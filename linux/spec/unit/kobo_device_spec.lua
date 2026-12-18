@@ -45,7 +45,6 @@ describe("Kobo device", function()
       assert.are.equal("kobo", Kobo.ota_model)
       assert.is_true(Kobo:isKobo())
       assert.is_true(Kobo:isTouchDevice())
-      assert.is_true(Kobo:canKeepAlive())
       assert.are.equal(15, Kobo.suspend_wait_timeout)
     end)
 

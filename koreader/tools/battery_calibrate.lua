@@ -592,7 +592,7 @@ function BatteryCalibrate.createSession(deps)
       self.saved_fl_intensity = powerd:frontlightIntensity()
       powerd:turnOffFrontlight()
     end
-    if Device:canKeepAlive() then
+    if Device.toggleKeepAlive then
       Device:toggleKeepAlive(true)
     end
     self:syncChargingState()
@@ -610,7 +610,7 @@ function BatteryCalibrate.createSession(deps)
     self:stopCpuWorkers()
     self:stopWifiDrain()
     if self.started then
-      if Device:canKeepAlive() then
+      if Device.toggleKeepAlive then
         Device:toggleKeepAlive(false)
       end
       if self.saved_fl_intensity and Device:hasFrontlight() then

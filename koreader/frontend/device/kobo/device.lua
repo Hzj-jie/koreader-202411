@@ -68,7 +68,6 @@ local Kobo = Generic:extend({
   canReboot = util.yes,
   canPowerOff = util.yes,
   canSuspend = util.yes,
-  canKeepAlive = util.yes,
   supportsScreensaver = util.yes,
   -- most Kobos are MT-capable
   hasMultitouch = util.yes,

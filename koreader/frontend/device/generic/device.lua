@@ -89,7 +89,6 @@ local Device = {
   last_suspend_at = nil, -- time right after calling onSuspend event
   canReboot = util.no,
   canPowerOff = util.no,
-  canKeepAlive = util.no,
   canAssociateFileExtensions = util.no,
   canDisconnectWifi = util.yes,
 
@@ -513,11 +512,6 @@ function Device:resume() end
 function Device:powerOff() end
 -- Hardware specific method to reboot the device
 function Device:reboot() end
-
--- Hardware specific method to keep the device awake while active
-function Device:toggleKeepAlive(toggle)
-  assert(type(toggle) == "boolean")
-end
 
 -- Hardware specific method to initialize network manager module
 function Device:initNetworkManager() end

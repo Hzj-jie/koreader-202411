@@ -36,7 +36,6 @@ describe("Cervantes device", function()
         assert.is_true(Cervantes4:canSuspend())
         assert.is_true(Cervantes4:canReboot())
         assert.is_true(Cervantes4:canPowerOff())
-        assert.is_true(Cervantes4:canKeepAlive())
         assert.are.equal("/mnt/public", Cervantes4.home_dir)
         assert.are.equal(300, Cervantes4.display_dpi)
       end

@@ -38,7 +38,7 @@ local function showConfirmBox(menu)
   }))
 end
 
-if Device:canKeepAlive() then
+if Device.toggleKeepAlive then
   enable = function()
     Device:toggleKeepAlive(true)
   end

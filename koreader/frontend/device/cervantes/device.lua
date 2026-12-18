@@ -38,7 +38,6 @@ local Cervantes = Generic:extend({
   canReboot = util.yes,
   canPowerOff = util.yes,
   canSuspend = util.yes,
-  canKeepAlive = util.yes,
   supportsScreensaver = util.yes,
   home_dir = "/mnt/public",
 

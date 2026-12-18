@@ -1,5 +1,5 @@
 describe("KeepAlive plugin tests", function()
-  local Device, KeepAlive, UIManager, PluginShare
+  local Device, KeepAlive, UIManager, PluginShare, orig_toggle_keep_alive
 
   local gettext
 
@@ -20,16 +20,18 @@ describe("KeepAlive plugin tests", function()
     UIManager = require("ui/uimanager")
     PluginShare = require("pluginshare")
 
-    stub(Device, "canKeepAlive")
-    stub(Device, "toggleKeepAlive")
+    orig_toggle_keep_alive = Device.toggleKeepAlive
+    Device.toggleKeepAlive = nil
     stub(Device, "isSDL")
 
     stub(UIManager, "show")
   end)
 
   after_each(function()
-    Device.canKeepAlive:revert()
-    Device.toggleKeepAlive:revert()
+    if Device.toggleKeepAlive and Device.toggleKeepAlive.revert then
+      Device.toggleKeepAlive:revert()
+    end
+    Device.toggleKeepAlive = orig_toggle_keep_alive
     Device.isSDL:revert()
     UIManager.show:revert()
 
@@ -39,9 +41,9 @@ describe("KeepAlive plugin tests", function()
   end)
 
   it(
-    "delegates enable and disable to Device:toggleKeepAlive when canKeepAlive is true",
+    "delegates enable and disable to Device:toggleKeepAlive when toggleKeepAlive exists",
     function()
-      Device.canKeepAlive.returns(true)
+      stub(Device, "toggleKeepAlive")
 
       local KeepAliveClass = dofile("plugins/keepalive.koplugin/main.lua")
       assert.is_nil(KeepAliveClass.disabled)
@@ -86,7 +88,6 @@ describe("KeepAlive plugin tests", function()
   )
 
   it("supports SDL and shows InfoMessage", function()
-    Device.canKeepAlive.returns(false)
     Device.isSDL.returns(true)
 
     local KeepAliveClass = dofile("plugins/keepalive.koplugin/main.lua")
@@ -133,7 +134,6 @@ describe("KeepAlive plugin tests", function()
   end)
 
   it("is disabled on unsupported devices", function()
-    Device.canKeepAlive.returns(false)
     Device.isSDL.returns(false)
 
     local KeepAliveClass = dofile("plugins/keepalive.koplugin/main.lua")
@@ -142,7 +142,7 @@ describe("KeepAlive plugin tests", function()
   end)
 
   it("calls toggleKeepAlive(false) when ConfirmBox is cancelled", function()
-    Device.canKeepAlive.returns(true)
+    stub(Device, "toggleKeepAlive")
     PluginShare.keepalive = false
 
     local KeepAliveClass = dofile("plugins/keepalive.koplugin/main.lua")

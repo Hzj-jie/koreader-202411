@@ -42,7 +42,6 @@ describe("Kindle device", function()
       assert.is_true(KindlePaperWhite:isKindle())
       assert.is_true(KindlePaperWhite:isTouchDevice())
       assert.is_true(KindlePaperWhite:hasFrontlight())
-      assert.is_true(KindlePaperWhite:canKeepAlive())
     end)
 
     it("toggles LIPC preventScreenSaver via toggleKeepAlive", function()

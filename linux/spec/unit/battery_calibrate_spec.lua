@@ -259,9 +259,6 @@ describe("battery_calibrate tool and launchers #nocov", function()
           hasFrontlight = function()
             return true
           end,
-          canKeepAlive = function()
-            return true
-          end,
           hasNetwork = function()
             return true
           end,
@@ -559,9 +556,6 @@ describe("battery_calibrate tool and launchers #nocov", function()
           Device = {
             hasFrontlight = function()
               return true
-            end,
-            canKeepAlive = function()
-              return false
             end,
             hasNetwork = function()
               return true

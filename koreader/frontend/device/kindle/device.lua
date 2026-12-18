@@ -273,7 +273,6 @@ local Kindle = Generic:extend({
   canSuspend = util.yes,
   canReboot = util.yes,
   canPowerOff = util.yes,
-  canKeepAlive = util.yes,
   home_dir = "/mnt/us",
   -- New devices are REAGL-aware, default to REAGL
   isREAGL = util.yes,
