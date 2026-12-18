@@ -53,6 +53,8 @@ local CHECKSUM_METHOD = {
 -- Debounce push/pull attempts
 local API_CALL_DEBOUNCE_DELAY = time.s(25)
 
+local DEFAULT_CUSTOM_SERVER_PREFIX = "https://"
+
 local cached_client
 
 local function getClient(path, custom_server)
@@ -88,7 +90,10 @@ function KOSync:init()
       self.settings[field] = nil
     end
   end
-  if self.settings.custom_server == "" then
+  if
+    self.settings.custom_server == ""
+    or self.settings.custom_server == DEFAULT_CUSTOM_SERVER_PREFIX
+  then
     self.settings.custom_server = nil
   end
   self.device_id = G_reader_settings:readStr("device_id")
@@ -231,7 +236,7 @@ function KOSync:addToMainMenu(menu_items)
             title = gettext("Custom progress sync server address"),
             input = self.settings.custom_server
               or self.last_custom_server_attempt
-              or "https://",
+              or DEFAULT_CUSTOM_SERVER_PREFIX,
             allow_blank_input = true,
             callback = function(input)
               self:setCustomServer(input)
@@ -426,10 +431,14 @@ end
 function KOSync:setCustomServer(server)
   logger.dbg("KOSync: Setting custom server to:", server)
   local prev_server = self.settings.custom_server
-  local target_server = server ~= "" and server or nil
+  local target_server
+  if server ~= "" and server ~= DEFAULT_CUSTOM_SERVER_PREFIX then
+    target_server = server
+  end
   local ok, res = pcall(getClient, self.path, target_server)
   if ok then
     self.settings.custom_server = target_server
+    self.last_custom_server_attempt = nil
     return
   end
   self.settings.custom_server = prev_server
