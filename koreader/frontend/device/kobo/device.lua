@@ -1450,6 +1450,11 @@ function Kobo:reboot()
   os.execute("sleep 1 && reboot &")
 end
 
+function Kobo:toggleKeepAlive(toggle)
+  assert(type(toggle) == "boolean")
+  require("pluginshare").pause_auto_suspend = toggle
+end
+
 function Kobo:_NTXChargingLEDToggle(toggle)
   -- NOTE: While most/all Kobos actually have a charging LED, and it can usually be fiddled with in a similar fashion,
   --     we've seen *extremely* weird behavior in the past when playing with it on older devices (c.f., #5479).

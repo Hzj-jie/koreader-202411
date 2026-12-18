@@ -1523,6 +1523,11 @@ describe("device module", function()
         assert.are.equal(0xfdfb, tonumber(odd_cksum))
       end)
     end)
+
+    it("leaves toggleKeepAlive nil on Generic device", function()
+      local Generic = require("device/generic/device")
+      assert.is_nil(Generic.toggleKeepAlive)
+    end)
   end)
   -- luacheck: pop
 end)

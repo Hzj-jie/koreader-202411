@@ -74,6 +74,33 @@ describe("Kindle device", function()
       assert.is_true(KindlePaperWhite:isTouchDevice())
       assert.is_true(KindlePaperWhite:hasFrontlight())
     end)
+
+    it("toggles LIPC preventScreenSaver via toggleKeepAlive", function()
+      local LibLipcs = require("liblipcs")
+      local orig_accessor = LibLipcs.accessor
+      local calls = {}
+      finally(function()
+        LibLipcs.accessor = orig_accessor
+      end)
+
+      LibLipcs.accessor = function()
+        return {
+          set_int_property = function(_, pub, prop, val)
+            table.insert(calls, { pub = pub, prop = prop, val = val })
+          end,
+        }
+      end
+
+      KindlePaperWhite:toggleKeepAlive(true)
+      KindlePaperWhite:toggleKeepAlive(false)
+      assert.are.same({
+        { pub = "com.lab126.powerd", prop = "preventScreenSaver", val = 1 },
+        { pub = "com.lab126.powerd", prop = "preventScreenSaver", val = 0 },
+      }, calls)
+      assert.has.errors(function()
+        KindlePaperWhite:toggleKeepAlive(1)
+      end)
+    end)
   end)
 
   describe("hasNetwork and setDateTime across Kindle models", function()

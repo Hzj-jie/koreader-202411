@@ -1,0 +1,1 @@
+../../koreader/tools/run_battery_calibrate.sh

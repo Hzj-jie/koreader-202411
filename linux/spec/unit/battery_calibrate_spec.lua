@@ -1,0 +1,1297 @@
+local ffiUtil = require("ffi/util")
+local lfs = require("libs/libkoreader-lfs")
+local rapidjson = require("rapidjson")
+
+local function readFile(path)
+  local f = assert(io.open(path, "rb"))
+  local data = f:read("*a")
+  f:close()
+  return data
+end
+
+local function writeFile(path, content)
+  local f = assert(io.open(path, "wb"))
+  f:write(content)
+  f:close()
+end
+
+describe("battery_calibrate tool and launchers #nocov", function()
+  local BatteryCalibrate
+  local gettext
+  local workspace_dir
+
+  setup(function()
+    require("commonrequire")
+    package.unloadAll()
+    require("document/canvascontext"):init(require("device"))
+    gettext = require("gettext")
+    BatteryCalibrate = require("tools/battery_calibrate")
+    workspace_dir =
+      assert(os.getenv("KO_WORKSPACE_DIR"), "KO_WORKSPACE_DIR must be set")
+  end)
+
+  teardown(function()
+    package.unload("tools/battery_calibrate")
+    package.unloadAll()
+    require("document/canvascontext"):init(require("device"))
+  end)
+
+  describe("CLI args, CPU core counting, and status formatting", function()
+    it("parses --confirmed, --help, and rejects unknown options", function()
+      local opts, err = BatteryCalibrate.parseArgs({})
+      assert.is_nil(err)
+      assert.is_false(opts.confirmed)
+      assert.is_false(opts.help)
+
+      opts, err = BatteryCalibrate.parseArgs({ "--confirmed" })
+      assert.is_nil(err)
+      assert.is_true(opts.confirmed)
+
+      opts, err = BatteryCalibrate.parseArgs({ "--help" })
+      assert.is_nil(err)
+      assert.is_true(opts.help)
+
+      opts, err = BatteryCalibrate.parseArgs({ "--bad-flag" })
+      assert.is_nil(opts)
+      assert.truthy(err:find("unknown argument", 1, true))
+    end)
+
+    it(
+      "parses cpulist strings and falls back through online, possible, cpu dirs, and 1",
+      function()
+        assert.are.equal(1, BatteryCalibrate.parseCpuList("0\n"))
+        assert.are.equal(4, BatteryCalibrate.parseCpuList("0-3"))
+        assert.are.equal(3, BatteryCalibrate.parseCpuList("0,2-3"))
+        assert.is_nil(BatteryCalibrate.parseCpuList("3-1"))
+        assert.is_nil(BatteryCalibrate.parseCpuList("0,3-1"))
+        assert.is_nil(BatteryCalibrate.parseCpuList(""))
+        assert.is_nil(BatteryCalibrate.parseCpuList("invalid"))
+
+        assert.are.equal(
+          2,
+          BatteryCalibrate.countOnlineCores(function(p)
+            if p == "/sys/devices/system/cpu/online" then
+              return "0-1\n"
+            end
+          end)
+        )
+
+        assert.are.equal(
+          4,
+          BatteryCalibrate.countOnlineCores(function(p)
+            if p == "/sys/devices/system/cpu/possible" then
+              return "0-3\n"
+            end
+          end)
+        )
+
+        assert.are.equal(
+          3,
+          BatteryCalibrate.countOnlineCores(function()
+            return nil
+          end, function(dir)
+            if dir == "/sys/devices/system/cpu" then
+              return { ".", "..", "cpu0", "cpu1", "cpu2", "cpufreq", "online" }
+            end
+          end)
+        )
+
+        assert.are.equal(
+          1,
+          BatteryCalibrate.countOnlineCores(function()
+            return nil
+          end, function()
+            return nil
+          end)
+        )
+      end
+    )
+
+    it("formats elapsed time and localized status text cleanly", function()
+      assert.are.equal("00:00", BatteryCalibrate.formatElapsed(-10))
+      assert.are.equal("00:02", BatteryCalibrate.formatElapsed(125))
+      assert.are.equal("01:05", BatteryCalibrate.formatElapsed(3905))
+
+      local T = ffiUtil.template
+      local draining_txt = BatteryCalibrate.formatStatusText({
+        charging = false,
+        capacity = 74.8,
+        elapsed_s = 3665,
+      }, gettext, T)
+      assert.are.equal(
+        table.concat({
+          gettext("Draining battery..."),
+          "",
+          T(gettext("Battery: %1%"), "74"),
+          T(gettext("Elapsed time: %1"), "01:01"),
+        }, "\n"),
+        draining_txt
+      )
+
+      local charging_txt = BatteryCalibrate.formatStatusText({
+        charging = true,
+        capacity = nil,
+        elapsed_s = 120,
+      }, gettext, T)
+      assert.are.equal(
+        table.concat({
+          gettext("Charger connected - unplug to continue"),
+          "",
+          T(gettext("Battery: %1%"), "?"),
+          T(gettext("Elapsed time: %1"), "00:02"),
+        }, "\n"),
+        charging_txt
+      )
+    end)
+
+    it(
+      "builds BusyBox-safe worker and ping commands and kills only valid worker PIDs",
+      function()
+        local cmd = BatteryCalibrate.buildWorkerCommand(
+          "./lua",
+          2,
+          "/tmp/cal dir/worker.pids"
+        )
+        assert.is_nil(cmd:find("printf", 1, true))
+        local _, nice_count = cmd:gsub("nice %-n 10", "")
+        assert.are.equal(2, nice_count)
+        assert.truthy(cmd:find("echo \"$!\" >> '/tmp/cal dir/worker.pids'", 1, true))
+
+        assert.are.equal(
+          "ping -c 1 -w 1 '192.168.1.1' </dev/null >/dev/null 2>&1 & echo \"$!\"",
+          BatteryCalibrate.buildPingCommand("192.168.1.1")
+        )
+        assert.are.equal(
+          "ping -c 1 '192.168.1.1' </dev/null >/dev/null 2>&1 & echo \"$!\"",
+          BatteryCalibrate.buildPingCommand("192.168.1.1", true)
+        )
+        assert.is_nil(BatteryCalibrate.buildPingCommand("192.168.1.1; rm -rf /"))
+
+        local pid_path = "/tmp/test_batt_cal_pids_" .. ffiUtil.getpid()
+        finally(function()
+          os.remove(pid_path)
+        end)
+        writeFile(pid_path, "0\n1\n12345\nbad\n23456\n")
+        assert.are.same({ 12345, 23456 }, BatteryCalibrate.readPidFile(pid_path))
+
+        local sent = {}
+        local alive_map = { [12345] = true, [23456] = true }
+        BatteryCalibrate.terminatePids(
+          { 1, 12345, 23456 },
+          function(pid, sig)
+            table.insert(sent, { pid = pid, sig = sig })
+            if sig == 15 and pid == 12345 then
+              alive_map[pid] = false
+            end
+            return true
+          end,
+          function(pid)
+            return alive_map[pid] == true
+          end,
+          function() end
+        )
+        assert.are.same({
+          { pid = 12345, sig = 15 },
+          { pid = 23456, sig = 15 },
+          { pid = 23456, sig = 9 },
+        }, sent)
+      end
+    )
+  end)
+
+  describe("Calibration session state machine", function()
+    it(
+      "manages frontlight, keepAlive, CPU workers, forked Wi-Fi scans, single gateway ping, charger pause/resume, and Close cleanup",
+      function()
+        local LibLipcs = require("liblipcs")
+        local orig_reset_lipcs = LibLipcs.resetLipcs
+        local now_s = 1000
+        local mock_time = {
+          monotonic = function()
+            return now_s * 1000000
+          end,
+          to_s = function(t)
+            return t / 1000000
+          end,
+        }
+
+        local is_charging = false
+        local capacity = 80
+        local fl_was_on = true
+        local fl_intensity = 42
+        local fl_off_calls = 0
+        local fl_set_calls = {}
+        local is_kindle = false
+        local has_dpad = false
+        local keep_alive_calls = {}
+        local reset_lipcs_calls = 0
+        local get_network_mgr_calls = 0
+        local get_network_mgr_at_fork = 0
+        local get_network_list_calls = 0
+        local scan_seq = 8100
+        local scan_done_map = {}
+        local ops_log = {}
+        local wifi_on = false
+        local async_wifi_bringup = false
+        local wifi_connected = false
+        local restore_calls = 0
+        local stop_restore_calls = 0
+        local toggle_off_calls = 0
+        local exec_cmds = {}
+        local ping_cmds = {}
+        local killed = {}
+        local removed_files = {}
+        local ping_alive = false
+        local pid_file_contents = {}
+        local scheduled = {}
+        local statuses = {}
+        local worker_seq = 5000
+
+        finally(function()
+          LibLipcs.resetLipcs = orig_reset_lipcs
+        end)
+
+        LibLipcs.resetLipcs = function()
+          reset_lipcs_calls = reset_lipcs_calls + 1
+          table.insert(ops_log, "reset_lipcs")
+        end
+
+        local mock_device = {
+          hasFrontlight = function()
+            return true
+          end,
+          hasNetwork = function()
+            return true
+          end,
+          isKindle = function()
+            return is_kindle
+          end,
+          hasDPad = function()
+            return has_dpad
+          end,
+          toggleKeepAlive = function(_, toggle)
+            table.insert(keep_alive_calls, toggle)
+          end,
+          getDefaultRoute = function(_, iface)
+            assert.are.equal("wlan0", iface)
+            return "10.0.0.1"
+          end,
+        }
+
+        local mock_powerd = {
+          isFrontlightOnHW = function()
+            return fl_was_on
+          end,
+          frontlightIntensity = function()
+            return fl_intensity
+          end,
+          turnOffFrontlight = function()
+            fl_off_calls = fl_off_calls + 1
+          end,
+          setIntensity = function(_, intensity)
+            table.insert(fl_set_calls, intensity)
+          end,
+          isCharging = function()
+            return is_charging
+          end,
+          getCapacityHW = function()
+            return capacity
+          end,
+        }
+
+        local mock_network_mgr = {
+          isWifiOn = function()
+            return wifi_on
+          end,
+          restoreWifiAsync = function()
+            restore_calls = restore_calls + 1
+            table.insert(ops_log, "restore_wifi")
+            if not async_wifi_bringup then
+              wifi_on = true
+            end
+          end,
+          stopAsyncWifiRestore = function()
+            stop_restore_calls = stop_restore_calls + 1
+            table.insert(ops_log, "stop_async_restore")
+          end,
+          toggleWifiOff = function(_, interactive)
+            assert.is_false(interactive)
+            toggle_off_calls = toggle_off_calls + 1
+            table.insert(ops_log, "toggle_wifi_off")
+            wifi_on = false
+          end,
+          getNetworkList = function()
+            get_network_list_calls = get_network_list_calls + 1
+            table.insert(ops_log, "get_network_list")
+            return {}
+          end,
+          isConnected = function()
+            return wifi_connected
+          end,
+          getNetworkInterfaceName = function()
+            return "wlan0"
+          end,
+        }
+
+        local mock_ffi_util = {
+          runInSubProcess = function(fn)
+            get_network_mgr_at_fork = get_network_mgr_calls
+            scan_seq = scan_seq + 1
+            local pid = scan_seq
+            scan_done_map[pid] = false
+            table.insert(ops_log, "fork:" .. pid)
+            fn()
+            return pid
+          end,
+          isSubProcessDone = function(pid, wait)
+            table.insert(ops_log, "is_done:" .. pid .. ":" .. tostring(wait == true))
+            if wait == true then
+              scan_done_map[pid] = true
+            end
+            return scan_done_map[pid] == true
+          end,
+          terminateSubProcess = function(pid)
+            table.insert(ops_log, "terminate_scan:" .. pid)
+          end,
+        }
+
+        local mock_uimgr = {
+          scheduleIn = function(_, delay, fn)
+            table.insert(scheduled, { delay = delay, fn = fn })
+          end,
+          unschedule = function(_, fn)
+            for i = #scheduled, 1, -1 do
+              if scheduled[i].fn == fn then
+                table.remove(scheduled, i)
+              end
+            end
+          end,
+        }
+
+        local session = BatteryCalibrate.createSession({
+          Device = mock_device,
+          UIManager = mock_uimgr,
+          powerd = mock_powerd,
+          time = mock_time,
+          ffiUtil = mock_ffi_util,
+          gettext = gettext,
+          template = ffiUtil.template,
+          pid_file = "/tmp/fake_cal.pids",
+          vm_bin = "./luajit",
+          countCoresFn = function()
+            return 2
+          end,
+          getNetworkMgr = function()
+            get_network_mgr_calls = get_network_mgr_calls + 1
+            return mock_network_mgr
+          end,
+          execFn = function(cmd)
+            table.insert(exec_cmds, cmd)
+            worker_seq = worker_seq + 10
+            pid_file_contents = { worker_seq, worker_seq + 1 }
+            return 0
+          end,
+          readPidsFn = function()
+            local copy = {}
+            for _, p in ipairs(pid_file_contents) do
+              table.insert(copy, p)
+            end
+            return copy
+          end,
+          terminatePidsFn = function(pids)
+            for _, p in ipairs(pids) do
+              table.insert(killed, p)
+            end
+            pid_file_contents = {}
+          end,
+          popenFn = function(cmd)
+            table.insert(ping_cmds, cmd)
+            ping_alive = true
+            return {
+              read = function()
+                return "9100\n"
+              end,
+              close = function() end,
+            }
+          end,
+          pidAliveFn = function(pid)
+            return pid == 9100 and ping_alive
+          end,
+          removeFn = function(path)
+            table.insert(removed_files, path)
+            pid_file_contents = {}
+          end,
+          onStatusChange = function(txt)
+            table.insert(statuses, txt)
+          end,
+        })
+
+        local function popScheduled(delay)
+          for i, entry in ipairs(scheduled) do
+            if entry.delay == delay then
+              table.remove(scheduled, i)
+              return entry.fn
+            end
+          end
+        end
+
+        -- 1. Unplugged startup enables keep-alive, turns off frontlight, starts workers, restores Wi-Fi & forked scan
+        session:start()
+        assert.are.equal(1, fl_off_calls)
+        assert.are.same({ true }, keep_alive_calls)
+        assert.are.equal(1, #exec_cmds)
+        assert.are.equal(1, restore_calls)
+        assert.is_true(session.wifi_enabled_by_tool)
+        assert.is_true(get_network_mgr_at_fork >= 1)
+        assert.are.equal(0, reset_lipcs_calls) -- non-Kindle skips resetLipcs
+        assert.are.equal(1, get_network_list_calls)
+        assert.are.equal(8101, session.scan_pid)
+        assert.are.equal(0, #ping_cmds)
+        assert.is_true(statuses[#statuses]:find(gettext("Draining battery..."), 1, true) ~= nil)
+
+        -- 2. Connected tick skips restoreWifiAsync() when Wi-Fi is ON and skips overlapping scan, yet still spawns single gateway ping
+        now_s = now_s + 25
+        wifi_connected = true
+        popScheduled(25)()
+        assert.are.equal(1, restore_calls)
+        assert.are.equal(1, get_network_list_calls)
+        assert.are.equal(8101, session.scan_pid)
+        assert.are.equal(1, #ping_cmds)
+        assert.are.equal(
+          "ping -c 1 -w 1 '10.0.0.1' </dev/null >/dev/null 2>&1 & echo \"$!\"",
+          ping_cmds[1]
+        )
+
+        -- Once scan 8101 finishes and Wi-Fi drops back to OFF, next tick restores Wi-Fi, reaps 8101, and forks 8102
+        wifi_on = false
+        scan_done_map[8101] = true
+        now_s = now_s + 25
+        popScheduled(25)()
+        assert.are.equal(2, restore_calls)
+        assert.is_true(wifi_on)
+        assert.are.equal(2, get_network_list_calls)
+        assert.are.equal(8102, session.scan_pid)
+        assert.are.equal(1, #ping_cmds)
+
+        ping_alive = false
+        now_s = now_s + 10 -- total 60s draining elapsed
+        popScheduled(60)()
+        assert.truthy(
+          statuses[#statuses]:find(ffiUtil.template(gettext("Elapsed time: %1"), "00:01"), 1, true)
+        )
+
+        -- 3. Plugging in charger stops & synchronously reaps scan_pid strictly before stopAsyncWifiRestore() and toggleWifiOff(false)
+        is_charging = true
+        ops_log = {}
+        session:syncChargingState()
+        assert.are.same({ 5010, 5011 }, killed)
+        assert.is_nil(session.scan_pid)
+        assert.are.same({
+          "terminate_scan:8102",
+          "is_done:8102:true",
+          "stop_async_restore",
+          "toggle_wifi_off",
+        }, ops_log)
+        assert.are.equal(1, stop_restore_calls)
+        assert.are.equal(1, toggle_off_calls)
+        assert.is_false(session.wifi_enabled_by_tool)
+        assert.is_false(wifi_on)
+        assert.truthy(
+          statuses[#statuses]:find(gettext("Charger connected - unplug to continue"), 1, true)
+        )
+
+        -- Time passes while charging: elapsed drain time remains at 60s
+        now_s = now_s + 300
+        popScheduled(60)()
+        assert.are.equal(60, session:getElapsedSeconds())
+
+        -- 4. Unplugging resumes drain on Kindle: resets LIPC before getNetworkList() in scan child, uses Kindle ping
+        is_charging = false
+        capacity = 78
+        is_kindle = true
+        has_dpad = true
+        async_wifi_bringup = true
+        ops_log = {}
+        session:syncChargingState()
+        assert.are.equal(3, restore_calls)
+        assert.is_true(session.wifi_enabled_by_tool)
+        assert.are.equal(2, #exec_cmds)
+        assert.is_false(wifi_on)
+        assert.are.equal(1, reset_lipcs_calls)
+        assert.are.same({
+          "restore_wifi",
+          "fork:8103",
+          "reset_lipcs",
+          "get_network_list",
+        }, ops_log)
+        assert.are.equal(8103, session.scan_pid)
+        popScheduled(25)()
+        assert.are.equal(4, restore_calls)
+        assert.are.equal(2, #ping_cmds)
+        assert.are.equal(
+          "ping -c 1 '10.0.0.1' </dev/null >/dev/null 2>&1 & echo \"$!\"",
+          ping_cmds[2]
+        )
+        now_s = now_s + 60 -- now 120s total drain time
+        assert.are.equal(120, session:getElapsedSeconds())
+
+        -- 5. Close stops & reaps active scan before stopAsyncWifiRestore/toggleWifiOff, restores keepAlive & frontlight synchronously
+        ping_alive = true
+        ops_log = {}
+        session:close()
+        session:close() -- idempotent
+        assert.is_nil(session.scan_pid)
+        assert.is_false(session.wifi_enabled_by_tool)
+        assert.are.same({
+          "terminate_scan:8103",
+          "is_done:8103:true",
+          "stop_async_restore",
+          "toggle_wifi_off",
+        }, ops_log)
+        assert.are.same({ true, false }, keep_alive_calls)
+        assert.are.same({ 42 }, fl_set_calls)
+        assert.are.equal(2, stop_restore_calls)
+        assert.are.equal(2, toggle_off_calls)
+        assert.are.same({ 5010, 5011, 5020, 5021, 9100 }, killed)
+        assert.are.equal(0, #scheduled)
+      end
+    )
+
+    it(
+      "starts paused when plugged in and preserves pre-existing Wi-Fi ON and frontlight OFF on Close",
+      function()
+        local is_charging = true
+        local wifi_on = true
+        local fl_set_calls = {}
+        local restore_calls = 0
+        local stop_restore_calls = 0
+        local toggle_off_calls = 0
+        local exec_calls = 0
+        local scheduled = {}
+        local mock_time = {
+          monotonic = function()
+            return 0
+          end,
+          to_s = function(t)
+            return t
+          end,
+        }
+        local session = BatteryCalibrate.createSession({
+          Device = {
+            hasFrontlight = function()
+              return true
+            end,
+            hasNetwork = function()
+              return true
+            end,
+            isKindle = function()
+              return false
+            end,
+            hasDPad = function()
+              return false
+            end,
+            getDefaultRoute = function()
+              return nil
+            end,
+          },
+          UIManager = {
+            scheduleIn = function(_, delay, fn)
+              table.insert(scheduled, { delay = delay, fn = fn })
+            end,
+            unschedule = function(_, fn)
+              for i = #scheduled, 1, -1 do
+                if scheduled[i].fn == fn then
+                  table.remove(scheduled, i)
+                end
+              end
+            end,
+          },
+          powerd = {
+            isFrontlightOnHW = function()
+              return false
+            end,
+            frontlightIntensity = function()
+              return 0
+            end,
+            turnOffFrontlight = function() end,
+            setIntensity = function(_, intensity)
+              table.insert(fl_set_calls, intensity)
+            end,
+            isCharging = function()
+              return is_charging
+            end,
+            getCapacityHW = function()
+              return 50
+            end,
+          },
+          time = mock_time,
+          ffiUtil = {
+            runInSubProcess = function()
+              return false
+            end,
+            isSubProcessDone = function()
+              return true
+            end,
+            terminateSubProcess = function() end,
+          },
+          gettext = gettext,
+          template = ffiUtil.template,
+          countCoresFn = function()
+            return 1
+          end,
+          getNetworkMgr = function()
+            return {
+              isWifiOn = function()
+                return wifi_on
+              end,
+              restoreWifiAsync = function()
+                restore_calls = restore_calls + 1
+                wifi_on = true
+              end,
+              stopAsyncWifiRestore = function()
+                stop_restore_calls = stop_restore_calls + 1
+              end,
+              toggleWifiOff = function()
+                toggle_off_calls = toggle_off_calls + 1
+              end,
+              getNetworkList = function()
+                return {}
+              end,
+              isConnected = function()
+                return false
+              end,
+              getNetworkInterfaceName = function()
+                return "wlan0"
+              end,
+            }
+          end,
+          execFn = function()
+            exec_calls = exec_calls + 1
+          end,
+          readPidsFn = function()
+            return {}
+          end,
+          terminatePidsFn = function() end,
+          removeFn = function() end,
+        })
+
+        session:start()
+        assert.is_true(session.paused_for_charger)
+        assert.are.equal(0, exec_calls)
+
+        is_charging = false
+        session:syncChargingState()
+        assert.is_true(session.draining)
+        assert.are.equal(1, exec_calls)
+        -- Pre-existing Wi-Fi ON skips restoreWifiAsync() and does not take ownership
+        assert.are.equal(0, restore_calls)
+        assert.is_false(session.wifi_enabled_by_tool)
+        assert.is_nil(session.scan_pid)
+
+        -- If Wi-Fi later drops to OFF, 25s tick calls restoreWifiAsync() without altering pre-existing ownership
+        wifi_on = false
+        for i, entry in ipairs(scheduled) do
+          if entry.delay == 25 then
+            table.remove(scheduled, i)
+            entry.fn()
+            break
+          end
+        end
+        assert.are.equal(1, restore_calls)
+        assert.is_false(session.wifi_enabled_by_tool)
+
+        session:close()
+        assert.are.equal(0, stop_restore_calls)
+        assert.are.equal(0, toggle_off_calls)
+        assert.are.same({}, fl_set_calls)
+        assert.are.equal(0, #scheduled)
+      end
+    )
+  end)
+
+  describe("StatusWidget, wrapper script, and launcher integration", function()
+    it(
+      "renders StatusWidget usable with D-pad/Dismiss keys and forwards Charging/NotCharging/ForkedProcess events",
+      function()
+        local Blitbuffer = require("ffi/blitbuffer")
+        local Device = require("device")
+        local LibLipcs = require("liblipcs")
+        local Screen = Device.screen
+        local UIManager = require("ui/uimanager")
+        local closed = 0
+        local sync_calls = 0
+        local on_close_cb = 0
+        local reset_calls = 0
+        local is_kindle_flag = false
+        local mock_session = {
+          getStatusText = function()
+            return gettext("Draining battery...")
+          end,
+          syncChargingState = function()
+            sync_calls = sync_calls + 1
+          end,
+          close = function()
+            closed = closed + 1
+          end,
+        }
+
+        local saved_close = UIManager.close
+        local saved_dirty = UIManager.setDirty
+        local orig_is_kindle = Device.isKindle
+        local orig_reset_lipcs = LibLipcs.resetLipcs
+        local closed_widgets = {}
+        local dirty_calls = 0
+        finally(function()
+          UIManager.close = saved_close
+          UIManager.setDirty = saved_dirty
+          Device.isKindle = orig_is_kindle
+          LibLipcs.resetLipcs = orig_reset_lipcs
+        end)
+        Device.isKindle = function()
+          return is_kindle_flag
+        end
+        LibLipcs.resetLipcs = function()
+          reset_calls = reset_calls + 1
+        end
+        UIManager.close = function(_, w)
+          table.insert(closed_widgets, w)
+        end
+        UIManager.setDirty = function(_, w)
+          if w then
+            dirty_calls = dirty_calls + 1
+          end
+        end
+
+        local widget = BatteryCalibrate.createStatusWidget(
+          mock_session,
+          function()
+            on_close_cb = on_close_cb + 1
+          end
+        )
+        dirty_calls = 0
+
+        assert.is_true(widget.covers_fullscreen)
+        assert.are.equal(Blitbuffer.COLOR_WHITE, widget[1].background)
+        assert.are.equal(Screen:getWidth(), widget[1].width)
+        assert.are.equal(Screen:getHeight(), widget[1].height)
+        assert.are.equal(0, widget[1].bordersize)
+        assert.are.equal(0, widget[1].padding)
+
+        local before_h = widget.vgroup:getSize().h
+        widget:updateStatus(gettext("Draining battery..."))
+        assert.are.equal(0, dirty_calls)
+        assert.are.equal(before_h, widget.vgroup:getSize().h)
+
+        widget:updateStatus("Line 1\nLine 2\nLine 3\nLine 4")
+        assert.are.equal(1, dirty_calls)
+        assert.is_true(widget.vgroup:getSize().h > before_h)
+
+        -- FocusManager layout must contain Close button for D-pad Press navigation
+        assert.is_table(widget.layout)
+        assert.is_table(widget.layout[1])
+        assert.is_table(widget.layout[1][1])
+        assert.are.equal(gettext("Close"), widget.layout[1][1].text)
+        assert.is_not_nil(widget.key_events.Exit)
+
+        widget:onCharging()
+        widget:onNotCharging()
+        assert.are.equal(2, sync_calls)
+
+        widget:onForkedProcess()
+        assert.are.equal(0, reset_calls)
+        is_kindle_flag = true
+        widget:onForkedProcess()
+        assert.are.equal(1, reset_calls)
+
+        assert.is_true(widget:onExit())
+        assert.are.equal(1, closed)
+        assert.are.equal(1, on_close_cb)
+        assert.are.same({ widget }, closed_widgets)
+      end
+    )
+
+    it(
+      "shows ConfirmBox in main() unless --confirmed is passed and cleans up before Device:exit()",
+      function()
+        local ConfirmBox = require("ui/widget/confirmbox")
+        local orig_bootstrap = BatteryCalibrate.bootstrapEnvironment
+        local orig_create_session = BatteryCalibrate.createSession
+        local orig_create_widget = BatteryCalibrate.createStatusWidget
+        local orig_confirm_new = ConfirmBox.new
+        finally(function()
+          BatteryCalibrate.bootstrapEnvironment = orig_bootstrap
+          BatteryCalibrate.createSession = orig_create_session
+          BatteryCalibrate.createStatusWidget = orig_create_widget
+          ConfirmBox.new = orig_confirm_new
+        end)
+
+        local shown = {}
+        local events = {}
+        local run_cb
+        local quit_code
+        local mock_uimgr = {
+          show = function(_, w)
+            table.insert(shown, w)
+          end,
+          run = function()
+            if run_cb then
+              run_cb()
+            end
+            return quit_code
+          end,
+          quit = function(_, code)
+            quit_code = code
+          end,
+        }
+        local mock_device = {
+          exit = function()
+            table.insert(events, "device_exit")
+          end,
+        }
+        BatteryCalibrate.bootstrapEnvironment = function()
+          return { Device = mock_device, UIManager = mock_uimgr }
+        end
+        BatteryCalibrate.createSession = function()
+          return {
+            start = function()
+              table.insert(events, "session_start")
+            end,
+            close = function()
+              table.insert(events, "session_close")
+            end,
+          }
+        end
+        local close_widget_cb
+        BatteryCalibrate.createStatusWidget = function(_, on_close)
+          close_widget_cb = on_close
+          return { mock_status = true }
+        end
+        ConfirmBox.new = function(_, opts)
+          return opts
+        end
+
+        -- 1. Cancelling ConfirmBox exits 0 without starting drain
+        shown, events, quit_code = {}, {}, nil
+        run_cb = function()
+          shown[1].cancel_callback()
+        end
+        assert.are.equal(0, BatteryCalibrate.main({}))
+        assert.are.equal(
+          gettext(
+            "KOReader will close and run a dedicated tool to drain the battery as fast as possible (with the frontlight off) until the device powers itself off. Afterward, charge it uninterrupted to 100% — it may take longer than usual, and this adds a full discharge cycle of battery wear. Continue?"
+          ),
+          shown[1].text
+        )
+        assert.are.same({ "session_close", "device_exit" }, events)
+
+        -- 2. Confirming starts StatusWidget & session, then Close runs session:close before Device:exit
+        shown, events, quit_code = {}, {}, nil
+        run_cb = function()
+          shown[1].ok_callback()
+          close_widget_cb()
+        end
+        assert.are.equal(0, BatteryCalibrate.main({}))
+        assert.are.same(
+          { "session_start", "session_close", "device_exit" },
+          events
+        )
+
+        -- 3. --confirmed skips ConfirmBox and starts draining immediately
+        shown, events, quit_code = {}, {}, nil
+        run_cb = function()
+          close_widget_cb()
+        end
+        assert.are.equal(0, BatteryCalibrate.main({ "--confirmed" }))
+        assert.is_true(shown[1].mock_status)
+        assert.are.same(
+          { "session_start", "session_close", "device_exit" },
+          events
+        )
+      end
+    )
+
+    it(
+      "runs run_battery_calibrate.sh in BusyBox-safe mode, kills leftover PIDs, and falls back to lua",
+      function()
+        local runner_src = workspace_dir
+          .. "/koreader/tools/run_battery_calibrate.sh"
+        assert.are.same(
+          0,
+          os.execute(
+            string.format("sh -n %q && dash -n %q", runner_src, runner_src)
+          )
+        )
+        assert.is_nil(readFile(runner_src):find("trap", 1, true))
+
+        local sandbox = "/tmp/test_batt_cal_sh_" .. ffiUtil.getpid()
+        local ko_dir = sandbox .. "/koreader"
+        local plat_dir = sandbox .. "/-plat"
+        local tmp_dir = sandbox .. "/tmp"
+        local bad_bin = sandbox .. "/bad_bin"
+        local calls_log = sandbox .. "/calls.log"
+        finally(function()
+          os.execute(string.format("rm -rf %q", sandbox))
+        end)
+
+        for _, dir in ipairs({
+          sandbox,
+          ko_dir,
+          ko_dir .. "/tools",
+          plat_dir,
+          tmp_dir,
+          bad_bin,
+        }) do
+          assert(lfs.mkdir(dir))
+        end
+        writeFile(
+          ko_dir .. "/tools/run_battery_calibrate.sh",
+          readFile(runner_src)
+        )
+        assert.are.same(
+          0,
+          os.execute(
+            string.format(
+              "ln -s %q %q",
+              ko_dir .. "/tools",
+              plat_dir .. "/tools"
+            )
+          )
+        )
+        assert.are.same(
+          0,
+          os.execute(
+            string.format(
+              "chmod -x %q",
+              ko_dir .. "/tools/run_battery_calibrate.sh"
+            )
+          )
+        )
+
+        local sentinel = "return {\n  ['language'] = 'zh_CN',\n}\n"
+        writeFile(plat_dir .. "/settings.reader.lua", sentinel)
+
+        writeFile(
+          bad_bin .. "/dirname",
+          "#!/bin/sh\necho 'busybox: invalid option' >&2\nexit 1\n"
+        )
+        writeFile(
+          bad_bin .. "/printf",
+          "#!/bin/sh\necho 'printf: not found' >&2\nexit 1\n"
+        )
+        writeFile(
+          bad_bin .. "/sync",
+          string.format("#!/bin/sh\necho 'SYNC' >>%q\nexit 0\n", calls_log)
+        )
+
+        -- Stub VM captures env vars, spawns a lingering background sleep into KO_BATTERY_CAL_PIDFILE, and exits non-zero
+        local stub_vm = string.format(
+          '#!/bin/sh\nname=$(basename "$0")\n'
+            .. 'seed=0; [ -f "$XDG_CONFIG_HOME/koreader/settings.reader.lua" ] && seed=1\n'
+            .. 'sleep 30 </dev/null >/dev/null 2>&1 & bg_pid="$!"\n'
+            .. 'echo "$bg_pid" >"$KO_BATTERY_CAL_PIDFILE"\n'
+            .. 'echo "VM=$name MULTI=$KO_MULTIUSER XDG=$XDG_CONFIG_HOME CAL_VM=$KO_BATTERY_CAL_VM PIDFILE=$KO_BATTERY_CAL_PIDFILE SEED=$seed BG_PID=$bg_pid ARGS=$*" >>%q\n'
+            .. "exit 3\n",
+          calls_log
+        )
+        writeFile(plat_dir .. "/luajit", stub_vm)
+        writeFile(plat_dir .. "/lua", stub_vm)
+        assert.are.same(
+          0,
+          os.execute(
+            string.format(
+              "chmod +x %q %q %q %q %q",
+              bad_bin .. "/dirname",
+              bad_bin .. "/printf",
+              bad_bin .. "/sync",
+              plat_dir .. "/luajit",
+              plat_dir .. "/lua"
+            )
+          )
+        )
+
+        local rc = os.execute(
+          string.format(
+            "cd %q && PATH=%q:$PATH TMPDIR=%q sh -- %q --confirmed >/dev/null 2>&1",
+            sandbox,
+            bad_bin,
+            tmp_dir,
+            "-plat/tools/run_battery_calibrate.sh"
+          )
+        )
+        assert.is_not.same(0, rc)
+        local calls = readFile(calls_log)
+        assert.truthy(calls:find("SYNC\n", 1, true))
+        assert.truthy(
+          calls:find("VM=luajit MULTI=1", 1, true)
+        )
+        assert.truthy(calls:find("CAL_VM=./luajit", 1, true))
+        assert.truthy(calls:find("SEED=1 ", 1, true))
+        assert.truthy(
+          calls:find("ARGS=tools/battery_calibrate.lua --confirmed", 1, true)
+        )
+        local bg_pid1 = tonumber(calls:match("BG_PID=(%d+)"))
+        assert.is_number(bg_pid1)
+        assert.is_not.same(
+          0,
+          os.execute(string.format("kill -0 %d >/dev/null 2>&1", bg_pid1))
+        )
+        -- Temp dir & PID file cleaned up on non-zero exit
+        for entry in lfs.dir(tmp_dir) do
+          assert.is_nil(entry:find("koreader-batt-cal", 1, true))
+        end
+
+        -- Lua fallback when ./luajit is non-executable
+        writeFile(calls_log, "")
+        assert.are.same(
+          0,
+          os.execute(string.format("chmod -x %q", plat_dir .. "/luajit"))
+        )
+        os.execute(
+          string.format(
+            "cd %q && PATH=%q:$PATH TMPDIR=%q sh -- %q >/dev/null 2>&1",
+            sandbox,
+            bad_bin,
+            tmp_dir,
+            "-plat/tools/run_battery_calibrate.sh"
+          )
+        )
+        local lua_calls = readFile(calls_log)
+        assert.truthy(lua_calls:find("VM=lua ", 1, true))
+        assert.truthy(lua_calls:find("CAL_VM=./lua ", 1, true))
+        assert.truthy(
+          lua_calls:find("ARGS=tools/battery_calibrate.lua", 1, true)
+        )
+        local bg_pid2 = tonumber(lua_calls:match("BG_PID=(%d+)"))
+        assert.is_number(bg_pid2)
+        assert.is_not.same(
+          0,
+          os.execute(string.format("kill -0 %d >/dev/null 2>&1", bg_pid2))
+        )
+      end
+    )
+
+    it(
+      "integrates --calibrate-battery, exit 91, KUAL menu.json, and Kobo KO_RC_BATTERY_CALIBRATE=91",
+      function()
+        local raw_menu = readFile(
+          workspace_dir .. "/kindle/extensions/koreader/menu.json"
+        )
+        local menu = rapidjson.decode(raw_menu)
+        local items = menu.items[1].items
+        local cal_item
+        for _, it_entry in ipairs(items) do
+          if it_entry.name == "Recalibrate battery" then
+            cal_item = it_entry
+          end
+        end
+        assert.is_table(cal_item)
+        assert.are.equal(5, cal_item.priority)
+        assert.are.equal("/mnt/us/koreader/koreader.sh", cal_item.action)
+        assert.are.equal("--kual --calibrate-battery", cal_item.params)
+
+        local raw_kindle = readFile(workspace_dir .. "/kindle/koreader.sh")
+        local raw_kobo = readFile(workspace_dir .. "/kobo/koreader.sh")
+        assert.truthy(raw_kobo:find("KO_RC_BATTERY_CALIBRATE=91", 1, true))
+
+        local sandbox = "/tmp/test_batt_cal_launch_" .. ffiUtil.getpid()
+        local ko_dir = sandbox .. "/koreader"
+        local vartmp_dir = sandbox .. "/vartmp"
+        local stub_bin = sandbox .. "/bin"
+        local calls_log = sandbox .. "/calls.log"
+        finally(function()
+          os.execute(string.format("rm -rf %q", sandbox))
+        end)
+
+        for _, dir in ipairs({
+          sandbox,
+          ko_dir,
+          ko_dir .. "/tools",
+          vartmp_dir,
+          stub_bin,
+        }) do
+          assert(lfs.mkdir(dir))
+        end
+        local test_sh = raw_kindle
+          :gsub("/mnt/us/koreader([^%.])", ko_dir .. "%1")
+          :gsub("/mnt/us/", sandbox .. "/")
+          :gsub("/var/tmp", vartmp_dir)
+          :gsub("/etc/prettyversion%.txt", sandbox .. "/no_prettyversion")
+          :gsub(
+            "/var/local/system/userpasswdenabled",
+            sandbox .. "/no_passcode"
+          )
+          :gsub("/etc/init%.d/volumd", sandbox .. "/no_volumd")
+          :gsub("/etc/upstart/volumd%.conf", sandbox .. "/no_volumd_upstart")
+        writeFile(sandbox .. "/koreader.sh", test_sh)
+        writeFile(
+          ko_dir .. "/tools/run_battery_calibrate.sh",
+          string.format(
+            "#!/bin/sh\necho \"CAL ARGS=$*\" >>%q\nexit 0\n",
+            calls_log
+          )
+        )
+        writeFile(ko_dir .. "/fbink", "#!/bin/sh\nexit 0\n")
+        writeFile(
+          ko_dir .. "/libkohelper.sh",
+          string.format(
+            "INIT_TYPE='none'\neips_print_bottom_centered() { echo \"EIPS: $1\" >>%q; }\n",
+            calls_log
+          )
+        )
+        for name, body in pairs({
+          eips = "#!/bin/sh\nexit 0\n",
+          pidof = '#!/bin/sh\n[ "$1" = "lua" ] && exit 0\nexit 1\n',
+          killall = string.format(
+            "#!/bin/sh\necho \"KILLALL: $*\" >>%q\nexit 0\n",
+            calls_log
+          ),
+          usleep = "#!/bin/sh\nexit 0\n",
+          nice = "#!/bin/sh\necho 0\n",
+        }) do
+          writeFile(stub_bin .. "/" .. name, body)
+          assert.are.same(
+            0,
+            os.execute(string.format("chmod +x %q", stub_bin .. "/" .. name))
+          )
+        end
+        writeFile(stub_bin .. "/lipc-set-prop", "#!/bin/sh\nexit 0\n")
+        writeFile(stub_bin .. "/lipc-get-prop", "#!/bin/sh\nexit 0\n")
+        writeFile(
+          ko_dir .. "/luajit",
+          string.format(
+            '#!/bin/sh\nif [ "$1" = "reader.lua" ]; then '
+              .. 'if [ ! -f %q ]; then : >%q; echo "READER_FIRST" >>%q; exit 91; fi; '
+              .. 'echo "READER_SECOND" >>%q; exit 0; fi\nexit 1\n',
+            sandbox .. "/ran",
+            sandbox .. "/ran",
+            calls_log,
+            calls_log
+          )
+        )
+        assert.are.same(
+          0,
+          os.execute(
+            string.format(
+              "chmod +x %q %q %q %q %q",
+              ko_dir .. "/fbink",
+              ko_dir .. "/libkohelper.sh",
+              stub_bin .. "/lipc-set-prop",
+              stub_bin .. "/lipc-get-prop",
+              ko_dir .. "/luajit"
+            )
+          )
+        )
+
+        -- 1. Kindle --kual --calibrate-battery exits cleanly to KUAL without starting reader.lua
+        assert.are.same(
+          0,
+          os.execute(
+            string.format(
+              "PATH=%q:$PATH sh %q --kual --calibrate-battery >/dev/null 2>&1",
+              stub_bin,
+              sandbox .. "/koreader.sh"
+            )
+          )
+        )
+        assert.are.equal(
+          "EIPS: Starting battery calibration . . .\nCAL ARGS=\nKILLALL: -TERM lua\n",
+          readFile(calls_log)
+        )
+
+        -- 2. Kindle reader exit 91 runs --confirmed then restarts KOReader
+        writeFile(calls_log, "")
+        assert.are.same(
+          0,
+          os.execute(
+            string.format(
+              "PATH=%q:$PATH sh %q --kual >/dev/null 2>&1",
+              stub_bin,
+              sandbox .. "/koreader.sh"
+            )
+          )
+        )
+        assert.are.equal(
+          "EIPS: Starting KOReader . . .\n"
+            .. "READER_FIRST\n"
+            .. "EIPS: Running battery calibration . . .\n"
+            .. "CAL ARGS=--confirmed\n"
+            .. "READER_SECOND\n"
+            .. "KILLALL: -TERM lua\n",
+          readFile(calls_log)
+        )
+
+        -- 3. Kobo KO_RC_BATTERY_CALIBRATE=91 runs --confirmed and restarts reader
+        local loop_start = assert(
+          raw_kobo:find("# List of supported special return codes", 1, true)
+        )
+        local loop_end = assert(
+          raw_kobo:find("\n# If we requested a reboot/shutdown", loop_start, true)
+        )
+        local kobo_loop = raw_kobo:sub(loop_start, loop_end - 1)
+        local kobo_plat = sandbox .. "/kobo"
+        assert(lfs.mkdir(kobo_plat))
+        assert(lfs.mkdir(kobo_plat .. "/tools"))
+        local kobo_log = kobo_plat .. "/calls.log"
+        writeFile(
+          kobo_plat .. "/luajit",
+          string.format(
+            '#!/bin/sh\nif [ "$1" = "reader.lua" ]; then '
+              .. 'if [ ! -f %q ]; then : >%q; echo "KOBO_READER_1" >>%q; exit 91; fi; '
+              .. 'echo "KOBO_READER_2" >>%q; exit 0; fi\nexit 1\n',
+            kobo_plat .. "/ran",
+            kobo_plat .. "/ran",
+            kobo_log,
+            kobo_log
+          )
+        )
+        writeFile(
+          kobo_plat .. "/fbink",
+          string.format(
+            "#!/bin/sh\necho \"FBINK: $*\" >>%q\nexit 0\n",
+            kobo_log
+          )
+        )
+        writeFile(
+          kobo_plat .. "/tools/run_battery_calibrate.sh",
+          string.format(
+            "#!/bin/sh\necho \"KOBO_CAL ARGS=$*\" >>%q\nexit 0\n",
+            kobo_log
+          )
+        )
+        writeFile(
+          kobo_plat .. "/test_loop.sh",
+          string.format(
+            "#!/bin/sh\ncd %q || exit 1\nLUA_BIN=luajit\nALWAYS_ABORT=false\nCRASH_COUNT=0\nCRASH_TS=0\nCRASH_PREV_TS=0\n"
+              .. "ko_update_check() { :; }\nko_do_fbdepth() { :; }\nko_do_dns() { :; }\n%s\n",
+            kobo_plat,
+            kobo_loop
+          )
+        )
+        assert.are.same(
+          0,
+          os.execute(
+            string.format(
+              "chmod +x %q %q %q",
+              kobo_plat .. "/luajit",
+              kobo_plat .. "/fbink",
+              kobo_plat .. "/test_loop.sh"
+            )
+          )
+        )
+        assert.are.same(
+          0,
+          os.execute(
+            string.format("sh %q >/dev/null 2>&1", kobo_plat .. "/test_loop.sh")
+          )
+        )
+        assert.are.equal(
+          "KOBO_READER_1\n"
+            .. "FBINK: -q -y -5 -pm Running battery calibration . . .\n"
+            .. "KOBO_CAL ARGS=--confirmed\n"
+            .. "KOBO_READER_2\n",
+          readFile(kobo_log)
+        )
+      end
+    )
+  end)
+end)

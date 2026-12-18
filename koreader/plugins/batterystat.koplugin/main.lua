@@ -1,9 +1,11 @@
 local ConfirmBox = require("ui/widget/confirmbox")
 local DataStorage = require("datastorage")
+local Device = require("device")
 local Dispatcher = require("dispatcher")
+local Event = require("ui/event")
 local KeyValuePage = require("ui/widget/keyvaluepage")
 local LuaSettings = require("luasettings")
-local PowerD = require("device"):getPowerDevice()
+local PowerD = Device:getPowerDevice()
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local datetime = require("datetime")
@@ -253,6 +255,26 @@ function BatteryStat:showStatistics()
       callback = function()
         UIManager:close(self.kv_page)
         require("apps/reader/readerui"):showReader(self.dump_file)
+      end,
+    })
+  end
+  if Device:canRestart() and (Device:isKindle() or Device:isKobo()) then
+    assert(
+      lfs.attributes("./tools/run_battery_calibrate.sh", "mode") == "file"
+    )
+    table.insert(kv_pairs, {
+      gettext("Tap to recalibrate battery."),
+      "",
+      callback = function()
+        UIManager:show(ConfirmBox:new({
+          text = gettext(
+            "KOReader will close and run a dedicated tool to drain the battery as fast as possible (with the frontlight off) until the device powers itself off. Afterward, charge it uninterrupted to 100% — it may take longer than usual, and this adds a full discharge cycle of battery wear. Continue?"
+          ),
+          ok_text = gettext("Continue"),
+          ok_callback = function()
+            UIManager:broadcastEvent(Event:new("Restart", 91))
+          end,
+        }))
       end,
     })
   end

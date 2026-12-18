@@ -887,6 +887,15 @@ function Kindle:powerOff()
   os.execute("shutdown -h now")
 end
 
+function Kindle:toggleKeepAlive(toggle)
+  assert(type(toggle) == "boolean")
+  LibLipcs:accessor():set_int_property(
+    "com.lab126.powerd",
+    "preventScreenSaver",
+    toggle and 1 or 0
+  )
+end
+
 local Kindle2 = Kindle:extend({
   model = "Kindle2",
   isREAGL = util.no,

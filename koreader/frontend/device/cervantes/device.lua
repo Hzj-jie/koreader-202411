@@ -220,6 +220,11 @@ function Cervantes:powerOff()
   os.execute("sleep 1 && halt &")
 end
 
+function Cervantes:toggleKeepAlive(toggle)
+  assert(type(toggle) == "boolean")
+  require("pluginshare").pause_auto_suspend = toggle
+end
+
 -- This method is the same as the one in kobo/device.lua except the sleep cover part.
 function Cervantes:setEventHandlers(UIManager)
   -- We do not want auto suspend procedure to waste battery during

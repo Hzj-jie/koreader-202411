@@ -41,6 +41,22 @@ describe("Cervantes device", function()
       end
     )
 
+    it("toggles pause_auto_suspend via toggleKeepAlive", function()
+      local PluginShare = require("pluginshare")
+      local orig_pause = PluginShare.pause_auto_suspend
+      finally(function()
+        PluginShare.pause_auto_suspend = orig_pause
+      end)
+
+      Cervantes4:toggleKeepAlive(true)
+      assert.is_true(PluginShare.pause_auto_suspend)
+      Cervantes4:toggleKeepAlive(false)
+      assert.is_false(PluginShare.pause_auto_suspend)
+      assert.has.errors(function()
+        Cervantes4:toggleKeepAlive("yes")
+      end)
+    end)
+
     it("checks mass storage support via safemode file", function()
       io.open = function(path, mode)
         if path == "/usr/share/safemode/version" then

@@ -30,6 +30,15 @@
 			"exitmenu": false,
 			"status": false,
 			"internal": "status Benchmark (Lua vs LuaJIT)"
+		},
+		{
+			"name": "Recalibrate battery",
+			"priority": 5,
+			"action": "/mnt/us/koreader/koreader.sh",
+			"params": "--kual --calibrate-battery",
+			"exitmenu": false,
+			"status": false,
+			"internal": "status Recalibrate battery"
 		}
 		]
 	}

@@ -398,6 +398,130 @@ describe("BatteryState plugin tests #nocov", function()
 
       UIManager.show = orig_show
     end)
+
+    it(
+      "gates recalibrate battery entry by Device capabilities and confirms Restart(91)",
+      function()
+        local Device = require("device")
+        local lfs = require("libs/libkoreader-lfs")
+        local saved_can_restart = Device.canRestart
+        local saved_is_kindle = Device.isKindle
+        local saved_is_kobo = Device.isKobo
+        local saved_attrs = lfs.attributes
+        local saved_show = UIManager.show
+        local saved_broadcast = UIManager.broadcastEvent
+
+        finally(function()
+          Device.canRestart = saved_can_restart
+          Device.isKindle = saved_is_kindle
+          Device.isKobo = saved_is_kobo
+          lfs.attributes = saved_attrs
+          UIManager.show = saved_show
+          UIManager.broadcastEvent = saved_broadcast
+        end)
+
+        local shown = {}
+        local broadcasts = {}
+        UIManager.show = function(_, w)
+          table.insert(shown, w)
+        end
+        UIManager.broadcastEvent = function(_, ev)
+          table.insert(broadcasts, ev)
+        end
+
+        local function findRecalibrate(kv_pairs)
+          for idx, pair in ipairs(kv_pairs) do
+            if
+              type(pair) == "table"
+              and pair[1] == gettext("Tap to recalibrate battery.")
+            then
+              return idx, pair
+            end
+          end
+        end
+
+        -- 1. Omitted on non-Kindle/non-Kobo devices
+        Device.canRestart = function()
+          return true
+        end
+        Device.isKindle = function()
+          return false
+        end
+        Device.isKobo = function()
+          return false
+        end
+        widget:showStatistics()
+        assert.is_nil(findRecalibrate(widget.kv_page.kv_pairs))
+
+        -- 2. Omitted when Device:canRestart() is false even on Kindle
+        Device.canRestart = function()
+          return false
+        end
+        Device.isKindle = function()
+          return true
+        end
+        widget:showStatistics()
+        assert.is_nil(findRecalibrate(widget.kv_page.kv_pairs))
+
+        -- 3. Asserts when Kindle/Kobo + canRestart but script is absent
+        Device.canRestart = function()
+          return true
+        end
+        lfs.attributes = function(path, attr)
+          if
+            path == "./tools/run_battery_calibrate.sh"
+            and attr == "mode"
+          then
+            return nil
+          end
+          return saved_attrs(path, attr)
+        end
+        assert.has.errors(function()
+          widget:showStatistics()
+        end)
+
+        -- 4. Shown on Kindle/Kobo below reset entry; ConfirmBox emits Restart(91)
+        lfs.attributes = saved_attrs
+        for _, target in ipairs({ "kindle", "kobo" }) do
+          Device.isKindle = function()
+            return target == "kindle"
+          end
+          Device.isKobo = function()
+            return target == "kobo"
+          end
+          shown = {}
+          broadcasts = {}
+          widget:showStatistics()
+          local reset_idx
+          for i, pair in ipairs(widget.kv_page.kv_pairs) do
+            if
+              type(pair) == "table"
+              and pair[1] == gettext("Tap to reset the data.")
+            then
+              reset_idx = i
+            end
+          end
+          local cal_idx, cal_entry = findRecalibrate(widget.kv_page.kv_pairs)
+          assert.is_not_nil(reset_idx)
+          assert.is_not_nil(cal_idx)
+          assert.is_true(cal_idx > reset_idx)
+
+          cal_entry.callback()
+          local confirm = shown[#shown]
+          assert.are.equal(
+            gettext(
+              "KOReader will close and run a dedicated tool to drain the battery as fast as possible (with the frontlight off) until the device powers itself off. Afterward, charge it uninterrupted to 100% — it may take longer than usual, and this adds a full discharge cycle of battery wear. Continue?"
+            ),
+            confirm.text
+          )
+          assert.are.equal(gettext("Continue"), confirm.ok_text)
+          confirm.ok_callback()
+          assert.are.equal(1, #broadcasts)
+          assert.are.equal("onRestart", broadcasts[1].handler)
+          assert.are.equal(91, broadcasts[1].args[1])
+        end
+      end
+    )
   end)
 
   describe("BatteryStatWidget callbacks and menu registration", function()

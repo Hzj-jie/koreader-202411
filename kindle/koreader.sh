@@ -147,6 +147,12 @@ if [ "${1}" = "--benchmark" ]; then
     RUN_BENCHMARK="yes"
 fi
 
+RUN_BATTERY_CALIBRATE="no"
+if [ "${1}" = "--calibrate-battery" ]; then
+    shift 1
+    RUN_BATTERY_CALIBRATE="yes"
+fi
+
 # If we were started by KUAL (either Kindlet or Booklet), we have a few more things to do...
 if [ "${FROM_KUAL}" = "yes" ]; then
     # Yield a bit to let stuff stop properly...
@@ -299,6 +305,13 @@ if [ "${RUN_BENCHMARK}" = "yes" ]; then
     fi
     sh ./tools/run_benchmark.sh "$@" >>crash.log 2>&1
     RETURN_VALUE=$?
+elif [ "${RUN_BATTERY_CALIBRATE}" = "yes" ]; then
+    logmsg "Starting battery calibration . . ."
+    if [ "${FROM_KUAL}" = "yes" ]; then
+        eips_print_bottom_centered "Starting battery calibration . . ." 1
+    fi
+    sh ./tools/run_battery_calibrate.sh "$@" >>crash.log 2>&1
+    RETURN_VALUE=$?
 else
     # finally call reader
     logmsg "Starting KOReader . . ."
@@ -326,6 +339,14 @@ else
             fi
             sh ./tools/run_benchmark.sh >>crash.log 2>&1
             RETURN_VALUE=85
+        elif [ "${RETURN_VALUE}" -eq 91 ]; then
+            RUN_BATTERY_CALIBRATE="yes"
+            logmsg "Running battery calibration . . ."
+            if [ "${FROM_KUAL}" = "yes" ]; then
+                eips_print_bottom_centered "Running battery calibration . . ." 1
+            fi
+            sh ./tools/run_battery_calibrate.sh --confirmed >>crash.log 2>&1
+            RETURN_VALUE=85
         fi
     done
 fi
@@ -337,7 +358,7 @@ fi
 
 # clean up our own process tree in case the reader crashed (if needed, to avoid flooding KUAL's log)
 for _proc_bin in luajit lua; do
-    if [ "${RUN_BENCHMARK}" = "yes" ] || [ "${_proc_bin}" = "${LUA_BIN}" ]; then
+    if [ "${RUN_BENCHMARK}" = "yes" ] || [ "${RUN_BATTERY_CALIBRATE}" = "yes" ] || [ "${_proc_bin}" = "${LUA_BIN}" ]; then
         if pidof "${_proc_bin}" >/dev/null 2>&1; then
             logmsg "Sending a SIGTERM to stray KOreader processes (${_proc_bin}) . . ."
             killall -TERM "${_proc_bin}"
