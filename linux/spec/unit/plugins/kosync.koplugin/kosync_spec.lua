@@ -293,6 +293,58 @@ describe("KOSync plugin tests", function()
       assert.stub(UIManager.show).was_called()
     end)
 
+    it(
+      "treats default 'https://' input as reset to default without error or stale retry",
+      function()
+        kosync:init()
+        local menu_items = {}
+        kosync:addToMainMenu(menu_items)
+        local custom_server_item = menu_items.progress_sync.sub_item_table[1]
+        assert.are.equal("https://", custom_server_item.tap_input_func().input)
+
+        kosync:setCustomServer("https://sync.example.com")
+        assert.are.equal(
+          "https://sync.example.com",
+          kosync.settings.custom_server
+        )
+        assert.is_nil(kosync.last_custom_server_attempt)
+
+        kosync:setCustomServer("invalid_url")
+        assert.are.equal(
+          "https://sync.example.com",
+          kosync.settings.custom_server
+        )
+        assert.are.equal("invalid_url", kosync.last_custom_server_attempt)
+        assert.stub(UIManager.show).was_called(1)
+        UIManager.show:clear()
+
+        kosync:setCustomServer("https://")
+        assert.is_nil(kosync.settings.custom_server)
+        assert.is_nil(kosync.last_custom_server_attempt)
+        assert.stub(UIManager.show).was_not_called()
+        assert.are.equal("https://", custom_server_item.tap_input_func().input)
+
+        kosync:setCustomServer("bad_url")
+        assert.is_nil(kosync.settings.custom_server)
+        assert.are.equal("bad_url", kosync.last_custom_server_attempt)
+        assert.are.equal("bad_url", custom_server_item.tap_input_func().input)
+        assert.stub(UIManager.show).was_called(1)
+        UIManager.show:clear()
+
+        kosync:setCustomServer("https://sync.example.com")
+        assert.are.equal(
+          "https://sync.example.com",
+          kosync.settings.custom_server
+        )
+        assert.is_nil(kosync.last_custom_server_attempt)
+        assert.stub(UIManager.show).was_not_called()
+
+        kosync:setCustomServer("")
+        assert.is_nil(kosync.settings.custom_server)
+        assert.are.equal("https://", custom_server_item.tap_input_func().input)
+      end
+    )
+
     it("sets sync strategies and checksum method", function()
       kosync:init()
       kosync:setSyncForward(2)
@@ -1378,6 +1430,20 @@ describe("KOSync plugin tests", function()
         })
         assert.is_nil(empty_server_inst.settings.custom_server)
         assert.is_truthy(empty_server_inst:_createClient())
+
+        warn_stub:clear()
+        G_reader_settings:save("kosync", {
+          custom_server = "https://",
+          username = "alice",
+          userkey = "secret",
+        })
+        local default_prefix_inst = KOSyncClass:new({
+          ui = mock_ui,
+          path = "plugins/kosync.koplugin",
+        })
+        assert.is_nil(default_prefix_inst.settings.custom_server)
+        assert.stub(warn_stub).was_not_called()
+        assert.is_truthy(default_prefix_inst:_createClient())
 
         warn_stub:clear()
         G_reader_settings:save("kosync", {
