@@ -219,9 +219,8 @@ function BatteryCalibrate.terminatePids(pids, kill_fn, alive_fn, sleep_fn)
     return
   end
 
-  local any_alive = false
   for _ = 1, 20 do
-    any_alive = false
+    local any_alive = false
     for _, pid in ipairs(valid) do
       if alive_fn(pid) then
         any_alive = true
