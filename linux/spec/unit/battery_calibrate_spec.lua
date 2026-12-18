@@ -168,8 +168,12 @@ describe("battery_calibrate tool and launchers #nocov", function()
         assert.is_nil(BatteryCalibrate.buildPingCommand("192.168.1.1; rm -rf /"))
 
         local pid_path = "/tmp/test_batt_cal_pids_" .. ffiUtil.getpid()
+        local real_pid
         finally(function()
           os.remove(pid_path)
+          if real_pid then
+            os.execute(string.format("kill -9 %d >/dev/null 2>&1", real_pid))
+          end
         end)
         writeFile(pid_path, "0\n1\n12345\nbad\n23456\n")
         assert.are.same({ 12345, 23456 }, BatteryCalibrate.readPidFile(pid_path))
@@ -195,6 +199,20 @@ describe("battery_calibrate tool and launchers #nocov", function()
           { pid = 23456, sig = 15 },
           { pid = 23456, sig = 9 },
         }, sent)
+
+        assert.is_false(BatteryCalibrate.defaultPidAlive(0))
+        assert.is_false(BatteryCalibrate.defaultPidAlive(-1))
+        assert.is_false(BatteryCalibrate.defaultPidAlive(1))
+        local sp_pipe = assert(
+          io.popen('sleep 30 </dev/null >/dev/null 2>&1 & echo "$!"', "r")
+        )
+        real_pid = tonumber((sp_pipe:read("*a") or ""):match("(%d+)"))
+        sp_pipe:close()
+        assert.is_number(real_pid)
+        assert.is_true(BatteryCalibrate.defaultPidAlive(real_pid))
+        BatteryCalibrate.terminatePids({ real_pid })
+        assert.is_false(BatteryCalibrate.defaultPidAlive(real_pid))
+        real_pid = nil
       end
     )
   end)
@@ -532,6 +550,17 @@ describe("battery_calibrate tool and launchers #nocov", function()
           "ping -c 1 '10.0.0.1' </dev/null >/dev/null 2>&1 & echo \"$!\"",
           ping_cmds[2]
         )
+
+        -- Touch Kindle (is_kindle = true, has_dpad = false) still uses ping -w 1
+        wifi_on = true
+        has_dpad = false
+        ping_alive = false
+        popScheduled(25)()
+        assert.are.equal(3, #ping_cmds)
+        assert.are.equal(
+          "ping -c 1 -w 1 '10.0.0.1' </dev/null >/dev/null 2>&1 & echo \"$!\"",
+          ping_cmds[3]
+        )
         now_s = now_s + 60 -- now 120s total drain time
         assert.are.equal(120, session:getElapsedSeconds())
 
@@ -707,6 +736,87 @@ describe("battery_calibrate tool and launchers #nocov", function()
         assert.are.equal(0, #scheduled)
       end
     )
+
+    it(
+      "closes an unstarted session without toggling keepAlive or restoring frontlight",
+      function()
+        local ka_calls = {}
+        local fl_set_calls = {}
+        local stop_restore_calls = 0
+        local toggle_off_calls = 0
+        local unstarted = BatteryCalibrate.createSession({
+          Device = {
+            hasFrontlight = function()
+              return true
+            end,
+            hasNetwork = function()
+              return true
+            end,
+            toggleKeepAlive = function(_, toggle)
+              table.insert(ka_calls, toggle)
+            end,
+          },
+          UIManager = {
+            scheduleIn = function() end,
+            unschedule = function() end,
+          },
+          powerd = {
+            isFrontlightOnHW = function()
+              return true
+            end,
+            frontlightIntensity = function()
+              return 50
+            end,
+            setIntensity = function(_, intensity)
+              table.insert(fl_set_calls, intensity)
+            end,
+            isCharging = function()
+              return false
+            end,
+            getCapacityHW = function()
+              return 50
+            end,
+          },
+          ffiUtil = {
+            runInSubProcess = function()
+              return false
+            end,
+            isSubProcessDone = function()
+              return true
+            end,
+            terminateSubProcess = function() end,
+          },
+          gettext = gettext,
+          template = ffiUtil.template,
+          countCoresFn = function()
+            return 1
+          end,
+          getNetworkMgr = function()
+            return {
+              stopAsyncWifiRestore = function()
+                stop_restore_calls = stop_restore_calls + 1
+              end,
+              toggleWifiOff = function()
+                toggle_off_calls = toggle_off_calls + 1
+              end,
+            }
+          end,
+          execFn = function() end,
+          readPidsFn = function()
+            return {}
+          end,
+          terminatePidsFn = function() end,
+          removeFn = function() end,
+        })
+
+        unstarted:close()
+        assert.is_true(unstarted.closed)
+        assert.are.same({}, ka_calls)
+        assert.are.same({}, fl_set_calls)
+        assert.are.equal(0, stop_restore_calls)
+        assert.are.equal(0, toggle_off_calls)
+      end
+    )
   end)
 
   describe("StatusWidget, wrapper script, and launcher integration", function()
@@ -803,10 +913,16 @@ describe("battery_calibrate tool and launchers #nocov", function()
         widget:onForkedProcess()
         assert.are.equal(1, reset_calls)
 
-        assert.is_true(widget:onExit())
+        assert.is_function(widget.layout[1][1].callback)
+        widget.layout[1][1].callback()
         assert.are.equal(1, closed)
         assert.are.equal(1, on_close_cb)
         assert.are.same({ widget }, closed_widgets)
+
+        assert.is_true(widget:onExit())
+        assert.are.equal(2, closed)
+        assert.are.equal(2, on_close_cb)
+        assert.are.same({ widget, widget }, closed_widgets)
       end
     )
 
@@ -876,6 +992,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
           shown[1].cancel_callback()
         end
         assert.are.equal(0, BatteryCalibrate.main({}))
+        assert.are.equal(0, quit_code)
         assert.are.equal(
           gettext(
             "KOReader will close and run a dedicated tool to drain the battery as fast as possible (with the frontlight off) until the device powers itself off. Afterward, charge it uninterrupted to 100% — it may take longer than usual, and this adds a full discharge cycle of battery wear. Continue?"
@@ -891,6 +1008,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
           close_widget_cb()
         end
         assert.are.equal(0, BatteryCalibrate.main({}))
+        assert.are.equal(0, quit_code)
         assert.are.same(
           { "session_start", "session_close", "device_exit" },
           events
@@ -902,6 +1020,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
           close_widget_cb()
         end
         assert.are.equal(0, BatteryCalibrate.main({ "--confirmed" }))
+        assert.are.equal(0, quit_code)
         assert.is_true(shown[1].mock_status)
         assert.are.same(
           { "session_start", "session_close", "device_exit" },
@@ -995,6 +1114,48 @@ env.Device:exit()
             )
           )
         )
+
+        -- Direct CLI execution exercises standalone entrypoint & exit codes
+        local help_pipe = assert(
+          io.popen(
+            string.format(
+              "%q tools/battery_calibrate.lua --help 2>&1; printf '\\n__RC:%%d' \"$?\"",
+              lua_bin
+            ),
+            "r"
+          )
+        )
+        local help_raw = help_pipe:read("*a")
+        help_pipe:close()
+        assert.are.equal(0, tonumber(help_raw:match("__RC:(%d+)")))
+        assert.truthy(
+          help_raw:find(
+            "Usage: ./luajit tools/battery_calibrate.lua [--confirmed]",
+            1,
+            true
+          )
+        )
+
+        local err_pipe = assert(
+          io.popen(
+            string.format(
+              "%q tools/battery_calibrate.lua --bad-flag 2>&1; printf '\\n__RC:%%d' \"$?\"",
+              lua_bin
+            ),
+            "r"
+          )
+        )
+        local err_raw = err_pipe:read("*a")
+        err_pipe:close()
+        assert.are.equal(1, tonumber(err_raw:match("__RC:(%d+)")))
+        assert.truthy(err_raw:find("Error: unknown argument: --bad-flag", 1, true))
+        assert.truthy(
+          err_raw:find(
+            "Usage: ./luajit tools/battery_calibrate.lua [--confirmed]",
+            1,
+            true
+          )
+        )
       end
     )
 
@@ -1017,7 +1178,11 @@ env.Device:exit()
         local tmp_dir = sandbox .. "/tmp"
         local bad_bin = sandbox .. "/bad_bin"
         local calls_log = sandbox .. "/calls.log"
+        local stray_pids = {}
         finally(function()
+          for _, p in ipairs(stray_pids) do
+            os.execute(string.format("kill -9 %d >/dev/null 2>&1", p))
+          end
           os.execute(string.format("rm -rf %q", sandbox))
         end)
 
@@ -1077,7 +1242,17 @@ env.Device:exit()
             .. 'seed=0; [ -f "$XDG_CONFIG_HOME/koreader/settings.reader.lua" ] && seed=1\n'
             .. 'sleep 30 </dev/null >/dev/null 2>&1 & bg_pid="$!"\n'
             .. 'echo "$bg_pid" >"$KO_BATTERY_CAL_PIDFILE"\n'
-            .. 'echo "VM=$name MULTI=$KO_MULTIUSER XDG=$XDG_CONFIG_HOME CAL_VM=$KO_BATTERY_CAL_VM PIDFILE=$KO_BATTERY_CAL_PIDFILE SEED=$seed BG_PID=$bg_pid ARGS=$*" >>%q\n'
+            .. 'imm_info=""\n'
+            .. 'if [ "${KO_TEST_TERM_IMMUNE:-0}" = "1" ]; then\n'
+            .. '  imm_file="$KO_BATTERY_CAL_PIDFILE.imm"\n'
+            .. '  sh -c \'trap "" TERM; echo "$$" >"$1.tmp" && mv "$1.tmp" "$1"; exec sleep 30\' _ "$imm_file" </dev/null >/dev/null 2>&1 &\n'
+            .. '  while [ ! -s "$imm_file" ]; do :; done\n'
+            .. '  imm_pid=$(cat "$imm_file")\n'
+            .. '  rm -f "$imm_file"\n'
+            .. '  echo "$imm_pid" >>"$KO_BATTERY_CAL_PIDFILE"\n'
+            .. '  imm_info=" IMM_PID=$imm_pid"\n'
+            .. "fi\n"
+            .. 'echo "VM=$name MULTI=$KO_MULTIUSER XDG=$XDG_CONFIG_HOME CAL_VM=$KO_BATTERY_CAL_VM PIDFILE=$KO_BATTERY_CAL_PIDFILE SEED=$seed BG_PID=$bg_pid$imm_info ARGS=$*" >>%q\n'
             .. "exit 3\n",
           calls_log
         )
@@ -1097,17 +1272,26 @@ env.Device:exit()
           )
         )
 
-        local rc = os.execute(
-          string.format(
-            "cd %q && PATH=%q:$PATH TMPDIR=%q sh -- %q --confirmed >/dev/null 2>&1",
-            sandbox,
-            bad_bin,
-            tmp_dir,
-            "-plat/tools/run_battery_calibrate.sh"
+        local run1_pipe = assert(
+          io.popen(
+            string.format(
+              "cd %q && PATH=%q:$PATH TMPDIR=%q sh -- %q --confirmed >/dev/null 2>&1; printf '%%d' \"$?\"",
+              sandbox,
+              bad_bin,
+              tmp_dir,
+              "-plat/tools/run_battery_calibrate.sh"
+            ),
+            "r"
           )
         )
-        assert.is_not.same(0, rc)
+        local rc1 = tonumber(run1_pipe:read("*a"))
+        run1_pipe:close()
         local calls = readFile(calls_log)
+        local bg_pid1 = tonumber(calls:match("BG_PID=(%d+)"))
+        if bg_pid1 then
+          table.insert(stray_pids, bg_pid1)
+        end
+        assert.are.equal(3, rc1)
         assert.truthy(calls:find("SYNC\n", 1, true))
         assert.truthy(
           calls:find("VM=luajit MULTI=1", 1, true)
@@ -1117,7 +1301,6 @@ env.Device:exit()
         assert.truthy(
           calls:find("ARGS=tools/battery_calibrate.lua --confirmed", 1, true)
         )
-        local bg_pid1 = tonumber(calls:match("BG_PID=(%d+)"))
         assert.is_number(bg_pid1)
         assert.is_not.same(
           0,
@@ -1128,32 +1311,50 @@ env.Device:exit()
           assert.is_nil(entry:find("koreader-batt-cal", 1, true))
         end
 
-        -- Lua fallback when ./luajit is non-executable
+        -- Lua fallback when ./luajit is non-executable, plus SIGTERM-ignoring child killed via kill -9
         writeFile(calls_log, "")
         assert.are.same(
           0,
           os.execute(string.format("chmod -x %q", plat_dir .. "/luajit"))
         )
-        os.execute(
-          string.format(
-            "cd %q && PATH=%q:$PATH TMPDIR=%q sh -- %q >/dev/null 2>&1",
-            sandbox,
-            bad_bin,
-            tmp_dir,
-            "-plat/tools/run_battery_calibrate.sh"
+        local run2_pipe = assert(
+          io.popen(
+            string.format(
+              "cd %q && KO_TEST_TERM_IMMUNE=1 PATH=%q:$PATH TMPDIR=%q sh -- %q >/dev/null 2>&1; printf '%%d' \"$?\"",
+              sandbox,
+              bad_bin,
+              tmp_dir,
+              "-plat/tools/run_battery_calibrate.sh"
+            ),
+            "r"
           )
         )
+        local rc2 = tonumber(run2_pipe:read("*a"))
+        run2_pipe:close()
         local lua_calls = readFile(calls_log)
+        local bg_pid2 = tonumber(lua_calls:match("BG_PID=(%d+)"))
+        if bg_pid2 then
+          table.insert(stray_pids, bg_pid2)
+        end
+        local imm_pid = tonumber(lua_calls:match("IMM_PID=(%d+)"))
+        if imm_pid then
+          table.insert(stray_pids, imm_pid)
+        end
+        assert.are.equal(3, rc2)
         assert.truthy(lua_calls:find("VM=lua ", 1, true))
         assert.truthy(lua_calls:find("CAL_VM=./lua ", 1, true))
         assert.truthy(
           lua_calls:find("ARGS=tools/battery_calibrate.lua", 1, true)
         )
-        local bg_pid2 = tonumber(lua_calls:match("BG_PID=(%d+)"))
         assert.is_number(bg_pid2)
         assert.is_not.same(
           0,
           os.execute(string.format("kill -0 %d >/dev/null 2>&1", bg_pid2))
+        )
+        assert.is_number(imm_pid)
+        assert.is_not.same(
+          0,
+          os.execute(string.format("kill -0 %d >/dev/null 2>&1", imm_pid))
         )
       end
     )
