@@ -168,12 +168,23 @@ describe("battery_calibrate tool and launchers #nocov", function()
         assert.is_nil(BatteryCalibrate.buildPingCommand("192.168.1.1; rm -rf /"))
 
         local pid_path = "/tmp/test_batt_cal_pids_" .. ffiUtil.getpid()
+        local worker_pid_path = "/tmp/test_batt_cal_w_pids_" .. ffiUtil.getpid()
+        local stub_vm = "/tmp/test_batt_cal_vm_" .. ffiUtil.getpid() .. ".sh"
         local real_pid
+        local worker_pids = {}
         finally(function()
-          os.remove(pid_path)
+          for _, pid in ipairs(worker_pids) do
+            os.execute(string.format("kill -9 %d >/dev/null 2>&1", pid))
+          end
+          for _, pid in ipairs(BatteryCalibrate.readPidFile(worker_pid_path)) do
+            os.execute(string.format("kill -9 %d >/dev/null 2>&1", pid))
+          end
           if real_pid then
             os.execute(string.format("kill -9 %d >/dev/null 2>&1", real_pid))
           end
+          os.remove(pid_path)
+          os.remove(worker_pid_path)
+          os.remove(stub_vm)
         end)
         writeFile(pid_path, "0\n1\n12345\nbad\n23456\n")
         assert.are.same({ 12345, 23456 }, BatteryCalibrate.readPidFile(pid_path))
@@ -213,6 +224,29 @@ describe("battery_calibrate tool and launchers #nocov", function()
         BatteryCalibrate.terminatePids({ real_pid })
         assert.is_false(BatteryCalibrate.defaultPidAlive(real_pid))
         real_pid = nil
+
+        writeFile(stub_vm, "#!/bin/sh\nexec sleep 30\n")
+        assert.are.same(0, os.execute(string.format("chmod +x %q", stub_vm)))
+        local worker_cmd = BatteryCalibrate.buildWorkerCommand(
+          stub_vm,
+          2,
+          worker_pid_path
+        )
+        assert.are.same(
+          0,
+          os.execute(
+            "timeout 10 sh -c " .. require("util").shell_escape({ worker_cmd })
+          )
+        )
+        worker_pids = BatteryCalibrate.readPidFile(worker_pid_path)
+        assert.are.equal(2, #worker_pids)
+        assert.is_not.equal(worker_pids[1], worker_pids[2])
+        assert.is_true(BatteryCalibrate.defaultPidAlive(worker_pids[1]))
+        assert.is_true(BatteryCalibrate.defaultPidAlive(worker_pids[2]))
+        BatteryCalibrate.terminatePids(worker_pids)
+        assert.is_false(BatteryCalibrate.defaultPidAlive(worker_pids[1]))
+        assert.is_false(BatteryCalibrate.defaultPidAlive(worker_pids[2]))
+        worker_pids = {}
       end
     )
   end)
@@ -1119,7 +1153,7 @@ env.Device:exit()
         local help_pipe = assert(
           io.popen(
             string.format(
-              "%q tools/battery_calibrate.lua --help 2>&1; printf '\\n__RC:%%d' \"$?\"",
+              "timeout 20 %q tools/battery_calibrate.lua --help 2>&1; printf '\\n__RC:%%d' \"$?\"",
               lua_bin
             ),
             "r"
@@ -1139,7 +1173,7 @@ env.Device:exit()
         local err_pipe = assert(
           io.popen(
             string.format(
-              "%q tools/battery_calibrate.lua --bad-flag 2>&1; printf '\\n__RC:%%d' \"$?\"",
+              "timeout 20 %q tools/battery_calibrate.lua --bad-flag 2>&1; printf '\\n__RC:%%d' \"$?\"",
               lua_bin
             ),
             "r"
