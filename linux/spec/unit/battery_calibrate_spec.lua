@@ -201,8 +201,10 @@ describe("battery_calibrate tool and launchers #nocov", function()
 
   describe("Calibration session state machine", function()
     it(
-      "manages frontlight, keepAlive, CPU workers, Wi-Fi scans, single gateway ping, charger pause/resume, and Close cleanup",
+      "manages frontlight, keepAlive, CPU workers, forked Wi-Fi scans, single gateway ping, charger pause/resume, and Close cleanup",
       function()
+        local LibLipcs = require("liblipcs")
+        local orig_reset_lipcs = LibLipcs.resetLipcs
         local now_s = 1000
         local mock_time = {
           monotonic = function()
@@ -222,7 +224,13 @@ describe("battery_calibrate tool and launchers #nocov", function()
         local is_kindle = false
         local has_dpad = false
         local keep_alive_calls = {}
-        local scan_calls = 0
+        local reset_lipcs_calls = 0
+        local get_network_mgr_calls = 0
+        local get_network_mgr_at_fork = 0
+        local get_network_list_calls = 0
+        local scan_seq = 8100
+        local scan_done_map = {}
+        local ops_log = {}
         local wifi_on = false
         local async_wifi_bringup = false
         local wifi_connected = false
@@ -237,6 +245,15 @@ describe("battery_calibrate tool and launchers #nocov", function()
         local scheduled = {}
         local statuses = {}
         local worker_seq = 5000
+
+        finally(function()
+          LibLipcs.resetLipcs = orig_reset_lipcs
+        end)
+
+        LibLipcs.resetLipcs = function()
+          reset_lipcs_calls = reset_lipcs_calls + 1
+          table.insert(ops_log, "reset_lipcs")
+        end
 
         local mock_device = {
           hasFrontlight = function()
@@ -256,10 +273,6 @@ describe("battery_calibrate tool and launchers #nocov", function()
           end,
           toggleKeepAlive = function(_, toggle)
             table.insert(keep_alive_calls, toggle)
-          end,
-          triggerWifiScan = function()
-            scan_calls = scan_calls + 1
-            return true
           end,
           getDefaultRoute = function(_, iface)
             assert.are.equal("wlan0", iface)
@@ -300,13 +313,41 @@ describe("battery_calibrate tool and launchers #nocov", function()
           end,
           disableWifi = function()
             disable_calls = disable_calls + 1
+            table.insert(ops_log, "disable_wifi")
             wifi_on = false
+          end,
+          getNetworkList = function()
+            get_network_list_calls = get_network_list_calls + 1
+            table.insert(ops_log, "get_network_list")
+            return {}
           end,
           isConnected = function()
             return wifi_connected
           end,
           getNetworkInterfaceName = function()
             return "wlan0"
+          end,
+        }
+
+        local mock_ffi_util = {
+          runInSubProcess = function(fn)
+            get_network_mgr_at_fork = get_network_mgr_calls
+            scan_seq = scan_seq + 1
+            local pid = scan_seq
+            scan_done_map[pid] = false
+            table.insert(ops_log, "fork:" .. pid)
+            fn()
+            return pid
+          end,
+          isSubProcessDone = function(pid, wait)
+            table.insert(ops_log, "is_done:" .. pid .. ":" .. tostring(wait == true))
+            if wait == true then
+              scan_done_map[pid] = true
+            end
+            return scan_done_map[pid] == true
+          end,
+          terminateSubProcess = function(pid)
+            table.insert(ops_log, "terminate_scan:" .. pid)
           end,
         }
 
@@ -328,6 +369,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
           UIManager = mock_uimgr,
           powerd = mock_powerd,
           time = mock_time,
+          ffiUtil = mock_ffi_util,
           gettext = gettext,
           template = ffiUtil.template,
           pid_file = "/tmp/fake_cal.pids",
@@ -336,6 +378,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
             return 2
           end,
           getNetworkMgr = function()
+            get_network_mgr_calls = get_network_mgr_calls + 1
             return mock_network_mgr
           end,
           execFn = function(cmd)
@@ -388,31 +431,38 @@ describe("battery_calibrate tool and launchers #nocov", function()
           end
         end
 
-        -- 1. Unplugged startup enables keep-alive, turns off frontlight, starts workers & Wi-Fi
+        -- 1. Unplugged startup enables keep-alive, turns off frontlight, starts workers & forked Wi-Fi scan
         session:start()
         assert.are.equal(1, fl_off_calls)
         assert.are.same({ true }, keep_alive_calls)
         assert.are.equal(1, #exec_cmds)
         assert.are.equal(1, enable_calls)
-        assert.are.equal(1, scan_calls)
+        assert.is_true(get_network_mgr_at_fork >= 1)
+        assert.are.equal(0, reset_lipcs_calls) -- non-Kindle skips resetLipcs
+        assert.are.equal(1, get_network_list_calls)
+        assert.are.equal(8101, session.scan_pid)
         assert.are.equal(0, #ping_cmds)
         assert.is_true(statuses[#statuses]:find(gettext("Draining battery..."), 1, true) ~= nil)
 
-        -- 2. Wi-Fi connected tick spawns single non-blocking ping and skips concurrent overlap
+        -- 2. Connected tick skips overlapping scan while 8101 is running, yet still spawns single gateway ping
         now_s = now_s + 25
         wifi_connected = true
         popScheduled(25)()
-        assert.are.equal(2, scan_calls)
+        assert.are.equal(1, get_network_list_calls)
+        assert.are.equal(8101, session.scan_pid)
         assert.are.equal(1, #ping_cmds)
         assert.are.equal(
           "ping -c 1 -w 1 '10.0.0.1' </dev/null >/dev/null 2>&1 & echo \"$!\"",
           ping_cmds[1]
         )
 
+        -- Once scan 8101 finishes, next tick reaps it and forks 8102; ping 9100 still alive so skipped
+        scan_done_map[8101] = true
         now_s = now_s + 25
         popScheduled(25)()
-        assert.are.equal(3, scan_calls)
-        assert.are.equal(1, #ping_cmds) -- previous ping still alive
+        assert.are.equal(2, get_network_list_calls)
+        assert.are.equal(8102, session.scan_pid)
+        assert.are.equal(1, #ping_cmds)
 
         ping_alive = false
         now_s = now_s + 10 -- total 60s draining elapsed
@@ -421,10 +471,17 @@ describe("battery_calibrate tool and launchers #nocov", function()
           statuses[#statuses]:find(ffiUtil.template(gettext("Elapsed time: %1"), "00:01"), 1, true)
         )
 
-        -- 3. Plugging in charger pauses CPU/Wi-Fi drain and pauses elapsed timer
+        -- 3. Plugging in charger stops & synchronously reaps scan_pid strictly before disableWifi()
         is_charging = true
+        ops_log = {}
         session:syncChargingState()
         assert.are.same({ 5010, 5011 }, killed)
+        assert.is_nil(session.scan_pid)
+        assert.are.same({
+          "terminate_scan:8102",
+          "is_done:8102:true",
+          "disable_wifi",
+        }, ops_log)
         assert.are.equal(1, disable_calls)
         assert.is_false(wifi_on)
         assert.truthy(
@@ -436,16 +493,24 @@ describe("battery_calibrate tool and launchers #nocov", function()
         popScheduled(60)()
         assert.are.equal(60, session:getElapsedSeconds())
 
-        -- 4. Unplugging resumes drain and Wi-Fi automatically (legacy D-pad Kindle ping & slow bring-up)
+        -- 4. Unplugging resumes drain on Kindle: resets LIPC before getNetworkList() in scan child, uses Kindle ping
         is_charging = false
         capacity = 78
         is_kindle = true
         has_dpad = true
         async_wifi_bringup = true
+        ops_log = {}
         session:syncChargingState()
         assert.are.equal(2, enable_calls)
         assert.are.equal(2, #exec_cmds)
         assert.is_false(wifi_on)
+        assert.are.equal(1, reset_lipcs_calls)
+        assert.are.same({
+          "fork:8103",
+          "reset_lipcs",
+          "get_network_list",
+        }, ops_log)
+        assert.are.equal(8103, session.scan_pid)
         popScheduled(25)()
         assert.are.equal(2, #ping_cmds)
         assert.are.equal(
@@ -455,10 +520,17 @@ describe("battery_calibrate tool and launchers #nocov", function()
         now_s = now_s + 60 -- now 120s total drain time
         assert.are.equal(120, session:getElapsedSeconds())
 
-        -- 5. Close restores keepAlive=false, frontlight intensity synchronously, and tears down in-flight Wi-Fi bring-up
+        -- 5. Close stops & reaps active scan before disableWifi(), restores keepAlive and frontlight synchronously
         ping_alive = true
+        ops_log = {}
         session:close()
         session:close() -- idempotent
+        assert.is_nil(session.scan_pid)
+        assert.are.same({
+          "terminate_scan:8103",
+          "is_done:8103:true",
+          "disable_wifi",
+        }, ops_log)
         assert.are.same({ true, false }, keep_alive_calls)
         assert.are.same({ 42 }, fl_set_calls)
         assert.are.equal(2, disable_calls)
@@ -500,7 +572,6 @@ describe("battery_calibrate tool and launchers #nocov", function()
             hasDPad = function()
               return false
             end,
-            triggerWifiScan = function() end,
             getDefaultRoute = function()
               return nil
             end,
@@ -528,6 +599,15 @@ describe("battery_calibrate tool and launchers #nocov", function()
             end,
           },
           time = mock_time,
+          ffiUtil = {
+            runInSubProcess = function()
+              return false
+            end,
+            isSubProcessDone = function()
+              return true
+            end,
+            terminateSubProcess = function() end,
+          },
           gettext = gettext,
           template = ffiUtil.template,
           countCoresFn = function()
@@ -543,6 +623,9 @@ describe("battery_calibrate tool and launchers #nocov", function()
               end,
               disableWifi = function()
                 disable_calls = disable_calls + 1
+              end,
+              getNetworkList = function()
+                return {}
               end,
               isConnected = function()
                 return false
@@ -572,6 +655,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
         assert.are.equal(1, exec_calls)
         -- Still calls enableWifi() to cancel any pending startup 2s _turnOffWifi task
         assert.are.equal(1, enable_calls)
+        assert.is_nil(session.scan_pid)
 
         session:close()
         assert.are.equal(0, disable_calls)
@@ -582,14 +666,18 @@ describe("battery_calibrate tool and launchers #nocov", function()
 
   describe("StatusWidget, wrapper script, and launcher integration", function()
     it(
-      "renders StatusWidget usable with D-pad/Dismiss keys and forwards Charging/NotCharging events",
+      "renders StatusWidget usable with D-pad/Dismiss keys and forwards Charging/NotCharging/ForkedProcess events",
       function()
         local Blitbuffer = require("ffi/blitbuffer")
-        local Screen = require("device").screen
+        local Device = require("device")
+        local LibLipcs = require("liblipcs")
+        local Screen = Device.screen
         local UIManager = require("ui/uimanager")
         local closed = 0
         local sync_calls = 0
         local on_close_cb = 0
+        local reset_calls = 0
+        local is_kindle_flag = false
         local mock_session = {
           getStatusText = function()
             return gettext("Draining battery...")
@@ -604,12 +692,22 @@ describe("battery_calibrate tool and launchers #nocov", function()
 
         local saved_close = UIManager.close
         local saved_dirty = UIManager.setDirty
+        local orig_is_kindle = Device.isKindle
+        local orig_reset_lipcs = LibLipcs.resetLipcs
         local closed_widgets = {}
         local dirty_calls = 0
         finally(function()
           UIManager.close = saved_close
           UIManager.setDirty = saved_dirty
+          Device.isKindle = orig_is_kindle
+          LibLipcs.resetLipcs = orig_reset_lipcs
         end)
+        Device.isKindle = function()
+          return is_kindle_flag
+        end
+        LibLipcs.resetLipcs = function()
+          reset_calls = reset_calls + 1
+        end
         UIManager.close = function(_, w)
           table.insert(closed_widgets, w)
         end
@@ -653,6 +751,12 @@ describe("battery_calibrate tool and launchers #nocov", function()
         widget:onCharging()
         widget:onNotCharging()
         assert.are.equal(2, sync_calls)
+
+        widget:onForkedProcess()
+        assert.are.equal(0, reset_calls)
+        is_kindle_flag = true
+        widget:onForkedProcess()
+        assert.are.equal(1, reset_calls)
 
         assert.is_true(widget:onExit())
         assert.are.equal(1, closed)

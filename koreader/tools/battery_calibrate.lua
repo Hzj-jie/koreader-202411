@@ -315,6 +315,7 @@ function BatteryCalibrate.createSession(deps)
   local Device = deps.Device
   local UIManager = deps.UIManager
   local time = deps.time or require("ui/time")
+  local ffi_util = deps.ffiUtil or require("ffi/util")
   local powerd = deps.powerd or Device:getPowerDevice()
   local get_network_mgr = deps.getNetworkMgr
     or function()
@@ -347,6 +348,7 @@ function BatteryCalibrate.createSession(deps)
     elapsed_drain_s = 0,
     drain_started_mono = nil,
     worker_pids = {},
+    scan_pid = nil,
     ping_pid = nil,
     on_status_change = deps.onStatusChange,
   }
@@ -405,6 +407,32 @@ function BatteryCalibrate.createSession(deps)
     remove_fn(pid_file)
   end
 
+  function session:stopScanWorker()
+    if self.scan_pid then
+      ffi_util.terminateSubProcess(self.scan_pid)
+      ffi_util.isSubProcessDone(self.scan_pid, true)
+      self.scan_pid = nil
+    end
+  end
+
+  function session:_startWifiScan(NetworkMgr)
+    if self.scan_pid then
+      if not ffi_util.isSubProcessDone(self.scan_pid) then
+        return
+      end
+      self.scan_pid = nil
+    end
+    local pid = ffi_util.runInSubProcess(function()
+      if Device:isKindle() then
+        require("liblipcs"):resetLipcs()
+      end
+      NetworkMgr:getNetworkList()
+    end)
+    if pid then
+      self.scan_pid = pid
+    end
+  end
+
   function session:stopPingWorker()
     if self.ping_pid then
       if pid_alive_fn(self.ping_pid) then
@@ -418,8 +446,8 @@ function BatteryCalibrate.createSession(deps)
     if not self.draining or not Device:hasNetwork() then
       return
     end
-    Device:triggerWifiScan()
     local NetworkMgr = get_network_mgr()
+    self:_startWifiScan(NetworkMgr)
     if not NetworkMgr:isConnected() then
       return
     end
@@ -488,6 +516,7 @@ function BatteryCalibrate.createSession(deps)
 
   function session:stopWifiDrain()
     self:_unscheduleWifiTick()
+    self:stopScanWorker()
     self:stopPingWorker()
     if Device:hasNetwork() and self.wifi_enabled_by_tool then
       get_network_mgr():disableWifi()
@@ -706,6 +735,12 @@ function BatteryCalibrate.createStatusWidget(session, on_close)
   function StatusWidget:onNotCharging()
     session:syncChargingState()
     return true
+  end
+
+  function StatusWidget:onForkedProcess()
+    if Device:isKindle() then
+      require("liblipcs"):resetLipcs()
+    end
   end
 
   return StatusWidget:new()

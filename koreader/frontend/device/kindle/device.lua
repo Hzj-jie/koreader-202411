@@ -113,13 +113,13 @@ local function kindleGetScanList()
   return nil, gettext("Cannot find any Wi-Fi, please try again later.")
 end
 
-local function kindleScanThenGetResults(device)
+local function kindleScanThenGetResults()
   local lipc = LibLipcs:accessor()
   if LibLipcs:isFake(lipc) then
     return nil, gettext("Unable to communicate with the Wi-Fi backend")
   end
 
-  device:triggerWifiScan() -- trigger a scan
+  lipc:set_string_property("com.lab126.wifid", "scan", "") -- trigger a scan
 
   -- Mimic WpaClient:scanThenGetResults: block while waiting for the scan to finish.
   -- Ideally, we'd do this via a poll/event workflow, but, eh', this is going to be good enough for now ;p.
@@ -316,7 +316,6 @@ function Kindle:retrieveNetworkInfo()
 end
 
 function Kindle:initNetworkManager(NetworkMgr)
-  local device = self
   if LibLipcs:supported() then
     function NetworkMgr:_turnOnWifi(complete_callback, interactive)
       kindleEnableWifi(1)
@@ -368,7 +367,7 @@ function Kindle:initNetworkManager(NetworkMgr)
 
   function NetworkMgr:getNetworkList()
     kindleEnableWifi(1)
-    local scan_list, err = kindleScanThenGetResults(device)
+    local scan_list, err = kindleScanThenGetResults()
     if not scan_list then
       return nil, err
     end
@@ -925,14 +924,6 @@ function Kindle:toggleKeepAlive(toggle)
     "preventScreenSaver",
     toggle and 1 or 0
   )
-end
-
-function Kindle:triggerWifiScan()
-  if not self:hasNetwork() then
-    return false
-  end
-  LibLipcs:accessor():set_string_property("com.lab126.wifid", "scan", "")
-  return true
 end
 
 local Kindle2 = Kindle:extend({
