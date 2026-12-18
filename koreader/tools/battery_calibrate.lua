@@ -253,8 +253,9 @@ function BatteryCalibrate.bootstrapEnvironment()
   end
 
   G_reader_settings = LuaSettings:extend({
+    -- Wrap in parens: LuaSettings:load returns (data, ok), while tableDeepCopy takes (o, seen).
     data = util.tableDeepCopy(
-      LuaSettings:load(DataStorage:getDataDir() .. "/settings.reader.lua")
+      (LuaSettings:load(DataStorage:getDataDir() .. "/settings.reader.lua"))
     ),
     flush = function() end,
     close = function() end,

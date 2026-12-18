@@ -911,6 +911,94 @@ describe("battery_calibrate tool and launchers #nocov", function()
     )
 
     it(
+      "bootstraps in a fresh VM with and without settings.reader.lua without multi-return seen crash",
+      function()
+        local tmp_root = "/tmp/test_batt_cal_boot_" .. ffiUtil.getpid()
+        local xdg_with = tmp_root .. "/with_cfg"
+        local xdg_without = tmp_root .. "/without_cfg"
+        local probe_lua = tmp_root .. "/probe.lua"
+        finally(function()
+          os.execute(string.format("rm -rf %q", tmp_root))
+        end)
+
+        assert(lfs.mkdir(tmp_root))
+        assert(lfs.mkdir(xdg_with))
+        assert(lfs.mkdir(xdg_with .. "/koreader"))
+        assert(lfs.mkdir(xdg_without))
+        writeFile(
+          xdg_with .. "/koreader/settings.reader.lua",
+          "return {\n  ['test_batt_cal_key'] = 'ok',\n}\n"
+        )
+        writeFile(
+          probe_lua,
+          [[
+package.path = "./?.lua;" .. package.path
+local BatteryCalibrate = require("tools/battery_calibrate")
+local env = BatteryCalibrate.bootstrapEnvironment()
+local ConfirmBox = require("ui/widget/confirmbox")
+local gettext = require("gettext")
+assert(G_reader_settings:readStr("test_batt_cal_key") == arg[1])
+local status_widget
+local session = BatteryCalibrate.createSession({
+  Device = env.Device,
+  UIManager = env.UIManager,
+  onStatusChange = function(text)
+    if status_widget then
+      status_widget:updateStatus(text)
+    end
+  end,
+})
+status_widget = BatteryCalibrate.createStatusWidget(session, function()
+  env.UIManager:quit(0)
+end)
+assert(type(status_widget) == "table" and status_widget.covers_fullscreen == true)
+local confirm_box = ConfirmBox:new({
+  text = gettext("Confirm"),
+  ok_text = gettext("Continue"),
+  cancel_text = gettext("Cancel"),
+})
+assert(type(confirm_box) == "table")
+env.UIManager:show(confirm_box)
+env.UIManager:close(confirm_box)
+env.UIManager:show(status_widget)
+env.UIManager:close(status_widget)
+session:close()
+env.Device:exit()
+]]
+        )
+
+        local arg_idx = 0
+        while _G.arg and _G.arg[arg_idx - 1] do
+          arg_idx = arg_idx - 1
+        end
+        local lua_bin = (_G.arg and _G.arg[arg_idx]) or "./luajit"
+
+        assert.are.same(
+          0,
+          os.execute(
+            string.format(
+              "SDL_VIDEODRIVER=dummy KO_MULTIUSER=1 XDG_CONFIG_HOME=%q %q %q ok >/dev/null 2>&1",
+              xdg_with,
+              lua_bin,
+              probe_lua
+            )
+          )
+        )
+        assert.are.same(
+          0,
+          os.execute(
+            string.format(
+              "SDL_VIDEODRIVER=dummy KO_MULTIUSER=1 XDG_CONFIG_HOME=%q %q %q >/dev/null 2>&1",
+              xdg_without,
+              lua_bin,
+              probe_lua
+            )
+          )
+        )
+      end
+    )
+
+    it(
       "runs run_battery_calibrate.sh in BusyBox-safe mode, kills leftover PIDs, and falls back to lua",
       function()
         local runner_src = workspace_dir
