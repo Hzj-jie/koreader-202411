@@ -102,10 +102,6 @@ func OpenStore(ctx context.Context, dbPath string) (*Store, error) {
 
 func initSchema(ctx context.Context, db *sql.DB) error {
 	if _, err := db.ExecContext(ctx, `
-		PRAGMA busy_timeout = 5000;
-		PRAGMA journal_mode = WAL;
-		PRAGMA synchronous = NORMAL;
-		PRAGMA foreign_keys = ON;
 		CREATE TABLE IF NOT EXISTS users (
 			username TEXT PRIMARY KEY,
 			key_hash TEXT NOT NULL,
@@ -130,9 +126,6 @@ func initSchema(ctx context.Context, db *sql.DB) error {
 
 // Close closes the underlying SQLite handle cleanly so WAL checkpoints run on shutdown.
 func (s *Store) Close() error {
-	if s.db == nil {
-		return nil
-	}
 	return s.db.Close()
 }
 
@@ -157,8 +150,8 @@ func (s *Store) hashKey(ctx context.Context, rawKey string) (string, error) {
 	if err := s.acquireHashSlot(ctx); err != nil {
 		return "", err
 	}
+	defer s.releaseHashSlot()
 	derived := argon2.IDKey([]byte(rawKey), salt, argonTime, argonMemoryKiB, argonThreads, argonKeyLen)
-	s.releaseHashSlot()
 
 	return fmt.Sprintf(
 		"$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
@@ -173,7 +166,7 @@ func (s *Store) hashKey(ctx context.Context, rawKey string) (string, error) {
 
 func (s *Store) verifyKey(ctx context.Context, rawKey, encoded string) (bool, error) {
 	parts := strings.Split(encoded, "$")
-	if len(parts) != 6 || parts[1] != "argon2id" {
+	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" {
 		return false, errors.New("unsupported key hash format")
 	}
 	var version int
@@ -196,8 +189,8 @@ func (s *Store) verifyKey(ctx context.Context, rawKey, encoded string) (bool, er
 	if err := s.acquireHashSlot(ctx); err != nil {
 		return false, err
 	}
+	defer s.releaseHashSlot()
 	derived := argon2.IDKey([]byte(rawKey), salt, t, mem, threads, uint32(len(expected)))
-	s.releaseHashSlot()
 
 	return subtle.ConstantTimeCompare(derived, expected) == 1, nil
 }
@@ -229,8 +222,8 @@ func parseArgonParams(s string) (uint32, uint32, uint8, error) {
 			return 0, 0, 0, errors.New("unknown argon2 param")
 		}
 	}
-	if mem == 0 || t == 0 || p == 0 {
-		return 0, 0, 0, errors.New("missing argon2 param")
+	if mem == 0 || t == 0 || p == 0 || mem < 8*uint32(p) {
+		return 0, 0, 0, errors.New("invalid or insufficient argon2 params")
 	}
 	return mem, t, p, nil
 }

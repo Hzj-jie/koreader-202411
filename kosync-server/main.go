@@ -29,26 +29,30 @@ func envOrDefault(key, fallback string) string {
 	return fallback
 }
 
-func envBoolOrDefault(key string, fallback bool) bool {
+func envBoolOrDefault(key string, fallback bool) (bool, error) {
 	v := os.Getenv(key)
 	if v == "" {
-		return fallback
+		return fallback, nil
 	}
 	b, err := strconv.ParseBool(v)
 	if err != nil {
-		return fallback
+		return false, fmt.Errorf("invalid %s=%q: %w", key, v, err)
 	}
-	return b
+	return b, nil
 }
 
 func parseConfig(args []string) (config, error) {
 	fs := flag.NewFlagSet("kosync-server", flag.ContinueOnError)
 	var cfg config
 
-	addrSet := false
+	allowRegDefault, err := envBoolOrDefault("KOSYNC_ALLOW_REGISTRATION", false)
+	if err != nil {
+		return cfg, err
+	}
+
 	fs.StringVar(&cfg.addr, "addr", envOrDefault("KOSYNC_ADDR", ""), "listen address (default 127.0.0.1:7200 HTTP, :443 -tls-domain, :7200 -tls-cert)")
 	fs.StringVar(&cfg.dbPath, "db", envOrDefault("KOSYNC_DB", "kosync.db"), "path to SQLite database file")
-	fs.BoolVar(&cfg.allowRegistration, "allow-registration", envBoolOrDefault("KOSYNC_ALLOW_REGISTRATION", false), "allow POST /users/create registration")
+	fs.BoolVar(&cfg.allowRegistration, "allow-registration", allowRegDefault, "allow POST /users/create registration")
 	fs.StringVar(&cfg.tls.Domain, "tls-domain", envOrDefault("KOSYNC_TLS_DOMAIN", ""), "domain for automatic Let's Encrypt TLS (TLS-ALPN-01)")
 	fs.StringVar(&cfg.tls.CertDir, "cert-dir", envOrDefault("KOSYNC_CERT_DIR", "certs"), "directory to cache Let's Encrypt certificates")
 	fs.StringVar(&cfg.tls.Email, "tls-email", envOrDefault("KOSYNC_TLS_EMAIL", ""), "optional contact email for Let's Encrypt ACME registration")
@@ -59,16 +63,14 @@ func parseConfig(args []string) (config, error) {
 	if err := fs.Parse(args); err != nil {
 		return cfg, err
 	}
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "addr" {
-			addrSet = true
-		}
-	})
+	if fs.NArg() > 0 {
+		return cfg, fmt.Errorf("unexpected arguments: %v", fs.Args())
+	}
 	if err := ValidateTLSOptions(cfg.tls); err != nil {
 		return cfg, err
 	}
 
-	if !addrSet && cfg.addr == "" {
+	if cfg.addr == "" {
 		switch {
 		case cfg.tls.Domain != "":
 			cfg.addr = ":443"
@@ -86,9 +88,9 @@ func newHTTPServer(addr string, handler http.Handler, tlsCfg *tls.Config) *http.
 		Addr:              addr,
 		Handler:           handler,
 		TLSConfig:         tlsCfg,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second,
+		ReadHeaderTimeout: 20 * time.Second,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      20 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 }
@@ -113,7 +115,7 @@ func run(ctx context.Context, cfg config) error {
 	mainSrv := newHTTPServer(cfg.addr, apiServer, tlsCfg)
 
 	var acmeSrv *http.Server
-	if cfg.tls.ACMEHTTPAddr != "" && acmeHTTPHandler != nil {
+	if cfg.tls.ACMEHTTPAddr != "" {
 		acmeSrv = newHTTPServer(cfg.tls.ACMEHTTPAddr, acmeHTTPHandler, nil)
 	}
 

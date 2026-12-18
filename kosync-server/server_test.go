@@ -133,6 +133,16 @@ func TestParseConfigDefaultsAndValidation(t *testing.T) {
 		t.Fatalf("expected :7200 default for -tls-cert, got cfg=%+v err=%v", cfg, err)
 	}
 
+	cfg, err = parseConfig([]string{"-addr", ""})
+	if err != nil || cfg.addr != "127.0.0.1:7200" {
+		t.Fatalf("expected empty -addr to resolve to default, got cfg=%+v err=%v", cfg, err)
+	}
+
+	srv := newHTTPServer(cfg.addr, nil, nil)
+	if srv.ReadHeaderTimeout < 20*time.Second || srv.ReadTimeout < 20*time.Second || srv.WriteTimeout < 20*time.Second {
+		t.Fatalf("HTTP server timeouts too low for autocert handshake: %+v", srv)
+	}
+
 	t.Setenv("KOSYNC_ALLOW_REGISTRATION", "true")
 	t.Setenv("KOSYNC_ADDR", "0.0.0.0:8443")
 	cfg, err = parseConfig([]string{"-tls-domain", "sync.example.com"})
@@ -144,12 +154,19 @@ func TestParseConfigDefaultsAndValidation(t *testing.T) {
 		{"-tls-cert", "onlycert.pem"},
 		{"-tls-key", "onlykey.pem"},
 		{"-tls-domain", "example.com", "-tls-cert", "c.pem", "-tls-key", "k.pem"},
+		{"-tls-domain", "example.com", "-cert-dir", ""},
 		{"-acme-http-addr", ":80"},
+		{"-allow-registration", "true", "-tls-domain", "example.com"},
 	}
 	for _, args := range badFlagSets {
 		if _, err := parseConfig(args); err == nil {
 			t.Fatalf("expected error for invalid flags %v", args)
 		}
+	}
+
+	t.Setenv("KOSYNC_ALLOW_REGISTRATION", "yes")
+	if _, err := parseConfig(nil); err == nil {
+		t.Fatal("expected error for invalid KOSYNC_ALLOW_REGISTRATION=yes")
 	}
 }
 
@@ -218,6 +235,34 @@ func TestStorePersistenceArgon2AndCascadingDelete(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "nested", "kosync.db")
 	store := openTestStore(t, dbPath)
 	srv := NewServer(store, true)
+
+	// Confirm DSN PRAGMAs take effect directly without explicit initSchema PRAGMA statements.
+	var journalMode string
+	var foreignKeys, busyTimeout, syncMode int
+	if err := store.db.QueryRow(`PRAGMA journal_mode`).Scan(&journalMode); err != nil {
+		t.Fatalf("query journal_mode: %v", err)
+	}
+	if err := store.db.QueryRow(`PRAGMA foreign_keys`).Scan(&foreignKeys); err != nil {
+		t.Fatalf("query foreign_keys: %v", err)
+	}
+	if err := store.db.QueryRow(`PRAGMA busy_timeout`).Scan(&busyTimeout); err != nil {
+		t.Fatalf("query busy_timeout: %v", err)
+	}
+	if err := store.db.QueryRow(`PRAGMA synchronous`).Scan(&syncMode); err != nil {
+		t.Fatalf("query synchronous: %v", err)
+	}
+	if !strings.EqualFold(journalMode, "wal") || foreignKeys != 1 || busyTimeout != 5000 || syncMode != 1 {
+		t.Fatalf("unexpected PRAGMAs: journal=%q fk=%d busy=%d sync=%d", journalMode, foreignKeys, busyTimeout, syncMode)
+	}
+
+	for _, badHash := range []string{
+		"prefix$argon2id$v=19$m=16384,t=1,p=1$c2FsdA$aGFzaA",
+		"$argon2id$v=19$m=4,t=1,p=1$c2FsdA$aGFzaA",
+	} {
+		if _, err := store.verifyKey(context.Background(), "key", badHash); err == nil {
+			t.Fatalf("expected error for malformed argon2 hash %q", badHash)
+		}
+	}
 
 	rec := doReq(t, srv, http.MethodPost, "/users/create", "", "", map[string]string{
 		"username": "alice",
@@ -355,6 +400,7 @@ func TestRoutingValidationAndErrors(t *testing.T) {
 
 	// Invalid field types and out-of-range percentage -> 403/2003, non-object JSON -> 400/104.
 	for _, body := range []any{
+		"[1,2,3]",
 		"null",
 		"{}{}",
 		"{not-json",
@@ -398,6 +444,17 @@ func TestRateLimiterFailureOnlyAndBoundedEviction(t *testing.T) {
 		t.Fatal("expected recordSuccess to clear limit")
 	}
 
+	// Token-bucket refills over elapsed time.
+	refillLim := newFailureLimiter(1, 20*time.Millisecond)
+	refillLim.recordFailure(ip)
+	if !refillLim.isLimited(ip) {
+		t.Fatal("expected single-burst limiter to block right after failure")
+	}
+	time.Sleep(35 * time.Millisecond)
+	if refillLim.isLimited(ip) {
+		t.Fatal("expected limiter token to refill after interval")
+	}
+
 	// Map size stays bounded even across > rateLimitMaxEntries distinct IPs.
 	for i := 0; i < rateLimitMaxEntries+100; i++ {
 		lim.recordFailure(fmt.Sprintf("198.51.%d.%d:1000", i/256, i%256))
@@ -407,6 +464,24 @@ func TestRateLimiterFailureOnlyAndBoundedEviction(t *testing.T) {
 	lim.mu.Unlock()
 	if n > rateLimitMaxEntries {
 		t.Fatalf("expected buckets capped at %d, got %d", rateLimitMaxEntries, n)
+	}
+
+	// Absent-user DELETE /users/me probes also accrue failure-limiter penalties and trigger 429.
+	store := openTestStore(t, filepath.Join(t.TempDir(), "enum.db"))
+	srv := NewServer(store, false)
+	var got429 bool
+	for i := 0; i < 35; i++ {
+		rec := doReq(t, srv, http.MethodDelete, "/users/me", fmt.Sprintf("absent_%d", i), "anykey", nil)
+		if rec.Code == http.StatusTooManyRequests {
+			got429 = true
+			break
+		}
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("attempt %d expected 404 or 429, got %d", i, rec.Code)
+		}
+	}
+	if !got429 {
+		t.Fatal("expected repeated absent-user DELETE /users/me attempts to hit 429")
 	}
 }
 

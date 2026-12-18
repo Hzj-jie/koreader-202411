@@ -17,8 +17,11 @@ From `kosync-server/`:
 # Linux x64
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o kosync-server .
 
-# Windows x64 (cross-compiled from Linux or built natively on Windows)
+# Windows x64 (cross-compiled from Linux or built in Git Bash)
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o kosync-server.exe .
+
+# Native Windows PowerShell build
+$env:CGO_ENABLED="0"; go build -trimpath -ldflags="-s -w" -o kosync-server.exe .
 
 # Linux arm64 (e.g. Raspberry Pi / SBC)
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o kosync-server .

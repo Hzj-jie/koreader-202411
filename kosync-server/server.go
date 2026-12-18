@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"math"
 	"net/http"
 	"strings"
@@ -161,6 +162,7 @@ func (s *Server) authenticateRequest(w http.ResponseWriter, r *http.Request) (st
 			writeError(w, http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
 			return "", "", false
 		}
+		log.Printf("authenticate %q failed: %v", username, err)
 		writeError(w, http.StatusInternalServerError, codeInternalError, "Internal error")
 		return "", "", false
 	}
@@ -244,6 +246,7 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusPaymentRequired, codeUserExists, "User already exists")
 			return
 		}
+		log.Printf("create user %q failed: %v", username, err)
 		writeError(w, http.StatusInternalServerError, codeInternalError, "Internal error")
 		return
 	}
@@ -279,6 +282,7 @@ func (s *Server) handleUpdatePassword(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
 			return
 		}
+		log.Printf("update password %q failed: %v", username, err)
 		writeError(w, http.StatusInternalServerError, codeInternalError, "Internal error")
 		return
 	}
@@ -306,9 +310,11 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, ErrAccountNotFound) {
+			s.limiter.recordFailure(r.RemoteAddr)
 			writeError(w, http.StatusNotFound, codeAccountNotFound, "Account not found")
 			return
 		}
+		log.Printf("delete user %q failed: %v", username, err)
 		writeError(w, http.StatusInternalServerError, codeInternalError, "Internal error")
 		return
 	}
@@ -366,6 +372,7 @@ func (s *Server) handleUpdateProgress(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
 			return
 		}
+		log.Printf("upsert progress %q/%q failed: %v", username, doc, err)
 		writeError(w, http.StatusInternalServerError, codeInternalError, "Internal error")
 		return
 	}
@@ -391,6 +398,7 @@ func (s *Server) handleGetProgress(w http.ResponseWriter, r *http.Request, doc s
 
 	rec, err := s.store.GetProgress(r.Context(), username, doc)
 	if err != nil {
+		log.Printf("get progress %q/%q failed: %v", username, doc, err)
 		writeError(w, http.StatusInternalServerError, codeInternalError, "Internal error")
 		return
 	}

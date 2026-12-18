@@ -22,7 +22,6 @@ type failureLimiter struct {
 	mu      sync.Mutex
 	burst   float64
 	ratePer time.Duration
-	nowFn   func() time.Time
 	buckets map[string]*ipBucket
 }
 
@@ -30,7 +29,6 @@ func newFailureLimiter(burst int, refillEvery time.Duration) *failureLimiter {
 	return &failureLimiter{
 		burst:   float64(burst),
 		ratePer: refillEvery,
-		nowFn:   time.Now,
 		buckets: make(map[string]*ipBucket),
 	}
 }
@@ -45,7 +43,7 @@ func extractClientIP(remoteAddr string) string {
 
 func (l *failureLimiter) isLimited(remoteAddr string) bool {
 	ip := extractClientIP(remoteAddr)
-	now := l.nowFn()
+	now := time.Now()
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -60,7 +58,7 @@ func (l *failureLimiter) isLimited(remoteAddr string) bool {
 
 func (l *failureLimiter) recordFailure(remoteAddr string) {
 	ip := extractClientIP(remoteAddr)
-	now := l.nowFn()
+	now := time.Now()
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -124,7 +122,7 @@ func (l *failureLimiter) pruneLocked(now time.Time) {
 				first = false
 			}
 		}
-		if oldestKey == "" {
+		if first {
 			break
 		}
 		delete(l.buckets, oldestKey)

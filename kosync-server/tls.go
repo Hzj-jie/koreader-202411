@@ -15,13 +15,12 @@ import (
 
 // TLSOptions configures either Let's Encrypt autocert or hot-reloaded PEM files.
 type TLSOptions struct {
-	Domain        string
-	CertDir       string
-	Email         string
-	ACMEHTTPAddr  string
-	CertFile      string
-	KeyFile       string
-	ListenAddress string
+	Domain       string
+	CertDir      string
+	Email        string
+	ACMEHTTPAddr string
+	CertFile     string
+	KeyFile      string
 }
 
 type certReloader struct {
@@ -115,6 +114,9 @@ func ValidateTLSOptions(opts TLSOptions) error {
 	}
 	if hasDomain && hasCert {
 		return errors.New("-tls-domain cannot be combined with -tls-cert/-tls-key")
+	}
+	if hasDomain && opts.CertDir == "" {
+		return errors.New("-cert-dir must not be empty when -tls-domain is set")
 	}
 	if opts.ACMEHTTPAddr != "" && !hasDomain {
 		return errors.New("-acme-http-addr requires -tls-domain")
