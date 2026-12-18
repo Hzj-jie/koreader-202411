@@ -191,13 +191,6 @@ function NetworkMgr:_asyncCheckWifiState()
   })
 end
 
-local function cancelPendingWifiOff(mgr)
-  mgr._startup_restore_pending = nil
-  if mgr._turn_off_wifi_task then
-    UIManager:unschedule(mgr._turn_off_wifi_task)
-  end
-end
-
 function NetworkMgr:restoreWifiAndCheckAsync(msg)
   if self:shouldRestoreWifi() then
     if self:isConnected() then
@@ -214,13 +207,9 @@ function NetworkMgr:restoreWifiAndCheckAsync(msg)
   else
     -- Note, here it needs only to turn off the wifi without any events, just in
     -- case the native OS decides to turn on the wifi for whatever reason.
-    if not self._turn_off_wifi_task then
-      self._turn_off_wifi_task = function()
-        self:_turnOffWifi()
-      end
-    end
-    UIManager:unschedule(self._turn_off_wifi_task)
-    UIManager:scheduleIn(2, self._turn_off_wifi_task)
+    UIManager:scheduleIn(2, function()
+      self:_turnOffWifi()
+    end)
   end
 end
 
@@ -275,14 +264,10 @@ function NetworkMgr:init()
   -- were launched
   -- NOTE: This needs to be delayed because we run on require, while
   -- NetworkListener gets spun up sliiightly later on FM/ReaderUI init...
-  self._startup_restore_pending = true
   UIManager:nextTick(function()
-    if self._startup_restore_pending then
-      self._startup_restore_pending = nil
-      self:restoreWifiAndCheckAsync(
-        "NetworkMgr: init will restore Wi-Fi in the background"
-      )
-    end
+    self:restoreWifiAndCheckAsync(
+      "NetworkMgr: init will restore Wi-Fi in the background"
+    )
 
     if not hasUnmanagedNetwork() then
       local BackgroundJobs = require("background_jobs")
@@ -548,27 +533,7 @@ function NetworkMgr:_canPingMicrosoftCom()
 end
 --]]
 
-function NetworkMgr:enableWifi()
-  cancelPendingWifiOff(self)
-  if self:isWifiOn() then
-    return true
-  end
-  raiseNetworkEvent("Connecting")
-  if Device:hasWifiRestore() then
-    self:restoreWifiAsync()
-    return true
-  end
-  return self:_turnOnWifi()
-end
-
-function NetworkMgr:disableWifi()
-  raiseNetworkEvent("Disconnecting")
-  self:_dropPendingWifiConnection(true)
-  self:_networkDisconnected()
-end
-
 function NetworkMgr:toggleWifiOn()
-  cancelPendingWifiOff(self)
   if self:isConnected() then
     return
   end
@@ -639,7 +604,9 @@ function NetworkMgr:toggleWifiOff(interactive)
     UIManager:forceRepaint()
   end
 
-  self:disableWifi()
+  raiseNetworkEvent("Disconnecting")
+  self:_dropPendingWifiConnection(true)
+  self:_networkDisconnected()
 
   if interactive then
     -- Note, similar to the toggleWifiOn, the info will be dismissed before the connection is fully

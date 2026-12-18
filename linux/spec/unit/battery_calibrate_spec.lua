@@ -234,8 +234,9 @@ describe("battery_calibrate tool and launchers #nocov", function()
         local wifi_on = false
         local async_wifi_bringup = false
         local wifi_connected = false
-        local enable_calls = 0
-        local disable_calls = 0
+        local restore_calls = 0
+        local stop_restore_calls = 0
+        local toggle_off_calls = 0
         local exec_cmds = {}
         local ping_cmds = {}
         local killed = {}
@@ -302,15 +303,21 @@ describe("battery_calibrate tool and launchers #nocov", function()
           isWifiOn = function()
             return wifi_on
           end,
-          enableWifi = function()
-            enable_calls = enable_calls + 1
+          restoreWifiAsync = function()
+            restore_calls = restore_calls + 1
+            table.insert(ops_log, "restore_wifi")
             if not async_wifi_bringup then
               wifi_on = true
             end
           end,
-          disableWifi = function()
-            disable_calls = disable_calls + 1
-            table.insert(ops_log, "disable_wifi")
+          stopAsyncWifiRestore = function()
+            stop_restore_calls = stop_restore_calls + 1
+            table.insert(ops_log, "stop_async_restore")
+          end,
+          toggleWifiOff = function(_, interactive)
+            assert.is_false(interactive)
+            toggle_off_calls = toggle_off_calls + 1
+            table.insert(ops_log, "toggle_wifi_off")
             wifi_on = false
           end,
           getNetworkList = function()
@@ -428,12 +435,13 @@ describe("battery_calibrate tool and launchers #nocov", function()
           end
         end
 
-        -- 1. Unplugged startup enables keep-alive, turns off frontlight, starts workers & forked Wi-Fi scan
+        -- 1. Unplugged startup enables keep-alive, turns off frontlight, starts workers, restores Wi-Fi & forked scan
         session:start()
         assert.are.equal(1, fl_off_calls)
         assert.are.same({ true }, keep_alive_calls)
         assert.are.equal(1, #exec_cmds)
-        assert.are.equal(1, enable_calls)
+        assert.are.equal(1, restore_calls)
+        assert.is_true(session.wifi_enabled_by_tool)
         assert.is_true(get_network_mgr_at_fork >= 1)
         assert.are.equal(0, reset_lipcs_calls) -- non-Kindle skips resetLipcs
         assert.are.equal(1, get_network_list_calls)
@@ -441,10 +449,11 @@ describe("battery_calibrate tool and launchers #nocov", function()
         assert.are.equal(0, #ping_cmds)
         assert.is_true(statuses[#statuses]:find(gettext("Draining battery..."), 1, true) ~= nil)
 
-        -- 2. Connected tick skips overlapping scan while 8101 is running, yet still spawns single gateway ping
+        -- 2. Connected tick skips restoreWifiAsync() when Wi-Fi is ON and skips overlapping scan, yet still spawns single gateway ping
         now_s = now_s + 25
         wifi_connected = true
         popScheduled(25)()
+        assert.are.equal(1, restore_calls)
         assert.are.equal(1, get_network_list_calls)
         assert.are.equal(8101, session.scan_pid)
         assert.are.equal(1, #ping_cmds)
@@ -453,10 +462,13 @@ describe("battery_calibrate tool and launchers #nocov", function()
           ping_cmds[1]
         )
 
-        -- Once scan 8101 finishes, next tick reaps it and forks 8102; ping 9100 still alive so skipped
+        -- Once scan 8101 finishes and Wi-Fi drops back to OFF, next tick restores Wi-Fi, reaps 8101, and forks 8102
+        wifi_on = false
         scan_done_map[8101] = true
         now_s = now_s + 25
         popScheduled(25)()
+        assert.are.equal(2, restore_calls)
+        assert.is_true(wifi_on)
         assert.are.equal(2, get_network_list_calls)
         assert.are.equal(8102, session.scan_pid)
         assert.are.equal(1, #ping_cmds)
@@ -468,7 +480,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
           statuses[#statuses]:find(ffiUtil.template(gettext("Elapsed time: %1"), "00:01"), 1, true)
         )
 
-        -- 3. Plugging in charger stops & synchronously reaps scan_pid strictly before disableWifi()
+        -- 3. Plugging in charger stops & synchronously reaps scan_pid strictly before stopAsyncWifiRestore() and toggleWifiOff(false)
         is_charging = true
         ops_log = {}
         session:syncChargingState()
@@ -477,9 +489,12 @@ describe("battery_calibrate tool and launchers #nocov", function()
         assert.are.same({
           "terminate_scan:8102",
           "is_done:8102:true",
-          "disable_wifi",
+          "stop_async_restore",
+          "toggle_wifi_off",
         }, ops_log)
-        assert.are.equal(1, disable_calls)
+        assert.are.equal(1, stop_restore_calls)
+        assert.are.equal(1, toggle_off_calls)
+        assert.is_false(session.wifi_enabled_by_tool)
         assert.is_false(wifi_on)
         assert.truthy(
           statuses[#statuses]:find(gettext("Charger connected - unplug to continue"), 1, true)
@@ -498,17 +513,20 @@ describe("battery_calibrate tool and launchers #nocov", function()
         async_wifi_bringup = true
         ops_log = {}
         session:syncChargingState()
-        assert.are.equal(2, enable_calls)
+        assert.are.equal(3, restore_calls)
+        assert.is_true(session.wifi_enabled_by_tool)
         assert.are.equal(2, #exec_cmds)
         assert.is_false(wifi_on)
         assert.are.equal(1, reset_lipcs_calls)
         assert.are.same({
+          "restore_wifi",
           "fork:8103",
           "reset_lipcs",
           "get_network_list",
         }, ops_log)
         assert.are.equal(8103, session.scan_pid)
         popScheduled(25)()
+        assert.are.equal(4, restore_calls)
         assert.are.equal(2, #ping_cmds)
         assert.are.equal(
           "ping -c 1 '10.0.0.1' </dev/null >/dev/null 2>&1 & echo \"$!\"",
@@ -517,20 +535,23 @@ describe("battery_calibrate tool and launchers #nocov", function()
         now_s = now_s + 60 -- now 120s total drain time
         assert.are.equal(120, session:getElapsedSeconds())
 
-        -- 5. Close stops & reaps active scan before disableWifi(), restores keepAlive and frontlight synchronously
+        -- 5. Close stops & reaps active scan before stopAsyncWifiRestore/toggleWifiOff, restores keepAlive & frontlight synchronously
         ping_alive = true
         ops_log = {}
         session:close()
         session:close() -- idempotent
         assert.is_nil(session.scan_pid)
+        assert.is_false(session.wifi_enabled_by_tool)
         assert.are.same({
           "terminate_scan:8103",
           "is_done:8103:true",
-          "disable_wifi",
+          "stop_async_restore",
+          "toggle_wifi_off",
         }, ops_log)
         assert.are.same({ true, false }, keep_alive_calls)
         assert.are.same({ 42 }, fl_set_calls)
-        assert.are.equal(2, disable_calls)
+        assert.are.equal(2, stop_restore_calls)
+        assert.are.equal(2, toggle_off_calls)
         assert.are.same({ 5010, 5011, 5020, 5021, 9100 }, killed)
         assert.are.equal(0, #scheduled)
       end
@@ -540,10 +561,13 @@ describe("battery_calibrate tool and launchers #nocov", function()
       "starts paused when plugged in and preserves pre-existing Wi-Fi ON and frontlight OFF on Close",
       function()
         local is_charging = true
+        local wifi_on = true
         local fl_set_calls = {}
-        local enable_calls = 0
-        local disable_calls = 0
+        local restore_calls = 0
+        local stop_restore_calls = 0
+        local toggle_off_calls = 0
         local exec_calls = 0
+        local scheduled = {}
         local mock_time = {
           monotonic = function()
             return 0
@@ -571,8 +595,16 @@ describe("battery_calibrate tool and launchers #nocov", function()
             end,
           },
           UIManager = {
-            scheduleIn = function() end,
-            unschedule = function() end,
+            scheduleIn = function(_, delay, fn)
+              table.insert(scheduled, { delay = delay, fn = fn })
+            end,
+            unschedule = function(_, fn)
+              for i = #scheduled, 1, -1 do
+                if scheduled[i].fn == fn then
+                  table.remove(scheduled, i)
+                end
+              end
+            end,
           },
           powerd = {
             isFrontlightOnHW = function()
@@ -610,13 +642,17 @@ describe("battery_calibrate tool and launchers #nocov", function()
           getNetworkMgr = function()
             return {
               isWifiOn = function()
-                return true
+                return wifi_on
               end,
-              enableWifi = function()
-                enable_calls = enable_calls + 1
+              restoreWifiAsync = function()
+                restore_calls = restore_calls + 1
+                wifi_on = true
               end,
-              disableWifi = function()
-                disable_calls = disable_calls + 1
+              stopAsyncWifiRestore = function()
+                stop_restore_calls = stop_restore_calls + 1
+              end,
+              toggleWifiOff = function()
+                toggle_off_calls = toggle_off_calls + 1
               end,
               getNetworkList = function()
                 return {}
@@ -647,13 +683,28 @@ describe("battery_calibrate tool and launchers #nocov", function()
         session:syncChargingState()
         assert.is_true(session.draining)
         assert.are.equal(1, exec_calls)
-        -- Still calls enableWifi() to cancel any pending startup 2s _turnOffWifi task
-        assert.are.equal(1, enable_calls)
+        -- Pre-existing Wi-Fi ON skips restoreWifiAsync() and does not take ownership
+        assert.are.equal(0, restore_calls)
+        assert.is_false(session.wifi_enabled_by_tool)
         assert.is_nil(session.scan_pid)
 
+        -- If Wi-Fi later drops to OFF, 25s tick calls restoreWifiAsync() without altering pre-existing ownership
+        wifi_on = false
+        for i, entry in ipairs(scheduled) do
+          if entry.delay == 25 then
+            table.remove(scheduled, i)
+            entry.fn()
+            break
+          end
+        end
+        assert.are.equal(1, restore_calls)
+        assert.is_false(session.wifi_enabled_by_tool)
+
         session:close()
-        assert.are.equal(0, disable_calls)
+        assert.are.equal(0, stop_restore_calls)
+        assert.are.equal(0, toggle_off_calls)
         assert.are.same({}, fl_set_calls)
+        assert.are.equal(0, #scheduled)
       end
     )
   end)

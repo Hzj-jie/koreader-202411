@@ -447,6 +447,9 @@ function BatteryCalibrate.createSession(deps)
       return
     end
     local NetworkMgr = get_network_mgr()
+    if not NetworkMgr:isWifiOn() then
+      NetworkMgr:restoreWifiAsync()
+    end
     self:_startWifiScan(NetworkMgr)
     if not NetworkMgr:isConnected() then
       return
@@ -505,9 +508,7 @@ function BatteryCalibrate.createSession(deps)
       return
     end
     local NetworkMgr = get_network_mgr()
-    local was_on = NetworkMgr:isWifiOn() == true
-    NetworkMgr:enableWifi()
-    if not was_on then
+    if not NetworkMgr:isWifiOn() then
       self.wifi_enabled_by_tool = true
     end
     self:triggerNetworkDrainTick()
@@ -519,7 +520,9 @@ function BatteryCalibrate.createSession(deps)
     self:stopScanWorker()
     self:stopPingWorker()
     if Device:hasNetwork() and self.wifi_enabled_by_tool then
-      get_network_mgr():disableWifi()
+      local NetworkMgr = get_network_mgr()
+      NetworkMgr:stopAsyncWifiRestore()
+      NetworkMgr:toggleWifiOff(false)
       self.wifi_enabled_by_tool = false
     end
   end
