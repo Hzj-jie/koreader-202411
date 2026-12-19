@@ -284,6 +284,7 @@ compile_and_link_c_objs() {
     local extra_cflags_str="$5"
     local extra_ldflags_str="$6"
     shift 6
+    rm -rf "$work_root/objs"
     compile_c_objs "$work_root" "$compiler" "$extra_cflags_str" "" "$@"
     local objs=()
     local f
@@ -576,7 +577,6 @@ build_luasocket() {
     install_verified_lib "$target" "$work/score.so" "common/socket/score.so" "" \
         "" "" "libc.so.6" luaopen_socket_score
 
-    rm -rf "$work/objs"
     compile_and_link_c_objs "$work" "$TARGET_CC" "mcore.so" "" \
         "-fvisibility=hidden -Ilua_inc" "" \
         src/compat.c src/mime.c
@@ -917,17 +917,22 @@ build_luasec() {
         luasocket/src/auxiliar.c luasocket/src/buffer.c luasocket/src/compat.c luasocket/src/except.c \
         luasocket/src/inet.c luasocket/src/io.c luasocket/src/options.c luasocket/src/select.c \
         luasocket/src/tcp.c luasocket/src/timeout.c luasocket/src/udp.c luasocket/src/usocket.c
+    local ls_objs=()
+    local f
+    for f in "$work"/objs/ls_*.o; do
+        ls_objs+=("objs/$(basename "$f")")
+    done
+    bwrap_run_in_work "$work" riscv64-linux-gnu-ar rcsD libluasocket.a "${ls_objs[@]}"
+
     compile_c_objs "$work" "$TARGET_CC" "-fvisibility=hidden -DWITH_LUASOCKET -Ilua_inc -Iluasec/src -Istage/include" "sec_" \
         luasec/src/options.c luasec/src/x509.c luasec/src/context.c \
         luasec/src/ssl.c luasec/src/config.c luasec/src/ec.c
-
     local objs=()
-    local f
-    for f in "$work"/objs/*.o; do
+    for f in "$work"/objs/sec_*.o; do
         objs+=("objs/$(basename "$f")")
     done
     link_shared_objs "$work" "$TARGET_CC" "ssl.so" "" \
-        "-Wl,-rpath-link,/work/stage/lib stage/lib/libssl.so.60 stage/lib/libcrypto.so.57" "${objs[@]}"
+        "libluasocket.a -Wl,-rpath-link,/work/stage/lib stage/lib/libssl.so.60 stage/lib/libcrypto.so.57" "${objs[@]}"
     install_verified_lib "$target" "$work/ssl.so" "common/ssl.so" "" \
         "" "" "libc.so.6,libcrypto.so.57,libssl.so.60" \
         luaopen_ssl_core luaopen_ssl_context luaopen_ssl_x509 luaopen_ssl_config lsec_get_ssl_options
