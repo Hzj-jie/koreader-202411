@@ -77,7 +77,7 @@ _verify_elf_common() {
         echo "Error: Expected stripped ELF binary (found .symtab) in $elf" >&2
         exit 1
     fi
-    if readelf -d "$elf" >/dev/null 2>&1; then
+    if readelf -l "$elf" | grep -qE '^[[:space:]]+DYNAMIC[[:space:]]'; then
         if ! readelf -d "$elf" | grep -F '(RPATH)' | grep -qF '[$ORIGIN:$ORIGIN/libs]'; then
             echo "Error: Expected RPATH [\$ORIGIN:\$ORIGIN/libs] in $elf" >&2
             exit 1
@@ -126,7 +126,6 @@ _verify_elf_common() {
                     fi
                     ;;
                 LIBJPEG_8.0|LIBJPEGTURBO_8.0|TURBOJPEG_*|PNG16_0|ZLIB_*|"$extra_ver")
-                    [ -n "$ver" ] || true
                     ;;
                 *)
                     echo "Error: Unexpected symbol version '$ver' in $elf" >&2
