@@ -55,21 +55,20 @@ if [ "$NOBLE_RISCV64_ONLY" -eq 0 ]; then
 fi
 
 # Extract a release-pocket Ubuntu rootfs using SHA-256-verified Packages.gz + dpkg-deb.
+# pkg_sources_csv is a comma-separated list of "<pkg_index_rel>@<expected_sha256>".
 fetch_ubuntu_rootfs() {
     local label="$1"
     local stage="$2"
     local mirror="$3"
-    local pkg_index_rel="$4"
-    local expected_pkg_sha="$5"
-    local roots_csv="$6"
-    local symlinks_csv="$7"
+    local pkg_sources_csv="$4"
+    local roots_csv="$5"
+    local symlinks_csv="$6"
 
     rm -rf "$stage"
-    python3 - "$label" "$stage" "$mirror" "$pkg_index_rel" "$expected_pkg_sha" "$roots_csv" "$symlinks_csv" <<'PYEOF'
+    python3 - "$label" "$stage" "$mirror" "$pkg_sources_csv" "$roots_csv" "$symlinks_csv" <<'PYEOF'
 import concurrent.futures, gzip, hashlib, os, re, shutil, subprocess, sys, tempfile, urllib.request
 
-label, rootfs, mirror, pkg_index_rel, expected_pkg_sha, roots_csv, symlinks_csv = sys.argv[1:8]
-pkg_url = f"{mirror}/{pkg_index_rel}"
+label, rootfs, mirror, pkg_sources_csv, roots_csv, symlinks_csv = sys.argv[1:7]
 
 def download_bytes(url, dest_path=None):
     last_err = None
@@ -87,31 +86,34 @@ def download_bytes(url, dest_path=None):
     raise last_err
 
 with tempfile.TemporaryDirectory(prefix="ubuntu_debs_") as deb_dir:
-    raw_gz = download_bytes(pkg_url)
-    actual_pkg_sha = hashlib.sha256(raw_gz).hexdigest()
-    if actual_pkg_sha != expected_pkg_sha:
-        raise RuntimeError(
-            f"{label} Packages.gz SHA-256 mismatch: {actual_pkg_sha} != {expected_pkg_sha}"
-        )
-    data = gzip.decompress(raw_gz).decode("utf-8", errors="replace")
-
     pkgs = {}
-    for block in data.split("\n\n"):
-        name = fn = sha = None
-        deps = []
-        for line in block.splitlines():
-            if line.startswith("Package: "):
-                name = line[9:].strip()
-            elif line.startswith("Filename: "):
-                fn = line[10:].strip()
-            elif line.startswith("SHA256: "):
-                sha = line[8:].strip()
-            elif line.startswith("Depends: "):
-                deps.append(line[9:].strip())
-            elif line.startswith("Pre-Depends: "):
-                deps.append(line[13:].strip())
-        if name and fn and sha:
-            pkgs[name] = (fn, sha, ", ".join(deps))
+    for entry in (e for e in pkg_sources_csv.split(",") if e):
+        pkg_index_rel, expected_pkg_sha = entry.split("@", 1)
+        pkg_url = f"{mirror}/{pkg_index_rel}"
+        raw_gz = download_bytes(pkg_url)
+        actual_pkg_sha = hashlib.sha256(raw_gz).hexdigest()
+        if actual_pkg_sha != expected_pkg_sha:
+            raise RuntimeError(
+                f"{label} {pkg_index_rel} Packages.gz SHA-256 mismatch: {actual_pkg_sha} != {expected_pkg_sha}"
+            )
+        data = gzip.decompress(raw_gz).decode("utf-8", errors="replace")
+
+        for block in data.split("\n\n"):
+            name = fn = sha = None
+            deps = []
+            for line in block.splitlines():
+                if line.startswith("Package: "):
+                    name = line[9:].strip()
+                elif line.startswith("Filename: "):
+                    fn = line[10:].strip()
+                elif line.startswith("SHA256: "):
+                    sha = line[8:].strip()
+                elif line.startswith("Depends: "):
+                    deps.append(line[9:].strip())
+                elif line.startswith("Pre-Depends: "):
+                    deps.append(line[13:].strip())
+            if name and fn and sha and name not in pkgs:
+                pkgs[name] = (fn, sha, ", ".join(deps))
 
     roots = [r for r in roots_csv.split(",") if r]
     resolved = set()
@@ -188,8 +190,7 @@ install_jammy_rootfs() {
         "jammy release" \
         "$stage" \
         "$JAMMY_MIRROR" \
-        "dists/jammy/main/binary-amd64/Packages.gz" \
-        "$JAMMY_PACKAGES_SHA256" \
+        "dists/jammy/main/binary-amd64/Packages.gz@${JAMMY_PACKAGES_SHA256}" \
         "gcc-11,g++-11,binutils,libc6-dev,libstdc++-11-dev,make,bash,dash,coreutils,grep,sed,libtinfo6" \
         "usr/bin/gcc=gcc-11,usr/bin/g++=g++-11,usr/bin/cc=gcc-11,usr/bin/c++=g++-11,usr/bin/x86_64-linux-gnu-gcc=gcc-11,usr/bin/x86_64-linux-gnu-g++=g++-11,bin/sh=dash"
 
@@ -204,6 +205,7 @@ install_jammy_rootfs() {
     echo "Verified jammy rootfs compiler: $gcc_ver"
 
     mkdir -p "$(dirname "$JAMMY_ROOTFS_DIR")"
+    rm -rf "$JAMMY_ROOTFS_DIR"
     mv "$stage" "$JAMMY_ROOTFS_DIR"
 }
 
@@ -215,6 +217,7 @@ readonly NOBLE_AMD64_PACKAGES_SHA256="e0d7e4cbb09d2aa7f9e104a1488817417bc9d85f3e
 readonly NOBLE_RISCV64_SYSROOT_DIR="${NOBLE_RISCV64_SYSROOT_DIR:-$HOME/.cache/koreader-native/noble-riscv64-sysroot}"
 readonly NOBLE_PORTS_MIRROR="${NOBLE_PORTS_MIRROR:-http://ports.ubuntu.com/ubuntu-ports}"
 readonly NOBLE_RISCV64_PACKAGES_SHA256="ca2f4136fb44ffa513d3dfa8306760a07531d9ab9dcc2f05c6b4969198f23353"
+readonly NOBLE_RISCV64_UNIVERSE_PACKAGES_SHA256="eb99a11d3d87b3db1e786306b280e844362fe090ff6d552e8271cac805149adc"
 
 install_noble_riscv64_toolchain() {
     if [ -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-g++" ]; then
@@ -228,8 +231,7 @@ install_noble_riscv64_toolchain() {
         "noble riscv64 toolchain" \
         "$stage" \
         "$NOBLE_MIRROR" \
-        "dists/noble/main/binary-amd64/Packages.gz" \
-        "$NOBLE_AMD64_PACKAGES_SHA256" \
+        "dists/noble/main/binary-amd64/Packages.gz@${NOBLE_AMD64_PACKAGES_SHA256}" \
         "gcc-13-riscv64-linux-gnu,g++-13-riscv64-linux-gnu,binutils-riscv64-linux-gnu,libc6-dev-riscv64-cross,libstdc++-13-dev-riscv64-cross,make,bash,dash,coreutils,grep,sed,gawk,diffutils,findutils,file,libtinfo6" \
         "usr/bin/riscv64-linux-gnu-gcc=riscv64-linux-gnu-gcc-13,usr/bin/riscv64-linux-gnu-g++=riscv64-linux-gnu-g++-13,usr/bin/strip=riscv64-linux-gnu-strip,bin/sh=dash"
 
@@ -244,33 +246,41 @@ install_noble_riscv64_toolchain() {
     echo "Verified noble riscv64 toolchain compiler: $gcc_ver"
 
     mkdir -p "$(dirname "$NOBLE_RISCV64_TOOLCHAIN_DIR")"
+    rm -rf "$NOBLE_RISCV64_TOOLCHAIN_DIR"
     mv "$stage" "$NOBLE_RISCV64_TOOLCHAIN_DIR"
 }
 
 install_noble_riscv64_sysroot() {
-    if [ -e "$NOBLE_RISCV64_SYSROOT_DIR/lib/ld-linux-riscv64-lp64d.so.1" ]; then
-        echo "Ubuntu 24.04 noble riscv64 sysroot already installed in $NOBLE_RISCV64_SYSROOT_DIR"
+    if [ -e "$NOBLE_RISCV64_SYSROOT_DIR/lib/ld-linux-riscv64-lp64d.so.1" ] && \
+       [ -f "$NOBLE_RISCV64_SYSROOT_DIR/usr/share/lua/5.1/busted/runner.lua" ] && \
+       [ -e "$NOBLE_RISCV64_SYSROOT_DIR/usr/lib/riscv64-linux-gnu/lua/5.1/system/core.so" ]; then
+        echo "Ubuntu 24.04 noble riscv64 sysroot (with Busted) already installed in $NOBLE_RISCV64_SYSROOT_DIR"
         return 0
     fi
 
-    echo "Installing Ubuntu 24.04 noble riscv64 runtime sysroot into $NOBLE_RISCV64_SYSROOT_DIR..."
+    echo "Installing Ubuntu 24.04 noble riscv64 runtime sysroot (with Busted) into $NOBLE_RISCV64_SYSROOT_DIR..."
     local stage="$TMP_DIR/noble-riscv64-sysroot"
     fetch_ubuntu_rootfs \
         "noble riscv64 sysroot" \
         "$stage" \
         "$NOBLE_PORTS_MIRROR" \
-        "dists/noble/main/binary-riscv64/Packages.gz" \
-        "$NOBLE_RISCV64_PACKAGES_SHA256" \
-        "libc6,libgcc-s1,libstdc++6" \
+        "dists/noble/main/binary-riscv64/Packages.gz@${NOBLE_RISCV64_PACKAGES_SHA256},dists/noble/universe/binary-riscv64/Packages.gz@${NOBLE_RISCV64_UNIVERSE_PACKAGES_SHA256}" \
+        "libc6,libgcc-s1,libstdc++6,lua-busted,lua-cliargs,lua-dkjson,lua-filesystem,lua-luassert,lua-mediator,lua-penlight,lua-say,lua-system,lua-term" \
         ""
 
     if [ ! -e "$stage/lib/ld-linux-riscv64-lp64d.so.1" ]; then
         echo "Error: Missing lib/ld-linux-riscv64-lp64d.so.1 in noble riscv64 sysroot" >&2
         exit 1
     fi
-    echo "Verified noble riscv64 sysroot dynamic linker: $NOBLE_RISCV64_SYSROOT_DIR/lib/ld-linux-riscv64-lp64d.so.1"
+    if [ ! -f "$stage/usr/share/lua/5.1/busted/runner.lua" ] || \
+       [ ! -e "$stage/usr/lib/riscv64-linux-gnu/lua/5.1/system/core.so" ]; then
+        echo "Error: Missing Busted or riscv64 Lua modules in noble riscv64 sysroot" >&2
+        exit 1
+    fi
+    echo "Verified noble riscv64 sysroot dynamic linker and Busted modules in $NOBLE_RISCV64_SYSROOT_DIR"
 
     mkdir -p "$(dirname "$NOBLE_RISCV64_SYSROOT_DIR")"
+    rm -rf "$NOBLE_RISCV64_SYSROOT_DIR"
     mv "$stage" "$NOBLE_RISCV64_SYSROOT_DIR"
 }
 

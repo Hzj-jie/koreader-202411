@@ -38,6 +38,10 @@ check_glibc_max_version() {
     local max_ver="$2"
     local versions ver
     versions="$(readelf -V "$bin" | grep -oE 'Name: [^ ]+' | awk '{print $2}' | sort -u || true)"
+    if [ -z "$versions" ]; then
+        echo "Error: No symbol versions found in $bin"
+        exit 1
+    fi
     for ver in $versions; do
         if [[ "$ver" != GLIBC_* ]]; then
             echo "Error: Unexpected symbol version '$ver' in $bin"
@@ -64,10 +68,22 @@ verify_riscv_elf() {
         echo "Error: Expected RISC-V binary for $bin"
         exit 1
     fi
-    if ! grep -qE "Flags:.*double-float ABI" <<< "$hdr"; then
-        echo "Error: Expected lp64d double-float ABI flags for $bin"
+    if ! grep -qE "Flags:.*RVC" <<< "$hdr" || ! grep -qE "Flags:.*double-float ABI" <<< "$hdr"; then
+        echo "Error: Expected RVA20 RVC lp64d ABI flags for $bin"
         exit 1
     fi
+    local arch_str ext
+    arch_str="$(readelf -A "$bin" | sed -nE 's/^[[:space:]]*Tag_RISCV_arch:[[:space:]]*"([^"]+)"$/\1/p' | head -n 1)"
+    if [ -z "$arch_str" ]; then
+        echo "Error: Missing Tag_RISCV_arch attribute in $bin"
+        exit 1
+    fi
+    for ext in ${arch_str//_/ }; do
+        if [[ ! "$ext" =~ ^(rv64i|m|a|f|d|c|zicsr|zifencei|zmmul|zaamo|zalrsc)[0-9]+p[0-9]+$ ]]; then
+            echo "Error: Unexpected non-RVA20 RISC-V extension '$ext' ($arch_str) in $bin"
+            exit 1
+        fi
+    done
     verify_common_elf "$bin" "$require_lua_api"
     if ! readelf -l "$bin" | grep -F "program interpreter" | grep -q "/lib/ld-linux-riscv64-lp64d.so.1"; then
         echo "Error: Interpreter check failed for $bin. Expected /lib/ld-linux-riscv64-lp64d.so.1"

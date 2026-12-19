@@ -5,24 +5,36 @@ readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 readonly KOX_DIR="${KOX_DIR:-$HOME/x-tools}"
 
+LFS_ONLY=0
 UTF8PROC_LUA_ONLY=0
 TARGETS=()
 for arg in "$@"; do
     case "$arg" in
+        --lfs-only)
+            LFS_ONLY=1
+            ;;
         --utf8proc-lua-only)
             UTF8PROC_LUA_ONLY=1
             ;;
-        linux|pw2|kobo|legacy)
+        linux|linux.riscv|pw2|kobo|legacy)
             TARGETS+=("$arg")
             ;;
         *)
-            echo "Error: Unknown target '$arg' (expected: linux, pw2, kobo, legacy)" >&2
+            echo "Error: Unknown target '$arg' (expected: linux, linux.riscv, pw2, kobo, legacy)" >&2
             exit 1
             ;;
     esac
 done
 if [ ${#TARGETS[@]} -eq 0 ]; then
     TARGETS=("linux" "pw2" "kobo" "legacy")
+fi
+if [ "$LFS_ONLY" -eq 0 ]; then
+    for TARGET in "${TARGETS[@]}"; do
+        if [ "$TARGET" = "linux.riscv" ]; then
+            echo "Error: Target 'linux.riscv' currently supports --lfs-only (Stage 2 pending Milestone 3)." >&2
+            exit 1
+        fi
+    done
 fi
 
 TMP_DIR="$(mktemp -d)"
@@ -89,6 +101,27 @@ verify_blitbuffer() {
             echo "Error: Unexpected v6 unaligned-access attribute in $so" >&2
             exit 1
         fi
+    elif [ "$target" = "linux.riscv" ]; then
+        local hdr arch_str ext
+        hdr="$(readelf -h "$so")"
+        if ! grep -qE 'Class:[[:space:]]+ELF64' <<< "$hdr" || \
+           ! grep -qE 'Machine:[[:space:]]+RISC-V' <<< "$hdr" || \
+           ! grep -qE 'Flags:.*RVC' <<< "$hdr" || \
+           ! grep -qE 'Flags:.*double-float ABI' <<< "$hdr"; then
+            echo "Error: Unexpected RISC-V ELF header/ABI flags in $so" >&2
+            exit 1
+        fi
+        arch_str="$(readelf -A "$so" | sed -nE 's/^[[:space:]]*Tag_RISCV_arch:[[:space:]]*"([^"]+)"$/\1/p' | head -n 1)"
+        if [ -z "$arch_str" ]; then
+            echo "Error: Missing Tag_RISCV_arch attribute in $so" >&2
+            exit 1
+        fi
+        for ext in ${arch_str//_/ }; do
+            if [[ ! "$ext" =~ ^(rv64i|m|a|f|d|c|zicsr|zifencei|zmmul|zaamo|zalrsc)[0-9]+p[0-9]+$ ]]; then
+                echo "Error: Unexpected non-RVA20 RISC-V extension '$ext' ($arch_str) in $so" >&2
+                exit 1
+            fi
+        done
     fi
 
     local declared exported
@@ -191,10 +224,17 @@ build_blitbuffer() {
 readonly NATIVE_CACHE_DIR="${NATIVE_CACHE_DIR:-$HOME/.cache/koreader-native}"
 readonly SRC_CACHE_DIR="$NATIVE_CACHE_DIR/src"
 readonly JAMMY_ROOTFS_DIR="${JAMMY_ROOTFS_DIR:-$NATIVE_CACHE_DIR/jammy-rootfs}"
+readonly NOBLE_RISCV64_TOOLCHAIN_DIR="${NOBLE_RISCV64_TOOLCHAIN_DIR:-$NATIVE_CACHE_DIR/noble-riscv64-toolchain}"
 
 readonly LUAJIT_ARCHIVE="LuaJIT-a4c064539.tar.gz"
 readonly LUAJIT_URL="https://github.com/LuaJIT/LuaJIT/archive/a4c064539ea931274d407e1249b4bb575424a0f4.tar.gz"
 readonly LUAJIT_SHA256="15625df3ebfbd1f76371005bffae39b84c65e718e57acc9a9c57863c7c101541"
+readonly KOREADER_BASE_ARCHIVE="koreader-base-007ac6a.tar.gz"
+readonly KOREADER_BASE_URL="https://github.com/koreader/koreader-base/archive/007ac6a81e2de4822c8df7ce57b8dbb06aa3b8ea.tar.gz"
+readonly KOREADER_BASE_SHA256="71f38eef719479b9be3b769b84fd5be8584e2dfb42e4b8cb0df616fd98631325"
+readonly LUAFILESYSTEM_ARCHIVE="luafilesystem-1_9_0.tar.gz"
+readonly LUAFILESYSTEM_URL="https://github.com/lunarmodules/luafilesystem/archive/refs/tags/v1_9_0.tar.gz"
+readonly LUAFILESYSTEM_SHA256="1142c1876e999b3e28d1c236bf21ffd9b023018e336ac25120fb5373aade1450"
 readonly UTF8PROC_ARCHIVE="utf8proc-2.12.0.tar.gz"
 readonly UTF8PROC_URL="https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v2.12.0.tar.gz"
 readonly UTF8PROC_SHA256="f564011d38b2888d583d510b08e69ffa15aa117155db1b9b49ef1dfe1fa25111"
@@ -347,9 +387,7 @@ prepare_stage2_sources() {
     local work="$1"
     mkdir -p "$work/src" "$work/cre_gen"
 
-    fetch_archive "koreader-base-007ac6a.tar.gz" \
-        "https://github.com/koreader/koreader-base/archive/007ac6a81e2de4822c8df7ce57b8dbb06aa3b8ea.tar.gz" \
-        "71f38eef719479b9be3b769b84fd5be8584e2dfb42e4b8cb0df616fd98631325"
+    fetch_archive "$KOREADER_BASE_ARCHIVE" "$KOREADER_BASE_URL" "$KOREADER_BASE_SHA256"
     fetch_archive "crengine-f335f7a97.tar.gz" \
         "https://github.com/koreader/crengine/archive/f335f7a97e240f505bb8a0dfb721fcb7912a7824.tar.gz" \
         "ed485ef96d971667c3bf688f8d73a12c1a0684c06629dd1dad1b93ea7de78900"
@@ -656,6 +694,10 @@ verify_stage2_lib() {
 
     local versions ver
     versions="$(readelf -V "$so" | grep -oE 'Name: [^ ]+' | awk '{print $2}' | sort -u || true)"
+    if [ -z "$versions" ]; then
+        echo "Error: No symbol versions found in $so" >&2
+        exit 1
+    fi
     for ver in $versions; do
         case "$ver" in
             GLIBC_*)
@@ -704,6 +746,27 @@ verify_stage2_lib() {
             echo "Error: Unexpected v6 unaligned-access attribute in $so" >&2
             exit 1
         fi
+    elif [ "$target" = "linux.riscv" ]; then
+        local hdr arch_str ext
+        hdr="$(readelf -h "$so")"
+        if ! grep -qE 'Class:[[:space:]]+ELF64' <<< "$hdr" || \
+           ! grep -qE 'Machine:[[:space:]]+RISC-V' <<< "$hdr" || \
+           ! grep -qE 'Flags:.*RVC' <<< "$hdr" || \
+           ! grep -qE 'Flags:.*double-float ABI' <<< "$hdr"; then
+            echo "Error: Unexpected RISC-V ELF header/ABI flags in $so" >&2
+            exit 1
+        fi
+        arch_str="$(readelf -A "$so" | sed -nE 's/^[[:space:]]*Tag_RISCV_arch:[[:space:]]*"([^"]+)"$/\1/p' | head -n 1)"
+        if [ -z "$arch_str" ]; then
+            echo "Error: Missing Tag_RISCV_arch attribute in $so" >&2
+            exit 1
+        fi
+        for ext in ${arch_str//_/ }; do
+            if [[ ! "$ext" =~ ^(rv64i|m|a|f|d|c|zicsr|zifencei|zmmul|zaamo|zalrsc)[0-9]+p[0-9]+$ ]]; then
+                echo "Error: Unexpected non-RVA20 RISC-V extension '$ext' ($arch_str) in $so" >&2
+                exit 1
+            fi
+        done
     fi
 
     local exported sym
@@ -928,6 +991,157 @@ build_utf8proc_lua() {
     install -m 755 "$tmp_so" "$REPO_ROOT/$target/libs/libkoreader-utf8proc.so"
     echo "Target $target libkoreader-utf8proc.so built and verified successfully."
 }
+
+prepare_lfs_sources() {
+    local lfs_work="$1"
+    local extract_dir="$TMP_DIR/lfs_extract"
+    rm -rf "$lfs_work" "$extract_dir"
+    mkdir -p "$lfs_work/inc" "$lfs_work/lfs" "$extract_dir"
+
+    fetch_archive "$LUAJIT_ARCHIVE" "$LUAJIT_URL" "$LUAJIT_SHA256"
+    fetch_archive "$KOREADER_BASE_ARCHIVE" "$KOREADER_BASE_URL" "$KOREADER_BASE_SHA256"
+    fetch_archive "$LUAFILESYSTEM_ARCHIVE" "$LUAFILESYSTEM_URL" "$LUAFILESYSTEM_SHA256"
+
+    tar -xzf "$SRC_CACHE_DIR/$LUAJIT_ARCHIVE" -C "$extract_dir"
+    cp "$extract_dir"/LuaJIT-a4c064539ea931274d407e1249b4bb575424a0f4/src/{lua.h,lauxlib.h,lualib.h,luaconf.h} \
+        "$lfs_work/inc/"
+
+    tar -xzf "$SRC_CACHE_DIR/$LUAFILESYSTEM_ARCHIVE" -C "$extract_dir"
+    cp -a "$extract_dir/luafilesystem-1_9_0/." "$lfs_work/lfs/"
+
+    tar -xzf "$SRC_CACHE_DIR/$KOREADER_BASE_ARCHIVE" -C "$extract_dir" \
+        "koreader-base-007ac6a81e2de4822c8df7ce57b8dbb06aa3b8ea/thirdparty/koreader-lfs/"
+    local patch_dir="$extract_dir/koreader-base-007ac6a81e2de4822c8df7ce57b8dbb06aa3b8ea/thirdparty/koreader-lfs"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$lfs_work/lfs" -p1 < "$patch_dir/lfs-visibility.patch"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$lfs_work/lfs" -p1 < "$patch_dir/lfs-pushnumber-for-wide-types.patch"
+    rm -rf "$extract_dir"
+}
+
+build_lfs() {
+    local target="$1"
+    local lfs_work="$2"
+    local cc strip_bin max_glibc
+    local target_cflags=()
+    local target_ldflags=()
+    local use_noble_bwrap=0
+
+    case "$target" in
+        linux)
+            cc="gcc"
+            strip_bin="strip"
+            target_cflags=(-mtune=generic -march=x86-64)
+            max_glibc="2.35"
+            ;;
+        linux.riscv)
+            if ! command -v bwrap >/dev/null 2>&1 || [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-gcc" ]; then
+                echo "Error: bwrap or Ubuntu 24.04 noble riscv64 toolchain ($NOBLE_RISCV64_TOOLCHAIN_DIR) not found. Run native/set-env.sh --noble-riscv64-only first." >&2
+                exit 1
+            fi
+            cc="riscv64-linux-gnu-gcc"
+            strip_bin="riscv64-linux-gnu-strip"
+            target_cflags=(-march=rv64gc -mabi=lp64d)
+            max_glibc="2.39"
+            use_noble_bwrap=1
+            ;;
+        pw2)
+            local tuple="arm-kindlepw2-linux-gnueabi"
+            cc="$KOX_DIR/$tuple/bin/$tuple-gcc"
+            strip_bin="$KOX_DIR/$tuple/bin/$tuple-strip"
+            target_cflags=(-march=armv7-a -mtune=cortex-a9 -mfpu=neon -mthumb -mfloat-abi=softfp)
+            target_ldflags=(-Wl,--fix-cortex-a8)
+            max_glibc="2.4"
+            ;;
+        kobo)
+            local tuple="arm-kobo-linux-gnueabihf"
+            cc="$KOX_DIR/$tuple/bin/$tuple-gcc"
+            strip_bin="$KOX_DIR/$tuple/bin/$tuple-strip"
+            target_cflags=(-march=armv7-a -mtune=cortex-a8 -mfpu=neon -mthumb -mfloat-abi=hard)
+            target_ldflags=(-Wl,--fix-cortex-a8)
+            max_glibc="2.4"
+            ;;
+        legacy)
+            local tuple="arm-kindle-linux-gnueabi"
+            cc="$KOX_DIR/$tuple/bin/$tuple-gcc"
+            strip_bin="$KOX_DIR/$tuple/bin/$tuple-strip"
+            target_cflags=(-march=armv6j -mtune=arm1136jf-s -mfpu=vfp -marm -mfloat-abi=softfp -fno-stack-protector -U_FORTIFY_SOURCE -D_GNU_SOURCE -mno-unaligned-access)
+            max_glibc="2.4"
+            ;;
+    esac
+
+    if [ "$use_noble_bwrap" -eq 0 ]; then
+        if ! command -v "$cc" >/dev/null 2>&1 || ! command -v "$strip_bin" >/dev/null 2>&1; then
+            echo "Error: Toolchain '$cc' not found. Run native/set-env.sh (or set KOX_DIR) first." >&2
+            exit 1
+        fi
+    fi
+
+    echo "========================================="
+    echo "Building libkoreader-lfs.so for target: $target"
+    echo "========================================="
+
+    local work_dir="$lfs_work"
+    if [ "$use_noble_bwrap" -eq 1 ]; then
+        work_dir="/work"
+    fi
+    local out_name="libkoreader-lfs_${target}.so"
+    local tmp_so="$lfs_work/$out_name"
+    local compile_cmd=(
+        "$cc" -O2 -pipe -fomit-frame-pointer -DNDEBUG -fPIC -fvisibility=hidden -Wall -Wextra
+        "${target_cflags[@]}"
+        "-ffile-prefix-map=${work_dir}=."
+        "-I${work_dir}/inc" "-I${work_dir}/lfs/src"
+        "${work_dir}/lfs/src/lfs.c"
+        -shared -Wl,-soname,libkoreader-lfs.so -Wl,-O1 -Wl,--as-needed
+        -Wl,--disable-new-dtags '-Wl,-rpath,$ORIGIN' '-Wl,-rpath,$ORIGIN/libs'
+        -Wl,--build-id=none "${target_ldflags[@]}"
+        -o "${work_dir}/${out_name}"
+    )
+    if [ "$use_noble_bwrap" -eq 1 ]; then
+        bwrap --ro-bind "$NOBLE_RISCV64_TOOLCHAIN_DIR" / \
+            --dev /dev --proc /proc --tmpfs /tmp \
+            --bind "$lfs_work" /work --chdir /work \
+            --unshare-pid --die-with-parent \
+            --setenv PATH /usr/bin:/bin \
+            "${compile_cmd[@]}"
+        bwrap --ro-bind "$NOBLE_RISCV64_TOOLCHAIN_DIR" / \
+            --dev /dev --proc /proc --tmpfs /tmp \
+            --bind "$lfs_work" /work --chdir /work \
+            --unshare-pid --die-with-parent \
+            --setenv PATH /usr/bin:/bin \
+            "$strip_bin" --strip-unneeded "${work_dir}/${out_name}"
+    else
+        "${compile_cmd[@]}"
+        "$strip_bin" --strip-unneeded "$tmp_so"
+    fi
+
+    verify_stage2_lib "$target" "$tmp_so" "libkoreader-lfs.so" \
+        "$max_glibc" "" "" luaopen_lfs
+
+    local needed expected_needed
+    needed="$(readelf -d "$tmp_so" | grep -F '(NEEDED)' | sed -E 's/.*\[(.*)\]/\1/' | LC_ALL=C sort)"
+    if [ "$target" = "linux.riscv" ]; then
+        expected_needed="$(printf '%s\n' "ld-linux-riscv64-lp64d.so.1" "libc.so.6")"
+    else
+        expected_needed="libc.so.6"
+    fi
+    if [ "$needed" != "$expected_needed" ]; then
+        echo "Error: Unexpected NEEDED libraries in $tmp_so: $needed" >&2
+        exit 1
+    fi
+
+    mkdir -p "$REPO_ROOT/$target/libs"
+    install -m 755 "$tmp_so" "$REPO_ROOT/$target/libs/libkoreader-lfs.so"
+    echo "Target $target libkoreader-lfs.so built and verified successfully."
+}
+
+if [ "$LFS_ONLY" -eq 1 ]; then
+    LFS_WORK="$TMP_DIR/lfs"
+    prepare_lfs_sources "$LFS_WORK"
+    for TARGET in "${TARGETS[@]}"; do
+        build_lfs "$TARGET" "$LFS_WORK"
+    done
+    exit 0
+fi
 
 UTF8PROC_INC="$TMP_DIR/utf8proc_inc"
 prepare_utf8proc_lua_headers "$UTF8PROC_INC"
