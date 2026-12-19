@@ -253,19 +253,20 @@ install_noble_riscv64_toolchain() {
 install_noble_riscv64_sysroot() {
     if [ -e "$NOBLE_RISCV64_SYSROOT_DIR/lib/ld-linux-riscv64-lp64d.so.1" ] && \
        [ -f "$NOBLE_RISCV64_SYSROOT_DIR/usr/share/lua/5.1/busted/runner.lua" ] && \
-       [ -e "$NOBLE_RISCV64_SYSROOT_DIR/usr/lib/riscv64-linux-gnu/lua/5.1/system/core.so" ]; then
-        echo "Ubuntu 24.04 noble riscv64 sysroot (with Busted) already installed in $NOBLE_RISCV64_SYSROOT_DIR"
+       [ -e "$NOBLE_RISCV64_SYSROOT_DIR/usr/lib/riscv64-linux-gnu/lua/5.1/system/core.so" ] && \
+       [ -e "$NOBLE_RISCV64_SYSROOT_DIR/usr/lib/riscv64-linux-gnu/libSDL2-2.0.so.0" ]; then
+        echo "Ubuntu 24.04 noble riscv64 sysroot (with Busted and SDL2) already installed in $NOBLE_RISCV64_SYSROOT_DIR"
         return 0
     fi
 
-    echo "Installing Ubuntu 24.04 noble riscv64 runtime sysroot (with Busted) into $NOBLE_RISCV64_SYSROOT_DIR..."
+    echo "Installing Ubuntu 24.04 noble riscv64 runtime sysroot (with Busted and SDL2) into $NOBLE_RISCV64_SYSROOT_DIR..."
     local stage="$TMP_DIR/noble-riscv64-sysroot"
     fetch_ubuntu_rootfs \
         "noble riscv64 sysroot" \
         "$stage" \
         "$NOBLE_PORTS_MIRROR" \
         "dists/noble/main/binary-riscv64/Packages.gz@${NOBLE_RISCV64_PACKAGES_SHA256},dists/noble/universe/binary-riscv64/Packages.gz@${NOBLE_RISCV64_UNIVERSE_PACKAGES_SHA256}" \
-        "libc6,libgcc-s1,libstdc++6,lua-busted,lua-cliargs,lua-dkjson,lua-filesystem,lua-luassert,lua-mediator,lua-penlight,lua-say,lua-system,lua-term" \
+        "libc6,libgcc-s1,libstdc++6,libsdl2-2.0-0,lua-busted,lua-cliargs,lua-dkjson,lua-filesystem,lua-luassert,lua-mediator,lua-penlight,lua-say,lua-system,lua-term" \
         ""
 
     if [ ! -e "$stage/lib/ld-linux-riscv64-lp64d.so.1" ]; then
@@ -273,11 +274,12 @@ install_noble_riscv64_sysroot() {
         exit 1
     fi
     if [ ! -f "$stage/usr/share/lua/5.1/busted/runner.lua" ] || \
-       [ ! -e "$stage/usr/lib/riscv64-linux-gnu/lua/5.1/system/core.so" ]; then
-        echo "Error: Missing Busted or riscv64 Lua modules in noble riscv64 sysroot" >&2
+       [ ! -e "$stage/usr/lib/riscv64-linux-gnu/lua/5.1/system/core.so" ] || \
+       [ ! -e "$stage/usr/lib/riscv64-linux-gnu/libSDL2-2.0.so.0" ]; then
+        echo "Error: Missing Busted, SDL2, or riscv64 Lua modules in noble riscv64 sysroot" >&2
         exit 1
     fi
-    echo "Verified noble riscv64 sysroot dynamic linker and Busted modules in $NOBLE_RISCV64_SYSROOT_DIR"
+    echo "Verified noble riscv64 sysroot dynamic linker, SDL2, and Busted modules in $NOBLE_RISCV64_SYSROOT_DIR"
 
     mkdir -p "$(dirname "$NOBLE_RISCV64_SYSROOT_DIR")"
     rm -rf "$NOBLE_RISCV64_SYSROOT_DIR"

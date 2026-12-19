@@ -5,8 +5,11 @@ readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 readonly KOX_DIR="${KOX_DIR:-$HOME/x-tools}"
 
+source "$SCRIPT_DIR/../common.sh"
+
 LFS_ONLY=0
 UTF8PROC_LUA_ONLY=0
+BLITBUFFER_ONLY=0
 TARGETS=()
 for arg in "$@"; do
     case "$arg" in
@@ -15,6 +18,9 @@ for arg in "$@"; do
             ;;
         --utf8proc-lua-only)
             UTF8PROC_LUA_ONLY=1
+            ;;
+        --blitbuffer-only)
+            BLITBUFFER_ONLY=1
             ;;
         linux|linux.riscv|pw2|kobo|legacy)
             TARGETS+=("$arg")
@@ -28,10 +34,10 @@ done
 if [ ${#TARGETS[@]} -eq 0 ]; then
     TARGETS=("linux" "pw2" "kobo" "legacy")
 fi
-if [ "$LFS_ONLY" -eq 0 ]; then
+if [ "$LFS_ONLY" -eq 0 ] && [ "$UTF8PROC_LUA_ONLY" -eq 0 ] && [ "$BLITBUFFER_ONLY" -eq 0 ]; then
     for TARGET in "${TARGETS[@]}"; do
         if [ "$TARGET" = "linux.riscv" ]; then
-            echo "Error: Target 'linux.riscv' currently supports --lfs-only (Stage 2 pending Milestone 3)." >&2
+            echo "Error: Target 'linux.riscv' full Stage 2 pending M3a-2 (supports --lfs-only, --blitbuffer-only, --utf8proc-lua-only)." >&2
             exit 1
         fi
     done
@@ -40,94 +46,14 @@ fi
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-check_glibc_floor() {
-    local bin="$1"
-    local max_ver="$2"
-    local versions
-    versions="$(readelf -V "$bin" | grep -oE 'Name: [^ ]+' | awk '{print $2}' | sort -u || true)"
-    local ver
-    for ver in $versions; do
-        if [[ "$ver" != GLIBC_* ]]; then
-            echo "Error: Unexpected symbol version '$ver' in $bin" >&2
-            exit 1
-        fi
-        local num="${ver#GLIBC_}"
-        if [ "$(printf '%s\n%s\n' "$max_ver" "$num" | sort -V | tail -n 1)" != "$max_ver" ]; then
-            echo "Error: Symbol version $ver exceeds floor GLIBC_$max_ver in $bin" >&2
-            exit 1
-        fi
-    done
-}
-
-verify_riscv_rva20() {
-    local so="$1"
-    local hdr arch_str ext
-    hdr="$(readelf -h "$so")"
-    if ! grep -qE 'Class:[[:space:]]+ELF64' <<< "$hdr" || \
-       ! grep -qE 'Machine:[[:space:]]+RISC-V' <<< "$hdr" || \
-       ! grep -qE 'Flags:.*RVC' <<< "$hdr" || \
-       ! grep -qE 'Flags:.*double-float ABI' <<< "$hdr"; then
-        echo "Error: Unexpected RISC-V ELF header/ABI flags in $so" >&2
-        exit 1
-    fi
-    arch_str="$(readelf -A "$so" | sed -nE 's/^[[:space:]]*Tag_RISCV_arch:[[:space:]]*"([^"]+)"$/\1/p' | head -n 1)"
-    if [ -z "$arch_str" ]; then
-        echo "Error: Missing Tag_RISCV_arch attribute in $so" >&2
-        exit 1
-    fi
-    for ext in ${arch_str//_/ }; do
-        if [[ ! "$ext" =~ ^(rv64i|m|a|f|d|c|zicsr|zifencei|zmmul|zaamo|zalrsc)[0-9]+p[0-9]+$ ]]; then
-            echo "Error: Unexpected non-RVA20 RISC-V extension '$ext' ($arch_str) in $so" >&2
-            exit 1
-        fi
-    done
-}
-
 verify_blitbuffer() {
     local target="$1"
     local so="$2"
     local max_glibc="$3"
     local header="$4"
 
-    if ! readelf -h "$so" | grep -qE 'Type:[[:space:]]+DYN'; then
-        echo "Error: Expected ET_DYN shared library for $so" >&2
-        exit 1
-    fi
-    if ! readelf -d "$so" | grep -F '(SONAME)' | grep -qF '[libblitbuffer.so]'; then
-        echo "Error: Expected SONAME [libblitbuffer.so] in $so" >&2
-        exit 1
-    fi
-    if ! readelf -d "$so" | grep -F '(RPATH)' | grep -qF '[$ORIGIN:$ORIGIN/libs]'; then
-        echo "Error: Expected RPATH [\$ORIGIN:\$ORIGIN/libs] in $so" >&2
-        exit 1
-    fi
-    if readelf -d "$so" | grep -qF '(RUNPATH)'; then
-        echo "Error: Unexpected RUNPATH in $so" >&2
-        exit 1
-    fi
-    local needed
-    needed="$(readelf -d "$so" | grep -F '(NEEDED)' | sed -E 's/.*\[(.*)\]/\1/' | sort)"
-    if [ "$needed" != "libc.so.6" ]; then
-        echo "Error: Unexpected NEEDED libraries in $so: $needed" >&2
-        exit 1
-    fi
-
-    check_glibc_floor "$so" "$max_glibc"
-
-    if [ "$target" = "legacy" ]; then
-        local attrs
-        attrs="$(readelf -A "$so")"
-        if ! grep -qF 'Tag_CPU_arch: v6' <<< "$attrs" || ! grep -qF 'Tag_FP_arch: VFPv2' <<< "$attrs"; then
-            echo "Error: Unexpected ARM architecture attributes in $so" >&2
-            exit 1
-        fi
-        if grep -qF 'Tag_CPU_unaligned_access: v6' <<< "$attrs"; then
-            echo "Error: Unexpected v6 unaligned-access attribute in $so" >&2
-            exit 1
-        fi
-    elif [ "$target" = "linux.riscv" ]; then
-        verify_riscv_rva20 "$so"
-    fi
+    verify_shared_lib "$target" "$so" "libblitbuffer.so" "$max_glibc" "" ""
+    verify_needed_libs "$target" "$so" "libc.so.6"
 
     local declared exported
     declared="$(grep -oE 'DLL_PUBLIC[[:space:]]+[^;(]+[[:space:]]+BB_[A-Za-z0-9_]+\(' "$header" | sed -E 's/.*[[:space:]](BB_[A-Za-z0-9_]+)\(/\1/' | sort -u)"
@@ -154,6 +80,7 @@ build_blitbuffer() {
     local cc strip_bin max_glibc
     local target_cflags=()
     local target_ldflags=()
+    local use_noble_bwrap=0
 
     case "$target" in
         linux)
@@ -161,6 +88,14 @@ build_blitbuffer() {
             strip_bin="strip"
             target_cflags=(-mtune=generic -march=x86-64)
             max_glibc="2.35"
+            ;;
+        linux.riscv)
+            require_noble_riscv64_toolchain
+            cc="riscv64-linux-gnu-gcc"
+            strip_bin="riscv64-linux-gnu-strip"
+            target_cflags=(-march=rv64gc -mabi=lp64d)
+            max_glibc="2.39"
+            use_noble_bwrap=1
             ;;
         pw2)
             local tuple="arm-kindlepw2-linux-gnueabi"
@@ -187,35 +122,44 @@ build_blitbuffer() {
             ;;
     esac
 
-    if ! command -v "$cc" >/dev/null 2>&1 || ! command -v "$strip_bin" >/dev/null 2>&1; then
-        echo "Error: Toolchain '$cc' not found. Run native/set-env.sh (or set KOX_DIR) first." >&2
-        exit 1
+    if [ "$use_noble_bwrap" -eq 0 ]; then
+        if ! command -v "$cc" >/dev/null 2>&1 || ! command -v "$strip_bin" >/dev/null 2>&1; then
+            echo "Error: Toolchain '$cc' not found. Run native/set-env.sh (or set KOX_DIR) first." >&2
+            exit 1
+        fi
     fi
 
     echo "========================================="
     echo "Building libblitbuffer.so for target: $target"
     echo "========================================="
 
-    local common_cflags=(
-        -O3 -pipe -fomit-frame-pointer -frename-registers -fweb
+    local work_dir="$bb_work"
+    if [ "$use_noble_bwrap" -eq 1 ]; then
+        work_dir="/work"
+    fi
+    local tmp_so="$bb_work/libblitbuffer_${target}.so"
+    local compile_cmd=(
+        "$cc" -O3 -pipe -fomit-frame-pointer -frename-registers -fweb
         -ftree-vectorize -funroll-loops -DNDEBUG -Dblitbuffer_EXPORTS
         -fPIC -fvisibility=hidden -Wno-maybe-uninitialized -Wall
-    )
-    local common_ldflags=(
+        "${target_cflags[@]}"
+        "-fmacro-prefix-map=${work_dir}=origin/base"
+        "${work_dir}/blitbuffer.c"
         -shared -Wl,-soname,libblitbuffer.so -Wl,-O1 -Wl,--as-needed
         -Wl,--disable-new-dtags '-Wl,-rpath,$ORIGIN' '-Wl,-rpath,$ORIGIN/libs'
-        -Wl,--build-id=none
+        -Wl,--build-id=none "${target_ldflags[@]}"
+        -o "${work_dir}/libblitbuffer_${target}.so"
     )
-
-    local tmp_so="$TMP_DIR/libblitbuffer_${target}.so"
-    "$cc" "${common_cflags[@]}" "${target_cflags[@]}" \
-        "-fmacro-prefix-map=${bb_work}=origin/base" \
-        "$bb_work/blitbuffer.c" \
-        "${common_ldflags[@]}" "${target_ldflags[@]}" \
-        -o "$tmp_so"
-    "$strip_bin" --strip-unneeded "$tmp_so"
+    if [ "$use_noble_bwrap" -eq 1 ]; then
+        bwrap_run_in_work "$bb_work" "${compile_cmd[@]}"
+        bwrap_run_in_work "$bb_work" "$strip_bin" --strip-unneeded "${work_dir}/libblitbuffer_${target}.so"
+    else
+        "${compile_cmd[@]}"
+        "$strip_bin" --strip-unneeded "$tmp_so"
+    fi
 
     verify_blitbuffer "$target" "$tmp_so" "$max_glibc" "$bb_work/blitbuffer.h"
+    mkdir -p "$REPO_ROOT/$target/libs"
     local out_so="$REPO_ROOT/$target/libs/libblitbuffer.so"
     install -m 755 "$tmp_so" "$out_so"
     echo "Target $target libblitbuffer.so built and verified successfully."
@@ -226,40 +170,9 @@ build_blitbuffer() {
 # libkoreader-xtext.so, and libkoreader-cre.so
 # =========================================================================
 
-readonly NATIVE_CACHE_DIR="${NATIVE_CACHE_DIR:-$HOME/.cache/koreader-native}"
-readonly SRC_CACHE_DIR="$NATIVE_CACHE_DIR/src"
-readonly JAMMY_ROOTFS_DIR="${JAMMY_ROOTFS_DIR:-$NATIVE_CACHE_DIR/jammy-rootfs}"
-readonly NOBLE_RISCV64_TOOLCHAIN_DIR="${NOBLE_RISCV64_TOOLCHAIN_DIR:-$NATIVE_CACHE_DIR/noble-riscv64-toolchain}"
-
-readonly LUAJIT_ARCHIVE="LuaJIT-a4c064539.tar.gz"
-readonly LUAJIT_URL="https://github.com/LuaJIT/LuaJIT/archive/a4c064539ea931274d407e1249b4bb575424a0f4.tar.gz"
-readonly LUAJIT_SHA256="15625df3ebfbd1f76371005bffae39b84c65e718e57acc9a9c57863c7c101541"
-readonly KOREADER_BASE_ARCHIVE="koreader-base-007ac6a.tar.gz"
-readonly KOREADER_BASE_URL="https://github.com/koreader/koreader-base/archive/007ac6a81e2de4822c8df7ce57b8dbb06aa3b8ea.tar.gz"
-readonly KOREADER_BASE_SHA256="71f38eef719479b9be3b769b84fd5be8584e2dfb42e4b8cb0df616fd98631325"
 readonly LUAFILESYSTEM_ARCHIVE="luafilesystem-1_9_0.tar.gz"
 readonly LUAFILESYSTEM_URL="https://github.com/lunarmodules/luafilesystem/archive/refs/tags/v1_9_0.tar.gz"
 readonly LUAFILESYSTEM_SHA256="1142c1876e999b3e28d1c236bf21ffd9b023018e336ac25120fb5373aade1450"
-readonly UTF8PROC_ARCHIVE="utf8proc-2.12.0.tar.gz"
-readonly UTF8PROC_URL="https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v2.12.0.tar.gz"
-readonly UTF8PROC_SHA256="f564011d38b2888d583d510b08e69ffa15aa117155db1b9b49ef1dfe1fa25111"
-
-fetch_archive() {
-    local fname="$1"
-    local url="$2"
-    local expected_sha256="$3"
-    local dest="$SRC_CACHE_DIR/$fname"
-
-    mkdir -p "$SRC_CACHE_DIR"
-    if [ ! -f "$dest" ]; then
-        echo "Fetching $fname..."
-        wget -q "$url" -O "$dest.tmp"
-        echo "${expected_sha256}  ${dest}.tmp" | sha256sum -c - >/dev/null
-        mv "$dest.tmp" "$dest"
-    else
-        echo "${expected_sha256}  ${dest}" | sha256sum -c - >/dev/null
-    fi
-}
 
 generate_crsetup_h() {
     local template="$1"
@@ -664,105 +577,8 @@ COMPILE_EOF
     chmod 755 "$script_path"
 }
 
-check_version_le() {
-    local actual="$1"
-    local max_ver="$2"
-    [ "$(printf '%s\n%s\n' "$max_ver" "$actual" | sort -V | tail -n 1)" = "$max_ver" ]
-}
-
 verify_stage2_lib() {
-    local target="$1"
-    local so="$2"
-    local expected_soname="$3"
-    local max_glibc="$4"
-    local max_glibcxx="$5"
-    local max_cxxabi="$6"
-    shift 6
-    local req_syms=("$@")
-
-    if ! readelf -h "$so" | grep -qE 'Type:[[:space:]]+DYN'; then
-        echo "Error: Expected ET_DYN shared library for $so" >&2
-        exit 1
-    fi
-    if ! readelf -d "$so" | grep -F '(SONAME)' | grep -qF "[$expected_soname]"; then
-        echo "Error: Expected SONAME [$expected_soname] in $so" >&2
-        exit 1
-    fi
-    if ! readelf -d "$so" | grep -F '(RPATH)' | grep -qF '[$ORIGIN:$ORIGIN/libs]'; then
-        echo "Error: Expected RPATH [\$ORIGIN:\$ORIGIN/libs] in $so" >&2
-        exit 1
-    fi
-    if readelf -d "$so" | grep -qF '(RUNPATH)'; then
-        echo "Error: Unexpected RUNPATH in $so" >&2
-        exit 1
-    fi
-
-    local versions ver
-    versions="$(readelf -V "$so" | grep -oE 'Name: [^ ]+' | awk '{print $2}' | sort -u || true)"
-    if [ -z "$versions" ]; then
-        echo "Error: No symbol versions found in $so" >&2
-        exit 1
-    fi
-    for ver in $versions; do
-        case "$ver" in
-            GLIBC_*)
-                if ! check_version_le "${ver#GLIBC_}" "$max_glibc"; then
-                    echo "Error: Symbol version $ver exceeds GLIBC_$max_glibc in $so" >&2
-                    exit 1
-                fi
-                ;;
-            GLIBCXX_*)
-                if ! check_version_le "${ver#GLIBCXX_}" "$max_glibcxx"; then
-                    echo "Error: Symbol version $ver exceeds GLIBCXX_$max_glibcxx in $so" >&2
-                    exit 1
-                fi
-                ;;
-            CXXABI_ARM_1.3.3)
-                ;;
-            CXXABI_*)
-                if ! check_version_le "${ver#CXXABI_}" "$max_cxxabi"; then
-                    echo "Error: Symbol version $ver exceeds CXXABI_$max_cxxabi in $so" >&2
-                    exit 1
-                fi
-                ;;
-            GCC_*)
-                if ! check_version_le "${ver#GCC_}" "3.5"; then
-                    echo "Error: Symbol version $ver exceeds GCC_3.5 in $so" >&2
-                    exit 1
-                fi
-                ;;
-            LIBJPEG_8.0|PNG16_0)
-                ;;
-            *)
-                echo "Error: Unexpected symbol version '$ver' in $so" >&2
-                exit 1
-                ;;
-        esac
-    done
-
-    if [ "$target" = "legacy" ]; then
-        local attrs
-        attrs="$(readelf -A "$so")"
-        if ! grep -qF 'Tag_CPU_arch: v6' <<< "$attrs" || ! grep -qF 'Tag_FP_arch: VFPv2' <<< "$attrs"; then
-            echo "Error: Unexpected ARM architecture attributes in $so" >&2
-            exit 1
-        fi
-        if grep -qF 'Tag_CPU_unaligned_access: v6' <<< "$attrs"; then
-            echo "Error: Unexpected v6 unaligned-access attribute in $so" >&2
-            exit 1
-        fi
-    elif [ "$target" = "linux.riscv" ]; then
-        verify_riscv_rva20 "$so"
-    fi
-
-    local exported sym
-    exported="$(nm -D --defined-only "$so" | awk '$2 ~ /^[TW]$/ {print $3}' | sort -u)"
-    for sym in "${req_syms[@]}"; do
-        if ! grep -qxF "$sym" <<< "$exported"; then
-            echo "Error: Required symbol '$sym' missing from $so" >&2
-            exit 1
-        fi
-    done
+    verify_shared_lib "$@"
 }
 
 build_stage2_target() {
@@ -904,6 +720,7 @@ build_utf8proc_lua() {
     local cc strip_bin max_glibc
     local target_cflags=()
     local target_ldflags=()
+    local use_noble_bwrap=0
 
     case "$target" in
         linux)
@@ -911,6 +728,14 @@ build_utf8proc_lua() {
             strip_bin="strip"
             target_cflags=(-mtune=generic -march=x86-64)
             max_glibc="2.35"
+            ;;
+        linux.riscv)
+            require_noble_riscv64_toolchain
+            cc="riscv64-linux-gnu-gcc"
+            strip_bin="riscv64-linux-gnu-strip"
+            target_cflags=(-march=rv64gc -mabi=lp64d)
+            max_glibc="2.39"
+            use_noble_bwrap=1
             ;;
         pw2)
             local tuple="arm-kindlepw2-linux-gnueabi"
@@ -937,42 +762,52 @@ build_utf8proc_lua() {
             ;;
     esac
 
-    if ! command -v "$cc" >/dev/null 2>&1 || ! command -v "$strip_bin" >/dev/null 2>&1; then
-        echo "Error: Toolchain '$cc' not found. Run native/set-env.sh (or set KOX_DIR) first." >&2
-        exit 1
+    if [ "$use_noble_bwrap" -eq 0 ]; then
+        if ! command -v "$cc" >/dev/null 2>&1 || ! command -v "$strip_bin" >/dev/null 2>&1; then
+            echo "Error: Toolchain '$cc' not found. Run native/set-env.sh (or set KOX_DIR) first." >&2
+            exit 1
+        fi
     fi
 
     echo "========================================="
     echo "Building libkoreader-utf8proc.so for target: $target"
     echo "========================================="
 
-    local dep_dir="$TMP_DIR/utf8proc_deps_${target}"
-    mkdir -p "$dep_dir"
-    cp "$REPO_ROOT/$target/libs/libutf8proc.so.3" "$dep_dir/libutf8proc.so.3"
+    local work_root="$TMP_DIR/utf8proc_lua_work_${target}"
+    rm -rf "$work_root"
+    mkdir -p "$work_root/inc" "$work_root/deps"
+    cp -a "$inc_dir/." "$work_root/inc/"
+    cp "$SCRIPT_DIR/utf8proc_lua.c" "$work_root/"
+    cp "$REPO_ROOT/$target/libs/libutf8proc.so.3" "$work_root/deps/libutf8proc.so.3"
 
-    local tmp_so="$TMP_DIR/libkoreader-utf8proc_${target}.so"
-    "$cc" -O3 -pipe -fomit-frame-pointer -DNDEBUG -fPIC -fvisibility=hidden -Wall -Wextra \
-        "${target_cflags[@]}" \
-        "-fmacro-prefix-map=${SCRIPT_DIR}=origin/base" \
-        -I"$inc_dir" \
-        "$SCRIPT_DIR/utf8proc_lua.c" \
-        "$dep_dir/libutf8proc.so.3" \
-        -shared -Wl,-soname,libkoreader-utf8proc.so -Wl,-O1 -Wl,--as-needed \
-        -Wl,--disable-new-dtags '-Wl,-rpath,$ORIGIN' '-Wl,-rpath,$ORIGIN/libs' \
-        -Wl,--build-id=none "${target_ldflags[@]}" \
-        -o "$tmp_so"
-    "$strip_bin" --strip-unneeded "$tmp_so"
+    local work_dir="$work_root"
+    if [ "$use_noble_bwrap" -eq 1 ]; then
+        work_dir="/work"
+    fi
+    local tmp_so="$work_root/libkoreader-utf8proc_${target}.so"
+    local compile_cmd=(
+        "$cc" -O3 -pipe -fomit-frame-pointer -DNDEBUG -fPIC -fvisibility=hidden -Wall -Wextra
+        "${target_cflags[@]}"
+        "-fmacro-prefix-map=${work_dir}=origin/base"
+        "-I${work_dir}/inc"
+        "${work_dir}/utf8proc_lua.c"
+        "${work_dir}/deps/libutf8proc.so.3"
+        -shared -Wl,-soname,libkoreader-utf8proc.so -Wl,-O1 -Wl,--as-needed
+        -Wl,--disable-new-dtags '-Wl,-rpath,$ORIGIN' '-Wl,-rpath,$ORIGIN/libs'
+        -Wl,--build-id=none "${target_ldflags[@]}"
+        -o "${work_dir}/libkoreader-utf8proc_${target}.so"
+    )
+    if [ "$use_noble_bwrap" -eq 1 ]; then
+        bwrap_run_in_work "$work_root" "${compile_cmd[@]}"
+        bwrap_run_in_work "$work_root" "$strip_bin" --strip-unneeded "${work_dir}/libkoreader-utf8proc_${target}.so"
+    else
+        "${compile_cmd[@]}"
+        "$strip_bin" --strip-unneeded "$tmp_so"
+    fi
 
     verify_stage2_lib "$target" "$tmp_so" "libkoreader-utf8proc.so" \
         "$max_glibc" "" "" luaopen_utf8proc
-
-    local needed expected_needed
-    needed="$(readelf -d "$tmp_so" | grep -F '(NEEDED)' | sed -E 's/.*\[(.*)\]/\1/' | sort)"
-    expected_needed="$(printf '%s\n' "libc.so.6" "libutf8proc.so.3")"
-    if [ "$needed" != "$expected_needed" ]; then
-        echo "Error: Unexpected NEEDED libraries in $tmp_so: $needed" >&2
-        exit 1
-    fi
+    verify_needed_libs "$target" "$tmp_so" "libc.so.6" "libutf8proc.so.3"
 
     install -m 755 "$tmp_so" "$REPO_ROOT/$target/libs/libkoreader-utf8proc.so"
     echo "Target $target libkoreader-utf8proc.so built and verified successfully."
@@ -1019,10 +854,7 @@ build_lfs() {
             max_glibc="2.35"
             ;;
         linux.riscv)
-            if ! command -v bwrap >/dev/null 2>&1 || [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-gcc" ]; then
-                echo "Error: bwrap or Ubuntu 24.04 noble riscv64 toolchain ($NOBLE_RISCV64_TOOLCHAIN_DIR) not found. Run native/set-env.sh --noble-riscv64-only first." >&2
-                exit 1
-            fi
+            require_noble_riscv64_toolchain
             cc="riscv64-linux-gnu-gcc"
             strip_bin="riscv64-linux-gnu-strip"
             target_cflags=(-march=rv64gc -mabi=lp64d)
@@ -1083,18 +915,8 @@ build_lfs() {
         -o "${work_dir}/${out_name}"
     )
     if [ "$use_noble_bwrap" -eq 1 ]; then
-        bwrap --ro-bind "$NOBLE_RISCV64_TOOLCHAIN_DIR" / \
-            --dev /dev --proc /proc --tmpfs /tmp \
-            --bind "$lfs_work" /work --chdir /work \
-            --unshare-pid --die-with-parent \
-            --setenv PATH /usr/bin:/bin \
-            "${compile_cmd[@]}"
-        bwrap --ro-bind "$NOBLE_RISCV64_TOOLCHAIN_DIR" / \
-            --dev /dev --proc /proc --tmpfs /tmp \
-            --bind "$lfs_work" /work --chdir /work \
-            --unshare-pid --die-with-parent \
-            --setenv PATH /usr/bin:/bin \
-            "$strip_bin" --strip-unneeded "${work_dir}/${out_name}"
+        bwrap_run_in_work "$lfs_work" "${compile_cmd[@]}"
+        bwrap_run_in_work "$lfs_work" "$strip_bin" --strip-unneeded "${work_dir}/${out_name}"
     else
         "${compile_cmd[@]}"
         "$strip_bin" --strip-unneeded "$tmp_so"
@@ -1102,18 +924,7 @@ build_lfs() {
 
     verify_stage2_lib "$target" "$tmp_so" "libkoreader-lfs.so" \
         "$max_glibc" "" "" luaopen_lfs
-
-    local needed expected_needed
-    needed="$(readelf -d "$tmp_so" | grep -F '(NEEDED)' | sed -E 's/.*\[(.*)\]/\1/' | LC_ALL=C sort)"
-    if [ "$target" = "linux.riscv" ]; then
-        expected_needed="$(printf '%s\n' "ld-linux-riscv64-lp64d.so.1" "libc.so.6")"
-    else
-        expected_needed="libc.so.6"
-    fi
-    if [ "$needed" != "$expected_needed" ]; then
-        echo "Error: Unexpected NEEDED libraries in $tmp_so: $needed" >&2
-        exit 1
-    fi
+    verify_needed_libs "$target" "$tmp_so" "libc.so.6"
 
     mkdir -p "$REPO_ROOT/$target/libs"
     install -m 755 "$tmp_so" "$REPO_ROOT/$target/libs/libkoreader-lfs.so"
@@ -1125,6 +936,18 @@ if [ "$LFS_ONLY" -eq 1 ]; then
     prepare_lfs_sources "$LFS_WORK"
     for TARGET in "${TARGETS[@]}"; do
         build_lfs "$TARGET" "$LFS_WORK"
+    done
+    exit 0
+fi
+
+if [ "$BLITBUFFER_ONLY" -eq 1 ]; then
+    fetch_archive "$KOREADER_BASE_ARCHIVE" "$KOREADER_BASE_URL" "$KOREADER_BASE_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$KOREADER_BASE_ARCHIVE" -C "$TMP_DIR" \
+        "$KOREADER_BASE_DIR/blitbuffer.c" "$KOREADER_BASE_DIR/blitbuffer.h"
+    BB_WORK="$TMP_DIR/blitbuffer"
+    prepare_blitbuffer "$TMP_DIR/$KOREADER_BASE_DIR" "$BB_WORK"
+    for TARGET in "${TARGETS[@]}"; do
+        build_blitbuffer "$TARGET" "$BB_WORK"
     done
     exit 0
 fi
