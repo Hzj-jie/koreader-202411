@@ -220,7 +220,10 @@ readonly NOBLE_RISCV64_PACKAGES_SHA256="ca2f4136fb44ffa513d3dfa8306760a07531d9ab
 readonly NOBLE_RISCV64_UNIVERSE_PACKAGES_SHA256="eb99a11d3d87b3db1e786306b280e844362fe090ff6d552e8271cac805149adc"
 
 install_noble_riscv64_toolchain() {
-    if [ -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-g++" ]; then
+    if [ -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-g++" ] && \
+       [ -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/cmake" ] && \
+       [ -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/patch" ] && \
+       [ -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/pkg-config" ]; then
         echo "Ubuntu 24.04 noble riscv64 toolchain already installed in $NOBLE_RISCV64_TOOLCHAIN_DIR"
         return 0
     fi
@@ -232,13 +235,13 @@ install_noble_riscv64_toolchain() {
         "$stage" \
         "$NOBLE_MIRROR" \
         "dists/noble/main/binary-amd64/Packages.gz@${NOBLE_AMD64_PACKAGES_SHA256}" \
-        "gcc-13-riscv64-linux-gnu,g++-13-riscv64-linux-gnu,binutils-riscv64-linux-gnu,libc6-dev-riscv64-cross,libstdc++-13-dev-riscv64-cross,make,bash,dash,coreutils,grep,sed,gawk,diffutils,findutils,file,libtinfo6" \
+        "gcc-13-riscv64-linux-gnu,g++-13-riscv64-linux-gnu,binutils-riscv64-linux-gnu,libc6-dev-riscv64-cross,libstdc++-13-dev-riscv64-cross,cmake,make,patch,pkgconf,pkg-config,bash,dash,coreutils,grep,sed,gawk,diffutils,findutils,file,libtinfo6" \
         "usr/bin/riscv64-linux-gnu-gcc=riscv64-linux-gnu-gcc-13,usr/bin/riscv64-linux-gnu-g++=riscv64-linux-gnu-g++-13,usr/bin/strip=riscv64-linux-gnu-strip,bin/sh=dash"
 
     local gcc_ver
     gcc_ver="$(bwrap --ro-bind "$stage" / --dev /dev --proc /proc --tmpfs /tmp \
         --unshare-pid --die-with-parent --setenv PATH /usr/bin:/bin \
-        /bin/bash -c 'mkdir --version >/dev/null && basename --version >/dev/null && nproc >/dev/null && make --version >/dev/null && gawk --version >/dev/null && diff --version >/dev/null && find --version >/dev/null && file --version >/dev/null && strip --version >/dev/null && riscv64-linux-gnu-strip --version >/dev/null && riscv64-linux-gnu-g++ --version >/dev/null && riscv64-linux-gnu-gcc --version | head -n 1')"
+        /bin/bash -c 'mkdir --version >/dev/null && basename --version >/dev/null && nproc >/dev/null && cmake --version >/dev/null && make --version >/dev/null && patch --version >/dev/null && pkg-config --version >/dev/null && gawk --version >/dev/null && diff --version >/dev/null && find --version >/dev/null && file --version >/dev/null && strip --version >/dev/null && riscv64-linux-gnu-strip --version >/dev/null && riscv64-linux-gnu-g++ --version >/dev/null && riscv64-linux-gnu-gcc --version | head -n 1')"
     if [[ "$gcc_ver" != *"Ubuntu 13.2.0"* ]]; then
         echo "Error: Unexpected riscv64 gcc version in noble toolchain: $gcc_ver" >&2
         exit 1

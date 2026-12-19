@@ -8,19 +8,30 @@ readonly REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../common.sh"
 
 WAVE_M3A1=1
+WAVE_M3A2=1
+WAVE_EXPLICIT=0
 ONLY_LIB=""
 TARGETS=()
 for arg in "$@"; do
     case "$arg" in
-        --m3a1)
-            WAVE_M3A1=1
+        --m3a1|--m3a2)
+            if [ "$WAVE_EXPLICIT" -eq 0 ]; then
+                WAVE_M3A1=0
+                WAVE_M3A2=0
+                WAVE_EXPLICIT=1
+            fi
+            case "$arg" in
+                --m3a1) WAVE_M3A1=1 ;;
+                --m3a2) WAVE_M3A2=1 ;;
+            esac
             ;;
         --only=*)
             ONLY_LIB="${arg#--only=}"
             case "$ONLY_LIB" in
-                zlib|zstd|xxhash|utf8proc|sqlite|lpeg|rapidjson|luasocket) ;;
+                zlib|zstd|xxhash|utf8proc|sqlite|lpeg|rapidjson|luasocket|\
+                freetype|harfbuzz|fribidi|jpeg|png|gif|webp|lodepng|nnsvg) ;;
                 *)
-                    echo "Error: Unknown library '$ONLY_LIB' for --only (expected: zlib, zstd, xxhash, utf8proc, sqlite, lpeg, rapidjson, luasocket)" >&2
+                    echo "Error: Unknown library '$ONLY_LIB' for --only (expected: zlib, zstd, xxhash, utf8proc, sqlite, lpeg, rapidjson, luasocket, freetype, harfbuzz, fribidi, jpeg, png, gif, webp, lodepng, nnsvg)" >&2
                     exit 1
                     ;;
             esac
@@ -29,7 +40,7 @@ for arg in "$@"; do
             TARGETS+=("$arg")
             ;;
         *)
-            echo "Error: Unknown argument '$arg' (expected: [--m3a1] [--only=name] linux.riscv)" >&2
+            echo "Error: Unknown argument '$arg' (expected: [--m3a1] [--m3a2] [--only=name] linux.riscv)" >&2
             exit 1
             ;;
     esac
@@ -65,6 +76,46 @@ readonly RAPIDJSON_SHA256="77278c5f4fce05f82ceef3ab23a4cd2a078a601188e38a32b83a5
 readonly LUASOCKET_ARCHIVE="luasocket-a3bcaed18.tar.gz"
 readonly LUASOCKET_URL="https://github.com/lunarmodules/luasocket/archive/a3bcaed18cb6d69e6e2ae711c93dbe99c7a220bb.tar.gz"
 readonly LUASOCKET_SHA256="000f740ccc257a2307e0d6d9f12d9280adfd58a7dbcc34b396ea4812ace61f6f"
+
+readonly BROTLI_ARCHIVE="brotli-1.2.1.tar.gz"
+readonly BROTLI_URL="https://github.com/google/brotli/archive/refs/tags/v1.2.1.tar.gz"
+readonly BROTLI_SHA256="98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f"
+
+readonly FREETYPE_ARCHIVE="freetype-2.15.0.tar.gz"
+readonly FREETYPE_URL="https://github.com/freetype/freetype/archive/refs/tags/VER-2-15-0.tar.gz"
+readonly FREETYPE_SHA256="87c7f1f8699b91e89f773f7dcfa505b044e1dae67f62a55d4e29c3afdcac4fb8"
+
+readonly HARFBUZZ_ARCHIVE="harfbuzz-14.5.1.tar.xz"
+readonly HARFBUZZ_URL="https://github.com/harfbuzz/harfbuzz/releases/download/14.5.1/harfbuzz-14.5.1.tar.xz"
+readonly HARFBUZZ_SHA256="7e2fa4e8c7c98e8d8140671f5772542afaaa6acccfbd746506886b6d85f7f8d6"
+
+readonly FRIBIDI_ARCHIVE="fribidi-1.0.17.tar.xz"
+readonly FRIBIDI_URL="https://github.com/fribidi/fribidi/releases/download/v1.0.17/fribidi-1.0.17.tar.xz"
+readonly FRIBIDI_SHA256="6949dcde27d41cebad1fd741fcafc36d55a1020d2d872d4a6eb3914caabbada2"
+
+readonly LIBJPEG_TURBO_ARCHIVE="libjpeg-turbo-3.2.0.tar.gz"
+readonly LIBJPEG_TURBO_URL="https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.0/libjpeg-turbo-3.2.0.tar.gz"
+readonly LIBJPEG_TURBO_SHA256="6f30092cef9fb839779646608f4ee14ae3cbac989c47fa05e841b0841f09878e"
+
+readonly LIBPNG_ARCHIVE="libpng-1.6.59.tar.gz"
+readonly LIBPNG_URL="https://github.com/pnggroup/libpng/archive/refs/tags/v1.6.59.tar.gz"
+readonly LIBPNG_SHA256="2540302a1844ad2b2b501977abecfa850f265f97b78f065a712ab4074a89f5b5"
+
+readonly GIFLIB_ARCHIVE="giflib-6.1.3.tar.gz"
+readonly GIFLIB_URL="https://ftp.osuosl.org/pub/blfs/conglomeration/giflib/giflib-6.1.3.tar.gz"
+readonly GIFLIB_SHA256="b65b66b99f0424b93525f987386f22fc5efb9da2bfc92ad4a532249aaffbab0e"
+
+readonly LIBWEBP_ARCHIVE="libwebp-1.6.0.tar.gz"
+readonly LIBWEBP_URL="https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz"
+readonly LIBWEBP_SHA256="e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564"
+
+readonly LODEPNG_ARCHIVE="lodepng-0b1d9ccfc.tar.gz"
+readonly LODEPNG_URL="https://github.com/lvandeve/lodepng/archive/0b1d9ccfc2093e5d6620cd9a11d03ee6ff6705f5.tar.gz"
+readonly LODEPNG_SHA256="d3efafbd2c938f834aa9ff764e93425fdf7f78e9f74e92285ff991b45708c72a"
+
+readonly NANOSVG_ARCHIVE="nanosvg-ea6a6aca0.tar.gz"
+readonly NANOSVG_URL="https://github.com/memononen/nanosvg/archive/ea6a6aca009422bba0dbad4c80df6e6ba0c82183.tar.gz"
+readonly NANOSVG_SHA256="a6965458ab26a05bb396be2bdc409c71ab19efb493502d961f28d7845954ecc3"
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -191,6 +242,83 @@ install_verified_lib() {
     mkdir -p "$REPO_ROOT/$target/$(dirname "$dest_rel")"
     install -m 755 "$src_so" "$REPO_ROOT/$target/$dest_rel"
     echo "Target $target $dest_rel built and verified successfully."
+}
+
+write_cmake_toolchain() {
+    local work_root="$1"
+    local extra_cxx_flags="${2:-}"
+    cat > "$work_root/toolchain.cmake" <<CMAKE_EOF
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR riscv64)
+set(CMAKE_C_COMPILER /usr/bin/$TARGET_CC)
+set(CMAKE_CXX_COMPILER /usr/bin/$TARGET_CXX)
+set(CMAKE_AR /usr/bin/riscv64-linux-gnu-ar)
+set(CMAKE_RANLIB /usr/bin/riscv64-linux-gnu-ranlib)
+set(CMAKE_STRIP /usr/bin/$TARGET_STRIP)
+set(CMAKE_C_FLAGS_INIT "-O3 -pipe -fomit-frame-pointer -DNDEBUG ${TARGET_ARCH_FLAGS[*]} -fPIC -ffile-prefix-map=/work=.")
+set(CMAKE_CXX_FLAGS_INIT "-O3 -pipe -fomit-frame-pointer -DNDEBUG ${TARGET_ARCH_FLAGS[*]} -fPIC -ffile-prefix-map=/work=. ${extra_cxx_flags}")
+set(CMAKE_SHARED_LINKER_FLAGS_INIT "-Wl,-O1 -Wl,--as-needed -Wl,--disable-new-dtags -Wl,--build-id=none")
+set(CMAKE_SKIP_BUILD_RPATH FALSE)
+set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
+set(CMAKE_INSTALL_RPATH "\\\$ORIGIN:\\\$ORIGIN/libs")
+set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
+set(CMAKE_FIND_ROOT_PATH /work/stage)
+set(CMAKE_PREFIX_PATH /work/stage)
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+CMAKE_EOF
+}
+
+run_cmake_build() {
+    local work_root="$1"
+    local src_rel="$2"
+    local build_rel="$3"
+    local prefix_rel="$4"
+    shift 4
+
+    local jobs
+    jobs="$(nproc 2>/dev/null || echo 4)"
+    bwrap_run_in_work "$work_root" env \
+        PKG_CONFIG_LIBDIR="/work/${prefix_rel}/lib/pkgconfig" \
+        PKG_CONFIG_SYSROOT_DIR="" \
+        cmake -S "$src_rel" -B "$build_rel" -G "Unix Makefiles" \
+        -DCMAKE_TOOLCHAIN_FILE=/work/toolchain.cmake \
+        -DCMAKE_INSTALL_PREFIX="/work/${prefix_rel}" \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DCMAKE_BUILD_TYPE=Release \
+        "$@"
+    bwrap_run_in_work "$work_root" cmake --build "$build_rel" -j"$jobs"
+    bwrap_run_in_work "$work_root" cmake --install "$build_rel"
+}
+
+stage_zlib_dep() {
+    local target="$1"
+    local stage_dir="$2"
+    local lib_path="$REPO_ROOT/$target/libs/libz.so.1"
+    if [ ! -f "$lib_path" ]; then
+        echo "Error: Missing prerequisite $lib_path (build zlib first)" >&2
+        exit 1
+    fi
+    local ext_dir="$TMP_DIR/zlib_hdr_stage"
+    rm -rf "$ext_dir"
+    mkdir -p "$stage_dir/lib" "$stage_dir/include" "$ext_dir"
+    fetch_archive "$ZLIB_ARCHIVE" "$ZLIB_URL" "$ZLIB_SHA256"
+    tar -xJf "$SRC_CACHE_DIR/$ZLIB_ARCHIVE" --strip-components=1 -C "$ext_dir" \
+        zlib-1.3.2/zlib.h zlib-1.3.2/zconf.h
+    cp "$ext_dir"/{zlib.h,zconf.h} "$stage_dir/include/"
+    cp "$lib_path" "$stage_dir/lib/libz.so.1"
+    rm -rf "$ext_dir"
+}
+
+strip_and_install_verified_lib() {
+    local target="$1"
+    local work_root="$2"
+    local rel_so="$3"
+    shift 3
+    bwrap_run_in_work "$work_root" "$TARGET_STRIP" --strip-unneeded "$rel_so"
+    install_verified_lib "$target" "$work_root/$rel_so" "$@"
 }
 
 build_zlib() {
@@ -369,8 +497,294 @@ build_luasocket() {
         "" "" "libc.so.6" luaopen_mime_mcore
 }
 
+build_freetype() {
+    local target="$1"
+    local patches_dir="$2"
+    local work="$TMP_DIR/freetype_${target}"
+    rm -rf "$work"
+    mkdir -p "$work/brotli_src" "$work/ft_src" "$work/stage"
+
+    stage_zlib_dep "$target" "$work/stage"
+
+    fetch_archive "$BROTLI_ARCHIVE" "$BROTLI_URL" "$BROTLI_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$BROTLI_ARCHIVE" --strip-components=1 -C "$work/brotli_src"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/brotli_src" -p1 < "$patches_dir/brotli/cmake_tweaks.patch"
+
+    write_cmake_toolchain "$work"
+    run_cmake_build "$work" "brotli_src" "brotli_build" "stage" \
+        -DBUILD_SHARED_LIBS=FALSE \
+        -DBROTLI_BUILD_TOOLS=FALSE \
+        -DBROTLI_DISABLE_TESTS=TRUE
+
+    fetch_archive "$FREETYPE_ARCHIVE" "$FREETYPE_URL" "$FREETYPE_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$FREETYPE_ARCHIVE" --strip-components=1 -C "$work/ft_src"
+
+    run_cmake_build "$work" "ft_src" "ft_build" "stage" \
+        -DBUILD_SHARED_LIBS=ON \
+        -DFT_DISABLE_HARFBUZZ=TRUE \
+        -DFT_DISABLE_BZIP2=TRUE \
+        -DFT_DISABLE_PNG=TRUE \
+        -DFT_REQUIRE_ZLIB=TRUE \
+        -DFT_REQUIRE_BROTLI=TRUE \
+        -DZLIB_LIBRARY=/work/stage/lib/libz.so.1 \
+        -DZLIB_INCLUDE_DIR=/work/stage/include \
+        -DBROTLIDEC_FOUND=TRUE \
+        -DBROTLIDEC_INCLUDE_DIRS=/work/stage/include \
+        '-DBROTLIDEC_LIBRARIES=/work/stage/lib/libbrotlidec.a;/work/stage/lib/libbrotlicommon.a'
+
+    strip_and_install_verified_lib "$target" "$work" "stage/lib/libfreetype.so.6" \
+        "libs/libfreetype.so.6" "libfreetype.so.6" "" "" \
+        "libc.so.6,libz.so.1" FT_Init_FreeType FT_Library_Version BrotliDecoderDecompress
+}
+
+build_harfbuzz() {
+    local target="$1"
+    local patches_dir="$2"
+    local ft_lib="$REPO_ROOT/$target/libs/libfreetype.so.6"
+    if [ ! -f "$ft_lib" ]; then
+        echo "Error: Missing prerequisite $ft_lib (build freetype first)" >&2
+        exit 1
+    fi
+    local work="$TMP_DIR/harfbuzz_${target}"
+    rm -rf "$work"
+    mkdir -p "$work/src" "$work/stage/include/freetype2" "$work/stage/lib"
+
+    fetch_archive "$FREETYPE_ARCHIVE" "$FREETYPE_URL" "$FREETYPE_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$FREETYPE_ARCHIVE" --strip-components=2 -C "$work/stage/include/freetype2" \
+        "freetype-VER-2-15-0/include"
+    cp "$ft_lib" "$work/stage/lib/libfreetype.so.6"
+
+    fetch_archive "$HARFBUZZ_ARCHIVE" "$HARFBUZZ_URL" "$HARFBUZZ_SHA256"
+    tar -xJf "$SRC_CACHE_DIR/$HARFBUZZ_ARCHIVE" --strip-components=1 -C "$work/src"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/src" -p1 < "$patches_dir/harfbuzz/android.patch"
+    printf '\nset_target_properties(harfbuzz PROPERTIES SOVERSION 0)\n' >> "$work/src/CMakeLists.txt"
+
+    local hb_defs=(
+        -DHB_DISABLE_DEPRECATED
+        -DHB_NO_BUFFER_MESSAGE
+        -DHB_NO_BUFFER_SERIALIZE
+        -DHB_NO_BUFFER_VERIFY
+        -DHB_NO_COLOR
+        -DHB_NO_LAYOUT_COLLECT_GLYPHS
+        -DHB_NO_LAYOUT_FEATURE_PARAMS
+        -DHB_NO_LAYOUT_RARELY_USED
+        -DHB_NO_LAYOUT_UNUSED
+        -DHB_NO_META
+        -DHB_NO_OT_FETCH
+        -DHB_NO_OT_FONT_GLYPH_NAMES
+        -DHB_NO_PAINT
+        -DHB_NO_STYLE
+        -DHB_NO_VAR_COMPOSITES
+    )
+    write_cmake_toolchain "$work" "${hb_defs[*]}"
+    run_cmake_build "$work" "src" "build" "stage" \
+        -DBUILD_SHARED_LIBS=ON \
+        -DHB_HAVE_FREETYPE=ON \
+        -DHB_BUILD_SUBSET=OFF \
+        -DHB_BUILD_RASTER=OFF \
+        -DHB_BUILD_VECTOR=OFF \
+        -DHB_BUILD_GPU=OFF \
+        -DHB_HAVE_GLIB=OFF \
+        -DHB_HAVE_ICU=OFF \
+        -DHB_HAVE_GRAPHITE2=OFF \
+        -DHB_BUILD_UTILS=OFF \
+        -DFREETYPE_FOUND=TRUE \
+        -DFREETYPE_LIBRARY=/work/stage/lib/libfreetype.so.6 \
+        -DFREETYPE_INCLUDE_DIRS=/work/stage/include/freetype2
+
+    strip_and_install_verified_lib "$target" "$work" "stage/lib/libharfbuzz.so.0" \
+        "libs/libharfbuzz.so.0" "libharfbuzz.so.0" "" "" \
+        "libc.so.6,libfreetype.so.6,libm.so.6" hb_version_string hb_shape hb_ft_font_create hb_buffer_create
+}
+
+build_fribidi() {
+    local target="$1"
+    local work="$TMP_DIR/fribidi_${target}"
+    rm -rf "$work"
+    mkdir -p "$work"
+    fetch_archive "$FRIBIDI_ARCHIVE" "$FRIBIDI_URL" "$FRIBIDI_SHA256"
+    tar -xJf "$SRC_CACHE_DIR/$FRIBIDI_ARCHIVE" --strip-components=1 -C "$work"
+
+    sed \
+        -e 's/@configure_input@/Generated from fribidi-config.h.in/' \
+        -e 's/@PACKAGE@/fribidi/g' \
+        -e 's/@PACKAGE_NAME@/GNU FriBidi/g' \
+        -e 's|@PACKAGE_BUGREPORT@|https://github.com/fribidi/fribidi/issues/new|g' \
+        -e 's/@FRIBIDI_VERSION@/1.0.17/g' \
+        -e 's/@FRIBIDI_MAJOR_VERSION@/1/g' \
+        -e 's/@FRIBIDI_MINOR_VERSION@/0/g' \
+        -e 's/@FRIBIDI_MICRO_VERSION@/17/g' \
+        -e 's/@FRIBIDI_INTERFACE_VERSION@/4/g' \
+        -e 's/@SIZEOF_INT@/4/g' \
+        -e 's/@FRIBIDI_MSVC_BUILD_PLACEHOLDER@/#undef FRIBIDI_BUILT_WITH_MSVC/' \
+        "$work/lib/fribidi-config.h.in" > "$work/lib/fribidi-config.h"
+
+    local srcs=(
+        lib/fribidi.c lib/fribidi-arabic.c lib/fribidi-bidi.c lib/fribidi-bidi-types.c
+        lib/fribidi-char-sets.c lib/fribidi-char-sets-cap-rtl.c lib/fribidi-char-sets-cp1255.c
+        lib/fribidi-char-sets-cp1256.c lib/fribidi-char-sets-iso8859-6.c
+        lib/fribidi-char-sets-iso8859-8.c lib/fribidi-char-sets-utf8.c
+        lib/fribidi-deprecated.c lib/fribidi-joining.c lib/fribidi-joining-types.c
+        lib/fribidi-mirroring.c lib/fribidi-brackets.c lib/fribidi-run.c lib/fribidi-shape.c
+    )
+    compile_and_link_c_objs "$work" "$TARGET_CC" "libfribidi.so.0" "libfribidi.so.0" \
+        "-fvisibility=hidden -DFRIBIDI_BUILD -DSTDC_HEADERS=1 -DHAVE_STDLIB_H=1 -DHAVE_STRING_H=1 -DHAVE_STRINGS_H=1 -DHAVE_MEMORY_H=1 -DHAVE_STRINGIZE=1 -Ilib" \
+        "" "${srcs[@]}"
+    install_verified_lib "$target" "$work/libfribidi.so.0" "libs/libfribidi.so.0" "libfribidi.so.0" \
+        "" "" "libc.so.6" fribidi_version_info fribidi_log2vis fribidi_get_bidi_types fribidi_get_par_direction
+}
+
+build_jpeg() {
+    local target="$1"
+    local patches_dir="$2"
+    local work="$TMP_DIR/jpeg_${target}"
+    rm -rf "$work"
+    mkdir -p "$work/src" "$work/stage"
+    fetch_archive "$LIBJPEG_TURBO_ARCHIVE" "$LIBJPEG_TURBO_URL" "$LIBJPEG_TURBO_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LIBJPEG_TURBO_ARCHIVE" --strip-components=1 -C "$work/src"
+
+    local p
+    for p in no_cmake_rpath_shenanigans.patch no_12_or_16_bits_precision.patch \
+             no_simdcoverage_exe.patch no_other_image_formats_except_bmp.patch; do
+        patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/src" -p1 < "$patches_dir/libjpeg-turbo/$p"
+    done
+
+    write_cmake_toolchain "$work"
+    run_cmake_build "$work" "src" "build" "stage" \
+        -DENABLE_SHARED=ON \
+        -DENABLE_STATIC=OFF \
+        -DWITH_JPEG8=ON \
+        -DWITH_TESTS=OFF \
+        -DWITH_TOOLS=OFF \
+        -DREQUIRE_SIMD=OFF \
+        -DWITH_SIMD=OFF \
+        -DBUILD=20240508
+
+    strip_and_install_verified_lib "$target" "$work" "stage/lib/libjpeg.so.8" \
+        "libs/libjpeg.so.8" "libjpeg.so.8" "" "" \
+        "libc.so.6" jpeg_CreateDecompress jpeg_std_error
+    strip_and_install_verified_lib "$target" "$work" "stage/lib/libturbojpeg.so.0.5.0" \
+        "libs/libturbojpeg.so.0.5.0" "libturbojpeg.so.0" "" "" \
+        "libc.so.6" tj3Init tj3Decompress8 tjInitDecompress
+}
+
+build_png() {
+    local target="$1"
+    local work="$TMP_DIR/png_${target}"
+    rm -rf "$work"
+    mkdir -p "$work/src" "$work/stage"
+    stage_zlib_dep "$target" "$work/stage"
+    fetch_archive "$LIBPNG_ARCHIVE" "$LIBPNG_URL" "$LIBPNG_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LIBPNG_ARCHIVE" --strip-components=1 -C "$work/src"
+
+    write_cmake_toolchain "$work"
+    run_cmake_build "$work" "src" "build" "stage" \
+        -DPNG_DEBUG_POSTFIX= \
+        -DPNG_FRAMEWORK=FALSE \
+        -DPNG_HARDWARE_OPTIMIZATIONS=OFF \
+        -DPNG_SHARED=ON \
+        -DPNG_STATIC=OFF \
+        -DPNG_TESTS=FALSE \
+        -DPNG_TOOLS=FALSE \
+        -DZLIB_LIBRARY=/work/stage/lib/libz.so.1 \
+        -DZLIB_INCLUDE_DIR=/work/stage/include
+
+    strip_and_install_verified_lib "$target" "$work" "stage/lib/libpng16.so.16" \
+        "libs/libpng16.so.16" "libpng16.so.16" "" "" \
+        "libc.so.6,libm.so.6,libz.so.1" png_get_libpng_ver png_create_read_struct
+}
+
+build_gif() {
+    local target="$1"
+    local work="$TMP_DIR/gif_${target}"
+    rm -rf "$work"
+    mkdir -p "$work"
+    fetch_archive "$GIFLIB_ARCHIVE" "$GIFLIB_URL" "$GIFLIB_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$GIFLIB_ARCHIVE" --strip-components=1 -C "$work"
+
+    compile_and_link_c_objs "$work" "$TARGET_CC" "libgif.so.7" "libgif.so.7" "-I." "" \
+        dgif_lib.c egif_lib.c gifalloc.c gif_err.c gif_font.c gif_hash.c openbsd-reallocarray.c quantize.c
+    install_verified_lib "$target" "$work/libgif.so.7" "libs/libgif.so.7" "libgif.so.7" \
+        "" "" "libc.so.6" DGifOpenFileName DGifSlurp DGifCloseFile
+}
+
+build_webp() {
+    local target="$1"
+    local patches_dir="$2"
+    local work="$TMP_DIR/webp_${target}"
+    rm -rf "$work"
+    mkdir -p "$work/src" "$work/stage"
+    fetch_archive "$LIBWEBP_ARCHIVE" "$LIBWEBP_URL" "$LIBWEBP_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LIBWEBP_ARCHIVE" --strip-components=1 -C "$work/src"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/src" -p1 < "$patches_dir/libwebp/cmake_tweaks.patch"
+
+    write_cmake_toolchain "$work"
+    run_cmake_build "$work" "src" "build" "stage" \
+        -DBUILD_SHARED_LIBS=ON \
+        -DWEBP_BUILD_ANIM_UTILS=FALSE \
+        -DWEBP_BUILD_CWEBP=FALSE \
+        -DWEBP_BUILD_DWEBP=FALSE \
+        -DWEBP_BUILD_EXTRAS=FALSE \
+        -DWEBP_BUILD_GIF2WEBP=FALSE \
+        -DWEBP_BUILD_IMG2WEBP=FALSE \
+        -DWEBP_BUILD_LIBWEBPMUX=FALSE \
+        -DWEBP_BUILD_VWEBP=FALSE \
+        -DWEBP_BUILD_WEBPINFO=FALSE \
+        -DWEBP_BUILD_WEBPMUX=FALSE \
+        -DWEBP_ENABLE_SIMD=FALSE
+
+    strip_and_install_verified_lib "$target" "$work" "stage/lib/libsharpyuv.so.0" \
+        "libs/libsharpyuv.so.0" "libsharpyuv.so.0" "" "" \
+        "libc.so.6,libm.so.6" SharpYuvGetVersion SharpYuvConvert
+    strip_and_install_verified_lib "$target" "$work" "stage/lib/libwebp.so.7" \
+        "libs/libwebp.so.7" "libwebp.so.7" "" "" \
+        "libc.so.6,libm.so.6,libsharpyuv.so.0" WebPGetDecoderVersion WebPDecodeRGBA
+    strip_and_install_verified_lib "$target" "$work" "stage/lib/libwebpdemux.so.2" \
+        "libs/libwebpdemux.so.2" "libwebpdemux.so.2" "" "" \
+        "libc.so.6,libwebp.so.7" WebPGetDemuxVersion WebPDemuxInternal
+}
+
+build_lodepng() {
+    local target="$1"
+    local work="$TMP_DIR/lodepng_${target}"
+    rm -rf "$work"
+    mkdir -p "$work"
+    fetch_archive "$LODEPNG_ARCHIVE" "$LODEPNG_URL" "$LODEPNG_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LODEPNG_ARCHIVE" --strip-components=1 -C "$work"
+    printf '#include "lodepng.cpp"\n' > "$work/lodepng.c"
+
+    compile_and_link_c_objs "$work" "$TARGET_CC" "liblodepng.so" "liblodepng.so" \
+        "-DLODEPNG_NO_COMPILE_ANCILLARY_CHUNKS -I." "" "lodepng.c"
+    install_verified_lib "$target" "$work/liblodepng.so" "libs/liblodepng.so" "liblodepng.so" \
+        "" "" "libc.so.6" LODEPNG_VERSION_STRING lodepng_decode32 lodepng_encode32
+}
+
+build_nnsvg() {
+    local target="$1"
+    local lua_inc="$2"
+    local work="$TMP_DIR/nnsvg_${target}"
+    rm -rf "$work"
+    mkdir -p "$work/lua_inc" "$work/nanosvg"
+    cp -a "$lua_inc/." "$work/lua_inc/"
+    fetch_archive "$KOREADER_BASE_ARCHIVE" "$KOREADER_BASE_URL" "$KOREADER_BASE_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$KOREADER_BASE_ARCHIVE" --strip-components=1 -C "$work" \
+        "$KOREADER_BASE_DIR/nnsvg.c" "$KOREADER_BASE_DIR/nnsvg.h" "$KOREADER_BASE_DIR/blitbuffer.h"
+    fetch_archive "$NANOSVG_ARCHIVE" "$NANOSVG_URL" "$NANOSVG_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$NANOSVG_ARCHIVE" --strip-components=1 -C "$work/nanosvg"
+
+    compile_and_link_c_objs "$work" "$TARGET_CC" "libkoreader-nnsvg.so" "libkoreader-nnsvg.so" \
+        "-fvisibility=hidden -Ilua_inc -I. -Inanosvg/src" "-lm" "nnsvg.c"
+    install_verified_lib "$target" "$work/libkoreader-nnsvg.so" "libs/libkoreader-nnsvg.so" \
+        "libkoreader-nnsvg.so" "" "" "libc.so.6,libm.so.6" luaopen_nnsvg
+}
+
+RAN_ANY=0
 should_run() {
-    [ -z "$ONLY_LIB" ] || [ "$ONLY_LIB" = "$1" ]
+    if [ -z "$ONLY_LIB" ] || [ "$ONLY_LIB" = "$1" ]; then
+        RAN_ANY=1
+        return 0
+    fi
+    return 1
 }
 
 BASE_PATCHES="$TMP_DIR/base_patches"
@@ -390,4 +804,19 @@ for TARGET in "${TARGETS[@]}"; do
         if should_run "rapidjson"; then build_rapidjson "$TARGET" "$LUA_INC"; fi
         if should_run "luasocket"; then build_luasocket "$TARGET" "$BASE_PATCHES" "$LUA_INC"; fi
     fi
+    if [ "$WAVE_M3A2" -eq 1 ]; then
+        if should_run "freetype";  then build_freetype "$TARGET" "$BASE_PATCHES"; fi
+        if should_run "harfbuzz";  then build_harfbuzz "$TARGET" "$BASE_PATCHES"; fi
+        if should_run "fribidi";   then build_fribidi "$TARGET"; fi
+        if should_run "jpeg";      then build_jpeg "$TARGET" "$BASE_PATCHES"; fi
+        if should_run "png";       then build_png "$TARGET"; fi
+        if should_run "gif";       then build_gif "$TARGET"; fi
+        if should_run "webp";      then build_webp "$TARGET" "$BASE_PATCHES"; fi
+        if should_run "lodepng";   then build_lodepng "$TARGET"; fi
+        if should_run "nnsvg";     then build_nnsvg "$TARGET" "$LUA_INC"; fi
+    fi
 done
+if [ -n "$ONLY_LIB" ] && [ "$RAN_ANY" -eq 0 ]; then
+    echo "Error: Library '$ONLY_LIB' is excluded by selected wave flags" >&2
+    exit 1
+fi

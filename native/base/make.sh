@@ -34,14 +34,6 @@ done
 if [ ${#TARGETS[@]} -eq 0 ]; then
     TARGETS=("linux" "pw2" "kobo" "legacy")
 fi
-if [ "$LFS_ONLY" -eq 0 ] && [ "$UTF8PROC_LUA_ONLY" -eq 0 ] && [ "$BLITBUFFER_ONLY" -eq 0 ]; then
-    for TARGET in "${TARGETS[@]}"; do
-        if [ "$TARGET" = "linux.riscv" ]; then
-            echo "Error: Target 'linux.riscv' full Stage 2 pending M3a-2 (supports --lfs-only, --blitbuffer-only, --utf8proc-lua-only)." >&2
-            exit 1
-        fi
-    done
-fi
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -373,7 +365,7 @@ DISTDIR="$ROOT/dist_${PLAT}"
 TARGET_LIBS="$WORKDIR/target_libs"
 mkdir -p "$WORKDIR/unibreak" "$WORKDIR/lunasvg" "$WORKDIR/cre_objs" "$DISTDIR"
 
-RPATH_FLAGS=(-Wl,-O1 -Wl,--as-needed -Wl,--disable-new-dtags '-Wl,-rpath,$ORIGIN' '-Wl,-rpath,$ORIGIN/libs')
+RPATH_FLAGS=(-Wl,-O1 -Wl,--as-needed -Wl,--disable-new-dtags '-Wl,-rpath,$ORIGIN' '-Wl,-rpath,$ORIGIN/libs' "-Wl,-rpath-link,$TARGET_LIBS")
 BASE_CFLAGS="-O2 -pipe -fomit-frame-pointer -DNDEBUG ${ARCH_FLAGS} ${COMPAT_CFLAGS} -fPIC -ffile-prefix-map=${ROOT}=."
 BASE_CXXFLAGS="-O2 -pipe -fomit-frame-pointer -DNDEBUG ${ARCH_FLAGS} ${COMPAT_CFLAGS} ${COMPAT_CXXFLAGS} -std=gnu++17 -fPIC -ffile-prefix-map=${ROOT}=."
 
@@ -599,6 +591,18 @@ build_stage2_target() {
             max_glibcxx="3.4.30"
             max_cxxabi="1.3.13"
             ;;
+        linux.riscv)
+            require_noble_riscv64_toolchain
+            cc="riscv64-linux-gnu-gcc"
+            cxx="riscv64-linux-gnu-g++"
+            strip_bin="riscv64-linux-gnu-strip"
+            arch_flags="-march=rv64gc -mabi=lp64d"
+            compat_cflags=""
+            compat_cxxflags=""
+            max_glibc="2.39"
+            max_glibcxx="3.4.32"
+            max_cxxabi="1.3.14"
+            ;;
         pw2)
             local tuple="arm-kindlepw2-linux-gnueabi"
             cc="$KOX_DIR/$tuple/bin/$tuple-gcc"
@@ -637,7 +641,7 @@ build_stage2_target() {
             ;;
     esac
 
-    if [ "$target" != "linux" ]; then
+    if [ "$target" != "linux" ] && [ "$target" != "linux.riscv" ]; then
         if ! command -v "$cc" >/dev/null 2>&1 || ! command -v "$cxx" >/dev/null 2>&1 || ! command -v "$strip_bin" >/dev/null 2>&1; then
             echo "Error: Toolchain '$cc' not found. Run native/set-env.sh (or set KOX_DIR) first." >&2
             exit 1
@@ -652,7 +656,7 @@ build_stage2_target() {
     mkdir -p "$target_libs"
     local lib
     for lib in libfreetype.so.6 libharfbuzz.so.0 libfribidi.so.0 libjpeg.so.8 \
-               libpng16.so.16 libwebp.so.7 libwebpdemux.so.2 libutf8proc.so.3 \
+               libpng16.so.16 libsharpyuv.so.0 libwebp.so.7 libwebpdemux.so.2 libutf8proc.so.3 \
                libxxhash.so.0 libz.so.1 libzstd.so.1; do
         cp "$REPO_ROOT/$target/libs/$lib" "$target_libs/$lib"
     done
@@ -664,6 +668,10 @@ build_stage2_target() {
             --unshare-pid --die-with-parent \
             --setenv PATH /usr/bin:/bin \
             /bin/bash /work/compile_stage2.sh \
+            /work "$target" "$cc" "$cxx" "$strip_bin" \
+            "$arch_flags" "$compat_cflags" "$compat_cxxflags"
+    elif [ "$target" = "linux.riscv" ]; then
+        bwrap_run_in_work "$work" /bin/bash /work/compile_stage2.sh \
             /work "$target" "$cc" "$cxx" "$strip_bin" \
             "$arch_flags" "$compat_cflags" "$compat_cxxflags"
     else

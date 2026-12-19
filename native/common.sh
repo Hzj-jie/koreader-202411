@@ -127,7 +127,7 @@ verify_shared_lib() {
                     exit 1
                 fi
                 ;;
-            LIBJPEG_8.0|PNG16_0|ZLIB_*|"$expected_soname")
+            LIBJPEG_8.0|LIBJPEGTURBO_8.0|TURBOJPEG_*|PNG16_0|ZLIB_*|"$expected_soname")
                 ;;
             *)
                 echo "Error: Unexpected symbol version '$ver' in $so" >&2
