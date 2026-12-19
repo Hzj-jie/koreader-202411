@@ -75,6 +75,7 @@ if [ "$(basename "$PLATFORM_PATH")" = "linux.riscv" ] && [ "$(uname -m)" != "ris
     SYSROOT_RISCV64="${NOBLE_RISCV64_SYSROOT_DIR:-$HOME/.cache/koreader-native/noble-riscv64-sysroot}"
     if ! command -v qemu-riscv64 >/dev/null 2>&1 || \
        [ ! -e "$SYSROOT_RISCV64/lib/ld-linux-riscv64-lp64d.so.1" ] || \
+       [ -e "$SYSROOT_RISCV64/tmp" ] || \
        [ ! -f "$SYSROOT_RISCV64/usr/share/lua/5.1/busted/runner.lua" ] || \
        [ ! -e "$SYSROOT_RISCV64/usr/lib/riscv64-linux-gnu/lua/5.1/system/core.so" ] || \
        [ ! -e "$SYSROOT_RISCV64/usr/lib/riscv64-linux-gnu/libSDL2-2.0.so.0" ]; then

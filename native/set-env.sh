@@ -63,12 +63,13 @@ fetch_ubuntu_rootfs() {
     local pkg_sources_csv="$4"
     local roots_csv="$5"
     local symlinks_csv="$6"
+    local create_sandbox_dirs="${7:-1}"
 
     rm -rf "$stage"
-    python3 - "$label" "$stage" "$mirror" "$pkg_sources_csv" "$roots_csv" "$symlinks_csv" <<'PYEOF'
+    python3 - "$label" "$stage" "$mirror" "$pkg_sources_csv" "$roots_csv" "$symlinks_csv" "$create_sandbox_dirs" <<'PYEOF'
 import concurrent.futures, gzip, hashlib, os, re, shutil, subprocess, sys, tempfile, urllib.request
 
-label, rootfs, mirror, pkg_sources_csv, roots_csv, symlinks_csv = sys.argv[1:7]
+label, rootfs, mirror, pkg_sources_csv, roots_csv, symlinks_csv, create_sandbox_dirs = sys.argv[1:8]
 
 def download_bytes(url, dest_path=None):
     last_err = None
@@ -162,8 +163,9 @@ with tempfile.TemporaryDirectory(prefix="ubuntu_debs_") as deb_dir:
         if os.path.isdir(os.path.join(rootfs, usr_rel)) and not os.path.lexists(top_path):
             os.symlink(usr_rel, top_path)
 
-    for d in ("bin", "usr/bin", "dev", "proc", "tmp", "work"):
-        os.makedirs(os.path.join(rootfs, d), exist_ok=True)
+    if create_sandbox_dirs == "1":
+        for d in ("bin", "usr/bin", "dev", "proc", "tmp", "work"):
+            os.makedirs(os.path.join(rootfs, d), exist_ok=True)
     for pair in (p for p in symlinks_csv.split(",") if p):
         dst, src = pair.split("=", 1)
         full = os.path.join(rootfs, dst)
@@ -255,6 +257,7 @@ install_noble_riscv64_toolchain() {
 
 install_noble_riscv64_sysroot() {
     if [ -e "$NOBLE_RISCV64_SYSROOT_DIR/lib/ld-linux-riscv64-lp64d.so.1" ] && \
+       [ ! -e "$NOBLE_RISCV64_SYSROOT_DIR/tmp" ] && \
        [ -f "$NOBLE_RISCV64_SYSROOT_DIR/usr/share/lua/5.1/busted/runner.lua" ] && \
        [ -e "$NOBLE_RISCV64_SYSROOT_DIR/usr/lib/riscv64-linux-gnu/lua/5.1/system/core.so" ] && \
        [ -e "$NOBLE_RISCV64_SYSROOT_DIR/usr/lib/riscv64-linux-gnu/libSDL2-2.0.so.0" ]; then
@@ -274,6 +277,10 @@ install_noble_riscv64_sysroot() {
 
     if [ ! -e "$stage/lib/ld-linux-riscv64-lp64d.so.1" ]; then
         echo "Error: Missing lib/ld-linux-riscv64-lp64d.so.1 in noble riscv64 sysroot" >&2
+        exit 1
+    fi
+    if [ -e "$stage/tmp" ]; then
+        echo "Error: Unexpected /tmp directory in noble riscv64 sysroot (shadows host /tmp under QEMU_LD_PREFIX)" >&2
         exit 1
     fi
     if [ ! -f "$stage/usr/share/lua/5.1/busted/runner.lua" ] || \
