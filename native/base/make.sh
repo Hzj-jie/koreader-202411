@@ -577,10 +577,6 @@ COMPILE_EOF
     chmod 755 "$script_path"
 }
 
-verify_stage2_lib() {
-    verify_shared_lib "$@"
-}
-
 build_stage2_target() {
     local target="$1"
     local work="$2"
@@ -677,17 +673,17 @@ build_stage2_target() {
     fi
 
     local dist="$work/dist_${target}"
-    verify_stage2_lib "$target" "$dist/libunibreak.so.8" "libunibreak.so.8" \
+    verify_shared_lib "$target" "$dist/libunibreak.so.8" "libunibreak.so.8" \
         "$max_glibc" "$max_glibcxx" "$max_cxxabi" \
         lb_init_break_context lb_process_next_char lb_get_char_class \
         init_wordbreak set_wordbreaks_utf32 set_linebreaks_utf32
-    verify_stage2_lib "$target" "$dist/liblunasvg.so" "liblunasvg.so" \
+    verify_shared_lib "$target" "$dist/liblunasvg.so" "liblunasvg.so" \
         "$max_glibc" "$max_glibcxx" "$max_cxxabi" \
         lunasvg_version lunasvg_version_string lunasvg_add_font_face_from_data
-    verify_stage2_lib "$target" "$dist/libkoreader-xtext.so" "libkoreader-xtext.so" \
+    verify_shared_lib "$target" "$dist/libkoreader-xtext.so" "libkoreader-xtext.so" \
         "$max_glibc" "$max_glibcxx" "$max_cxxabi" \
         luaopen_xtext
-    verify_stage2_lib "$target" "$dist/libkoreader-cre.so" "libkoreader-cre.so" \
+    verify_shared_lib "$target" "$dist/libkoreader-cre.so" "libkoreader-cre.so" \
         "$max_glibc" "$max_glibcxx" "$max_cxxabi" \
         luaopen_cre
 
@@ -805,7 +801,7 @@ build_utf8proc_lua() {
         "$strip_bin" --strip-unneeded "$tmp_so"
     fi
 
-    verify_stage2_lib "$target" "$tmp_so" "libkoreader-utf8proc.so" \
+    verify_shared_lib "$target" "$tmp_so" "libkoreader-utf8proc.so" \
         "$max_glibc" "" "" luaopen_utf8proc
     verify_needed_libs "$target" "$tmp_so" "libc.so.6" "libutf8proc.so.3"
 
@@ -922,7 +918,7 @@ build_lfs() {
         "$strip_bin" --strip-unneeded "$tmp_so"
     fi
 
-    verify_stage2_lib "$target" "$tmp_so" "libkoreader-lfs.so" \
+    verify_shared_lib "$target" "$tmp_so" "libkoreader-lfs.so" \
         "$max_glibc" "" "" luaopen_lfs
     verify_needed_libs "$target" "$tmp_so" "libc.so.6"
 

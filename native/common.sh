@@ -41,27 +41,6 @@ check_version_le() {
     [ -n "$max_ver" ] && [ "$(printf '%s\n%s\n' "$max_ver" "$actual" | sort -V | tail -n 1)" = "$max_ver" ]
 }
 
-check_glibc_floor() {
-    local bin="$1"
-    local max_ver="$2"
-    local versions ver
-    versions="$(readelf -V "$bin" | grep -oE 'Name: [^ ]+' | awk '{print $2}' | sort -u || true)"
-    if [ -z "$versions" ]; then
-        echo "Error: No symbol versions found in $bin" >&2
-        exit 1
-    fi
-    for ver in $versions; do
-        if [[ "$ver" != GLIBC_* ]]; then
-            echo "Error: Unexpected symbol version '$ver' in $bin" >&2
-            exit 1
-        fi
-        if ! check_version_le "${ver#GLIBC_}" "$max_ver"; then
-            echo "Error: Symbol version $ver exceeds floor GLIBC_$max_ver in $bin" >&2
-            exit 1
-        fi
-    done
-}
-
 verify_riscv_rva20() {
     local so="$1"
     local hdr arch_str ext
@@ -174,7 +153,7 @@ verify_shared_lib() {
 
     if [ ${#req_syms[@]} -gt 0 ]; then
         local exported sym
-        exported="$(nm -D --defined-only "$so" | awk '$2 ~ /^[TWDRB]$/ {print $3}' | sort -u)"
+        exported="$(nm -D --defined-only "$so" | awk '$2 ~ /^[TWDRB]$/ {sub(/@.*/, "", $3); print $3}' | sort -u)"
         for sym in "${req_syms[@]}"; do
             if ! grep -qxF "$sym" <<< "$exported"; then
                 echo "Error: Required symbol '$sym' missing from $so" >&2

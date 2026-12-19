@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+export LC_ALL=C
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -16,6 +17,13 @@ for arg in "$@"; do
             ;;
         --only=*)
             ONLY_LIB="${arg#--only=}"
+            case "$ONLY_LIB" in
+                zlib|zstd|xxhash|utf8proc|sqlite|lpeg|rapidjson|luasocket) ;;
+                *)
+                    echo "Error: Unknown library '$ONLY_LIB' for --only (expected: zlib, zstd, xxhash, utf8proc, sqlite, lpeg, rapidjson, luasocket)" >&2
+                    exit 1
+                    ;;
+            esac
             ;;
         linux.riscv)
             TARGETS+=("$arg")
@@ -73,19 +81,8 @@ setup_target_toolchain() {
             TARGET_MAX_GLIBC="2.39"
             TARGET_MAX_GLIBCXX="3.4.32"
             TARGET_MAX_CXXABI="1.3.14"
-            TARGET_USE_NOBLE_BWRAP=1
             ;;
     esac
-}
-
-run_in_work() {
-    local work_root="$1"
-    shift
-    if [ "$TARGET_USE_NOBLE_BWRAP" -eq 1 ]; then
-        bwrap_run_in_work "$work_root" "$@"
-    else
-        (cd "$work_root" && "$@")
-    fi
 }
 
 prepare_base_patches() {
@@ -145,7 +142,7 @@ compile_and_link_c_objs() {
         obj="objs/$(printf '%03d_%s' "$idx" "$(basename "${src%.*}.o")")"
         idx=$((idx + 1))
         objs+=("$obj")
-        run_in_work "$work_root" "$compiler" \
+        bwrap_run_in_work "$work_root" "$compiler" \
             -O3 -pipe -fomit-frame-pointer -DNDEBUG -fPIC \
             "${TARGET_ARCH_FLAGS[@]}" \
             "-ffile-prefix-map=/work=." \
@@ -164,7 +161,7 @@ compile_and_link_c_objs() {
         soname_flag=("-Wl,-soname,$soname")
     fi
 
-    run_in_work "$work_root" "$compiler" \
+    bwrap_run_in_work "$work_root" "$compiler" \
         -shared "${soname_flag[@]}" \
         -Wl,-O1 -Wl,--as-needed \
         -Wl,--disable-new-dtags '-Wl,-rpath,$ORIGIN' '-Wl,-rpath,$ORIGIN/libs' \
@@ -172,7 +169,7 @@ compile_and_link_c_objs() {
         "${objs[@]}" \
         "${extra_ldflags[@]}" \
         -o "$out_rel"
-    run_in_work "$work_root" "$TARGET_STRIP" --strip-unneeded "$out_rel"
+    bwrap_run_in_work "$work_root" "$TARGET_STRIP" --strip-unneeded "$out_rel"
 }
 
 install_verified_lib() {
@@ -367,7 +364,7 @@ build_luasocket() {
     rm -rf "$work/objs"
     compile_and_link_c_objs "$work" "$TARGET_CC" "mcore.so" "" \
         "-fvisibility=hidden -Ilua_inc" "" \
-        "${common_srcs[@]}" src/mime.c
+        src/compat.c src/mime.c
     install_verified_lib "$target" "$work/mcore.so" "common/mime/mcore.so" "" \
         "" "" "libc.so.6" luaopen_mime_mcore
 }
