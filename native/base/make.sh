@@ -59,6 +59,30 @@ check_glibc_floor() {
     done
 }
 
+verify_riscv_rva20() {
+    local so="$1"
+    local hdr arch_str ext
+    hdr="$(readelf -h "$so")"
+    if ! grep -qE 'Class:[[:space:]]+ELF64' <<< "$hdr" || \
+       ! grep -qE 'Machine:[[:space:]]+RISC-V' <<< "$hdr" || \
+       ! grep -qE 'Flags:.*RVC' <<< "$hdr" || \
+       ! grep -qE 'Flags:.*double-float ABI' <<< "$hdr"; then
+        echo "Error: Unexpected RISC-V ELF header/ABI flags in $so" >&2
+        exit 1
+    fi
+    arch_str="$(readelf -A "$so" | sed -nE 's/^[[:space:]]*Tag_RISCV_arch:[[:space:]]*"([^"]+)"$/\1/p' | head -n 1)"
+    if [ -z "$arch_str" ]; then
+        echo "Error: Missing Tag_RISCV_arch attribute in $so" >&2
+        exit 1
+    fi
+    for ext in ${arch_str//_/ }; do
+        if [[ ! "$ext" =~ ^(rv64i|m|a|f|d|c|zicsr|zifencei|zmmul|zaamo|zalrsc)[0-9]+p[0-9]+$ ]]; then
+            echo "Error: Unexpected non-RVA20 RISC-V extension '$ext' ($arch_str) in $so" >&2
+            exit 1
+        fi
+    done
+}
+
 verify_blitbuffer() {
     local target="$1"
     local so="$2"
@@ -102,26 +126,7 @@ verify_blitbuffer() {
             exit 1
         fi
     elif [ "$target" = "linux.riscv" ]; then
-        local hdr arch_str ext
-        hdr="$(readelf -h "$so")"
-        if ! grep -qE 'Class:[[:space:]]+ELF64' <<< "$hdr" || \
-           ! grep -qE 'Machine:[[:space:]]+RISC-V' <<< "$hdr" || \
-           ! grep -qE 'Flags:.*RVC' <<< "$hdr" || \
-           ! grep -qE 'Flags:.*double-float ABI' <<< "$hdr"; then
-            echo "Error: Unexpected RISC-V ELF header/ABI flags in $so" >&2
-            exit 1
-        fi
-        arch_str="$(readelf -A "$so" | sed -nE 's/^[[:space:]]*Tag_RISCV_arch:[[:space:]]*"([^"]+)"$/\1/p' | head -n 1)"
-        if [ -z "$arch_str" ]; then
-            echo "Error: Missing Tag_RISCV_arch attribute in $so" >&2
-            exit 1
-        fi
-        for ext in ${arch_str//_/ }; do
-            if [[ ! "$ext" =~ ^(rv64i|m|a|f|d|c|zicsr|zifencei|zmmul|zaamo|zalrsc)[0-9]+p[0-9]+$ ]]; then
-                echo "Error: Unexpected non-RVA20 RISC-V extension '$ext' ($arch_str) in $so" >&2
-                exit 1
-            fi
-        done
+        verify_riscv_rva20 "$so"
     fi
 
     local declared exported
@@ -747,26 +752,7 @@ verify_stage2_lib() {
             exit 1
         fi
     elif [ "$target" = "linux.riscv" ]; then
-        local hdr arch_str ext
-        hdr="$(readelf -h "$so")"
-        if ! grep -qE 'Class:[[:space:]]+ELF64' <<< "$hdr" || \
-           ! grep -qE 'Machine:[[:space:]]+RISC-V' <<< "$hdr" || \
-           ! grep -qE 'Flags:.*RVC' <<< "$hdr" || \
-           ! grep -qE 'Flags:.*double-float ABI' <<< "$hdr"; then
-            echo "Error: Unexpected RISC-V ELF header/ABI flags in $so" >&2
-            exit 1
-        fi
-        arch_str="$(readelf -A "$so" | sed -nE 's/^[[:space:]]*Tag_RISCV_arch:[[:space:]]*"([^"]+)"$/\1/p' | head -n 1)"
-        if [ -z "$arch_str" ]; then
-            echo "Error: Missing Tag_RISCV_arch attribute in $so" >&2
-            exit 1
-        fi
-        for ext in ${arch_str//_/ }; do
-            if [[ ! "$ext" =~ ^(rv64i|m|a|f|d|c|zicsr|zifencei|zmmul|zaamo|zalrsc)[0-9]+p[0-9]+$ ]]; then
-                echo "Error: Unexpected non-RVA20 RISC-V extension '$ext' ($arch_str) in $so" >&2
-                exit 1
-            fi
-        done
+        verify_riscv_rva20 "$so"
     fi
 
     local exported sym

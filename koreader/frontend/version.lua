@@ -15,8 +15,7 @@ local function getArgvMinIndex()
 end
 
 function Version:supportsLuaJIT()
-  local ffi = require("ffi")
-  return ffi.arch ~= "riscv64"
+  return require("ffi").arch ~= "riscv64"
 end
 
 function Version:isLuaJIT()
