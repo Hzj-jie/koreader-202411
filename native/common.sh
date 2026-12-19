@@ -188,7 +188,10 @@ require_noble_riscv64_toolchain() {
     if ! command -v bwrap >/dev/null 2>&1 || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-gcc" ] || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-g++" ] || \
+       [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-ar" ] || \
+       [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-ld" ] || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/cmake" ] || \
+       [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/make" ] || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/patch" ] || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/pkg-config" ]; then
         echo "Error: bwrap or Ubuntu 24.04 noble riscv64 toolchain ($NOBLE_RISCV64_TOOLCHAIN_DIR) not found or incomplete. Run native/set-env.sh --noble-riscv64-only first." >&2

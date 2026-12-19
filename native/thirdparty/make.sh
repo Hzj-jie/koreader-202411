@@ -10,22 +10,25 @@ source "$SCRIPT_DIR/../common.sh"
 WAVE_M3A1=1
 WAVE_M3A2=1
 WAVE_M3B1=1
+WAVE_M3B2=1
 WAVE_EXPLICIT=0
 ONLY_LIB=""
 TARGETS=()
 for arg in "$@"; do
     case "$arg" in
-        --m3a1|--m3a2|--m3b1)
+        --m3a1|--m3a2|--m3b1|--m3b2)
             if [ "$WAVE_EXPLICIT" -eq 0 ]; then
                 WAVE_M3A1=0
                 WAVE_M3A2=0
                 WAVE_M3B1=0
+                WAVE_M3B2=0
                 WAVE_EXPLICIT=1
             fi
             case "$arg" in
                 --m3a1) WAVE_M3A1=1 ;;
                 --m3a2) WAVE_M3A2=1 ;;
                 --m3b1) WAVE_M3B1=1 ;;
+                --m3b2) WAVE_M3B2=1 ;;
             esac
             ;;
         --only=*)
@@ -33,9 +36,10 @@ for arg in "$@"; do
             case "$ONLY_LIB" in
                 zlib|zstd|xxhash|utf8proc|sqlite|lpeg|rapidjson|luasocket|\
                 freetype|harfbuzz|fribidi|jpeg|png|gif|webp|lodepng|nnsvg|\
-                libressl|luasec|turbo|archive|zmq|czmq) ;;
+                libressl|luasec|turbo|archive|zmq|czmq|\
+                mupdf|leptonica|k2pdfopt|djvu) ;;
                 *)
-                    echo "Error: Unknown library '$ONLY_LIB' for --only (expected: zlib, zstd, xxhash, utf8proc, sqlite, lpeg, rapidjson, luasocket, freetype, harfbuzz, fribidi, jpeg, png, gif, webp, lodepng, nnsvg, libressl, luasec, turbo, archive, zmq, czmq)" >&2
+                    echo "Error: Unknown library '$ONLY_LIB' for --only (expected: zlib, zstd, xxhash, utf8proc, sqlite, lpeg, rapidjson, luasocket, freetype, harfbuzz, fribidi, jpeg, png, gif, webp, lodepng, nnsvg, libressl, luasec, turbo, archive, zmq, czmq, mupdf, leptonica, k2pdfopt, djvu)" >&2
                     exit 1
                     ;;
             esac
@@ -44,7 +48,7 @@ for arg in "$@"; do
             TARGETS+=("$arg")
             ;;
         *)
-            echo "Error: Unknown argument '$arg' (expected: [--m3a1] [--m3a2] [--m3b1] [--only=name] linux.riscv)" >&2
+            echo "Error: Unknown argument '$arg' (expected: [--m3a1] [--m3a2] [--m3b1] [--m3b2] [--only=name] linux.riscv)" >&2
             exit 1
             ;;
     esac
@@ -62,6 +66,9 @@ if [ -n "$ONLY_LIB" ]; then
             ;;
         libressl|luasec|turbo|archive|zmq|czmq)
             [ "$WAVE_M3B1" -eq 1 ] || { echo "Error: Library '$ONLY_LIB' is excluded by selected wave flags" >&2; exit 1; }
+            ;;
+        mupdf|leptonica|k2pdfopt|djvu)
+            [ "$WAVE_M3B2" -eq 1 ] || { echo "Error: Library '$ONLY_LIB' is excluded by selected wave flags" >&2; exit 1; }
             ;;
     esac
 fi
@@ -162,6 +169,30 @@ readonly CZMQ_ARCHIVE="czmq-4.2.1.tar.gz"
 readonly CZMQ_URL="https://github.com/zeromq/czmq/releases/download/v4.2.1/czmq-4.2.1.tar.gz"
 readonly CZMQ_SHA256="5d720a204c2a58645d6f7643af15d563a712dad98c9d32c1ed913377daa6ac39"
 
+readonly MINIZIP_ARCHIVE="minizip-aa4758bae.tar.gz"
+readonly MINIZIP_URL="https://github.com/zlib-ng/minizip-ng/archive/aa4758baea16e9dc03583340e62b370ea1140df9.tar.gz"
+readonly MINIZIP_SHA256="30e54b0a0745fd93026db5a9f229e137783d8c28a93b1ad5a820cf779254d06b"
+
+readonly MUPDF_ARCHIVE="mupdf-1.27.2-source.tar.lz"
+readonly MUPDF_URL="https://github.com/ArtifexSoftware/mupdf-downloads/releases/download/1.27.2/mupdf-1.27.2-source.tar.lz"
+readonly MUPDF_SHA256="35049dcd0b1a541be2cca1eb4bbd6b41a51e0ed44799333b7bde4528461e2848"
+
+readonly LEPTONICA_ARCHIVE="leptonica-1.87.0.tar.gz"
+readonly LEPTONICA_URL="https://github.com/DanBloomberg/leptonica/archive/refs/tags/1.87.0.tar.gz"
+readonly LEPTONICA_SHA256="fa2b40c5caea96d1bb93a97486262aed8731b69ce25a84a6bf5d25323e33f631"
+
+readonly TESSERACT_ARCHIVE="tesseract-5.5.3.tar.gz"
+readonly TESSERACT_URL="https://github.com/tesseract-ocr/tesseract/archive/refs/tags/5.5.3.tar.gz"
+readonly TESSERACT_SHA256="9218e62793116d42a9f6d14cd9348518b27f382096eea3d0f2d1a24616bb5884"
+
+readonly LIBK2PDFOPT_ARCHIVE="libk2pdfopt-64aa9ccfc.tar.gz"
+readonly LIBK2PDFOPT_URL="https://github.com/koreader/libk2pdfopt/archive/64aa9ccfcd55921c596458cb8a7197339d5f32c3.tar.gz"
+readonly LIBK2PDFOPT_SHA256="1abe325dc5710e3800407f2a5a25ad91ad326f5d5ed45e8f06094e2db41749a5"
+
+readonly DJVULIBRE_ARCHIVE="djvulibre-69935aa3e.tar.gz"
+readonly DJVULIBRE_URL="https://gitlab.com/koreader/djvulibre/-/archive/69935aa3e82bc47623e10c4833d5044939e75474/djvulibre-69935aa3e82bc47623e10c4833d5044939e75474.tar.gz"
+readonly DJVULIBRE_SHA256="227514290cc2f6a6f405a0ae4841011442d7028452a90472299833ff472aed0b"
+
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -172,6 +203,8 @@ setup_target_toolchain() {
             require_noble_riscv64_toolchain
             TARGET_CC="riscv64-linux-gnu-gcc"
             TARGET_CXX="riscv64-linux-gnu-g++"
+            TARGET_AR="riscv64-linux-gnu-ar"
+            TARGET_LD="riscv64-linux-gnu-ld"
             TARGET_STRIP="riscv64-linux-gnu-strip"
             TARGET_ARCH_FLAGS=(-march=rv64gc -mabi=lp64d)
             TARGET_MAX_GLIBC="2.39"
@@ -323,7 +356,7 @@ set(CMAKE_SYSTEM_NAME Linux)
 set(CMAKE_SYSTEM_PROCESSOR riscv64)
 set(CMAKE_C_COMPILER /usr/bin/$TARGET_CC)
 set(CMAKE_CXX_COMPILER /usr/bin/$TARGET_CXX)
-set(CMAKE_AR /usr/bin/riscv64-linux-gnu-ar)
+set(CMAKE_AR /usr/bin/$TARGET_AR)
 set(CMAKE_RANLIB /usr/bin/riscv64-linux-gnu-ranlib)
 set(CMAKE_STRIP /usr/bin/$TARGET_STRIP)
 set(CMAKE_C_FLAGS_INIT "-O3 -pipe -fomit-frame-pointer -DNDEBUG ${TARGET_ARCH_FLAGS[*]} -fPIC -ffile-prefix-map=/work=.")
@@ -374,12 +407,23 @@ stage_zlib_dep() {
     fi
     local ext_dir="$TMP_DIR/zlib_hdr_stage"
     rm -rf "$ext_dir"
-    mkdir -p "$stage_dir/lib" "$stage_dir/include" "$ext_dir"
+    mkdir -p "$stage_dir/lib/pkgconfig" "$stage_dir/include" "$ext_dir"
     fetch_archive "$ZLIB_ARCHIVE" "$ZLIB_URL" "$ZLIB_SHA256"
     tar -xJf "$SRC_CACHE_DIR/$ZLIB_ARCHIVE" --strip-components=1 -C "$ext_dir" \
         zlib-1.3.2/zlib.h zlib-1.3.2/zconf.h
     cp "$ext_dir"/{zlib.h,zconf.h} "$stage_dir/include/"
     cp "$lib_path" "$stage_dir/lib/libz.so.1"
+    cat > "$stage_dir/lib/pkgconfig/zlib.pc" <<'PC_EOF'
+prefix=/work/stage
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: zlib
+Description: zlib compression library
+Version: 1.3.2
+Libs: -L${libdir} -lz
+Cflags: -I${includedir}
+PC_EOF
     rm -rf "$ext_dir"
 }
 
@@ -398,6 +442,136 @@ stage_libressl_dep() {
         "libressl-4.4.0/include/openssl"
     cp "$crypto_lib" "$stage_dir/lib/libcrypto.so.57"
     cp "$ssl_lib" "$stage_dir/lib/libssl.so.60"
+}
+
+stage_png_dep() {
+    local target="$1"
+    local work_root="$2"
+    local png_lib="$REPO_ROOT/$target/libs/libpng16.so.16"
+    if [ ! -f "$png_lib" ]; then
+        echo "Error: Missing prerequisite $png_lib (build png first)" >&2
+        exit 1
+    fi
+    stage_zlib_dep "$target" "$work_root/stage"
+    mkdir -p "$work_root/png_src" "$work_root/stage/include/libpng16" "$work_root/stage/lib/pkgconfig"
+    fetch_archive "$LIBPNG_ARCHIVE" "$LIBPNG_URL" "$LIBPNG_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LIBPNG_ARCHIVE" --strip-components=1 -C "$work_root/png_src"
+    bwrap_run_in_work "$work_root" cmake -S png_src -B png_cfg -G "Unix Makefiles" \
+        -DCMAKE_TOOLCHAIN_FILE=/work/toolchain.cmake \
+        -DCMAKE_INSTALL_PREFIX=/work/stage \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DPNG_DEBUG_POSTFIX= \
+        -DPNG_FRAMEWORK=FALSE \
+        -DPNG_HARDWARE_OPTIMIZATIONS=OFF \
+        -DPNG_SHARED=ON \
+        -DPNG_STATIC=OFF \
+        -DPNG_TESTS=FALSE \
+        -DPNG_TOOLS=FALSE \
+        -DZLIB_LIBRARY=/work/stage/lib/libz.so.1 \
+        -DZLIB_INCLUDE_DIR=/work/stage/include
+    bwrap_run_in_work "$work_root" cmake --build png_cfg --target png_genfiles
+    cp "$work_root/png_src"/{png.h,pngconf.h} "$work_root/png_cfg/pnglibconf.h" "$work_root/stage/include/"
+    cp "$work_root/png_src"/{png.h,pngconf.h} "$work_root/png_cfg/pnglibconf.h" "$work_root/stage/include/libpng16/"
+    cp "$work_root/png_cfg/libpng.pc" "$work_root/stage/lib/pkgconfig/"
+    cp "$png_lib" "$work_root/stage/lib/libpng16.so.16"
+    rm -rf "$work_root/png_src" "$work_root/png_cfg"
+}
+
+stage_jpeg_dep() {
+    local target="$1"
+    local work_root="$2"
+    local patches_dir="$3"
+    local jpeg_lib="$REPO_ROOT/$target/libs/libjpeg.so.8"
+    if [ ! -f "$jpeg_lib" ]; then
+        echo "Error: Missing prerequisite $jpeg_lib (build jpeg first)" >&2
+        exit 1
+    fi
+    mkdir -p "$work_root/jpeg_src" "$work_root/stage/include" "$work_root/stage/lib/pkgconfig"
+    fetch_archive "$LIBJPEG_TURBO_ARCHIVE" "$LIBJPEG_TURBO_URL" "$LIBJPEG_TURBO_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LIBJPEG_TURBO_ARCHIVE" --strip-components=1 -C "$work_root/jpeg_src"
+    local p
+    for p in no_cmake_rpath_shenanigans.patch no_12_or_16_bits_precision.patch \
+             no_simdcoverage_exe.patch no_other_image_formats_except_bmp.patch; do
+        patch -s --fuzz=0 --no-backup-if-mismatch -d "$work_root/jpeg_src" -p1 < "$patches_dir/libjpeg-turbo/$p"
+    done
+    bwrap_run_in_work "$work_root" cmake -S jpeg_src -B jpeg_cfg -G "Unix Makefiles" \
+        -DCMAKE_TOOLCHAIN_FILE=/work/toolchain.cmake \
+        -DCMAKE_INSTALL_PREFIX=/work/stage \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DENABLE_SHARED=ON \
+        -DENABLE_STATIC=OFF \
+        -DWITH_JPEG8=ON \
+        -DWITH_TESTS=OFF \
+        -DWITH_TOOLS=OFF \
+        -DREQUIRE_SIMD=OFF \
+        -DWITH_SIMD=OFF \
+        -DBUILD=20240508
+    cp "$work_root/jpeg_src/src"/{jpeglib.h,jmorecfg.h,jerror.h} "$work_root/jpeg_cfg/jconfig.h" \
+        "$work_root/stage/include/"
+    cp "$work_root/jpeg_cfg/pkgscripts/libjpeg.pc" "$work_root/stage/lib/pkgconfig/"
+    cp "$jpeg_lib" "$work_root/stage/lib/libjpeg.so.8"
+    rm -rf "$work_root/jpeg_src" "$work_root/jpeg_cfg"
+}
+
+generate_linker_exports() {
+    local work_root="$1"
+    local name="$2"
+    local cdecl_file="$3"
+    fetch_archive "$KOREADER_BASE_ARCHIVE" "$KOREADER_BASE_URL" "$KOREADER_BASE_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$KOREADER_BASE_ARCHIVE" --strip-components=2 -C "$work_root" \
+        "$KOREADER_BASE_DIR/utils/gen_linker_exports.sh" "$KOREADER_BASE_DIR/ffi-cdecl/$cdecl_file"
+    bwrap_run_in_work "$work_root" bash /work/gen_linker_exports.sh \
+        "/usr/bin/$TARGET_LD" "/work/${name}.link_args" "/work/${name}.link_exports" "/work/$cdecl_file"
+}
+
+compile_leptonica() {
+    local target="$1"
+    local patches_dir="$2"
+    local work_root="$3"
+    local mode="${4:-build}"
+    mkdir -p "$work_root/lept_src"
+    write_cmake_toolchain "$work_root"
+    stage_png_dep "$target" "$work_root"
+    fetch_archive "$LEPTONICA_ARCHIVE" "$LEPTONICA_URL" "$LEPTONICA_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LEPTONICA_ARCHIVE" --strip-components=1 -C "$work_root/lept_src"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work_root/lept_src" -p1 < "$patches_dir/leptonica/cmake_tweaks.patch"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work_root/lept_src" -p1 < "$patches_dir/leptonica/no_messing_with_debug_flags.patch"
+
+    local lept_args=(
+        -DBUILD_SHARED_LIBS=ON
+        -DBUILD_PROG=FALSE
+        -DSTRICT_CONF=TRUE
+        -DENABLE_PNG=TRUE
+        -DENABLE_ZLIB=TRUE
+        -DENABLE_GIF=FALSE
+        -DENABLE_JPEG=FALSE
+        -DENABLE_OPENJPEG=FALSE
+        -DENABLE_TIFF=FALSE
+        -DENABLE_WEBP=FALSE
+        -DZLIB_LIBRARY=/work/stage/lib/libz.so.1
+        -DZLIB_INCLUDE_DIR=/work/stage/include
+        -DPNG_LIBRARY=/work/stage/lib/libpng16.so.16
+        -DPNG_PNG_INCLUDE_DIR=/work/stage/include
+    )
+    if [ "$mode" = "headers_only" ]; then
+        bwrap_run_in_work "$work_root" env \
+            PKG_CONFIG_LIBDIR="/work/stage/lib/pkgconfig" \
+            PKG_CONFIG_SYSROOT_DIR="" \
+            cmake -S lept_src -B lept_build -G "Unix Makefiles" \
+            -DCMAKE_TOOLCHAIN_FILE=/work/toolchain.cmake \
+            -DCMAKE_INSTALL_PREFIX=/work/stage \
+            -DCMAKE_INSTALL_LIBDIR=lib \
+            -DCMAKE_BUILD_TYPE=Release \
+            "${lept_args[@]}"
+        mkdir -p "$work_root/stage/include/leptonica"
+        cp "$work_root"/lept_src/src/*.h "$work_root/lept_build/src/endianness.h" \
+            "$work_root/stage/include/leptonica/"
+        rm -rf "$work_root/lept_src" "$work_root/lept_build"
+    else
+        run_cmake_build "$work_root" "lept_src" "lept_build" "stage" "${lept_args[@]}"
+    fi
 }
 
 strip_and_install_verified_lib() {
@@ -922,7 +1096,7 @@ build_luasec() {
     for f in "$work"/objs/ls_*.o; do
         ls_objs+=("objs/$(basename "$f")")
     done
-    bwrap_run_in_work "$work" riscv64-linux-gnu-ar rcsD libluasocket.a "${ls_objs[@]}"
+    bwrap_run_in_work "$work" "$TARGET_AR" rcsD libluasocket.a "${ls_objs[@]}"
 
     compile_c_objs "$work" "$TARGET_CC" "-fvisibility=hidden -DWITH_LUASOCKET -Ilua_inc -Iluasec/src -Istage/include" "sec_" \
         luasec/src/options.c luasec/src/x509.c luasec/src/context.c \
@@ -1118,6 +1292,239 @@ build_czmq() {
         "libc.so.6,libzmq.so.5" zsys_version zsock_new
 }
 
+build_mupdf() {
+    local target="$1"
+    local patches_dir="$2"
+    local work="$TMP_DIR/mupdf_${target}"
+    local ext_dir="$TMP_DIR/mupdf_hdr_${target}"
+    rm -rf "$work" "$ext_dir"
+    mkdir -p "$work/minizip_src" "$work/mupdf_src" "$work/stage/include/contrib/minizip" \
+        "$work/stage/include/freetype2" "$work/stage/include/harfbuzz" "$work/stage/include/webp" \
+        "$work/stage/lib" "$ext_dir"
+
+    local lib
+    for lib in libarchive.so.13 libfreetype.so.6 libharfbuzz.so.0 libsharpyuv.so.0 \
+               libwebp.so.7 libwebpdemux.so.2 libzstd.so.1; do
+        if [ ! -f "$REPO_ROOT/$target/libs/$lib" ]; then
+            echo "Error: Missing prerequisite $REPO_ROOT/$target/libs/$lib (build M3a/M3b-1 first)" >&2
+            exit 1
+        fi
+        cp "$REPO_ROOT/$target/libs/$lib" "$work/stage/lib/$lib"
+    done
+
+    write_cmake_toolchain "$work"
+    stage_zlib_dep "$target" "$work/stage"
+    stage_jpeg_dep "$target" "$work" "$patches_dir"
+
+    fetch_archive "$FREETYPE_ARCHIVE" "$FREETYPE_URL" "$FREETYPE_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$FREETYPE_ARCHIVE" --strip-components=2 -C "$work/stage/include/freetype2" \
+        "freetype-VER-2-15-0/include"
+
+    fetch_archive "$HARFBUZZ_ARCHIVE" "$HARFBUZZ_URL" "$HARFBUZZ_SHA256"
+    tar -xJf "$SRC_CACHE_DIR/$HARFBUZZ_ARCHIVE" --strip-components=2 -C "$ext_dir" "harfbuzz-14.5.1/src"
+    cp "$ext_dir"/*.h "$work/stage/include/harfbuzz/"
+    rm -rf "$ext_dir"
+
+    fetch_archive "$LIBARCHIVE_ARCHIVE" "$LIBARCHIVE_URL" "$LIBARCHIVE_SHA256"
+    tar -xJf "$SRC_CACHE_DIR/$LIBARCHIVE_ARCHIVE" --strip-components=2 -C "$work/stage/include" \
+        "libarchive-3.8.10/libarchive/archive.h" "libarchive-3.8.10/libarchive/archive_entry.h"
+
+    fetch_archive "$LIBWEBP_ARCHIVE" "$LIBWEBP_URL" "$LIBWEBP_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LIBWEBP_ARCHIVE" --strip-components=3 -C "$work/stage/include/webp" \
+        "libwebp-1.6.0/src/webp"
+
+    fetch_archive "$MINIZIP_ARCHIVE" "$MINIZIP_URL" "$MINIZIP_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$MINIZIP_ARCHIVE" --strip-components=1 -C "$work/minizip_src"
+    cp -a "$patches_dir/minizip/overlay/." "$work/minizip_src/"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/minizip_src" -p1 < "$patches_dir/minizip/no_aes_ace.patch"
+    cp "$work/minizip_src/crypt.h" "$work/stage/include/contrib/minizip/"
+    run_cmake_build "$work" "minizip_src" "minizip_build" "stage"
+
+    fetch_archive "$MUPDF_ARCHIVE" "$MUPDF_URL" "$MUPDF_SHA256"
+    tar --lzip -xf "$SRC_CACHE_DIR/$MUPDF_ARCHIVE" --strip-components=1 -C "$work/mupdf_src"
+    local p
+    for p in external_fonts.patch encrypted_zip.patch no_arm_asm.patch honor_cflags.patch \
+             webp-upstream-697749.patch mupdf_cbz_chapter_support.patch \
+             free-html-doc-fonts-on-close.patch relink_on_xlibs_change.patch \
+             visibility.patch passthrough_device.patch; do
+        patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/mupdf_src" -p1 < "$patches_dir/mupdf/$p"
+    done
+    rm -rf "$work/mupdf_src"/thirdparty/{brotli,curl,freeglut,freetype,harfbuzz,leptonica,libjpeg,tesseract,zint,zlib,zxing-cpp}
+
+    local make_args=(
+        -j"$(nproc 2>/dev/null || echo 4)" -C /work/mupdf_src
+        "AR=$TARGET_AR"
+        "CC=$TARGET_CC"
+        "CXX=$TARGET_CXX"
+        "LDFLAGS="
+        "XCFLAGS=-O3 -pipe -fomit-frame-pointer ${TARGET_ARCH_FLAGS[*]} -fPIC -ffile-prefix-map=/work=. -fvisibility=hidden -DNOBUILTINFONT -DFZ_ENABLE_HYPHEN=0 -DFZ_PLOTTERS_CMYK=0 -DHAVE_LIBAES=1 -DHAVE_LIBARCHIVE=1 -DHAVE_WEBP=1 -I/work/stage/include"
+        USE_ARGUMENT_FILE=no
+        barcode=no
+        brotli=no
+        mujs=no
+        tesseract=no
+        USE_SYSTEM_CURL=yes
+        HAVE_SYS_CURL=no
+        HAVE_SYS_LEPTONICA=no
+        HAVE_SYS_TESSERACT=no
+        HAVE_SYS_ZXINGCPP=no
+        USE_SYSTEM_FREETYPE=yes
+        SYS_FREETYPE_CFLAGS=-I/work/stage/include/freetype2
+        SYS_FREETYPE_LIBS=
+        USE_SYSTEM_HARFBUZZ=yes
+        SYS_HARFBUZZ_CFLAGS=-I/work/stage/include/harfbuzz
+        SYS_HARFBUZZ_LIBS=
+        USE_SYSTEM_LIBARCHIVE=yes
+        HAVE_SYS_LIBARCHIVE=yes
+        SYS_LIBARCHIVE_CFLAGS=-I/work/stage/include
+        SYS_LIBARCHIVE_LIBS=
+        USE_SYSTEM_LIBJPEG=yes
+        SYS_LIBJPEG_CFLAGS=-I/work/stage/include
+        SYS_LIBJPEG_LIBS=
+        USE_SYSTEM_ZLIB=yes
+        SYS_ZLIB_CFLAGS=-I/work/stage/include
+        SYS_ZLIB_LIBS=
+        ZLIB_CFLAGS=-I/work/stage/include
+        OUT=/work/mupdf_build
+        OS=Other
+        build=release
+        shared=no
+        verbose=no
+    )
+    bwrap_run_in_work "$work" make "${make_args[@]}" libs
+    bwrap_run_in_work "$work" make "${make_args[@]}" DESTDIR=/work/stage prefix=/ install-libs
+
+    fetch_archive "$KOREADER_BASE_ARCHIVE" "$KOREADER_BASE_URL" "$KOREADER_BASE_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$KOREADER_BASE_ARCHIVE" --strip-components=1 -C "$work" \
+        "$KOREADER_BASE_DIR/wrap-mupdf.c" "$KOREADER_BASE_DIR/wrap-mupdf.h"
+    generate_linker_exports "$work" "wrap-mupdf" "wrap-mupdf_cdecl.c"
+    compile_and_link_c_objs "$work" "$TARGET_CC" "libwrap-mupdf.so" "libwrap-mupdf.so" \
+        "-Wall -fvisibility=hidden -I. -Istage/include -Istage/include/freetype2 -Istage/include/harfbuzz" \
+        "-Wl,@/work/wrap-mupdf.link_args -Wl,-rpath-link,/work/stage/lib stage/lib/libmupdf.a stage/lib/libmupdf-third.a stage/lib/libaes.a stage/lib/libarchive.so.13 stage/lib/libfreetype.so.6 stage/lib/libharfbuzz.so.0 stage/lib/libjpeg.so.8 stage/lib/libwebp.so.7 stage/lib/libwebpdemux.so.2 stage/lib/libz.so.1 -lm" \
+        "wrap-mupdf.c"
+    install_verified_lib "$target" "$work/libwrap-mupdf.so" "libs/libwrap-mupdf.so" "libwrap-mupdf.so" \
+        "" "" \
+        "libarchive.so.13,libc.so.6,libfreetype.so.6,libharfbuzz.so.0,libjpeg.so.8,libm.so.6,libwebp.so.7,libwebpdemux.so.2,libz.so.1" \
+        mupdf_open_document fz_new_context_imp fz_register_document_handlers mupdf_load_page
+}
+
+build_leptonica() {
+    local target="$1"
+    local patches_dir="$2"
+    local work="$TMP_DIR/leptonica_${target}"
+    rm -rf "$work"
+    compile_leptonica "$target" "$patches_dir" "$work"
+    strip_and_install_verified_lib "$target" "$work" "stage/lib/libleptonica.so.6" \
+        "libs/libleptonica.so.6" "libleptonica.so.6" "" "" \
+        "libc.so.6,libm.so.6,libpng16.so.16,libz.so.1" \
+        getLeptonicaVersion pixCreate pixDestroy
+}
+
+build_k2pdfopt() {
+    local target="$1"
+    local patches_dir="$2"
+    local lept_lib="$REPO_ROOT/$target/libs/libleptonica.so.6"
+    if [ ! -f "$lept_lib" ]; then
+        echo "Error: Missing prerequisite $lept_lib (build leptonica first)" >&2
+        exit 1
+    fi
+    local work="$TMP_DIR/k2pdfopt_${target}"
+    rm -rf "$work"
+    compile_leptonica "$target" "$patches_dir" "$work"
+    cp "$lept_lib" "$work/stage/lib/libleptonica.so.6"
+
+    mkdir -p "$work/tess_src" "$work/src"
+    fetch_archive "$TESSERACT_ARCHIVE" "$TESSERACT_URL" "$TESSERACT_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$TESSERACT_ARCHIVE" --strip-components=1 -C "$work/tess_src"
+    local p
+    for p in cmake_tweaks.patch no_debug_fonts.patch trim_the_fat.patch simd_kill_switch.patch; do
+        patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/tess_src" -p1 < "$patches_dir/tesseract/$p"
+    done
+    run_cmake_build "$work" "tess_src" "tess_build" "stage" \
+        -DBUILD_SHARED_LIBS=OFF \
+        -DANDROID=OFF \
+        -DBUILD_TRAINING_TOOLS=FALSE \
+        -DDISABLE_ARCHIVE=TRUE \
+        -DDISABLE_CURL=TRUE \
+        -DDISABLE_TIFF=TRUE \
+        -DENABLE_CCACHE=FALSE \
+        -DENABLE_NINJA_POOL=FALSE \
+        -DENABLE_PRECOMPILED_HEADERS=FALSE \
+        -DENABLE_SIMD=FALSE \
+        -DGRAPHICS_DISABLED=TRUE \
+        -DINSTALL_CONFIGS=FALSE
+
+    fetch_archive "$LIBK2PDFOPT_ARCHIVE" "$LIBK2PDFOPT_URL" "$LIBK2PDFOPT_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LIBK2PDFOPT_ARCHIVE" --strip-components=1 -C "$work/src"
+    generate_linker_exports "$work" "k2pdfopt" "koptcontext_cdecl.c"
+    cat > "$work/k2pdfopt_exports.cmake" <<'EOF'
+target_link_options(k2pdfopt PRIVATE -Wl,@/work/k2pdfopt.link_args)
+set_target_properties(k2pdfopt PROPERTIES LINK_DEPENDS "/work/k2pdfopt.link_args;/work/k2pdfopt.link_exports")
+EOF
+    run_cmake_build "$work" "src/lib" "build" "stage" \
+        -DBUILD_SHARED_LIBS=ON \
+        -DANDROID=OFF \
+        -DLEPTONICA_PATCH=FALSE \
+        -DPROJECT_PATCH=/work/k2pdfopt_exports.cmake \
+        -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-O1 -Wl,--as-needed -Wl,--disable-new-dtags -Wl,--build-id=none -Wl,-rpath-link,/work/stage/lib"
+
+    strip_and_install_verified_lib "$target" "$work" "stage/lib/libk2pdfopt.so.2" \
+        "libs/libk2pdfopt.so.2" "libk2pdfopt.so.2" "$TARGET_MAX_GLIBCXX" "$TARGET_MAX_CXXABI" \
+        "libc.so.6,libgcc_s.so.1,libleptonica.so.6,libm.so.6,libstdc++.so.6" \
+        k2pdfopt_optimize_bmp k2pdfopt_reflow_bmp k2pdfopt_crop_bmp k2pdfopt_tocr_single_word
+}
+
+build_djvu() {
+    local target="$1"
+    local patches_dir="$2"
+    local lua_inc="$3"
+    local work="$TMP_DIR/djvu_${target}"
+    local ext_dir="$TMP_DIR/djvu_k2_${target}"
+    rm -rf "$work" "$ext_dir"
+    mkdir -p "$work/djvu_src" "$work/lua_inc" "$work/stage/include/k2pdfopt" "$work/stage/lib" "$ext_dir"
+    cp -a "$lua_inc/." "$work/lua_inc/"
+
+    local lib
+    for lib in libblitbuffer.so libk2pdfopt.so.2 libleptonica.so.6; do
+        if [ ! -f "$REPO_ROOT/$target/libs/$lib" ]; then
+            echo "Error: Missing prerequisite $REPO_ROOT/$target/libs/$lib (build prior waves first)" >&2
+            exit 1
+        fi
+        cp "$REPO_ROOT/$target/libs/$lib" "$work/stage/lib/$lib"
+    done
+
+    compile_leptonica "$target" "$patches_dir" "$work" "headers_only"
+    stage_jpeg_dep "$target" "$work" "$patches_dir"
+
+    fetch_archive "$LIBK2PDFOPT_ARCHIVE" "$LIBK2PDFOPT_URL" "$LIBK2PDFOPT_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LIBK2PDFOPT_ARCHIVE" --strip-components=1 -C "$ext_dir"
+    cp "$ext_dir"/lib/{context,koptcrop,koptimize,koptocr,koptreflow,leptonica,setting,tesseract}.h \
+        "$ext_dir/k2pdfoptlib/k2pdfopt.h" "$ext_dir/willuslib/willus.h" \
+        "$work/stage/include/k2pdfopt/"
+    rm -rf "$ext_dir"
+
+    fetch_archive "$DJVULIBRE_ARCHIVE" "$DJVULIBRE_URL" "$DJVULIBRE_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$DJVULIBRE_ARCHIVE" --strip-components=1 -C "$work/djvu_src"
+    cp -a "$patches_dir/djvulibre/overlay/." "$work/djvu_src/"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/djvu_src" -p1 < "$patches_dir/djvulibre/no-locale-mangling.patch"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/djvu_src" -p1 < "$patches_dir/djvulibre/no_references_to_install_dir.patch"
+    run_cmake_build "$work" "djvu_src" "djvu_build" "stage" \
+        -DBUILD_SHARED_LIBS=FALSE
+
+    fetch_archive "$KOREADER_BASE_ARCHIVE" "$KOREADER_BASE_URL" "$KOREADER_BASE_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$KOREADER_BASE_ARCHIVE" --strip-components=1 -C "$work" \
+        "$KOREADER_BASE_DIR/djvu.c" "$KOREADER_BASE_DIR/djvu.h" \
+        "$KOREADER_BASE_DIR/blitbuffer.h" "$KOREADER_BASE_DIR/drawcontext.h" "$KOREADER_BASE_DIR/koptcontext.h"
+    compile_c_objs "$work" "$TARGET_CC" "-Wall -fvisibility=hidden -Ilua_inc -I. -Istage/include -Istage/include/k2pdfopt -Istage/include/leptonica" "" "djvu.c"
+    link_shared_objs "$work" "$TARGET_CXX" "libkoreader-djvu.so" "libkoreader-djvu.so" \
+        "stage/lib/libdjvulibre.a stage/lib/libblitbuffer.so stage/lib/libk2pdfopt.so.2 stage/lib/libjpeg.so.8 -lm -pthread -Wl,-rpath-link,/work/stage/lib" \
+        "objs/000_djvu.o"
+    install_verified_lib "$target" "$work/libkoreader-djvu.so" "libs/libkoreader-djvu.so" "libkoreader-djvu.so" \
+        "$TARGET_MAX_GLIBCXX" "$TARGET_MAX_CXXABI" \
+        "libblitbuffer.so,libc.so.6,libgcc_s.so.1,libjpeg.so.8,libk2pdfopt.so.2,libm.so.6,libstdc++.so.6" \
+        luaopen_djvu
+}
+
 should_run() {
     [ -z "$ONLY_LIB" ] || [ "$ONLY_LIB" = "$1" ]
 }
@@ -1157,5 +1564,11 @@ for TARGET in "${TARGETS[@]}"; do
         if should_run "archive";   then build_archive "$TARGET" "$BASE_PATCHES"; fi
         if should_run "zmq";       then build_zmq "$TARGET" "$BASE_PATCHES"; fi
         if should_run "czmq";      then build_czmq "$TARGET" "$BASE_PATCHES"; fi
+    fi
+    if [ "$WAVE_M3B2" -eq 1 ]; then
+        if should_run "mupdf";     then build_mupdf "$TARGET" "$BASE_PATCHES"; fi
+        if should_run "leptonica"; then build_leptonica "$TARGET" "$BASE_PATCHES"; fi
+        if should_run "k2pdfopt";  then build_k2pdfopt "$TARGET" "$BASE_PATCHES"; fi
+        if should_run "djvu";      then build_djvu "$TARGET" "$BASE_PATCHES" "$LUA_INC"; fi
     fi
 done
