@@ -48,6 +48,16 @@ done
 if [ ${#TARGETS[@]} -eq 0 ]; then
     TARGETS=("linux.riscv")
 fi
+if [ -n "$ONLY_LIB" ]; then
+    case "$ONLY_LIB" in
+        zlib|zstd|xxhash|utf8proc|sqlite|lpeg|rapidjson|luasocket)
+            [ "$WAVE_M3A1" -eq 1 ] || { echo "Error: Library '$ONLY_LIB' is excluded by selected wave flags" >&2; exit 1; }
+            ;;
+        freetype|harfbuzz|fribidi|jpeg|png|gif|webp|lodepng|nnsvg)
+            [ "$WAVE_M3A2" -eq 1 ] || { echo "Error: Library '$ONLY_LIB' is excluded by selected wave flags" >&2; exit 1; }
+            ;;
+    esac
+fi
 
 readonly ZLIB_ARCHIVE="zlib-1.3.2.tar.xz"
 readonly ZLIB_URL="https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.xz"
@@ -778,13 +788,8 @@ build_nnsvg() {
         "libkoreader-nnsvg.so" "" "" "libc.so.6,libm.so.6" luaopen_nnsvg
 }
 
-RAN_ANY=0
 should_run() {
-    if [ -z "$ONLY_LIB" ] || [ "$ONLY_LIB" = "$1" ]; then
-        RAN_ANY=1
-        return 0
-    fi
-    return 1
+    [ -z "$ONLY_LIB" ] || [ "$ONLY_LIB" = "$1" ]
 }
 
 BASE_PATCHES="$TMP_DIR/base_patches"
@@ -816,7 +821,3 @@ for TARGET in "${TARGETS[@]}"; do
         if should_run "nnsvg";     then build_nnsvg "$TARGET" "$LUA_INC"; fi
     fi
 done
-if [ -n "$ONLY_LIB" ] && [ "$RAN_ANY" -eq 0 ]; then
-    echo "Error: Library '$ONLY_LIB' is excluded by selected wave flags" >&2
-    exit 1
-fi
