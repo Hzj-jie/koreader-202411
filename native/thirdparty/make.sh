@@ -266,7 +266,7 @@ compile_c_objs() {
         obj="objs/${prefix}$(printf '%03d_%s' "$idx" "$(basename "${src%.*}.o")")"
         idx=$((idx + 1))
         bwrap_run_in_work "$work_root" "$compiler" \
-            -O3 -pipe -fomit-frame-pointer -DNDEBUG -fPIC \
+            -O3 -pipe -fomit-frame-pointer -DNDEBUG -fdata-sections -ffunction-sections -fPIC \
             "${TARGET_ARCH_FLAGS[@]}" \
             "-ffile-prefix-map=/work=." \
             "${extra_cflags[@]}" \
@@ -300,7 +300,7 @@ link_shared_objs() {
 
     bwrap_run_in_work "$work_root" "$compiler" \
         -shared "${soname_flag[@]}" \
-        -Wl,-O1 -Wl,--as-needed \
+        -Wl,-O1 -Wl,--as-needed -Wl,--gc-sections \
         -Wl,--disable-new-dtags '-Wl,-rpath,$ORIGIN' '-Wl,-rpath,$ORIGIN/libs' \
         -Wl,--build-id=none \
         "${objs[@]}" \
@@ -359,9 +359,9 @@ set(CMAKE_CXX_COMPILER /usr/bin/$TARGET_CXX)
 set(CMAKE_AR /usr/bin/$TARGET_AR)
 set(CMAKE_RANLIB /usr/bin/riscv64-linux-gnu-ranlib)
 set(CMAKE_STRIP /usr/bin/$TARGET_STRIP)
-set(CMAKE_C_FLAGS_INIT "-O3 -pipe -fomit-frame-pointer -DNDEBUG ${TARGET_ARCH_FLAGS[*]} -fPIC -ffile-prefix-map=/work=.")
-set(CMAKE_CXX_FLAGS_INIT "-O3 -pipe -fomit-frame-pointer -DNDEBUG ${TARGET_ARCH_FLAGS[*]} -fPIC -ffile-prefix-map=/work=. ${extra_cxx_flags}")
-set(CMAKE_SHARED_LINKER_FLAGS_INIT "-Wl,-O1 -Wl,--as-needed -Wl,--disable-new-dtags -Wl,--build-id=none")
+set(CMAKE_C_FLAGS_INIT "-O3 -pipe -fomit-frame-pointer -DNDEBUG -fdata-sections -ffunction-sections ${TARGET_ARCH_FLAGS[*]} -fPIC -ffile-prefix-map=/work=.")
+set(CMAKE_CXX_FLAGS_INIT "-O3 -pipe -fomit-frame-pointer -DNDEBUG -fdata-sections -ffunction-sections ${TARGET_ARCH_FLAGS[*]} -fPIC -ffile-prefix-map=/work=. ${extra_cxx_flags}")
+set(CMAKE_SHARED_LINKER_FLAGS_INIT "-Wl,-O1 -Wl,--as-needed -Wl,--gc-sections -Wl,--disable-new-dtags -Wl,--build-id=none")
 set(CMAKE_SKIP_BUILD_RPATH FALSE)
 set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
 set(CMAKE_INSTALL_RPATH "\\\$ORIGIN:\\\$ORIGIN/libs")
@@ -1295,6 +1295,10 @@ build_czmq() {
 build_mupdf() {
     local target="$1"
     local patches_dir="$2"
+    if ! command -v lzip >/dev/null 2>&1; then
+        echo "Error: Missing required host tool 'lzip' to extract $MUPDF_ARCHIVE" >&2
+        exit 1
+    fi
     local work="$TMP_DIR/mupdf_${target}"
     local ext_dir="$TMP_DIR/mupdf_hdr_${target}"
     rm -rf "$work" "$ext_dir"
@@ -1357,7 +1361,7 @@ build_mupdf() {
         "CC=$TARGET_CC"
         "CXX=$TARGET_CXX"
         "LDFLAGS="
-        "XCFLAGS=-O3 -pipe -fomit-frame-pointer ${TARGET_ARCH_FLAGS[*]} -fPIC -ffile-prefix-map=/work=. -fvisibility=hidden -DNOBUILTINFONT -DFZ_ENABLE_HYPHEN=0 -DFZ_PLOTTERS_CMYK=0 -DHAVE_LIBAES=1 -DHAVE_LIBARCHIVE=1 -DHAVE_WEBP=1 -I/work/stage/include"
+        "XCFLAGS=-O3 -pipe -fomit-frame-pointer -fdata-sections -ffunction-sections ${TARGET_ARCH_FLAGS[*]} -fPIC -ffile-prefix-map=/work=. -fvisibility=hidden -DNOBUILTINFONT -DFZ_ENABLE_HYPHEN=0 -DFZ_PLOTTERS_CMYK=0 -DHAVE_LIBAES=1 -DHAVE_LIBARCHIVE=1 -DHAVE_WEBP=1 -I/work/stage/include"
         USE_ARGUMENT_FILE=no
         barcode=no
         brotli=no
@@ -1466,7 +1470,7 @@ EOF
         -DANDROID=OFF \
         -DLEPTONICA_PATCH=FALSE \
         -DPROJECT_PATCH=/work/k2pdfopt_exports.cmake \
-        -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-O1 -Wl,--as-needed -Wl,--disable-new-dtags -Wl,--build-id=none -Wl,-rpath-link,/work/stage/lib"
+        -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-O1 -Wl,--as-needed -Wl,--gc-sections -Wl,--disable-new-dtags -Wl,--build-id=none -Wl,-rpath-link,/work/stage/lib"
 
     strip_and_install_verified_lib "$target" "$work" "stage/lib/libk2pdfopt.so.2" \
         "libs/libk2pdfopt.so.2" "libk2pdfopt.so.2" "$TARGET_MAX_GLIBCXX" "$TARGET_MAX_CXXABI" \
