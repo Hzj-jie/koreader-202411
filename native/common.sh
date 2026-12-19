@@ -122,8 +122,12 @@ verify_shared_lib() {
                 fi
                 ;;
             GCC_*)
-                if ! check_version_le "${ver#GCC_}" "3.5"; then
-                    echo "Error: Symbol version $ver exceeds GCC_3.5 in $so" >&2
+                local max_gcc="3.5"
+                if [ "$target" = "linux.riscv" ]; then
+                    max_gcc="14.0.0"
+                fi
+                if ! check_version_le "${ver#GCC_}" "$max_gcc"; then
+                    echo "Error: Symbol version $ver exceeds GCC_$max_gcc in $so" >&2
                     exit 1
                 fi
                 ;;

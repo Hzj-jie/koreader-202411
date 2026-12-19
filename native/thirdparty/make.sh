@@ -9,29 +9,33 @@ source "$SCRIPT_DIR/../common.sh"
 
 WAVE_M3A1=1
 WAVE_M3A2=1
+WAVE_M3B1=1
 WAVE_EXPLICIT=0
 ONLY_LIB=""
 TARGETS=()
 for arg in "$@"; do
     case "$arg" in
-        --m3a1|--m3a2)
+        --m3a1|--m3a2|--m3b1)
             if [ "$WAVE_EXPLICIT" -eq 0 ]; then
                 WAVE_M3A1=0
                 WAVE_M3A2=0
+                WAVE_M3B1=0
                 WAVE_EXPLICIT=1
             fi
             case "$arg" in
                 --m3a1) WAVE_M3A1=1 ;;
                 --m3a2) WAVE_M3A2=1 ;;
+                --m3b1) WAVE_M3B1=1 ;;
             esac
             ;;
         --only=*)
             ONLY_LIB="${arg#--only=}"
             case "$ONLY_LIB" in
                 zlib|zstd|xxhash|utf8proc|sqlite|lpeg|rapidjson|luasocket|\
-                freetype|harfbuzz|fribidi|jpeg|png|gif|webp|lodepng|nnsvg) ;;
+                freetype|harfbuzz|fribidi|jpeg|png|gif|webp|lodepng|nnsvg|\
+                libressl|luasec|turbo|archive|zmq|czmq) ;;
                 *)
-                    echo "Error: Unknown library '$ONLY_LIB' for --only (expected: zlib, zstd, xxhash, utf8proc, sqlite, lpeg, rapidjson, luasocket, freetype, harfbuzz, fribidi, jpeg, png, gif, webp, lodepng, nnsvg)" >&2
+                    echo "Error: Unknown library '$ONLY_LIB' for --only (expected: zlib, zstd, xxhash, utf8proc, sqlite, lpeg, rapidjson, luasocket, freetype, harfbuzz, fribidi, jpeg, png, gif, webp, lodepng, nnsvg, libressl, luasec, turbo, archive, zmq, czmq)" >&2
                     exit 1
                     ;;
             esac
@@ -40,7 +44,7 @@ for arg in "$@"; do
             TARGETS+=("$arg")
             ;;
         *)
-            echo "Error: Unknown argument '$arg' (expected: [--m3a1] [--m3a2] [--only=name] linux.riscv)" >&2
+            echo "Error: Unknown argument '$arg' (expected: [--m3a1] [--m3a2] [--m3b1] [--only=name] linux.riscv)" >&2
             exit 1
             ;;
     esac
@@ -55,6 +59,9 @@ if [ -n "$ONLY_LIB" ]; then
             ;;
         freetype|harfbuzz|fribidi|jpeg|png|gif|webp|lodepng|nnsvg)
             [ "$WAVE_M3A2" -eq 1 ] || { echo "Error: Library '$ONLY_LIB' is excluded by selected wave flags" >&2; exit 1; }
+            ;;
+        libressl|luasec|turbo|archive|zmq|czmq)
+            [ "$WAVE_M3B1" -eq 1 ] || { echo "Error: Library '$ONLY_LIB' is excluded by selected wave flags" >&2; exit 1; }
             ;;
     esac
 fi
@@ -127,6 +134,34 @@ readonly NANOSVG_ARCHIVE="nanosvg-ea6a6aca0.tar.gz"
 readonly NANOSVG_URL="https://github.com/memononen/nanosvg/archive/ea6a6aca009422bba0dbad4c80df6e6ba0c82183.tar.gz"
 readonly NANOSVG_SHA256="a6965458ab26a05bb396be2bdc409c71ab19efb493502d961f28d7845954ecc3"
 
+readonly LIBRESSL_ARCHIVE="libressl-4.4.0.tar.gz"
+readonly LIBRESSL_URL="https://github.com/libressl/portable/releases/download/v4.4.0/libressl-4.4.0.tar.gz"
+readonly LIBRESSL_SHA256="7d02522ad5070b9adb32eb253ecabce181184a3750cf65abac0675ee908687c1"
+
+readonly LUASEC_ARCHIVE="luasec-bf4770833.tar.gz"
+readonly LUASEC_URL="https://github.com/lunarmodules/luasec/archive/bf4770833c0f1b3a45f116f2f29168d67d0ce7a0.tar.gz"
+readonly LUASEC_SHA256="fed6844d9a939a0fb0f8198166674c5705dec949c4f67dc015e7986d90528f11"
+
+readonly TURBO_ARCHIVE="turbo-2.1.5.tar.gz"
+readonly TURBO_URL="https://github.com/kernelsauce/turbo/archive/refs/tags/v2.1.5.tar.gz"
+readonly TURBO_SHA256="65b602ae0638bd14405567de999ef57e8d49f0c8ebfa3561952f4ae7242e9d0c"
+
+readonly XZ_ARCHIVE="xz-5.8.4.tar.xz"
+readonly XZ_URL="https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.xz"
+readonly XZ_SHA256="4ce24038fd4221e0d13bc1a2de7a4db56e90b92b3bf75321f6c14be73f65de4b"
+
+readonly LIBARCHIVE_ARCHIVE="libarchive-3.8.10.tar.xz"
+readonly LIBARCHIVE_URL="https://github.com/libarchive/libarchive/releases/download/v3.8.10/libarchive-3.8.10.tar.xz"
+readonly LIBARCHIVE_SHA256="56cad765459d5ee25a3b761f90c47d99379d28297fbfb72d908880d6b875fb96"
+
+readonly LIBZMQ_ARCHIVE="zeromq-4.3.5.tar.gz"
+readonly LIBZMQ_URL="https://github.com/zeromq/libzmq/releases/download/v4.3.5/zeromq-4.3.5.tar.gz"
+readonly LIBZMQ_SHA256="6653ef5910f17954861fe72332e68b03ca6e4d9c7160eb3a8de5a5a913bfab43"
+
+readonly CZMQ_ARCHIVE="czmq-4.2.1.tar.gz"
+readonly CZMQ_URL="https://github.com/zeromq/czmq/releases/download/v4.2.1/czmq-4.2.1.tar.gz"
+readonly CZMQ_SHA256="5d720a204c2a58645d6f7643af15d563a712dad98c9d32c1ed913377daa6ac39"
+
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -176,33 +211,27 @@ EOF
     rm -rf "$extract_dir"
 }
 
-compile_and_link_c_objs() {
+compile_c_objs() {
     local work_root="$1"
     local compiler="$2"
-    local out_rel="$3"
-    local soname="$4"
-    local extra_cflags_str="$5"
-    local extra_ldflags_str="$6"
-    shift 6
+    local extra_cflags_str="$3"
+    local prefix="$4"
+    shift 4
     local srcs=("$@")
 
     local extra_cflags=()
-    local extra_ldflags=()
     read -r -a extra_cflags <<< "$extra_cflags_str"
-    read -r -a extra_ldflags <<< "$extra_ldflags_str"
 
-    mkdir -p "$work_root/objs" "$(dirname "$work_root/$out_rel")"
+    mkdir -p "$work_root/objs"
 
-    local objs=()
     local jobs
     jobs="$(nproc 2>/dev/null || echo 4)"
     local pids=()
     local idx=0
     local src obj
     for src in "${srcs[@]}"; do
-        obj="objs/$(printf '%03d_%s' "$idx" "$(basename "${src%.*}.o")")"
+        obj="objs/${prefix}$(printf '%03d_%s' "$idx" "$(basename "${src%.*}.o")")"
         idx=$((idx + 1))
-        objs+=("$obj")
         bwrap_run_in_work "$work_root" "$compiler" \
             -O3 -pipe -fomit-frame-pointer -DNDEBUG -fPIC \
             "${TARGET_ARCH_FLAGS[@]}" \
@@ -216,6 +245,20 @@ compile_and_link_c_objs() {
         fi
     done
     for p in "${pids[@]}"; do wait "$p"; done
+}
+
+link_shared_objs() {
+    local work_root="$1"
+    local compiler="$2"
+    local out_rel="$3"
+    local soname="$4"
+    local extra_ldflags_str="$5"
+    shift 5
+    local objs=("$@")
+
+    local extra_ldflags=()
+    read -r -a extra_ldflags <<< "$extra_ldflags_str"
+    mkdir -p "$(dirname "$work_root/$out_rel")"
 
     local soname_flag=()
     if [ -n "$soname" ]; then
@@ -231,6 +274,23 @@ compile_and_link_c_objs() {
         "${extra_ldflags[@]}" \
         -o "$out_rel"
     bwrap_run_in_work "$work_root" "$TARGET_STRIP" --strip-unneeded "$out_rel"
+}
+
+compile_and_link_c_objs() {
+    local work_root="$1"
+    local compiler="$2"
+    local out_rel="$3"
+    local soname="$4"
+    local extra_cflags_str="$5"
+    local extra_ldflags_str="$6"
+    shift 6
+    compile_c_objs "$work_root" "$compiler" "$extra_cflags_str" "" "$@"
+    local objs=()
+    local f
+    for f in "$work_root"/objs/*.o; do
+        objs+=("objs/$(basename "$f")")
+    done
+    link_shared_objs "$work_root" "$compiler" "$out_rel" "$soname" "$extra_ldflags_str" "${objs[@]}"
 }
 
 install_verified_lib() {
@@ -320,6 +380,23 @@ stage_zlib_dep() {
     cp "$ext_dir"/{zlib.h,zconf.h} "$stage_dir/include/"
     cp "$lib_path" "$stage_dir/lib/libz.so.1"
     rm -rf "$ext_dir"
+}
+
+stage_libressl_dep() {
+    local target="$1"
+    local stage_dir="$2"
+    local crypto_lib="$REPO_ROOT/$target/libs/libcrypto.so.57"
+    local ssl_lib="$REPO_ROOT/$target/libs/libssl.so.60"
+    if [ ! -f "$crypto_lib" ] || [ ! -f "$ssl_lib" ]; then
+        echo "Error: Missing prerequisite libressl libraries in $REPO_ROOT/$target/libs (build libressl first)" >&2
+        exit 1
+    fi
+    mkdir -p "$stage_dir/lib" "$stage_dir/include/openssl"
+    fetch_archive "$LIBRESSL_ARCHIVE" "$LIBRESSL_URL" "$LIBRESSL_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LIBRESSL_ARCHIVE" --strip-components=3 -C "$stage_dir/include/openssl" \
+        "libressl-4.4.0/include/openssl"
+    cp "$crypto_lib" "$stage_dir/lib/libcrypto.so.57"
+    cp "$ssl_lib" "$stage_dir/lib/libssl.so.60"
 }
 
 strip_and_install_verified_lib() {
@@ -788,6 +865,254 @@ build_nnsvg() {
         "libkoreader-nnsvg.so" "" "" "libc.so.6,libm.so.6" luaopen_nnsvg
 }
 
+build_libressl() {
+    local target="$1"
+    local patches_dir="$2"
+    local work="$TMP_DIR/libressl_${target}"
+    rm -rf "$work"
+    mkdir -p "$work/src" "$work/stage"
+    fetch_archive "$LIBRESSL_ARCHIVE" "$LIBRESSL_URL" "$LIBRESSL_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LIBRESSL_ARCHIVE" --strip-components=1 -C "$work/src"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/src" -p1 < "$patches_dir/libressl/cmake_tweaks.patch"
+
+    write_cmake_toolchain "$work"
+    run_cmake_build "$work" "src" "build" "stage" \
+        -DBUILD_SHARED_LIBS=ON \
+        -DLIBRESSL_APPS=OFF \
+        -DLIBRESSL_TESTS=OFF \
+        -DENABLE_ASM=OFF
+
+    strip_and_install_verified_lib "$target" "$work" "stage/lib/libcrypto.so.57" \
+        "libs/libcrypto.so.57" "libcrypto.so.57" "" "" \
+        "libc.so.6" OpenSSL_version ERR_get_error EVP_sha256 X509_free
+    strip_and_install_verified_lib "$target" "$work" "stage/lib/libssl.so.60" \
+        "libs/libssl.so.60" "libssl.so.60" "" "" \
+        "libc.so.6,libcrypto.so.57" TLS_method SSL_CTX_new SSL_new
+}
+
+build_luasec() {
+    local target="$1"
+    local patches_dir="$2"
+    local lua_inc="$3"
+    local work="$TMP_DIR/luasec_${target}"
+    rm -rf "$work"
+    mkdir -p "$work/lua_inc" "$work/luasocket" "$work/luasec" "$work/stage/include/luasocket"
+    cp -a "$lua_inc/." "$work/lua_inc/"
+    stage_libressl_dep "$target" "$work/stage"
+
+    fetch_archive "$LUASOCKET_ARCHIVE" "$LUASOCKET_URL" "$LUASOCKET_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LUASOCKET_ARCHIVE" --strip-components=1 -C "$work/luasocket"
+    local p
+    for p in namespace.patch luajit-compat.patch export-api-for-luasec.patch \
+             http_headers_callback.patch enforce-cloexec.patch; do
+        patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/luasocket" -p1 < "$patches_dir/luasocket/$p"
+    done
+    cp "$work"/luasocket/src/{buffer,compat,io,luasocket,socket,timeout,usocket}.h "$work/stage/include/luasocket/"
+
+    fetch_archive "$LUASEC_ARCHIVE" "$LUASEC_URL" "$LUASEC_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LUASEC_ARCHIVE" --strip-components=1 -C "$work/luasec"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/luasec" -p1 < "$patches_dir/luasec/visibility.patch"
+
+    compile_c_objs "$work" "$TARGET_CC" "-fvisibility=hidden -Ilua_inc -Iluasocket/src" "ls_" \
+        luasocket/src/auxiliar.c luasocket/src/buffer.c luasocket/src/compat.c luasocket/src/except.c \
+        luasocket/src/inet.c luasocket/src/io.c luasocket/src/options.c luasocket/src/select.c \
+        luasocket/src/tcp.c luasocket/src/timeout.c luasocket/src/udp.c luasocket/src/usocket.c
+    compile_c_objs "$work" "$TARGET_CC" "-fvisibility=hidden -DWITH_LUASOCKET -Ilua_inc -Iluasec/src -Istage/include" "sec_" \
+        luasec/src/options.c luasec/src/x509.c luasec/src/context.c \
+        luasec/src/ssl.c luasec/src/config.c luasec/src/ec.c
+
+    local objs=()
+    local f
+    for f in "$work"/objs/*.o; do
+        objs+=("objs/$(basename "$f")")
+    done
+    link_shared_objs "$work" "$TARGET_CC" "ssl.so" "" \
+        "-Wl,-rpath-link,/work/stage/lib stage/lib/libssl.so.60 stage/lib/libcrypto.so.57" "${objs[@]}"
+    install_verified_lib "$target" "$work/ssl.so" "common/ssl.so" "" \
+        "" "" "libc.so.6,libcrypto.so.57,libssl.so.60" \
+        luaopen_ssl_core luaopen_ssl_context luaopen_ssl_x509 luaopen_ssl_config lsec_get_ssl_options
+}
+
+build_turbo() {
+    local target="$1"
+    local work="$TMP_DIR/turbo_${target}"
+    rm -rf "$work"
+    mkdir -p "$work/src" "$work/stage"
+    stage_libressl_dep "$target" "$work/stage"
+    fetch_archive "$TURBO_ARCHIVE" "$TURBO_URL" "$TURBO_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$TURBO_ARCHIVE" --strip-components=1 -C "$work/src"
+
+    compile_and_link_c_objs "$work" "$TARGET_CC" "libtffi_wrap.so" "libtffi_wrap.so" \
+        "-Isrc/deps/http-parser -Istage/include" \
+        "-Wl,-rpath-link,/work/stage/lib stage/lib/libssl.so.60 stage/lib/libcrypto.so.57" \
+        src/deps/http-parser/http_parser.c src/deps/turbo_ffi_wrap.c
+    install_verified_lib "$target" "$work/libtffi_wrap.so" "libs/libtffi_wrap.so" "libtffi_wrap.so" \
+        "" "" "libc.so.6,libcrypto.so.57,libssl.so.60" \
+        http_parser_version http_parser_init http_parser_execute turbo_parser_wrapper_init
+}
+
+build_archive() {
+    local target="$1"
+    local patches_dir="$2"
+    local zstd_lib="$REPO_ROOT/$target/libs/libzstd.so.1"
+    if [ ! -f "$zstd_lib" ]; then
+        echo "Error: Missing prerequisite $zstd_lib (build zstd first)" >&2
+        exit 1
+    fi
+    local work="$TMP_DIR/archive_${target}"
+    local ext_dir="$TMP_DIR/zstd_hdr_${target}"
+    rm -rf "$work" "$ext_dir"
+    mkdir -p "$work/xz_src" "$work/src" "$work/stage/include" "$work/stage/lib" "$ext_dir"
+
+    stage_zlib_dep "$target" "$work/stage"
+    fetch_archive "$ZSTD_ARCHIVE" "$ZSTD_URL" "$ZSTD_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$ZSTD_ARCHIVE" --strip-components=1 -C "$ext_dir" \
+        zstd-1.5.7/lib/zstd.h zstd-1.5.7/lib/zstd_errors.h
+    cp "$ext_dir"/lib/{zstd.h,zstd_errors.h} "$work/stage/include/"
+    cp "$zstd_lib" "$work/stage/lib/libzstd.so.1"
+    rm -rf "$ext_dir"
+
+    fetch_archive "$XZ_ARCHIVE" "$XZ_URL" "$XZ_SHA256"
+    tar -xJf "$SRC_CACHE_DIR/$XZ_ARCHIVE" --strip-components=1 -C "$work/xz_src"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/xz_src" -p1 < "$patches_dir/xz/cmake_tweaks.patch"
+    rm -rf "$work/xz_src/tests"
+
+    write_cmake_toolchain "$work"
+    run_cmake_build "$work" "xz_src" "xz_build" "stage" \
+        -DBUILD_SHARED_LIBS=FALSE \
+        -DXZ_DOC=FALSE \
+        '-DXZ_ENCODERS=lzma1;lzma2;delta' \
+        -DXZ_MICROLZMA_ENCODER=FALSE \
+        '-DXZ_DECODERS=lzma1;lzma2;delta' \
+        -DXZ_LZIP_DECODER=FALSE \
+        -DXZ_MICROLZMA_DECODER=FALSE \
+        -DCMAKE_DISABLE_FIND_PACKAGE_Gettext=TRUE \
+        -DCMAKE_DISABLE_FIND_PACKAGE_Intl=TRUE \
+        -DXZ_NLS=FALSE \
+        -DXZ_SANDBOX=no \
+        -DXZ_TOOL_LZMADEC=FALSE \
+        -DXZ_TOOL_LZMAINFO=FALSE \
+        -DXZ_TOOL_XZ=FALSE \
+        -DXZ_TOOL_XZDEC=FALSE
+
+    fetch_archive "$LIBARCHIVE_ARCHIVE" "$LIBARCHIVE_URL" "$LIBARCHIVE_SHA256"
+    tar -xJf "$SRC_CACHE_DIR/$LIBARCHIVE_ARCHIVE" --strip-components=1 -C "$work/src"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/src" -p1 < "$patches_dir/libarchive/ignore_locale_and_use_utf8.patch"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/src" -p1 < "$patches_dir/libarchive/avoid_mode_t.patch"
+
+    run_cmake_build "$work" "src" "build" "stage" \
+        -DBUILD_SHARED_LIBS=ON \
+        -DENABLE_ACL=FALSE \
+        -DENABLE_BSDXML=FALSE \
+        -DENABLE_BZip2=FALSE \
+        -DENABLE_CAT=FALSE \
+        -DENABLE_CNG=FALSE \
+        -DENABLE_CPIO=FALSE \
+        -DENABLE_EXPAT=FALSE \
+        -DENABLE_ICONV=FALSE \
+        -DENABLE_LIBB2=FALSE \
+        -DENABLE_LIBXML2=FALSE \
+        -DENABLE_LZ4=FALSE \
+        -DENABLE_LZMA=ON \
+        -DENABLE_LZO=FALSE \
+        -DENABLE_MBEDTLS=FALSE \
+        -DENABLE_MD=FALSE \
+        -DENABLE_NETTLE=FALSE \
+        -DENABLE_OPENSSL=FALSE \
+        -DENABLE_PCRE2POSIX=FALSE \
+        -DENABLE_PCREPOSIX=FALSE \
+        -DENABLE_TAR=FALSE \
+        -DENABLE_TEST=FALSE \
+        -DENABLE_UNZIP=FALSE \
+        -DENABLE_WERROR=FALSE \
+        -DENABLE_XATTR=FALSE \
+        -DENABLE_ZLIB=ON \
+        -DENABLE_ZSTD=ON \
+        -DLIBMD_FOUND=FALSE \
+        -DZLIB_LIBRARY=/work/stage/lib/libz.so.1 \
+        -DZLIB_INCLUDE_DIR=/work/stage/include \
+        -DZSTD_LIBRARY=/work/stage/lib/libzstd.so.1 \
+        -DZSTD_INCLUDE_DIR=/work/stage/include \
+        -DLIBLZMA_LIBRARY=/work/stage/lib/liblzma.a \
+        -DLIBLZMA_INCLUDE_DIR=/work/stage/include
+
+    strip_and_install_verified_lib "$target" "$work" "stage/lib/libarchive.so.13" \
+        "libs/libarchive.so.13" "libarchive.so.13" "" "" \
+        "libc.so.6,libz.so.1,libzstd.so.1" \
+        archive_version_string archive_read_new archive_liblzma_version archive_read_support_filter_lzma
+}
+
+build_zmq() {
+    local target="$1"
+    local patches_dir="$2"
+    local work="$TMP_DIR/zmq_${target}"
+    rm -rf "$work"
+    mkdir -p "$work/src" "$work/stage"
+    fetch_archive "$LIBZMQ_ARCHIVE" "$LIBZMQ_URL" "$LIBZMQ_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LIBZMQ_ARCHIVE" --strip-components=1 -C "$work/src"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/src" -p1 < "$patches_dir/libzmq/cmake_tweaks.patch"
+
+    write_cmake_toolchain "$work"
+    run_cmake_build "$work" "src" "build" "stage" \
+        -DBUILD_SHARED=ON \
+        -DBUILD_STATIC=OFF \
+        -DENABLE_DRAFTS=FALSE \
+        -DWITH_DOC=FALSE \
+        -DWITH_LIBBSD=FALSE \
+        -DZMQ_BUILD_FRAMEWORK=FALSE \
+        -DZMQ_BUILD_TESTS=FALSE \
+        -DCMAKE_DISABLE_FIND_PACKAGE_AsciiDoc=TRUE
+
+    strip_and_install_verified_lib "$target" "$work" "stage/lib/libzmq.so.5" \
+        "libs/libzmq.so.5" "libzmq.so.5" "$TARGET_MAX_GLIBCXX" "$TARGET_MAX_CXXABI" \
+        "libc.so.6,libgcc_s.so.1,libstdc++.so.6" zmq_version zmq_ctx_new zmq_socket
+}
+
+build_czmq() {
+    local target="$1"
+    local patches_dir="$2"
+    local zmq_lib="$REPO_ROOT/$target/libs/libzmq.so.5"
+    if [ ! -f "$zmq_lib" ]; then
+        echo "Error: Missing prerequisite $zmq_lib (build zmq first)" >&2
+        exit 1
+    fi
+    local work="$TMP_DIR/czmq_${target}"
+    local ext_dir="$TMP_DIR/zmq_hdr_${target}"
+    rm -rf "$work" "$ext_dir"
+    mkdir -p "$work/src" "$work/stage/include" "$work/stage/lib" "$ext_dir"
+    fetch_archive "$LIBZMQ_ARCHIVE" "$LIBZMQ_URL" "$LIBZMQ_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$LIBZMQ_ARCHIVE" --strip-components=1 -C "$ext_dir" \
+        zeromq-4.3.5/include/zmq.h zeromq-4.3.5/include/zmq_utils.h
+    cp "$ext_dir"/include/{zmq.h,zmq_utils.h} "$work/stage/include/"
+    cp "$zmq_lib" "$work/stage/lib/libzmq.so.5"
+    rm -rf "$ext_dir"
+
+    fetch_archive "$CZMQ_ARCHIVE" "$CZMQ_URL" "$CZMQ_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$CZMQ_ARCHIVE" --strip-components=1 -C "$work/src"
+    rm -f "$work/src/src/platform.h"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/src" -p1 < "$patches_dir/czmq/cmake_tweaks.patch"
+    patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/src" -p1 < "$patches_dir/czmq/fix_prefix_handling.patch"
+
+    write_cmake_toolchain "$work"
+    run_cmake_build "$work" "src" "build" "stage" \
+        -DCZMQ_BUILD_SHARED=ON \
+        -DCZMQ_BUILD_STATIC=OFF \
+        -DENABLE_DRAFTS=FALSE \
+        -DLIBZMQ_FOUND=TRUE \
+        -DLIBZMQ_INCLUDE_DIRS=/work/stage/include \
+        -DLIBZMQ_LIBRARIES=/work/stage/lib/libzmq.so.5 \
+        -DCMAKE_DISABLE_FIND_PACKAGE_libcurl=TRUE \
+        -DCMAKE_DISABLE_FIND_PACKAGE_libmicrohttpd=TRUE \
+        -DCMAKE_DISABLE_FIND_PACKAGE_lz4=TRUE \
+        -DCMAKE_DISABLE_FIND_PACKAGE_nss=TRUE \
+        -DCMAKE_DISABLE_FIND_PACKAGE_systemd=TRUE \
+        -DCMAKE_DISABLE_FIND_PACKAGE_uuid=TRUE
+
+    strip_and_install_verified_lib "$target" "$work" "stage/lib/libczmq.so.4" \
+        "libs/libczmq.so.4" "libczmq.so.4" "" "" \
+        "libc.so.6,libzmq.so.5" zsys_version zsock_new
+}
+
 should_run() {
     [ -z "$ONLY_LIB" ] || [ "$ONLY_LIB" = "$1" ]
 }
@@ -819,5 +1144,13 @@ for TARGET in "${TARGETS[@]}"; do
         if should_run "webp";      then build_webp "$TARGET" "$BASE_PATCHES"; fi
         if should_run "lodepng";   then build_lodepng "$TARGET"; fi
         if should_run "nnsvg";     then build_nnsvg "$TARGET" "$LUA_INC"; fi
+    fi
+    if [ "$WAVE_M3B1" -eq 1 ]; then
+        if should_run "libressl";  then build_libressl "$TARGET" "$BASE_PATCHES"; fi
+        if should_run "luasec";    then build_luasec "$TARGET" "$BASE_PATCHES" "$LUA_INC"; fi
+        if should_run "turbo";     then build_turbo "$TARGET"; fi
+        if should_run "archive";   then build_archive "$TARGET" "$BASE_PATCHES"; fi
+        if should_run "zmq";       then build_zmq "$TARGET" "$BASE_PATCHES"; fi
+        if should_run "czmq";      then build_czmq "$TARGET" "$BASE_PATCHES"; fi
     fi
 done
