@@ -121,6 +121,32 @@ typedef unsigned int mode_t;
 typedef unsigned int nlink_t;
 typedef unsigned int uid_t;
 typedef unsigned int gid_t;
+]])
+if ffi.arch == "riscv64" then
+  ffi.cdef([[
+typedef int blksize_t;
+typedef long int blkcnt_t;
+struct stat {
+  unsigned long int st_dev;
+  unsigned long int st_ino;
+  unsigned int st_mode;
+  unsigned int st_nlink;
+  unsigned int st_uid;
+  unsigned int st_gid;
+  unsigned long int st_rdev;
+  unsigned long int __pad1;
+  long int st_size;
+  int st_blksize;
+  int __pad2;
+  long int st_blocks;
+  struct timespec st_atim;
+  struct timespec st_mtim;
+  struct timespec st_ctim;
+  int __glibc_reserved[2];
+};
+]])
+else
+  ffi.cdef([[
 typedef long int blksize_t;
 typedef long int blkcnt_t;
 struct stat {
@@ -142,6 +168,9 @@ struct stat {
   long unsigned int __glibc_reserved4;
   long unsigned int __glibc_reserved5;
 };
+]])
+end
+ffi.cdef([[
 unsigned int getuid(void) __attribute__((nothrow, leaf));
 FILE *fopen(const char *restrict, const char *restrict);
 int stat(const char *restrict, struct stat *restrict) __attribute__((nothrow, leaf));

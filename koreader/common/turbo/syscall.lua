@@ -50,6 +50,7 @@ local flags = {
   S_IROTH = octal("00004"),
   S_IWOTH = octal("00002"),
   S_IXOTH = octal("00001"),
+  AT_FDCWD = -100,
 }
 
 local cmds
@@ -139,6 +140,23 @@ elseif ffi.arch == "mipsel" then
     SYS_clock_gettime = 4263,
     SYS_clock_getres = 4264,
     SYS_clock_nanosleep = 4265,
+  }
+elseif ffi.arch == "riscv64" then
+  cmds = {
+    -- Note: Linux generic-syscall archs (including riscv64) use newfstatat/getdents64
+    -- rather than legacy stat/lstat/getdents syscalls.
+    SYS_newfstatat = 79,
+    SYS_fstat = 80,
+    SYS_getdents64 = 61,
+    SYS_io_setup = 0,
+    SYS_io_destroy = 1,
+    SYS_io_getevents = 4,
+    SYS_io_submit = 2,
+    SYS_io_cancel = 3,
+    SYS_clock_settime = 112,
+    SYS_clock_gettime = 113,
+    SYS_clock_getres = 114,
+    SYS_clock_nanosleep = 115,
   }
 end
 

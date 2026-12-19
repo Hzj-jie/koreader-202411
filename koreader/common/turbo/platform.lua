@@ -41,4 +41,5 @@ return {
   __PPC64__ = ffi.arch == "ppc64le",
   __ARM__ = ffi.arch == "arm",
   __MIPSEL__ = ffi.arch == "mipsel",
+  __RISCV64__ = ffi.arch == "riscv64",
 }

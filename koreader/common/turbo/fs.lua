@@ -29,7 +29,12 @@ function fs.stat(path, buf)
   if not buf then
     buf = stat_t()
   end
-  local ret = ffi.C.syscall(syscall.SYS_stat, path, buf)
+  local ret
+  if syscall.SYS_stat then
+    ret = ffi.C.syscall(syscall.SYS_stat, path, buf)
+  else
+    ret = ffi.C.syscall(syscall.SYS_newfstatat, syscall.AT_FDCWD, path, buf, 0)
+  end
   if ret == -1 then
     return -1, ffi.string(ffi.C.strerror(ffi.errno()))
   end

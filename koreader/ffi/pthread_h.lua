@@ -13,6 +13,7 @@ The declarations of `pthread_attr_t` and `PTHREAD_CREATE_DETACHED` depend on the
 | armv7a-unknown-linux-android18  |                        24 |                         1 |
 | i386-pc-linux-gnu               |                        36 |                         1 |
 | i686-unknown-linux-android18    |                        24 |                         1 |
+| riscv64-linux-gnu-g++           |                        56 |                         1 |
 | x86_64-apple-darwin22.6.0       |                        64 |                         2 |
 | x86_64-pc-linux-gnu             |                        56 |                         1 |
 
@@ -39,7 +40,7 @@ elseif ffi.os == "Linux" then
     sizeof_pthread_attr_t = ffi.abi("32bit") and 24 or 56
   elseif ffi.arch == "arm" or ffi.arch == "x86" then
     sizeof_pthread_attr_t = 36
-  elseif ffi.arch == "x64" then
+  elseif ffi.arch == "x64" or ffi.arch == "riscv64" then
     sizeof_pthread_attr_t = 56
   elseif ffi.arch == "arm64" or ffi.arch == "arm64be" then
     sizeof_pthread_attr_t = 64
