@@ -11,17 +11,19 @@ WAVE_M3A1=1
 WAVE_M3A2=1
 WAVE_M3B1=1
 WAVE_M3B2=1
+WAVE_M3C=1
 WAVE_EXPLICIT=0
 ONLY_LIB=""
 TARGETS=()
 for arg in "$@"; do
     case "$arg" in
-        --m3a1|--m3a2|--m3b1|--m3b2)
+        --m3a1|--m3a2|--m3b1|--m3b2|--m3c)
             if [ "$WAVE_EXPLICIT" -eq 0 ]; then
                 WAVE_M3A1=0
                 WAVE_M3A2=0
                 WAVE_M3B1=0
                 WAVE_M3B2=0
+                WAVE_M3C=0
                 WAVE_EXPLICIT=1
             fi
             case "$arg" in
@@ -29,6 +31,7 @@ for arg in "$@"; do
                 --m3a2) WAVE_M3A2=1 ;;
                 --m3b1) WAVE_M3B1=1 ;;
                 --m3b2) WAVE_M3B2=1 ;;
+                --m3c) WAVE_M3C=1 ;;
             esac
             ;;
         --only=*)
@@ -37,9 +40,10 @@ for arg in "$@"; do
                 zlib|zstd|xxhash|utf8proc|sqlite|lpeg|rapidjson|luasocket|\
                 freetype|harfbuzz|fribidi|jpeg|png|gif|webp|lodepng|nnsvg|\
                 libressl|luasec|turbo|archive|zmq|czmq|\
-                mupdf|leptonica|k2pdfopt|djvu) ;;
+                mupdf|leptonica|k2pdfopt|djvu|\
+                dropbear|sdcv) ;;
                 *)
-                    echo "Error: Unknown library '$ONLY_LIB' for --only (expected: zlib, zstd, xxhash, utf8proc, sqlite, lpeg, rapidjson, luasocket, freetype, harfbuzz, fribidi, jpeg, png, gif, webp, lodepng, nnsvg, libressl, luasec, turbo, archive, zmq, czmq, mupdf, leptonica, k2pdfopt, djvu)" >&2
+                    echo "Error: Unknown library '$ONLY_LIB' for --only (expected: zlib, zstd, xxhash, utf8proc, sqlite, lpeg, rapidjson, luasocket, freetype, harfbuzz, fribidi, jpeg, png, gif, webp, lodepng, nnsvg, libressl, luasec, turbo, archive, zmq, czmq, mupdf, leptonica, k2pdfopt, djvu, dropbear, sdcv)" >&2
                     exit 1
                     ;;
             esac
@@ -48,7 +52,7 @@ for arg in "$@"; do
             TARGETS+=("$arg")
             ;;
         *)
-            echo "Error: Unknown argument '$arg' (expected: [--m3a1] [--m3a2] [--m3b1] [--m3b2] [--only=name] linux.riscv)" >&2
+            echo "Error: Unknown argument '$arg' (expected: [--m3a1] [--m3a2] [--m3b1] [--m3b2] [--m3c] [--only=name] linux.riscv)" >&2
             exit 1
             ;;
     esac
@@ -69,6 +73,9 @@ if [ -n "$ONLY_LIB" ]; then
             ;;
         mupdf|leptonica|k2pdfopt|djvu)
             [ "$WAVE_M3B2" -eq 1 ] || { echo "Error: Library '$ONLY_LIB' is excluded by selected wave flags" >&2; exit 1; }
+            ;;
+        dropbear|sdcv)
+            [ "$WAVE_M3C" -eq 1 ] || { echo "Error: Library '$ONLY_LIB' is excluded by selected wave flags" >&2; exit 1; }
             ;;
     esac
 fi
@@ -192,6 +199,18 @@ readonly LIBK2PDFOPT_SHA256="1abe325dc5710e3800407f2a5a25ad91ad326f5d5ed45e8f060
 readonly DJVULIBRE_ARCHIVE="djvulibre-69935aa3e.tar.gz"
 readonly DJVULIBRE_URL="https://gitlab.com/koreader/djvulibre/-/archive/69935aa3e82bc47623e10c4833d5044939e75474/djvulibre-69935aa3e82bc47623e10c4833d5044939e75474.tar.gz"
 readonly DJVULIBRE_SHA256="227514290cc2f6a6f405a0ae4841011442d7028452a90472299833ff472aed0b"
+
+readonly DROPBEAR_ARCHIVE="dropbear-2026.94.tar.gz"
+readonly DROPBEAR_URL="https://github.com/mkj/dropbear/archive/refs/tags/DROPBEAR_2026.94.tar.gz"
+readonly DROPBEAR_SHA256="827d3f6e510e7554ee18d5c6a00dfee1a6a555559495e65e2e8f8d41c79eed84"
+
+readonly GLIB_ARCHIVE="glib-2.82.1.tar.xz"
+readonly GLIB_URL="https://download.gnome.org/sources/glib/2.82/glib-2.82.1.tar.xz"
+readonly GLIB_SHA256="478634440bf52ee4ec4428d558787398c0be6b043c521beb308334b3db4489a6"
+
+readonly SDCV_ARCHIVE="sdcv-0.5.5-24-ga4ab0d4.tar.gz"
+readonly SDCV_URL="https://github.com/Dushistov/sdcv/archive/v0.5.5-24-ga4ab0d4.tar.gz"
+readonly SDCV_SHA256="c35e66a6d71eca9adf5168486fac6ee8d50bc67ba27ebf2e9324acfcbc07afdb"
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -327,30 +346,49 @@ compile_and_link_c_objs() {
     link_shared_objs "$work_root" "$compiler" "$out_rel" "$soname" "$extra_ldflags_str" "${objs[@]}"
 }
 
-install_verified_lib() {
-    local target="$1"
-    local src_so="$2"
-    local dest_rel="$3"
-    local soname="$4"
-    local max_glibcxx="$5"
-    local max_cxxabi="$6"
-    local needed_csv="$7"
-    shift 7
+_install_verified_elf() {
+    local kind="$1"
+    local target="$2"
+    local src_elf="$3"
+    local dest_rel="$4"
+    local soname="$5"
+    local max_glibcxx="$6"
+    local max_cxxabi="$7"
+    local needed_csv="$8"
+    shift 8
 
-    verify_shared_lib "$target" "$src_so" "$soname" \
-        "$TARGET_MAX_GLIBC" "$max_glibcxx" "$max_cxxabi" "$@"
+    if [ "$kind" = "exec" ]; then
+        verify_executable "$target" "$src_elf" \
+            "$TARGET_MAX_GLIBC" "$max_glibcxx" "$max_cxxabi"
+    else
+        verify_shared_lib "$target" "$src_elf" "$soname" \
+            "$TARGET_MAX_GLIBC" "$max_glibcxx" "$max_cxxabi" "$@"
+    fi
     local needed_arr=()
     IFS=',' read -r -a needed_arr <<< "$needed_csv"
-    verify_needed_libs "$target" "$src_so" "${needed_arr[@]}"
+    verify_needed_libs "$target" "$src_elf" "${needed_arr[@]}"
 
     mkdir -p "$REPO_ROOT/$target/$(dirname "$dest_rel")"
-    install -m 755 "$src_so" "$REPO_ROOT/$target/$dest_rel"
+    install -m 755 "$src_elf" "$REPO_ROOT/$target/$dest_rel"
     echo "Target $target $dest_rel built and verified successfully."
+}
+
+install_verified_lib() {
+    _install_verified_elf "lib" "$@"
+}
+
+install_verified_exec() {
+    local target="$1"
+    local src_bin="$2"
+    local dest_rel="$3"
+    shift 3
+    _install_verified_elf "exec" "$target" "$src_bin" "$dest_rel" "" "$@"
 }
 
 write_cmake_toolchain() {
     local work_root="$1"
     local extra_cxx_flags="${2:-}"
+    local linker_flags="-Wl,-O1 -Wl,--as-needed -Wl,--gc-sections -Wl,--disable-new-dtags -Wl,--build-id=none"
     cat > "$work_root/toolchain.cmake" <<CMAKE_EOF
 set(CMAKE_SYSTEM_NAME Linux)
 set(CMAKE_SYSTEM_PROCESSOR riscv64)
@@ -361,7 +399,8 @@ set(CMAKE_RANLIB /usr/bin/riscv64-linux-gnu-ranlib)
 set(CMAKE_STRIP /usr/bin/$TARGET_STRIP)
 set(CMAKE_C_FLAGS_INIT "-O3 -pipe -fomit-frame-pointer -DNDEBUG -fdata-sections -ffunction-sections ${TARGET_ARCH_FLAGS[*]} -fPIC -ffile-prefix-map=/work=.")
 set(CMAKE_CXX_FLAGS_INIT "-O3 -pipe -fomit-frame-pointer -DNDEBUG -fdata-sections -ffunction-sections ${TARGET_ARCH_FLAGS[*]} -fPIC -ffile-prefix-map=/work=. ${extra_cxx_flags}")
-set(CMAKE_SHARED_LINKER_FLAGS_INIT "-Wl,-O1 -Wl,--as-needed -Wl,--gc-sections -Wl,--disable-new-dtags -Wl,--build-id=none")
+set(CMAKE_SHARED_LINKER_FLAGS_INIT "${linker_flags}")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "${linker_flags}")
 set(CMAKE_SKIP_BUILD_RPATH FALSE)
 set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
 set(CMAKE_INSTALL_RPATH "\\\$ORIGIN:\\\$ORIGIN/libs")
@@ -574,13 +613,26 @@ compile_leptonica() {
     fi
 }
 
+_strip_and_install_verified_elf() {
+    local kind="$1"
+    local target="$2"
+    local work_root="$3"
+    local rel_elf="$4"
+    shift 4
+    bwrap_run_in_work "$work_root" "$TARGET_STRIP" --strip-unneeded "$rel_elf"
+    if [ "$kind" = "exec" ]; then
+        install_verified_exec "$target" "$work_root/$rel_elf" "$@"
+    else
+        install_verified_lib "$target" "$work_root/$rel_elf" "$@"
+    fi
+}
+
 strip_and_install_verified_lib() {
-    local target="$1"
-    local work_root="$2"
-    local rel_so="$3"
-    shift 3
-    bwrap_run_in_work "$work_root" "$TARGET_STRIP" --strip-unneeded "$rel_so"
-    install_verified_lib "$target" "$work_root/$rel_so" "$@"
+    _strip_and_install_verified_elf "lib" "$@"
+}
+
+strip_and_install_verified_exec() {
+    _strip_and_install_verified_elf "exec" "$@"
 }
 
 build_zlib() {
@@ -1529,6 +1581,147 @@ build_djvu() {
         luaopen_djvu
 }
 
+build_dropbear() {
+    local target="$1"
+    local patches_dir="$2"
+    local work="$TMP_DIR/dropbear_${target}"
+    rm -rf "$work"
+    mkdir -p "$work/src" "$work/build" "$work/stage"
+
+    stage_zlib_dep "$target" "$work/stage"
+    ln -sf libz.so.1 "$work/stage/lib/libz.so"
+
+    fetch_archive "$DROPBEAR_ARCHIVE" "$DROPBEAR_URL" "$DROPBEAR_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$DROPBEAR_ARCHIVE" --strip-components=1 -C "$work/src"
+    local p
+    for p in dbscp-path.patch nochdir-hack.patch nopasswd-hack.patch \
+             pubkey-hack.patch reduce_build_verbosity.patch fix__GNU_SOURCE_warnings.patch; do
+        patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/src" -p1 < "$patches_dir/dropbear/$p"
+    done
+
+    sed \
+        -e 's|^#cmakedefine DEBUG_TRACE @DEBUG_TRACE@|#define DEBUG_TRACE 1|' \
+        -e 's|^#cmakedefine DROPBEAR_DEFPORT "@DROPBEAR_DEFPORT@"|#define DROPBEAR_DEFPORT "2222"|' \
+        -e 's|^#cmakedefine01 DROPBEAR_SMALL_CODE|#define DROPBEAR_SMALL_CODE 1|' \
+        -e 's|^#cmakedefine01 DROPBEAR_X11FWD|#define DROPBEAR_X11FWD 1|' \
+        -e 's|^#cmakedefine01 INETD_MODE|#define INETD_MODE 0|' \
+        -e 's|^#cmakedefine01 LOG_COMMANDS|#define LOG_COMMANDS 0|' \
+        -e 's|^#cmakedefine DBSCP_PATH .*|/* #undef DBSCP_PATH */|' \
+        -e 's|^#cmakedefine DEFAULT_PATH .*|#define DEFAULT_PATH "/sbin:/usr/sbin:/bin:/usr/bin"|' \
+        -e 's|^#cmakedefine DROPBEAR_PATH_SSH_PROGRAM .*|/* #undef DROPBEAR_PATH_SSH_PROGRAM */|' \
+        -e 's|^#cmakedefine DROPBEAR_PIDFILE .*|#define DROPBEAR_PIDFILE "settings/SSH/dropbear.pid"|' \
+        -e 's|^#cmakedefine SFTPSERVER_PATH .*|/* #undef SFTPSERVER_PATH */|' \
+        -e 's|^#cmakedefine DSS_PRIV_FILENAME .*|#define DSS_PRIV_FILENAME "settings/SSH/dropbear_dss_host_key"|' \
+        -e 's|^#cmakedefine RSA_PRIV_FILENAME .*|#define RSA_PRIV_FILENAME "settings/SSH/dropbear_rsa_host_key"|' \
+        -e 's|^#cmakedefine ECDSA_PRIV_FILENAME .*|#define ECDSA_PRIV_FILENAME "settings/SSH/dropbear_ecdsa_host_key"|' \
+        -e 's|^#cmakedefine ED25519_PRIV_FILENAME .*|#define ED25519_PRIV_FILENAME "settings/SSH/dropbear_ed25519_host_key"|' \
+        "$patches_dir/dropbear/localoptions.h.cmake" > "$work/build/localoptions.h"
+
+    local cflags="-O3 -pipe -fomit-frame-pointer -DNDEBUG -fdata-sections -ffunction-sections ${TARGET_ARCH_FLAGS[*]} -fPIE -ffile-prefix-map=/work=."
+    local jobs
+    jobs="$(nproc 2>/dev/null || echo 4)"
+    bwrap_run_in_work "$work" env \
+        PKG_CONFIG_LIBDIR="/work/stage/lib/pkgconfig" \
+        PKG_CONFIG_PATH="" \
+        CC="/usr/bin/$TARGET_CC" \
+        AR="/usr/bin/$TARGET_AR" \
+        RANLIB="/usr/bin/riscv64-linux-gnu-ranlib" \
+        STRIP="true" \
+        CFLAGS="$cflags" \
+        CPPFLAGS="-I/work/stage/include" \
+        LDFLAGS="-pie -L/work/stage/lib -Wl,-O1 -Wl,--as-needed -Wl,--gc-sections -Wl,--build-id=none" \
+        bash -c 'cd /work/build && ../src/configure --host=riscv64-linux-gnu --disable-harden --disable-lastlog --enable-openpty --enable-shadow --enable-syslog --enable-zlib --with-zlib=/work/stage --enable-bundled-libtom'
+    bwrap_run_in_work "$work" make -C /work/build -j"$jobs" PROGRAMS=dropbear \
+        LDFLAGS="-pie -L/work/stage/lib -Wl,-O1 -Wl,--as-needed -Wl,--gc-sections -Wl,--disable-new-dtags -Wl,-rpath,'\$\$ORIGIN:\$\$ORIGIN/libs' -Wl,--build-id=none"
+
+    strip_and_install_verified_exec "$target" "$work" "build/dropbear" \
+        "dropbear" "" "" "libc.so.6,libz.so.1"
+}
+
+build_sdcv() {
+    local target="$1"
+    local patches_dir="$2"
+    local work="$TMP_DIR/sdcv_${target}"
+    rm -rf "$work"
+    mkdir -p "$work/glib_src" "$work/glib_build" "$work/src" "$work/stage"
+
+    stage_zlib_dep "$target" "$work/stage"
+
+    fetch_archive "$GLIB_ARCHIVE" "$GLIB_URL" "$GLIB_SHA256"
+    tar -xJf "$SRC_CACHE_DIR/$GLIB_ARCHIVE" --strip-components=1 -C "$work/glib_src"
+    patch -s --forward --no-backup-if-mismatch -d "$work/glib_src" -p1 < "$patches_dir/glib/libglib-only.patch"
+    patch -s --forward --no-backup-if-mismatch -d "$work/glib_src" -p1 < "$patches_dir/glib/no_regex_support.patch"
+
+    cat > "$work/meson_cross.ini" <<MESON_EOF
+[constants]
+CPPFLAGS = ['-I/work/stage/include']
+
+[binaries]
+c = '/usr/bin/$TARGET_CC'
+cpp = '/usr/bin/$TARGET_CXX'
+ar = '/usr/bin/$TARGET_AR'
+nm = '/usr/bin/riscv64-linux-gnu-nm'
+pkgconfig = '/usr/bin/pkg-config'
+pkg-config = '/usr/bin/pkg-config'
+ranlib = '/usr/bin/riscv64-linux-gnu-ranlib'
+strip = 'true'
+
+[built-in options]
+buildtype = 'release'
+c_args = ['-O3', '-pipe', '-fomit-frame-pointer', '-DNDEBUG', '-fdata-sections', '-ffunction-sections', '-march=rv64gc', '-mabi=lp64d', '-fPIC', '-ffile-prefix-map=/work=.'] + CPPFLAGS
+c_link_args = ['-L/work/stage/lib', '-Wl,-O1', '-Wl,--as-needed', '-Wl,--gc-sections', '-Wl,--build-id=none']
+
+[host_machine]
+system = 'linux'
+cpu_family = 'riscv64'
+cpu = 'rv64gc'
+endian = 'little'
+MESON_EOF
+
+    local jobs
+    jobs="$(nproc 2>/dev/null || echo 4)"
+    bwrap_run_in_work "$work" env \
+        PKG_CONFIG_LIBDIR="/work/stage/lib/pkgconfig" \
+        PKG_CONFIG_PATH="" \
+        PKG_CONFIG_SYSROOT_DIR="" \
+        meson setup /work/glib_build /work/glib_src \
+        --cross-file /work/meson_cross.ini \
+        --prefix=/usr \
+        --libdir=lib \
+        --default-library=static \
+        -Dglib_assert=false \
+        -Dglib_debug=disabled \
+        -Dtests=false \
+        -Dxattr=false
+    bwrap_run_in_work "$work" ninja -C /work/glib_build -j"$jobs" glib/libglib-2.0.a
+    bwrap_run_in_work "$work" meson install -C /work/glib_build --tags devel --no-rebuild --destdir /work/glib_dest
+    cp -a "$work/glib_dest/usr/." "$work/stage/"
+    rm -f "$work/stage/lib/pkgconfig/glib-2.0.pc"
+
+    fetch_archive "$SDCV_ARCHIVE" "$SDCV_URL" "$SDCV_SHA256"
+    tar -xzf "$SRC_CACHE_DIR/$SDCV_ARCHIVE" --strip-components=1 -C "$work/src"
+    local p
+    for p in sdcv-no-unknown-dict-warning.patch sdcv-locale-hack.patch \
+             ignore_hidden.patch skip_res_dirs.patch; do
+        patch -s --fuzz=0 --no-backup-if-mismatch -d "$work/src" -p1 < "$patches_dir/sdcv/$p"
+    done
+
+    write_cmake_toolchain "$work"
+    run_cmake_build "$work" "src" "build" "stage" \
+        -DENABLE_NLS=False \
+        -DWITH_READLINE=False \
+        -DBUILD_TESTS=False \
+        '-DGLIB2_INCLUDE_DIRS=/work/stage/include/glib-2.0;/work/stage/lib/glib-2.0/include' \
+        '-DGLIB2_LIBRARIES=/work/stage/lib/libglib-2.0.a;-pthread' \
+        -DZLIB_LIBRARY_RELEASE=/work/stage/lib/libz.so.1 \
+        -DZLIB_LIBRARY=/work/stage/lib/libz.so.1 \
+        -DZLIB_INCLUDE_DIR=/work/stage/include
+
+    strip_and_install_verified_exec "$target" "$work" "stage/bin/sdcv" \
+        "sdcv" "$TARGET_MAX_GLIBCXX" "$TARGET_MAX_CXXABI" \
+        "libc.so.6,libgcc_s.so.1,libstdc++.so.6,libz.so.1"
+}
+
 should_run() {
     [ -z "$ONLY_LIB" ] || [ "$ONLY_LIB" = "$1" ]
 }
@@ -1574,5 +1767,9 @@ for TARGET in "${TARGETS[@]}"; do
         if should_run "leptonica"; then build_leptonica "$TARGET" "$BASE_PATCHES"; fi
         if should_run "k2pdfopt";  then build_k2pdfopt "$TARGET" "$BASE_PATCHES"; fi
         if should_run "djvu";      then build_djvu "$TARGET" "$BASE_PATCHES" "$LUA_INC"; fi
+    fi
+    if [ "$WAVE_M3C" -eq 1 ]; then
+        if should_run "dropbear";  then build_dropbear "$TARGET" "$BASE_PATCHES"; fi
+        if should_run "sdcv";      then build_sdcv "$TARGET" "$BASE_PATCHES"; fi
     fi
 done

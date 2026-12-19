@@ -65,6 +65,93 @@ verify_riscv_rva20() {
     done
 }
 
+_verify_elf_common() {
+    local target="$1"
+    local elf="$2"
+    local max_glibc="$3"
+    local max_glibcxx="$4"
+    local max_cxxabi="$5"
+    local extra_ver="$6"
+
+    if readelf -S "$elf" | grep -qE '[[:space:]]\.symtab[[:space:]]'; then
+        echo "Error: Expected stripped ELF binary (found .symtab) in $elf" >&2
+        exit 1
+    fi
+    if readelf -d "$elf" >/dev/null 2>&1; then
+        if ! readelf -d "$elf" | grep -F '(RPATH)' | grep -qF '[$ORIGIN:$ORIGIN/libs]'; then
+            echo "Error: Expected RPATH [\$ORIGIN:\$ORIGIN/libs] in $elf" >&2
+            exit 1
+        fi
+        if readelf -d "$elf" | grep -qF '(RUNPATH)'; then
+            echo "Error: Unexpected RUNPATH in $elf" >&2
+            exit 1
+        fi
+
+        local versions ver
+        versions="$(readelf -V "$elf" | grep -oE 'Name: [^ ]+' | awk '{print $2}' | sort -u || true)"
+        if [ -z "$versions" ]; then
+            echo "Error: No symbol versions found in $elf" >&2
+            exit 1
+        fi
+        for ver in $versions; do
+            case "$ver" in
+                GLIBC_*)
+                    if ! check_version_le "${ver#GLIBC_}" "$max_glibc"; then
+                        echo "Error: Symbol version $ver exceeds GLIBC_$max_glibc in $elf" >&2
+                        exit 1
+                    fi
+                    ;;
+                GLIBCXX_*)
+                    if ! check_version_le "${ver#GLIBCXX_}" "$max_glibcxx"; then
+                        echo "Error: Symbol version $ver exceeds GLIBCXX_$max_glibcxx in $elf" >&2
+                        exit 1
+                    fi
+                    ;;
+                CXXABI_ARM_1.3.3)
+                    ;;
+                CXXABI_*)
+                    if ! check_version_le "${ver#CXXABI_}" "$max_cxxabi"; then
+                        echo "Error: Symbol version $ver exceeds CXXABI_$max_cxxabi in $elf" >&2
+                        exit 1
+                    fi
+                    ;;
+                GCC_*)
+                    local max_gcc="3.5"
+                    if [ "$target" = "linux.riscv" ]; then
+                        max_gcc="14.0.0"
+                    fi
+                    if ! check_version_le "${ver#GCC_}" "$max_gcc"; then
+                        echo "Error: Symbol version $ver exceeds GCC_$max_gcc in $elf" >&2
+                        exit 1
+                    fi
+                    ;;
+                LIBJPEG_8.0|LIBJPEGTURBO_8.0|TURBOJPEG_*|PNG16_0|ZLIB_*|"$extra_ver")
+                    [ -n "$ver" ] || true
+                    ;;
+                *)
+                    echo "Error: Unexpected symbol version '$ver' in $elf" >&2
+                    exit 1
+                    ;;
+            esac
+        done
+    fi
+
+    if [ "$target" = "legacy" ]; then
+        local attrs
+        attrs="$(readelf -A "$elf")"
+        if ! grep -qF 'Tag_CPU_arch: v6' <<< "$attrs" || ! grep -qF 'Tag_FP_arch: VFPv2' <<< "$attrs"; then
+            echo "Error: Unexpected ARM architecture attributes in $elf" >&2
+            exit 1
+        fi
+        if grep -qF 'Tag_CPU_unaligned_access: v6' <<< "$attrs"; then
+            echo "Error: Unexpected v6 unaligned-access attribute in $elf" >&2
+            exit 1
+        fi
+    elif [ "$target" = "linux.riscv" ]; then
+        verify_riscv_rva20 "$elf"
+    fi
+}
+
 verify_shared_lib() {
     local target="$1"
     local so="$2"
@@ -79,81 +166,17 @@ verify_shared_lib() {
         echo "Error: Expected ET_DYN shared library for $so" >&2
         exit 1
     fi
+    if readelf -l "$so" | grep -qE '^[[:space:]]+INTERP[[:space:]]'; then
+        echo "Error: Unexpected PT_INTERP program header in shared library $so" >&2
+        exit 1
+    fi
     if [ -n "$expected_soname" ] && \
        ! readelf -d "$so" | grep -F '(SONAME)' | grep -qF "[$expected_soname]"; then
         echo "Error: Expected SONAME [$expected_soname] in $so" >&2
         exit 1
     fi
-    if ! readelf -d "$so" | grep -F '(RPATH)' | grep -qF '[$ORIGIN:$ORIGIN/libs]'; then
-        echo "Error: Expected RPATH [\$ORIGIN:\$ORIGIN/libs] in $so" >&2
-        exit 1
-    fi
-    if readelf -d "$so" | grep -qF '(RUNPATH)'; then
-        echo "Error: Unexpected RUNPATH in $so" >&2
-        exit 1
-    fi
 
-    local versions ver
-    versions="$(readelf -V "$so" | grep -oE 'Name: [^ ]+' | awk '{print $2}' | sort -u || true)"
-    if [ -z "$versions" ]; then
-        echo "Error: No symbol versions found in $so" >&2
-        exit 1
-    fi
-    for ver in $versions; do
-        case "$ver" in
-            GLIBC_*)
-                if ! check_version_le "${ver#GLIBC_}" "$max_glibc"; then
-                    echo "Error: Symbol version $ver exceeds GLIBC_$max_glibc in $so" >&2
-                    exit 1
-                fi
-                ;;
-            GLIBCXX_*)
-                if ! check_version_le "${ver#GLIBCXX_}" "$max_glibcxx"; then
-                    echo "Error: Symbol version $ver exceeds GLIBCXX_$max_glibcxx in $so" >&2
-                    exit 1
-                fi
-                ;;
-            CXXABI_ARM_1.3.3)
-                ;;
-            CXXABI_*)
-                if ! check_version_le "${ver#CXXABI_}" "$max_cxxabi"; then
-                    echo "Error: Symbol version $ver exceeds CXXABI_$max_cxxabi in $so" >&2
-                    exit 1
-                fi
-                ;;
-            GCC_*)
-                local max_gcc="3.5"
-                if [ "$target" = "linux.riscv" ]; then
-                    max_gcc="14.0.0"
-                fi
-                if ! check_version_le "${ver#GCC_}" "$max_gcc"; then
-                    echo "Error: Symbol version $ver exceeds GCC_$max_gcc in $so" >&2
-                    exit 1
-                fi
-                ;;
-            LIBJPEG_8.0|LIBJPEGTURBO_8.0|TURBOJPEG_*|PNG16_0|ZLIB_*|"$expected_soname")
-                ;;
-            *)
-                echo "Error: Unexpected symbol version '$ver' in $so" >&2
-                exit 1
-                ;;
-        esac
-    done
-
-    if [ "$target" = "legacy" ]; then
-        local attrs
-        attrs="$(readelf -A "$so")"
-        if ! grep -qF 'Tag_CPU_arch: v6' <<< "$attrs" || ! grep -qF 'Tag_FP_arch: VFPv2' <<< "$attrs"; then
-            echo "Error: Unexpected ARM architecture attributes in $so" >&2
-            exit 1
-        fi
-        if grep -qF 'Tag_CPU_unaligned_access: v6' <<< "$attrs"; then
-            echo "Error: Unexpected v6 unaligned-access attribute in $so" >&2
-            exit 1
-        fi
-    elif [ "$target" = "linux.riscv" ]; then
-        verify_riscv_rva20 "$so"
-    fi
+    _verify_elf_common "$target" "$so" "$max_glibc" "$max_glibcxx" "$max_cxxabi" "$expected_soname"
 
     if [ ${#req_syms[@]} -gt 0 ]; then
         local exported sym
@@ -165,6 +188,32 @@ verify_shared_lib() {
             fi
         done
     fi
+}
+
+verify_executable() {
+    local target="$1"
+    local bin="$2"
+    local max_glibc="$3"
+    local max_glibcxx="$4"
+    local max_cxxabi="$5"
+
+    local hdr
+    hdr="$(readelf -h "$bin")"
+    if grep -qE 'Type:[[:space:]]+DYN' <<< "$hdr"; then
+        if ! readelf -l "$bin" | grep -qE '^[[:space:]]+INTERP[[:space:]]'; then
+            echo "Error: Expected PIE PT_INTERP program header in executable $bin" >&2
+            exit 1
+        fi
+    elif ! grep -qE 'Type:[[:space:]]+EXEC' <<< "$hdr"; then
+        echo "Error: Expected ET_EXEC or PIE ET_DYN executable for $bin" >&2
+        exit 1
+    fi
+    if readelf -d "$bin" 2>/dev/null | grep -qF '(SONAME)'; then
+        echo "Error: Unexpected SONAME in executable $bin" >&2
+        exit 1
+    fi
+
+    _verify_elf_common "$target" "$bin" "$max_glibc" "$max_glibcxx" "$max_cxxabi" ""
 }
 
 verify_needed_libs() {
@@ -191,9 +240,14 @@ require_noble_riscv64_toolchain() {
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-ar" ] || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-ld" ] || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/cmake" ] || \
+       [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/meson" ] || \
+       [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/ninja" ] || \
+       [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/awk" ] || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/make" ] || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/patch" ] || \
-       [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/pkg-config" ]; then
+       [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/pkg-config" ] || \
+       [ ! -f "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/riscv64-linux-gnu/include/crypt.h" ] || \
+       [ ! -f "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/riscv64-linux-gnu/lib/libcrypt.a" ]; then
         echo "Error: bwrap or Ubuntu 24.04 noble riscv64 toolchain ($NOBLE_RISCV64_TOOLCHAIN_DIR) not found or incomplete. Run native/set-env.sh --noble-riscv64-only first." >&2
         exit 1
     fi

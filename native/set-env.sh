@@ -215,6 +215,7 @@ install_jammy_rootfs() {
 readonly NOBLE_RISCV64_TOOLCHAIN_DIR="${NOBLE_RISCV64_TOOLCHAIN_DIR:-$HOME/.cache/koreader-native/noble-riscv64-toolchain}"
 readonly NOBLE_MIRROR="${NOBLE_MIRROR:-http://archive.ubuntu.com/ubuntu}"
 readonly NOBLE_AMD64_PACKAGES_SHA256="e0d7e4cbb09d2aa7f9e104a1488817417bc9d85f3e5d9a21156a52ec641ae531"
+readonly NOBLE_AMD64_UNIVERSE_PACKAGES_SHA256="ce57756edcce0a5f7993ceb89057e1510148e04e3b85a066d780e4bc00485c8a"
 
 readonly NOBLE_RISCV64_SYSROOT_DIR="${NOBLE_RISCV64_SYSROOT_DIR:-$HOME/.cache/koreader-native/noble-riscv64-sysroot}"
 readonly NOBLE_PORTS_MIRROR="${NOBLE_PORTS_MIRROR:-http://ports.ubuntu.com/ubuntu-ports}"
@@ -224,8 +225,13 @@ readonly NOBLE_RISCV64_UNIVERSE_PACKAGES_SHA256="eb99a11d3d87b3db1e786306b280e84
 install_noble_riscv64_toolchain() {
     if [ -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-g++" ] && \
        [ -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/cmake" ] && \
+       [ -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/meson" ] && \
+       [ -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/ninja" ] && \
+       [ -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/awk" ] && \
        [ -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/patch" ] && \
-       [ -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/pkg-config" ]; then
+       [ -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/pkg-config" ] && \
+       [ -f "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/riscv64-linux-gnu/include/crypt.h" ] && \
+       [ -f "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/riscv64-linux-gnu/lib/libcrypt.a" ]; then
         echo "Ubuntu 24.04 noble riscv64 toolchain already installed in $NOBLE_RISCV64_TOOLCHAIN_DIR"
         return 0
     fi
@@ -236,14 +242,28 @@ install_noble_riscv64_toolchain() {
         "noble riscv64 toolchain" \
         "$stage" \
         "$NOBLE_MIRROR" \
-        "dists/noble/main/binary-amd64/Packages.gz@${NOBLE_AMD64_PACKAGES_SHA256}" \
-        "gcc-13-riscv64-linux-gnu,g++-13-riscv64-linux-gnu,binutils-riscv64-linux-gnu,libc6-dev-riscv64-cross,libstdc++-13-dev-riscv64-cross,cmake,make,patch,pkgconf,pkg-config,bash,dash,coreutils,grep,sed,gawk,diffutils,findutils,file,libtinfo6" \
-        "usr/bin/riscv64-linux-gnu-gcc=riscv64-linux-gnu-gcc-13,usr/bin/riscv64-linux-gnu-g++=riscv64-linux-gnu-g++-13,usr/bin/strip=riscv64-linux-gnu-strip,bin/sh=dash"
+        "dists/noble/main/binary-amd64/Packages.gz@${NOBLE_AMD64_PACKAGES_SHA256},dists/noble/universe/binary-amd64/Packages.gz@${NOBLE_AMD64_UNIVERSE_PACKAGES_SHA256}" \
+        "gcc-13-riscv64-linux-gnu,g++-13-riscv64-linux-gnu,binutils-riscv64-linux-gnu,libc6-dev-riscv64-cross,libstdc++-13-dev-riscv64-cross,cmake,meson,ninja-build,make,patch,pkgconf,pkg-config,bash,dash,coreutils,grep,sed,gawk,diffutils,findutils,file,libtinfo6" \
+        "usr/bin/riscv64-linux-gnu-gcc=riscv64-linux-gnu-gcc-13,usr/bin/riscv64-linux-gnu-g++=riscv64-linux-gnu-g++-13,usr/bin/strip=riscv64-linux-gnu-strip,bin/sh=dash,usr/bin/awk=gawk"
+
+    # Stage static libcrypt.a + crypt.h (without libcrypt.so so -lcrypt links statically).
+    local crypt_stage="$TMP_DIR/noble-riscv64-libcrypt-dev"
+    fetch_ubuntu_rootfs \
+        "noble riscv64 libcrypt-dev" \
+        "$crypt_stage" \
+        "$NOBLE_PORTS_MIRROR" \
+        "dists/noble/main/binary-riscv64/Packages.gz@${NOBLE_RISCV64_PACKAGES_SHA256}" \
+        "libcrypt-dev" \
+        "" \
+        "0"
+    cp "$crypt_stage/usr/include/crypt.h" "$stage/usr/riscv64-linux-gnu/include/crypt.h"
+    cp "$crypt_stage/usr/lib/riscv64-linux-gnu/libcrypt.a" "$stage/usr/riscv64-linux-gnu/lib/libcrypt.a"
+    rm -rf "$crypt_stage"
 
     local gcc_ver
     gcc_ver="$(bwrap --ro-bind "$stage" / --dev /dev --proc /proc --tmpfs /tmp \
         --unshare-pid --die-with-parent --setenv PATH /usr/bin:/bin \
-        /bin/bash -c 'mkdir --version >/dev/null && basename --version >/dev/null && nproc >/dev/null && cmake --version >/dev/null && make --version >/dev/null && patch --version >/dev/null && pkg-config --version >/dev/null && gawk --version >/dev/null && diff --version >/dev/null && find --version >/dev/null && file --version >/dev/null && strip --version >/dev/null && riscv64-linux-gnu-strip --version >/dev/null && riscv64-linux-gnu-g++ --version >/dev/null && riscv64-linux-gnu-gcc --version | head -n 1')"
+        /bin/bash -c 'mkdir --version >/dev/null && basename --version >/dev/null && nproc >/dev/null && cmake --version >/dev/null && meson --version >/dev/null && ninja --version >/dev/null && make --version >/dev/null && patch --version >/dev/null && pkg-config --version >/dev/null && awk --version >/dev/null && gawk --version >/dev/null && diff --version >/dev/null && find --version >/dev/null && file --version >/dev/null && strip --version >/dev/null && test -f /usr/riscv64-linux-gnu/include/crypt.h && test -f /usr/riscv64-linux-gnu/lib/libcrypt.a && riscv64-linux-gnu-strip --version >/dev/null && riscv64-linux-gnu-g++ --version >/dev/null && riscv64-linux-gnu-gcc --version | head -n 1')"
     if [[ "$gcc_ver" != *"Ubuntu 13.2.0"* ]]; then
         echo "Error: Unexpected riscv64 gcc version in noble toolchain: $gcc_ver" >&2
         exit 1
@@ -273,7 +293,8 @@ install_noble_riscv64_sysroot() {
         "$NOBLE_PORTS_MIRROR" \
         "dists/noble/main/binary-riscv64/Packages.gz@${NOBLE_RISCV64_PACKAGES_SHA256},dists/noble/universe/binary-riscv64/Packages.gz@${NOBLE_RISCV64_UNIVERSE_PACKAGES_SHA256}" \
         "libc6,libgcc-s1,libstdc++6,libsdl2-2.0-0,lua-busted,lua-cliargs,lua-dkjson,lua-filesystem,lua-luassert,lua-mediator,lua-penlight,lua-say,lua-system,lua-term" \
-        ""
+        "" \
+        "0"
 
     if [ ! -e "$stage/lib/ld-linux-riscv64-lp64d.so.1" ]; then
         echo "Error: Missing lib/ld-linux-riscv64-lp64d.so.1 in noble riscv64 sysroot" >&2
