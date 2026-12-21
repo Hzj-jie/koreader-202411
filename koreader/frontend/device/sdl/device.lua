@@ -443,26 +443,33 @@ end
 
 -- fake network manager for the emulator
 function Emulator:initNetworkManager(NetworkMgr)
-  local connectionChangedEvent = function(complete_callback)
-    if G_reader_settings:nilOrTrue("emulator_fake_wifi_connected") then
-      NetworkMgr:_networkConnected()
-    else
-      NetworkMgr:_networkDisconnected()
-    end
-    if complete_callback then
-      complete_callback()
+  local pending_wifi_on
+  local function cancelPendingTurnOn()
+    if pending_wifi_on then
+      UIManager:unschedule(pending_wifi_on)
+      pending_wifi_on = nil
     end
   end
   function NetworkMgr:_turnOffWifi()
-    G_reader_settings:flipNilOrTrue("emulator_fake_wifi_connected")
-    UIManager:scheduleIn(2, connectionChangedEvent)
+    cancelPendingTurnOn()
+    G_reader_settings:makeFalse("emulator_fake_wifi_connected")
   end
   function NetworkMgr:_turnOnWifi(complete_callback)
-    G_reader_settings:flipNilOrTrue("emulator_fake_wifi_connected")
-    UIManager:scheduleIn(2, connectionChangedEvent, complete_callback)
+    G_reader_settings:makeTrue("emulator_fake_wifi_connected")
+    cancelPendingTurnOn()
+    pending_wifi_on = function()
+      pending_wifi_on = nil
+      if complete_callback then
+        complete_callback()
+      end
+    end
+    UIManager:scheduleIn(2, pending_wifi_on)
   end
   function NetworkMgr:isWifiOn()
     return G_reader_settings:nilOrTrue("emulator_fake_wifi_connected")
+  end
+  function NetworkMgr:isConnected()
+    return self:isWifiOn() and pending_wifi_on == nil
   end
   function NetworkMgr:restoreWifiAsync()
     self:_turnOnWifi()
@@ -485,7 +492,6 @@ function Emulator:initNetworkManager(NetworkMgr)
     end
     return list, nil
   end
-  NetworkMgr.isConnected = NetworkMgr.isWifiOn
 end
 
 local _pagePressPressure = 0
