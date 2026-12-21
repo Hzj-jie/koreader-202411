@@ -31,6 +31,7 @@ local UnderlineContainer = require("ui/widget/container/underlinecontainer")
 local Utf8Proc = require("ffi/utf8proc")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
+local Widget = require("ui/widget/widget")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local datetime = require("datetime")
 local ffiUtil = require("ffi/util")
@@ -76,10 +77,28 @@ function TouchMenuItem:init()
     self.key_events.TapSelect = { { self.item.shortcut } }
   end
 
+  self:_buildContent()
+
+  for k, v in pairs(self.item) do
+    -- on event handlers.
+    if
+      type(k) == "string"
+      and k:sub(1, 2) == "on"
+      and type(v) == "function"
+    then
+      self[k] = function(...)
+        return v(self.menu, ...)
+      end
+    end
+  end
+end
+
+function TouchMenuItem:_buildContent(underline_color)
   local item_enabled = self.item.enabled
   if self.item.enabled_func then
     item_enabled = self.item.enabled_func()
   end
+  self._enabled = item_enabled ~= false
   local item_checkable = false
   local item_checked = self.item.checked
   if self.item.checked_func then
@@ -104,15 +123,16 @@ function TouchMenuItem:init()
   local checked_widget = CheckMark:new({ -- for layout, to :getSize()
     checked = true,
   })
+  local checkmark_width = checked_widget:getSize().w
+  checked_widget:free()
 
-  self.checkmark_tap_width = checked_widget:getSize().w
-    + 2 * Size.padding.default
+  self.checkmark_tap_width = checkmark_width + 2 * Size.padding.default
 
   -- text_max_width should be the TouchMenuItem width minus the below
   -- FrameContainer default paddings minus the checked widget width
   local text_max_width = self:getSize().w
     - 2 * Size.padding.default
-    - checked_widget:getSize().w
+    - checkmark_width
   local text = Menu.getMenuText(self.item)
   if Menu.ENABLE_SHORTCUT then
     assert(self.item.shortcut ~= nil)
@@ -149,10 +169,11 @@ function TouchMenuItem:init()
     width = self:getSize().w,
     bordersize = 0,
     color = Blitbuffer.COLOR_BLACK,
+    background = Blitbuffer.COLOR_WHITE,
     HorizontalGroup:new({
       align = "center",
       CenterContainer:new({
-        dimen = Geom:new({ w = checked_widget:getSize().w }),
+        dimen = Geom:new({ w = checkmark_width }),
         checkmark_widget,
       }),
       text_widget,
@@ -161,30 +182,37 @@ function TouchMenuItem:init()
 
   self._underline_container = UnderlineContainer:new({
     vertical_align = "center",
+    color = underline_color,
     dimen = self.dimen:copy(),
     self.item_frame,
   })
 
   self[1] = self._underline_container
-  function self:isEnabled()
-    return item_enabled ~= false and true
-  end
+end
 
-  for k, v in pairs(self.item) do
-    -- on event handlers.
-    if
-      type(k) == "string"
-      and k:sub(1, 2) == "on"
-      and type(v) == "function"
-    then
-      self[k] = function(...)
-        local r = v(self.menu, ...)
-        -- This event isn't triggered by an user interaction, and the update may
-        -- be heavily delayed.
-        UIManager:forceRepaintIfFastRefreshEnabled()
-        return r
-      end
-    end
+function TouchMenuItem:isEnabled()
+  return self._enabled == true
+end
+
+function TouchMenuItem:refresh()
+  local was_enabled = self:isEnabled()
+  local underline_color = self._underline_container.color
+  self:free()
+  self:_buildContent(underline_color)
+  if self:isEnabled() ~= was_enabled then
+    self.menu:_syncFocusLayout()
+  end
+  if not self:unpainted() then
+    self:scheduleRepaint()
+  end
+end
+
+function TouchMenuItem:broadcastEvent(event)
+  for _, widget in ipairs(self) do
+    widget:broadcastEvent(event)
+  end
+  if type(self.item[event.handler]) ~= "function" then
+    Widget.handleEvent(self, event)
   end
 end
 
@@ -820,6 +848,68 @@ function TouchMenu:updateItems()
       return "ui", old_dimen and old_dimen:combine(self.dimen) or self.dimen
     end
   )
+end
+
+function TouchMenu:_syncFocusLayout()
+  local prev_focus = self.selected
+    and self.layout
+    and self.layout[self.selected.y]
+    and self:getFocusItem()
+  local new_layout = { self.bar.icon_widgets }
+  local prev_pos
+  if self.selected and self.selected.y == 1 then
+    local tab_icon = new_layout[1][self.selected.x]
+    if tab_icon and tab_icon == prev_focus then
+      prev_pos = { x = self.selected.x, y = 1 }
+    end
+  end
+  for _, widget in ipairs(self.item_group) do
+    if widget.item_visible_index and widget:isEnabled() then
+      local row_idx = #new_layout + 1
+      new_layout[row_idx] = { [self.cur_tab] = widget }
+      if widget == prev_focus then
+        prev_pos = { x = self.cur_tab, y = row_idx }
+      end
+    end
+  end
+  self.layout = new_layout
+  if prev_pos then
+    self.selected.x = prev_pos.x
+    self.selected.y = prev_pos.y
+  else
+    if prev_focus then
+      prev_focus:broadcastEvent(Event:new("Unfocus"))
+    end
+    local target_y = self.selected and math.min(self.selected.y, #self.layout)
+      or 1
+    self:moveFocusTo(self.cur_tab, target_y, FocusManager.FOCUS_ONLY_ON_NT)
+  end
+end
+
+function TouchMenu:broadcastEvent(event)
+  local item_handlers = {}
+  local handler = event and event.handler
+  if handler then
+    for _, widget in ipairs(self.item_group) do
+      if widget.item_visible_index then
+        local fn = widget.item[handler]
+        if type(fn) == "function" then
+          table.insert(item_handlers, { widget, fn })
+        end
+      end
+    end
+  end
+  FocusManager.broadcastEvent(self, event)
+  for _, entry in ipairs(item_handlers) do
+    if event.args then
+      entry[2](self, entry[1], unpack(event.args, 1, event.args.n))
+    else
+      entry[2](self, entry[1])
+    end
+  end
+  if #item_handlers > 0 then
+    UIManager:forceRepaintIfFastRefreshEnabled()
+  end
 end
 
 -- Only called by TouchMenuBar:switchToTab / IconButton.callback.

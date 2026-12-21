@@ -2276,6 +2276,203 @@ describe("network_manager module", function()
         end
       )
     end)
+    describe("menu item refresh and network events", function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local Event = require("ui/event")
+      local TouchMenu = require("ui/widget/touchmenu")
+
+      it(
+        "refreshes Wi-Fi connection and Network info rows individually on Connected/Disconnected without refreshing on Online/Offline",
+        function()
+          local orig_has_net = Device.hasNetwork
+          local orig_has_toggle = Device.hasWifiToggle
+          local orig_query = NetworkMgr.queryOnlineState
+          local orig_broadcast = UIManager.broadcastEvent
+          local orig_fast = UIManager.forceRepaintIfFastRefreshEnabled
+          local orig_sched = UIManager.scheduleWidgetRepaint
+          local orig_init_nm = Device.initNetworkManager
+          local wifi_on = false
+          local connected = false
+          local fast_repaints = 0
+          local scheduled_repaints = {}
+          Device.hasNetwork = function()
+            return true
+          end
+          Device.hasWifiToggle = function()
+            return true
+          end
+          function Device:initNetworkManager(mgr)
+            function mgr:isWifiOn()
+              return wifi_on
+            end
+            function mgr:isConnected()
+              return connected
+            end
+          end
+
+          package.loaded["ui/network/manager"] = nil
+          local mgr = require("ui/network/manager")
+          mgr.queryOnlineState = function() end
+          UIManager.forceRepaintIfFastRefreshEnabled = function()
+            fast_repaints = fast_repaints + 1
+          end
+          UIManager.scheduleWidgetRepaint = function(_, widget)
+            table.insert(scheduled_repaints, widget)
+          end
+
+          local menu = TouchMenu:new({
+            width = 500,
+            tab_item_table = {
+              {
+                text = "Network",
+                icon = "dummy",
+                mgr:getWifiMenuTable(),
+                mgr:getInfoMenuTable(),
+              },
+            },
+          })
+
+          local bb = Blitbuffer.new(600, 600)
+          UIManager:show(menu)
+          finally(function()
+            UIManager:close(menu)
+            UIManager:clearRenderStack()
+            bb:free()
+            Device.hasNetwork = orig_has_net
+            Device.hasWifiToggle = orig_has_toggle
+            Device.initNetworkManager = orig_init_nm
+            mgr.queryOnlineState = orig_query
+            UIManager.broadcastEvent = orig_broadcast
+            UIManager.forceRepaintIfFastRefreshEnabled = orig_fast
+            UIManager.scheduleWidgetRepaint = orig_sched
+            package.loaded["ui/network/manager"] = nil
+          end)
+
+          local items = {}
+          for _, w in ipairs(menu.item_group) do
+            if w.item_visible_index then
+              table.insert(items, w)
+            end
+          end
+          assert.are.equal(2, #items)
+          menu:paintTo(bb, 0, 0)
+
+          spy.on(menu, "updateItems")
+          spy.on(items[1], "refresh")
+          spy.on(items[2], "refresh")
+          assert.is_false(items[2]:isEnabled())
+          assert.are.equal(2, #menu.layout)
+
+          UIManager.broadcastEvent = function(_, ev)
+            menu:broadcastEvent(ev)
+          end
+
+          -- Online/Offline/StateChanged alone do not trigger menu item or full menu refreshes.
+          UIManager:broadcastEvent(Event:new("NetworkOnline"))
+          UIManager:broadcastEvent(Event:new("NetworkOffline"))
+          UIManager:broadcastEvent(Event:new("NetworkStateChanged"))
+          assert.spy(menu.updateItems).was_not_called()
+          assert.spy(items[1].refresh).was_not_called()
+          assert.spy(items[2].refresh).was_not_called()
+          assert.are.equal(0, fast_repaints)
+          assert.are.equal(0, #scheduled_repaints)
+
+          -- Connecting refreshes both rows individually and enables Network info in layout.
+          wifi_on = true
+          connected = true
+          mgr:_networkConnected()
+          assert.spy(menu.updateItems).was_not_called()
+          assert.spy(items[1].refresh).was.called(1)
+          assert.spy(items[2].refresh).was.called(1)
+          assert.is_true(items[2]:isEnabled())
+          assert.are.equal(3, #menu.layout)
+          assert.are.equal(1, fast_repaints)
+          assert.are.same({ items[1], items[2] }, scheduled_repaints)
+
+          -- Disconnecting refreshes both rows individually and removes Network info from layout.
+          scheduled_repaints = {}
+          wifi_on = false
+          connected = false
+          mgr:_networkDisconnected()
+          assert.spy(menu.updateItems).was_not_called()
+          assert.spy(items[1].refresh).was.called(2)
+          assert.spy(items[2].refresh).was.called(2)
+          assert.is_false(items[2]:isEnabled())
+          assert.are.equal(2, #menu.layout)
+          assert.are.equal(2, fast_repaints)
+          assert.are.same({ items[1], items[2] }, scheduled_repaints)
+        end
+      )
+
+      it(
+        "drops NetworkConnecting and emits NetworkDisconnecting directly without extra NetworkStateChanged",
+        function()
+          local orig_broadcast = UIManager.broadcastEvent
+          local orig_show = UIManager.show
+          local orig_close = UIManager.close
+          local orig_force = UIManager.forceRepaint
+          local orig_next_tick = UIManager.nextTick
+          local orig_is_wifi_on = NetworkMgr.isWifiOn
+          local orig_is_connected = NetworkMgr.isConnected
+          local orig_has_restore = Device.hasWifiRestore
+          local orig_auto_restore = G_reader_settings.data.auto_restore_wifi
+          local orig_query = NetworkMgr.queryOnlineState
+          local orig_drop = NetworkMgr._dropPendingWifiConnection
+
+          local events = {}
+          UIManager.broadcastEvent = function(_, ev)
+            table.insert(events, ev.handler)
+          end
+          UIManager.show = function() end
+          UIManager.close = function() end
+          UIManager.forceRepaint = function() end
+          UIManager.nextTick = function(_, fn)
+            fn()
+          end
+          Device.hasWifiRestore = function()
+            return true
+          end
+          G_reader_settings:save("auto_restore_wifi", true)
+          NetworkMgr.queryOnlineState = function() end
+          NetworkMgr._dropPendingWifiConnection = function() end
+
+          local wifi_on = false
+          NetworkMgr.isWifiOn = function()
+            return wifi_on
+          end
+          NetworkMgr.isConnected = function()
+            return false
+          end
+
+          finally(function()
+            NetworkMgr.ConnectivityChecker:stop()
+            UIManager.broadcastEvent = orig_broadcast
+            UIManager.show = orig_show
+            UIManager.close = orig_close
+            UIManager.forceRepaint = orig_force
+            UIManager.nextTick = orig_next_tick
+            NetworkMgr.isWifiOn = orig_is_wifi_on
+            NetworkMgr.isConnected = orig_is_connected
+            Device.hasWifiRestore = orig_has_restore
+            G_reader_settings:save("auto_restore_wifi", orig_auto_restore)
+            NetworkMgr.queryOnlineState = orig_query
+            NetworkMgr._dropPendingWifiConnection = orig_drop
+          end)
+
+          NetworkMgr:restoreWifiAndCheckAsync()
+          NetworkMgr:toggleWifiOn()
+          assert.are.same({}, events)
+
+          wifi_on = true
+          NetworkMgr:toggleWifiOff(false)
+          assert.are.same({
+            "onNetworkDisconnecting",
+            "onNetworkDisconnected",
+            "onNetworkStateChanged",
+          }, events)
+        end
+      )
+    end)
   end)
 
   teardown(function()

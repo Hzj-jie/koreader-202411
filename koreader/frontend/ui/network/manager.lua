@@ -200,7 +200,6 @@ function NetworkMgr:restoreWifiAndCheckAsync(msg)
       if msg then
         logger.dbg(msg)
       end
-      raiseNetworkEvent("Connecting")
       self:restoreWifiAsync()
       ConnectivityChecker:start()
     end
@@ -559,8 +558,6 @@ function NetworkMgr:toggleWifiOn()
       return true
     end
 
-    -- Connecting will take a few seconds, broadcast that information so affected modules/plugins can react.
-    raiseNetworkEvent("Connecting")
     return self:_turnOnWifi(function()
       -- Interactive
       ConnectivityChecker:start(true)
@@ -604,7 +601,7 @@ function NetworkMgr:toggleWifiOff(interactive)
     UIManager:forceRepaint()
   end
 
-  raiseNetworkEvent("Disconnecting")
+  UIManager:broadcastEvent(Event:new("NetworkDisconnecting"))
   self:_dropPendingWifiConnection(true)
   self:_networkDisconnected()
 
@@ -782,6 +779,10 @@ function NetworkMgr:getWifiMenuTable()
   end
 end
 
+local function refreshMenuItem(_menu, menuItem)
+  menuItem:refresh()
+end
+
 function NetworkMgr:getWifiToggleMenuTable()
   return {
     text = gettext("Wi-Fi connection"),
@@ -799,11 +800,8 @@ function NetworkMgr:getWifiToggleMenuTable()
         self:toggleWifiOn()
       end
     end,
-    onNetworkStateChanged = function(menu)
-      -- TODO: Using menuItem:init() and UIManager:scheduleWidgetRepaint(menuItem)
-      -- shows significant blur even on the emulator.
-      menu:updateItems()
-    end,
+    onNetworkConnected = refreshMenuItem,
+    onNetworkDisconnected = refreshMenuItem,
     hold_callback = function(menu)
       if self:isWifiOn() then
         self:showNetworkMenu(function()
@@ -905,9 +903,8 @@ function NetworkMgr:getInfoMenuTable()
     callback = function()
       UIManager:broadcastEvent(Event:new("ShowNetworkInfo"))
     end,
-    onNetworkStateChanged = function(menu)
-      menu:updateItems()
-    end,
+    onNetworkConnected = refreshMenuItem,
+    onNetworkDisconnected = refreshMenuItem,
   }
 end
 
