@@ -33,6 +33,7 @@ local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local Widget = require("ui/widget/widget")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
+local bit = require("bit")
 local datetime = require("datetime")
 local ffiUtil = require("ffi/util")
 local gettext = require("gettext")
@@ -851,17 +852,11 @@ function TouchMenu:updateItems()
 end
 
 function TouchMenu:_syncFocusLayout()
-  local prev_focus = self.selected
-    and self.layout
-    and self.layout[self.selected.y]
-    and self:getFocusItem()
+  local prev_focus = self:getFocusItem()
   local new_layout = { self.bar.icon_widgets }
   local prev_pos
-  if self.selected and self.selected.y == 1 then
-    local tab_icon = new_layout[1][self.selected.x]
-    if tab_icon and tab_icon == prev_focus then
-      prev_pos = { x = self.selected.x, y = 1 }
-    end
+  if self.selected.y == 1 then
+    prev_pos = { x = self.selected.x, y = 1 }
   end
   for _, widget in ipairs(self.item_group) do
     if widget.item_visible_index and widget:isEnabled() then
@@ -877,35 +872,30 @@ function TouchMenu:_syncFocusLayout()
     self.selected.x = prev_pos.x
     self.selected.y = prev_pos.y
   else
-    if prev_focus then
-      prev_focus:broadcastEvent(Event:new("Unfocus"))
-    end
-    local target_y = self.selected and math.min(self.selected.y, #self.layout)
-      or 1
-    self:moveFocusTo(self.cur_tab, target_y, FocusManager.FOCUS_ONLY_ON_NT)
+    prev_focus:broadcastEvent(Event:new("Unfocus"))
+    local target_y = math.min(self.selected.y, #self.layout)
+    self:moveFocusTo(
+      self.cur_tab,
+      target_y,
+      bit.bor(FocusManager.FOCUS_ONLY_ON_NT, FocusManager.NOT_UNFOCUS)
+    )
   end
 end
 
 function TouchMenu:broadcastEvent(event)
   local item_handlers = {}
-  local handler = event and event.handler
-  if handler then
-    for _, widget in ipairs(self.item_group) do
-      if widget.item_visible_index then
-        local fn = widget.item[handler]
-        if type(fn) == "function" then
-          table.insert(item_handlers, { widget, fn })
-        end
+  local handler = event.handler
+  for _, widget in ipairs(self.item_group) do
+    if widget.item_visible_index then
+      local fn = widget.item[handler]
+      if type(fn) == "function" then
+        table.insert(item_handlers, { widget, fn })
       end
     end
   end
   FocusManager.broadcastEvent(self, event)
   for _, entry in ipairs(item_handlers) do
-    if event.args then
-      entry[2](self, entry[1], unpack(event.args, 1, event.args.n))
-    else
-      entry[2](self, entry[1])
-    end
+    entry[2](self, entry[1], unpack(event.args, 1, event.args.n))
   end
   if #item_handlers > 0 then
     UIManager:forceRepaintIfFastRefreshEnabled()

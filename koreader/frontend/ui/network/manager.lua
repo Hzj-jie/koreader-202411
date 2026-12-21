@@ -321,27 +321,23 @@ function NetworkMgr:_turnOffWifi() end
 ---    have internet access.
 --- isConnected implies isWifiOn, isOnline implies isConnected and isWifiOn - if
 --- wifi is the only way of network access, i.e. not android.
---- There are 5 events (4 have been implemented)
---- Connecting, start connecting the wifi, raised before turning on wifi or
----             initiate the connection. isWifiOn may be true or false when this
----             event is raised, but isConnected is guranteed to be false.
+--- There are 5 events:
 --- Connected, the connection is generated, isConnected is true when this event
 ---            is raised.
 --- Disconnecting, start disconnecting and turning off the wifi, raised before
----                turning off wifi. isConnected is guranteed to be true when
----                this event is raised.
+---                turning off wifi. isWifiOn is true when this event is raised.
 --- Disconnected, the connection is dropped and the wifi is turned off, raised
----               after turning off wifi. isWifiOn is guranteed to be false when
----               this event is raised.
---- Onlined, the internet access is verified, raised after isOnline becoming
----          true.
---- Note, network access is not a reliable state, so the gurantees above only
---- indicates the states changes rather than the network state when the event
---- handles are executing. e.g. if isConnected is true, the logic of enabling
---- wifi will not be executed at all, thus the onNetworkConnecting event.
+---               after turning off wifi. isWifiOn is false when this event is
+---               raised.
+--- Online, the internet access is verified, raised after isOnline becomes
+---         true.
+--- Offline, the internet access is lost, raised after isOnline becomes false.
+--- Note, network access is not a reliable state, so the guarantees above only
+--- indicate the state changes rather than the network state when the event
+--- handlers are executing.
 ---
---- The uses of Connecting and Disconnecting events are questionable, and may
---- be removed sooner or later.
+--- Except for Disconnecting, each of these events also raises
+--- NetworkStateChanged.
 
 -- This function returns the current status of the WiFi radio
 -- NOTE: On !hasWifiToggle platforms, we assume networking is always available,

@@ -1105,10 +1105,16 @@ describe("TouchMenu", function()
         assert.are.equal(items[2], menu:getFocusItem())
         assert.are.equal(3, menu.selected.y)
 
-        -- Disabling focused Item 2 unfocuses it cleanly and moves focus to another valid entry.
+        -- Disabling focused Item 2 unfocuses only Item 2 (no whole-tree Unfocus blast) and moves focus.
+        spy.on(items[1], "onUnfocus")
+        spy.on(items[2], "onUnfocus")
+        spy.on(items[3], "onUnfocus")
         enabled_2 = false
         items[2]:refresh()
         assert.is_false(items[2]:isEnabled())
+        assert.spy(items[2].onUnfocus).was.called(1)
+        assert.spy(items[1].onUnfocus).was_not_called()
+        assert.spy(items[3].onUnfocus).was_not_called()
         assert.are.equal(
           Blitbuffer.COLOR_WHITE,
           items[2]._underline_container.color

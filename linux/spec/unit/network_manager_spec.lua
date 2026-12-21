@@ -2286,11 +2286,12 @@ describe("network_manager module", function()
         function()
           local orig_has_net = Device.hasNetwork
           local orig_has_toggle = Device.hasWifiToggle
+          local orig_is_wifi_on = NetworkMgr.isWifiOn
+          local orig_is_connected = NetworkMgr.isConnected
           local orig_query = NetworkMgr.queryOnlineState
           local orig_broadcast = UIManager.broadcastEvent
           local orig_fast = UIManager.forceRepaintIfFastRefreshEnabled
           local orig_sched = UIManager.scheduleWidgetRepaint
-          local orig_init_nm = Device.initNetworkManager
           local wifi_on = false
           local connected = false
           local fast_repaints = 0
@@ -2301,18 +2302,13 @@ describe("network_manager module", function()
           Device.hasWifiToggle = function()
             return true
           end
-          function Device:initNetworkManager(mgr)
-            function mgr:isWifiOn()
-              return wifi_on
-            end
-            function mgr:isConnected()
-              return connected
-            end
+          NetworkMgr.isWifiOn = function()
+            return wifi_on
           end
-
-          package.loaded["ui/network/manager"] = nil
-          local mgr = require("ui/network/manager")
-          mgr.queryOnlineState = function() end
+          NetworkMgr.isConnected = function()
+            return connected
+          end
+          NetworkMgr.queryOnlineState = function() end
           UIManager.forceRepaintIfFastRefreshEnabled = function()
             fast_repaints = fast_repaints + 1
           end
@@ -2326,8 +2322,8 @@ describe("network_manager module", function()
               {
                 text = "Network",
                 icon = "dummy",
-                mgr:getWifiMenuTable(),
-                mgr:getInfoMenuTable(),
+                NetworkMgr:getWifiMenuTable(),
+                NetworkMgr:getInfoMenuTable(),
               },
             },
           })
@@ -2340,12 +2336,12 @@ describe("network_manager module", function()
             bb:free()
             Device.hasNetwork = orig_has_net
             Device.hasWifiToggle = orig_has_toggle
-            Device.initNetworkManager = orig_init_nm
-            mgr.queryOnlineState = orig_query
+            NetworkMgr.isWifiOn = orig_is_wifi_on
+            NetworkMgr.isConnected = orig_is_connected
+            NetworkMgr.queryOnlineState = orig_query
             UIManager.broadcastEvent = orig_broadcast
             UIManager.forceRepaintIfFastRefreshEnabled = orig_fast
             UIManager.scheduleWidgetRepaint = orig_sched
-            package.loaded["ui/network/manager"] = nil
           end)
 
           local items = {}
@@ -2380,7 +2376,7 @@ describe("network_manager module", function()
           -- Connecting refreshes both rows individually and enables Network info in layout.
           wifi_on = true
           connected = true
-          mgr:_networkConnected()
+          NetworkMgr:_networkConnected()
           assert.spy(menu.updateItems).was_not_called()
           assert.spy(items[1].refresh).was.called(1)
           assert.spy(items[2].refresh).was.called(1)
@@ -2393,7 +2389,7 @@ describe("network_manager module", function()
           scheduled_repaints = {}
           wifi_on = false
           connected = false
-          mgr:_networkDisconnected()
+          NetworkMgr:_networkDisconnected()
           assert.spy(menu.updateItems).was_not_called()
           assert.spy(items[1].refresh).was.called(2)
           assert.spy(items[2].refresh).was.called(2)
