@@ -31,7 +31,6 @@ local UnderlineContainer = require("ui/widget/container/underlinecontainer")
 local Utf8Proc = require("ffi/utf8proc")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
-local Widget = require("ui/widget/widget")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local bit = require("bit")
 local datetime = require("datetime")
@@ -78,7 +77,7 @@ function TouchMenuItem:init()
     self.key_events.TapSelect = { { self.item.shortcut } }
   end
 
-  self:_buildContent()
+  self:_buildContent(self:_resolveItemState())
 
   for k, v in pairs(self.item) do
     -- on event handlers.
@@ -94,30 +93,53 @@ function TouchMenuItem:init()
   end
 end
 
-function TouchMenuItem:_buildContent(underline_color)
+function TouchMenuItem:_resolveItemState()
   local item_enabled = self.item.enabled
   if self.item.enabled_func then
     item_enabled = self.item.enabled_func()
   end
-  self._enabled = item_enabled ~= false
-  local item_checkable = false
-  local item_checked = self.item.checked
-  if self.item.checked_func then
-    item_checkable = true
-    item_checked = self.item.checked_func()
+  local checkable = self.item.checked_func ~= nil
+  local checked = checkable and self.item.checked_func() or self.item.checked
+  local text = Menu.getMenuText(self.item)
+  if Menu.ENABLE_SHORTCUT then
+    assert(self.item.shortcut ~= nil)
+    text = "[" .. self.item.shortcut .. "] " .. text
   end
+  local face = self.face
+  local uses_custom_font = false
+  if self.item.font_func then
+    local custom_face = self.item.font_func(self.face.orig_size)
+    if custom_face then
+      face = custom_face
+      uses_custom_font = true
+    end
+  end
+  return {
+    enabled = item_enabled ~= false,
+    checkable = checkable,
+    checked = not not checked,
+    radio = not not self.item.radio,
+    text = text,
+    face = face,
+    uses_custom_font = uses_custom_font,
+  }
+end
+
+function TouchMenuItem:_buildContent(state, underline_color)
+  self._rendered_state = state
+  self._enabled = state.enabled
   local checkmark_widget
-  if self.item.radio then
+  if state.radio then
     checkmark_widget = RadioMark:new({
-      checkable = item_checkable,
-      checked = item_checked,
-      enabled = item_enabled,
+      checkable = state.checkable,
+      checked = state.checked,
+      enabled = state.enabled,
     })
   else
     checkmark_widget = CheckMark:new({
-      checkable = item_checkable,
-      checked = item_checked,
-      enabled = item_enabled,
+      checkable = state.checkable,
+      checked = state.checked,
+      enabled = state.enabled,
     })
   end
 
@@ -134,34 +156,23 @@ function TouchMenuItem:_buildContent(underline_color)
   local text_max_width = self:getSize().w
     - 2 * Size.padding.default
     - checkmark_width
-  local text = Menu.getMenuText(self.item)
-  if Menu.ENABLE_SHORTCUT then
-    assert(self.item.shortcut ~= nil)
-    text = "[" .. self.item.shortcut .. "] " .. text
-  end
-  local face = self.face
   local forced_baseline, forced_height
-  if self.item.font_func then
+  if state.uses_custom_font then
     -- A font_func() may be provided by ReaderFont to have each font name
     -- displayed in its own font: we must tell TextWidget to use the default
     -- font baseline and height for items to be correctly aligned without
     -- variations due to each font different metrics.
-    face = self.item.font_func(self.face.orig_size)
-    if face then
-      local w = TextWidget:new({ text = "", face = self.face })
-      forced_baseline = w:getBaseline()
-      forced_height = w:getSize().h
-      w:free()
-    else
-      face = self.face
-    end
+    local w = TextWidget:new({ text = "", face = self.face })
+    forced_baseline = w:getBaseline()
+    forced_height = w:getSize().h
+    w:free()
   end
   local text_widget = TextWidget:new({
-    text = text,
+    text = state.text,
     max_width = text_max_width,
-    fgcolor = item_enabled ~= false and Blitbuffer.COLOR_BLACK
+    fgcolor = state.enabled and Blitbuffer.COLOR_BLACK
       or Blitbuffer.COLOR_DARK_GRAY,
-    face = face,
+    face = state.face,
     forced_baseline = forced_baseline,
     forced_height = forced_height,
   })
@@ -192,28 +203,30 @@ function TouchMenuItem:_buildContent(underline_color)
 end
 
 function TouchMenuItem:isEnabled()
-  return self._enabled == true
+  return self._enabled
 end
 
 function TouchMenuItem:refresh()
-  local was_enabled = self:isEnabled()
+  local next_state = self:_resolveItemState()
+  local prev_state = self._rendered_state
+  if
+    prev_state.enabled == next_state.enabled
+    and prev_state.checkable == next_state.checkable
+    and prev_state.checked == next_state.checked
+    and prev_state.radio == next_state.radio
+    and prev_state.text == next_state.text
+    and prev_state.face == next_state.face
+  then
+    return
+  end
   local underline_color = self._underline_container.color
   self:free()
-  self:_buildContent(underline_color)
-  if self:isEnabled() ~= was_enabled then
+  self:_buildContent(next_state, underline_color)
+  if next_state.enabled ~= prev_state.enabled then
     self.menu:_syncFocusLayout()
   end
   if not self:unpainted() then
     self:scheduleRepaint()
-  end
-end
-
-function TouchMenuItem:broadcastEvent(event)
-  for _, widget in ipairs(self) do
-    widget:broadcastEvent(event)
-  end
-  if type(self.item[event.handler]) ~= "function" then
-    Widget.handleEvent(self, event)
   end
 end
 
@@ -883,21 +896,18 @@ function TouchMenu:_syncFocusLayout()
 end
 
 function TouchMenu:broadcastEvent(event)
-  local item_handlers = {}
+  local has_item_handler = false
   local handler = event.handler
   for _, widget in ipairs(self.item_group) do
-    if widget.item_visible_index then
-      local fn = widget.item[handler]
-      if type(fn) == "function" then
-        table.insert(item_handlers, { widget, fn })
-      end
+    if
+      widget.item_visible_index and type(widget.item[handler]) == "function"
+    then
+      has_item_handler = true
+      break
     end
   end
   FocusManager.broadcastEvent(self, event)
-  for _, entry in ipairs(item_handlers) do
-    entry[2](self, entry[1], unpack(event.args, 1, event.args.n))
-  end
-  if #item_handlers > 0 then
+  if has_item_handler then
     UIManager:forceRepaintIfFastRefreshEnabled()
   end
 end

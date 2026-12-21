@@ -200,6 +200,7 @@ function NetworkMgr:restoreWifiAndCheckAsync(msg)
       if msg then
         logger.dbg(msg)
       end
+      raiseNetworkEvent("Connecting")
       self:restoreWifiAsync()
       ConnectivityChecker:start()
     end
@@ -321,7 +322,10 @@ function NetworkMgr:_turnOffWifi() end
 ---    have internet access.
 --- isConnected implies isWifiOn, isOnline implies isConnected and isWifiOn - if
 --- wifi is the only way of network access, i.e. not android.
---- There are 5 events:
+--- There are 6 events:
+--- Connecting, start connecting the wifi, raised before turning on wifi or
+---             initiating the connection. isWifiOn may be true or false when
+---             this event is raised, while isConnected is false.
 --- Connected, the connection is generated, isConnected is true when this event
 ---            is raised.
 --- Disconnecting, start disconnecting and turning off the wifi, raised before
@@ -334,10 +338,10 @@ function NetworkMgr:_turnOffWifi() end
 --- Offline, the internet access is lost, raised after isOnline becomes false.
 --- Note, network access is not a reliable state, so the guarantees above only
 --- indicate the state changes rather than the network state when the event
---- handlers are executing.
+--- handlers are executing. e.g. if isConnected is true, the logic of enabling
+--- wifi will not be executed at all, thus no Connecting event.
 ---
---- Except for Disconnecting, each of these events also raises
---- NetworkStateChanged.
+--- Each of these 6 events also raises NetworkStateChanged.
 
 -- This function returns the current status of the WiFi radio
 -- NOTE: On !hasWifiToggle platforms, we assume networking is always available,
@@ -554,6 +558,8 @@ function NetworkMgr:toggleWifiOn()
       return true
     end
 
+    -- Connecting will take a few seconds, broadcast that information so affected modules/plugins can react.
+    raiseNetworkEvent("Connecting")
     return self:_turnOnWifi(function()
       -- Interactive
       ConnectivityChecker:start(true)
@@ -597,7 +603,7 @@ function NetworkMgr:toggleWifiOff(interactive)
     UIManager:forceRepaint()
   end
 
-  UIManager:broadcastEvent(Event:new("NetworkDisconnecting"))
+  raiseNetworkEvent("Disconnecting")
   self:_dropPendingWifiConnection(true)
   self:_networkDisconnected()
 
@@ -796,8 +802,7 @@ function NetworkMgr:getWifiToggleMenuTable()
         self:toggleWifiOn()
       end
     end,
-    onNetworkConnected = refreshMenuItem,
-    onNetworkDisconnected = refreshMenuItem,
+    onNetworkStateChanged = refreshMenuItem,
     hold_callback = function(menu)
       if self:isWifiOn() then
         self:showNetworkMenu(function()
@@ -899,8 +904,7 @@ function NetworkMgr:getInfoMenuTable()
     callback = function()
       UIManager:broadcastEvent(Event:new("ShowNetworkInfo"))
     end,
-    onNetworkConnected = refreshMenuItem,
-    onNetworkDisconnected = refreshMenuItem,
+    onNetworkStateChanged = refreshMenuItem,
   }
 end
 

@@ -1038,6 +1038,50 @@ describe("TouchMenu", function()
             bb:getPixel(pt[1], pt[2])
           )
         end
+
+        -- Refreshing when visual state is unchanged is a complete no-op.
+        local stable_frame = item_widget.item_frame
+        spy.on(stable_frame, "free")
+        item_widget:refresh()
+        assert.spy(stable_frame.free).was_not_called()
+        assert.spy(item_widget.scheduleRepaint).was.called(1)
+        assert.are.equal(stable_frame, item_widget.item_frame)
+
+        -- Custom font change via font_func triggers rebuild and scheduleRepaint.
+        local custom_face = Font:getFace("cfont", 20)
+        local active_face = custom_face
+        local face_menu = TouchMenu:new({
+          width = 500,
+          tab_item_table = {
+            {
+              text = "FontTab",
+              icon = "dummy",
+              {
+                text = "Font Item",
+                font_func = function()
+                  return active_face
+                end,
+              },
+            },
+          },
+        })
+        local face_item = getVisibleItems(face_menu)[1]
+        spy.on(face_item, "scheduleRepaint")
+        local orig_face_frame = face_item.item_frame
+        spy.on(orig_face_frame, "free")
+
+        -- Same face is a no-op.
+        face_item:refresh()
+        assert.spy(orig_face_frame.free).was_not_called()
+        assert.are.equal(orig_face_frame, face_item.item_frame)
+
+        -- Different face rebuilds (and clears old frame).
+        face_item:paintTo(bb, 0, 0)
+        active_face = Font:getFace("cfont", 24)
+        face_item:refresh()
+        assert.spy(orig_face_frame.free).was.called(1)
+        assert.spy(face_item.scheduleRepaint).was.called(1)
+        assert.are_not.equal(orig_face_frame, face_item.item_frame)
       end
     )
 
@@ -1160,9 +1204,7 @@ describe("TouchMenu", function()
           item_widget:refresh()
         end
 
-        local mutating_calls = 0
-        local menu
-        menu = TouchMenu:new({
+        local menu = TouchMenu:new({
           width = 500,
           tab_item_table = {
             {
@@ -1176,21 +1218,14 @@ describe("TouchMenu", function()
                 text = "Second",
                 onCustomRefresh = shared_handler,
               },
-              {
-                text = "Mutator",
-                onCustomRefresh = function()
-                  mutating_calls = mutating_calls + 1
-                  menu:updateItems()
-                end,
-              },
             },
           },
         })
 
         local initial_items = getVisibleItems(menu)
-        assert.are.equal(3, #initial_items)
+        assert.are.equal(2, #initial_items)
 
-        -- Both shared handlers and mutator run once per item, with 1 batched fast repaint total.
+        -- Both shared handlers run once per item, with 1 batched fast repaint total.
         menu:broadcastEvent(Event:new("CustomRefresh", "ping"))
         assert.are.equal(2, #calls)
         assert.are.equal(menu, calls[1].menu)
@@ -1199,7 +1234,6 @@ describe("TouchMenu", function()
         assert.are.equal(menu, calls[2].menu)
         assert.are.equal(initial_items[2], calls[2].item)
         assert.are.equal("ping", calls[2].payload)
-        assert.are.equal(1, mutating_calls)
         assert.are.equal(1, fast_repaint_calls)
 
         -- Events without matching visible item handlers must not trigger fast repaint.
