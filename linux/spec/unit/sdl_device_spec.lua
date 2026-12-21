@@ -680,6 +680,293 @@ describe("SDL device", function()
       end
     )
   end)
+
+  describe("initNetworkManager", function()
+    local MockTime = require("mock_time")
+    local PluginShare = require("pluginshare")
+    local UIManager = require("ui/uimanager")
+    local saved_settings
+    local saved_device
+    local saved_network_mgr
+    local orig_bg_count
+
+    local function saveSetting(key)
+      saved_settings[key] = G_reader_settings.data[key]
+    end
+
+    local function withNetworkMgr()
+      local NetworkMgr = require("ui/network/manager")
+      local connected_calls = 0
+      local disconnected_calls = 0
+      local orig_connected = NetworkMgr._networkConnected
+      local orig_disconnected = NetworkMgr._networkDisconnected
+      local orig_query_online = NetworkMgr.queryOnlineState
+      local orig_broadcast = UIManager.broadcastEvent
+      local orig_show = UIManager.show
+      local orig_close = UIManager.close
+      NetworkMgr._networkConnected = function(self, ...)
+        connected_calls = connected_calls + 1
+        return orig_connected(self, ...)
+      end
+      NetworkMgr._networkDisconnected = function(self, ...)
+        disconnected_calls = disconnected_calls + 1
+        return orig_disconnected(self, ...)
+      end
+      NetworkMgr.queryOnlineState = function() end
+      UIManager.broadcastEvent = function() end
+      UIManager.show = function() end
+      UIManager.close = function() end
+      -- Drain NetworkMgr:init()'s initial nextTick + 2s restore/turn-off timer
+      -- so it cannot interfere with the test's own timers later.
+      UIManager:_checkTasks()
+      MockTime:increase(2)
+      UIManager:_checkTasks()
+      local function counts()
+        return connected_calls, disconnected_calls
+      end
+      local function restore()
+        NetworkMgr:_turnOffWifi()
+        NetworkMgr.ConnectivityChecker:stop()
+        NetworkMgr._networkConnected = orig_connected
+        NetworkMgr._networkDisconnected = orig_disconnected
+        NetworkMgr.queryOnlineState = orig_query_online
+        UIManager.broadcastEvent = orig_broadcast
+        UIManager.show = orig_show
+        UIManager.close = orig_close
+      end
+      return NetworkMgr, counts, restore
+    end
+
+    before_each(function()
+      saved_settings = {}
+      saveSetting("emulator_fake_wifi_connected")
+      saveSetting("wifi_was_on")
+      saveSetting("auto_restore_wifi")
+      saved_device = package.loaded["device"]
+      saved_network_mgr = package.loaded["ui/network/manager"]
+      orig_bg_count = #PluginShare.backgroundJobs
+      MockTime:install()
+      MockTime:set(100)
+      G_reader_settings:save("wifi_was_on", false)
+      G_reader_settings:save("auto_restore_wifi", false)
+      SDLDevice:UIManagerReady(UIManager)
+      package.loaded["device"] = SDLDevice
+      package.loaded["ui/network/manager"] = nil
+    end)
+
+    after_each(function()
+      while #PluginShare.backgroundJobs > orig_bg_count do
+        table.remove(PluginShare.backgroundJobs)
+      end
+      MockTime:uninstall()
+      package.loaded["ui/network/manager"] = saved_network_mgr
+      package.loaded["device"] = saved_device
+      for key, val in pairs(saved_settings) do
+        G_reader_settings:save(key, val)
+      end
+      for _, key in ipairs({
+        "emulator_fake_wifi_connected",
+        "wifi_was_on",
+        "auto_restore_wifi",
+      }) do
+        if saved_settings[key] == nil then
+          G_reader_settings:delete(key)
+        end
+      end
+    end)
+
+    it(
+      "delays isConnected until _turnOnWifi timer completes and keeps _turnOnWifi/_turnOffWifi idempotent",
+      function()
+        local mock_mgr = {}
+        SDLDevice:initNetworkManager(mock_mgr)
+
+        -- Default (nil) means connected and calling _turnOnWifi does not toggle off.
+        G_reader_settings:delete("emulator_fake_wifi_connected")
+        assert.is_true(mock_mgr:isWifiOn())
+        assert.is_true(mock_mgr:isConnected())
+        mock_mgr:_turnOnWifi()
+        assert.is_true(mock_mgr:isWifiOn())
+        assert.is_false(mock_mgr:isConnected())
+        MockTime:increase(2)
+        UIManager:_checkTasks()
+        assert.is_true(mock_mgr:isWifiOn())
+        assert.is_true(mock_mgr:isConnected())
+
+        -- Idempotent _turnOffWifi stays false.
+        mock_mgr:_turnOffWifi()
+        assert.is_false(mock_mgr:isWifiOn())
+        assert.is_false(mock_mgr:isConnected())
+        mock_mgr:_turnOffWifi()
+        assert.is_false(mock_mgr:isWifiOn())
+        assert.is_false(mock_mgr:isConnected())
+
+        -- _turnOnWifi enables isWifiOn immediately, but delays isConnected and callback by 2s.
+        local cb_calls = 0
+        mock_mgr:_turnOnWifi(function()
+          cb_calls = cb_calls + 1
+        end)
+        assert.is_true(mock_mgr:isWifiOn())
+        assert.is_false(mock_mgr:isConnected())
+        assert.are.equal(0, cb_calls)
+
+        MockTime:increase(1)
+        UIManager:_checkTasks()
+        assert.is_false(mock_mgr:isConnected())
+        assert.are.equal(0, cb_calls)
+
+        MockTime:increase(1)
+        UIManager:_checkTasks()
+        assert.is_true(mock_mgr:isWifiOn())
+        assert.is_true(mock_mgr:isConnected())
+        assert.are.equal(1, cb_calls)
+      end
+    )
+
+    it(
+      "cancels pending _turnOnWifi timer in _turnOffWifi and schedules no UIManager tasks",
+      function()
+        local mock_mgr = {}
+        SDLDevice:initNetworkManager(mock_mgr)
+        G_reader_settings:makeFalse("emulator_fake_wifi_connected")
+
+        local cb_calls = 0
+        mock_mgr:_turnOnWifi(function()
+          cb_calls = cb_calls + 1
+        end)
+
+        local sched_spy = spy.on(UIManager, "scheduleIn")
+        local unsched_spy = spy.on(UIManager, "unschedule")
+        finally(function()
+          sched_spy:revert()
+          unsched_spy:revert()
+        end)
+
+        mock_mgr:_turnOffWifi()
+        assert.spy(sched_spy).was_not_called()
+        assert.spy(unsched_spy).was.called(1)
+        assert.is_false(mock_mgr:isWifiOn())
+        assert.is_false(mock_mgr:isConnected())
+
+        MockTime:increase(5)
+        UIManager:_checkTasks()
+        assert.are.equal(0, cb_calls)
+        assert.is_false(mock_mgr:isWifiOn())
+        assert.is_false(mock_mgr:isConnected())
+      end
+    )
+
+    it(
+      "fires _networkConnected once via ConnectivityChecker on toggleWifiOn and stays silent on _turnOffWifi",
+      function()
+        G_reader_settings:makeFalse("emulator_fake_wifi_connected")
+        local NetworkMgr, counts, restore = withNetworkMgr()
+        finally(restore)
+
+        NetworkMgr:toggleWifiOn()
+        assert.is_true(NetworkMgr:isWifiOn())
+        assert.is_false(NetworkMgr:isConnected())
+
+        -- Before 2s elapses, ConnectivityChecker must not report connected.
+        MockTime:increase(1)
+        UIManager:_checkTasks()
+        NetworkMgr.ConnectivityChecker:executable()
+        UIManager:_checkTasks()
+        local connected, disconnected = counts()
+        assert.are.equal(0, connected)
+        assert.are.equal(0, disconnected)
+
+        -- After 2s, ConnectivityChecker observes isConnected() == true and fires once.
+        MockTime:increase(1)
+        UIManager:_checkTasks()
+        assert.is_true(NetworkMgr:isConnected())
+        NetworkMgr.ConnectivityChecker:executable()
+        UIManager:_checkTasks()
+        connected, disconnected = counts()
+        assert.are.equal(1, connected)
+        assert.are.equal(0, disconnected)
+
+        -- Direct _turnOffWifi must not emit connected/disconnected events.
+        NetworkMgr:_turnOffWifi()
+        UIManager:_checkTasks()
+        connected, disconnected = counts()
+        assert.are.equal(1, connected)
+        assert.are.equal(0, disconnected)
+        assert.is_false(NetworkMgr:isWifiOn())
+        assert.is_false(NetworkMgr:isConnected())
+      end
+    )
+
+    it(
+      "cancels pending delayed connection when toggleWifiOff runs mid-connect",
+      function()
+        G_reader_settings:makeFalse("emulator_fake_wifi_connected")
+        local NetworkMgr, counts, restore = withNetworkMgr()
+        finally(restore)
+
+        NetworkMgr:toggleWifiOn()
+        assert.is_true(NetworkMgr:isWifiOn())
+        assert.is_false(NetworkMgr:isConnected())
+
+        MockTime:increase(1)
+        UIManager:_checkTasks()
+        NetworkMgr:toggleWifiOff()
+        assert.is_false(NetworkMgr:isWifiOn())
+        assert.is_false(NetworkMgr:isConnected())
+
+        MockTime:increase(5)
+        UIManager:_checkTasks()
+        assert.is_false(NetworkMgr.ConnectivityChecker:running())
+        local connected, disconnected = counts()
+        assert.are.equal(0, connected)
+        assert.are.equal(1, disconnected)
+        assert.is_false(NetworkMgr:isWifiOn())
+        assert.is_false(NetworkMgr:isConnected())
+      end
+    )
+
+    it(
+      "fires _networkConnected once via ConnectivityChecker on restoreWifiAndCheckAsync and stays silent when auto_restore_wifi is false",
+      function()
+        G_reader_settings:makeFalse("emulator_fake_wifi_connected")
+        local NetworkMgr, counts, restore = withNetworkMgr()
+        finally(restore)
+
+        -- auto_restore_wifi = false calls _turnOffWifi silently.
+        G_reader_settings:save("wifi_was_on", true)
+        G_reader_settings:save("auto_restore_wifi", false)
+        NetworkMgr:restoreWifiAndCheckAsync()
+        MockTime:increase(5)
+        UIManager:_checkTasks()
+        local connected, disconnected = counts()
+        assert.are.equal(0, connected)
+        assert.are.equal(0, disconnected)
+        assert.is_false(NetworkMgr:isWifiOn())
+
+        -- auto_restore_wifi = true restores via _turnOnWifi and ConnectivityChecker fires once.
+        G_reader_settings:save("auto_restore_wifi", true)
+        NetworkMgr:restoreWifiAndCheckAsync()
+        assert.is_true(NetworkMgr:isWifiOn())
+        assert.is_false(NetworkMgr:isConnected())
+
+        MockTime:increase(1)
+        UIManager:_checkTasks()
+        NetworkMgr.ConnectivityChecker:executable()
+        UIManager:_checkTasks()
+        connected, disconnected = counts()
+        assert.are.equal(0, connected)
+
+        MockTime:increase(1)
+        UIManager:_checkTasks()
+        assert.is_true(NetworkMgr:isConnected())
+        NetworkMgr.ConnectivityChecker:executable()
+        UIManager:_checkTasks()
+        connected, disconnected = counts()
+        assert.are.equal(1, connected)
+        assert.are.equal(0, disconnected)
+      end
+    )
+  end)
 end)
 
 -- luacheck: pop
