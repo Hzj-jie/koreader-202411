@@ -773,4 +773,157 @@ describe("TouchMenu", function()
       assert.are.equal(0, tapped)
     end
   )
+
+  describe("updateItems persistent widgets and footer layout", function()
+    it(
+      "preserves bar, footer, split_line, and margin across updateItems while freeing ephemeral rows and freeing all on shutdown",
+      function()
+        local tab1 = {
+          text = "Tab 1",
+          icon = "dummy1",
+        }
+        for i = 1, 20 do
+          table.insert(tab1, {
+            text = "Tab 1 Item " .. i,
+            separator = i == 1,
+          })
+        end
+        local tab2 = {
+          text = "Tab 2",
+          icon = "dummy2",
+          { text = "Tab 2 Item 1" },
+        }
+
+        local menu = TouchMenu:new({
+          width = 600,
+          tab_item_table = { tab1, tab2 },
+        })
+        local bar = menu.bar
+        local footer = menu.footer
+        local split_line = menu.split_line
+        local footer_top_margin = menu.footer_top_margin
+        local tab_icon = bar.icon_widgets[1]
+
+        local page1_items = {}
+        for _, w in ipairs(menu.item_group) do
+          if w.item_visible_index then
+            table.insert(page1_items, w)
+            spy.on(w, "free")
+          end
+        end
+        assert.is_true(#page1_items > 0)
+
+        spy.on(bar, "free")
+        spy.on(tab_icon, "free")
+        spy.on(footer, "free")
+        spy.on(split_line, "free")
+
+        menu:onNextPage()
+        assert.are.equal(bar, menu.bar)
+        assert.are.equal(footer, menu.footer)
+        assert.are.equal(split_line, menu.split_line)
+        assert.are.equal(footer_top_margin, menu.footer_top_margin)
+        assert.spy(bar.free).was_not_called()
+        assert.spy(tab_icon.free).was_not_called()
+        assert.spy(footer.free).was_not_called()
+        assert.spy(split_line.free).was_not_called()
+        for _, w in ipairs(page1_items) do
+          assert.spy(w.free).was.called(1)
+        end
+
+        menu:switchMenuTab(1)
+        assert.are.equal(bar, menu.bar)
+        assert.are.equal(footer, menu.footer)
+        assert.spy(bar.free).was_not_called()
+        assert.spy(footer.free).was_not_called()
+
+        local current_items = {}
+        for _, w in ipairs(menu.item_group) do
+          if w.item_visible_index then
+            table.insert(current_items, w)
+            spy.on(w, "free")
+          end
+        end
+
+        menu:free()
+        assert.spy(bar.free).was.called(1)
+        assert.spy(tab_icon.free).was.called(1)
+        assert.spy(footer.free).was.called(1)
+        assert.spy(split_line.free).was.called(1)
+        for _, w in ipairs(current_items) do
+          assert.spy(w.free).was.called(1)
+        end
+      end
+    )
+
+    it(
+      "resets page_info and device_info HorizontalGroup layouts when text changes",
+      function()
+        local datetime = require("datetime")
+        local Device = require("device")
+        local orig_secondsToHour = datetime.secondsToHour
+        local orig_hasBattery = Device.hasBattery
+        local orig_hasAuxBattery = Device.hasAuxBattery
+        finally(function()
+          datetime.secondsToHour = orig_secondsToHour
+          Device.hasBattery = orig_hasBattery
+          Device.hasAuxBattery = orig_hasAuxBattery
+        end)
+
+        local hour_text = "12:00"
+        datetime.secondsToHour = function()
+          return hour_text
+        end
+        Device.hasBattery = function()
+          return false
+        end
+        Device.hasAuxBattery = function()
+          return false
+        end
+
+        local tab1 = { text = "Tab 1", icon = "dummy1" }
+        for i = 1, 25 do
+          table.insert(tab1, { text = "Multi Page Item " .. i })
+        end
+        local tab2 = {
+          text = "Tab 2",
+          icon = "dummy2",
+          { text = "Single Page Item" },
+        }
+
+        local menu = TouchMenu:new({
+          width = 600,
+          tab_item_table = { tab1, tab2 },
+        })
+
+        -- Multi-page vs single-page page_info width updates in both directions.
+        local w_multi = menu.page_info:getSize().w
+        assert.is_true(#menu.page_info._offsets > 0)
+
+        menu:switchMenuTab(2)
+        local w_single = menu.page_info:getSize().w
+        assert.is_true(w_single < w_multi)
+
+        menu:switchMenuTab(1)
+        assert.are.equal(w_multi, menu.page_info:getSize().w)
+
+        -- _updateTimeInfo / onTimesChange_1M resets device_info HorizontalGroup layout.
+        local orig_schedule_repaint = menu.time_info.scheduleRepaint
+        menu.time_info.scheduleRepaint = function() end
+        finally(function()
+          menu.time_info.scheduleRepaint = orig_schedule_repaint
+        end)
+
+        local w_short = menu.device_info:getSize().w
+        hour_text = "12:00 (updated longer time string)"
+        menu:onTimesChange_1M()
+        local w_long = menu.device_info:getSize().w
+        assert.is_true(w_long > w_short)
+
+        hour_text = "12:00"
+        menu:onTimesChange_1M()
+        assert.are.equal(w_short, menu.device_info:getSize().w)
+      end
+    )
+  end)
 end)

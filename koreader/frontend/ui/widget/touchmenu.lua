@@ -31,6 +31,7 @@ local UnderlineContainer = require("ui/widget/container/underlinecontainer")
 local Utf8Proc = require("ffi/utf8proc")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
+local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local datetime = require("datetime")
 local ffiUtil = require("ffi/util")
 local gettext = require("gettext")
@@ -738,12 +739,19 @@ function TouchMenu:_updateTimeInfo()
     end
   end
   self.time_info:setText(time_info_txt)
+  self.device_info:resetLayout()
 end
 
 function TouchMenu:updateItems()
   local old_dimen = self.dimen and self.dimen:copy()
   self:_recalculatePageLayout()
-  self.item_group:clear()
+  for _, widget in ipairs(self.item_group) do
+    if widget.item_visible_index then
+      widget:free()
+    end
+  end
+  self.item_group:resetLayout()
+  WidgetContainer.clear(self.item_group, true)
   self.layout = {}
   table.insert(self.item_group, self.bar)
   table.insert(self.layout, self.bar.icon_widgets) -- for the focusmanager
@@ -790,6 +798,7 @@ function TouchMenu:updateItems()
   self.page_info_right_chev:showHide(self.page_num > 1)
   self.page_info_left_chev:enableDisable(self.page > 1)
   self.page_info_right_chev:enableDisable(self.page < self.page_num)
+  self.page_info:resetLayout()
 
   self:_updateTimeInfo()
 
