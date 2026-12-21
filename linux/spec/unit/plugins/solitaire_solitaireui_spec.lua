@@ -481,6 +481,9 @@ describe("SolitaireUI plugin module", function()
       inst:newGame()
       assert.are.equal(prev_losses + 1, inst.stats.games_lost)
       assert.is_false(inst.game_started)
+      inst.game.getElapsedTime = function()
+        return 10
+      end
 
       -- Test showHint when hint available vs not (scheduleIn executes immediately, clearing hint_highlight)
       inst.game.tableau[1] = { { rank = 2, suit = 1, face_up = true } }
@@ -524,7 +527,7 @@ describe("SolitaireUI plugin module", function()
           gettext("Moves: %1  |  Score: %2  |  Time: %3"),
           inst.game.moves,
           inst.game.score,
-          inst.game:formatTime()
+          "0:10"
         ),
         inst[1][1][1][1][1].text
       )
@@ -553,9 +556,6 @@ describe("SolitaireUI plugin module", function()
       inst.stats.fewest_moves = 10
       inst.game.score = 500
       inst.game.moves = 10
-      inst.game.getElapsedTime = function()
-        return 10
-      end
       local prev_wins = inst.stats.games_won or 0
       inst:showWinMessage()
       assert.are.equal(prev_wins + 1, inst.stats.games_won)
