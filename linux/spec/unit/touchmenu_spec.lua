@@ -1082,6 +1082,43 @@ describe("TouchMenu", function()
         assert.spy(orig_face_frame.free).was.called(1)
         assert.spy(face_item.scheduleRepaint).was.called(1)
         assert.are_not.equal(orig_face_frame, face_item.item_frame)
+
+        -- checked_func returning false must override checked = true without falling back.
+        local checked_override = true
+        local override_menu = TouchMenu:new({
+          width = 500,
+          tab_item_table = {
+            {
+              text = "OverrideTab",
+              icon = "dummy",
+              {
+                text = "Override Item",
+                checked = true,
+                checked_func = function()
+                  return checked_override
+                end,
+              },
+            },
+          },
+        })
+        local override_item = getVisibleItems(override_menu)[1]
+        assert.is_true(override_item._rendered_state.checked)
+        local orig_override_frame = override_item.item_frame
+        spy.on(orig_override_frame, "free")
+
+        checked_override = false
+        override_item:refresh()
+        assert.spy(orig_override_frame.free).was.called(1)
+        assert.is_false(override_item._rendered_state.checked)
+        local checkmark_widget = override_item.item_frame[1][1][1]
+        assert.are.equal("", checkmark_widget[1][1].text)
+
+        -- Repeating refresh while checked_func remains false must stay a no-op.
+        local unchecked_frame = override_item.item_frame
+        spy.on(unchecked_frame, "free")
+        override_item:refresh()
+        assert.spy(unchecked_frame.free).was_not_called()
+        assert.are.equal(unchecked_frame, override_item.item_frame)
       end
     )
 
@@ -1177,7 +1214,7 @@ describe("TouchMenu", function()
     )
 
     it(
-      "batches TouchMenu:broadcastEvent across shared per-item handlers once and does not fast-repaint on sendEvent",
+      "forwards item on* handlers via TouchMenuItem wrapper to menu, item_widget, and args",
       function()
         local orig_fast_repaint = UIManager.forceRepaintIfFastRefreshEnabled
         local orig_invert = UIManager.invertWidget
@@ -1225,7 +1262,7 @@ describe("TouchMenu", function()
         local initial_items = getVisibleItems(menu)
         assert.are.equal(2, #initial_items)
 
-        -- Both shared handlers run once per item, with 1 batched fast repaint total.
+        -- Both shared handlers run once per item, invoking wrapper fast-repaint once each.
         menu:broadcastEvent(Event:new("CustomRefresh", "ping"))
         assert.are.equal(2, #calls)
         assert.are.equal(menu, calls[1].menu)
@@ -1234,13 +1271,13 @@ describe("TouchMenu", function()
         assert.are.equal(menu, calls[2].menu)
         assert.are.equal(initial_items[2], calls[2].item)
         assert.are.equal("ping", calls[2].payload)
-        assert.are.equal(1, fast_repaint_calls)
+        assert.are.equal(2, fast_repaint_calls)
 
         -- Events without matching visible item handlers must not trigger fast repaint.
         menu:broadcastEvent(Event:new("NoMatchingItemHandler"))
-        assert.are.equal(1, fast_repaint_calls)
+        assert.are.equal(2, fast_repaint_calls)
 
-        -- PagePress onKeyPress delivered via sendEvent / handleEvent invokes handler without fast repaint.
+        -- PagePress onKeyPress delivered via sendEvent / handleEvent invokes handler via wrapper.
         local pagepress_menu = require("ui/elements/pagepress_settings_menu_table")
         local press_menu = TouchMenu:new({
           width = 500,
@@ -1261,9 +1298,9 @@ describe("TouchMenu", function()
           press_menu:handleEvent(Event:new("KeyPress", fake_key):asUserInput())
         )
         assert.are.equal(1, invert_calls)
-        assert.are.equal(1, fast_repaint_calls)
+        assert.are.equal(3, fast_repaint_calls)
 
-        -- Shared PluginLoader-style onMenuSwitched across sibling rows runs cleanly with 1 fast repaint.
+        -- Shared PluginLoader-style onMenuSwitched across sibling rows triggers wrapper per item.
         local switched_prompts = 0
         local has_changes = true
         local shared_switched = function()
@@ -1291,7 +1328,7 @@ describe("TouchMenu", function()
         pl_menu:onMenuSelect(plugin_parent)
         pl_menu:backToUpperMenu()
         assert.are.equal(1, switched_prompts)
-        assert.are.equal(2, fast_repaint_calls)
+        assert.are.equal(6, fast_repaint_calls)
       end
     )
   end)

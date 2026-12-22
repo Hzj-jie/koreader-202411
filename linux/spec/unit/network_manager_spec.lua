@@ -2381,7 +2381,7 @@ describe("network_manager module", function()
           assert.spy(items[2].refresh).was.called(4)
           assert.spy(items[1].free).was_not_called()
           assert.spy(items[2].free).was_not_called()
-          assert.are.equal(4, fast_repaints)
+          assert.are.equal(8, fast_repaints)
           assert.are.equal(0, #scheduled_repaints)
 
           -- Connecting flips isWifiOn/isConnected -> rebuilds and schedules both rows cleanly.
@@ -2395,7 +2395,7 @@ describe("network_manager module", function()
           assert.spy(items[2].free).was.called(1)
           assert.is_true(items[2]:isEnabled())
           assert.are.equal(3, #menu.layout)
-          assert.are.equal(5, fast_repaints)
+          assert.are.equal(10, fast_repaints)
           assert.are.same({ items[1], items[2] }, scheduled_repaints)
 
           -- Disconnecting flips isWifiOn/isConnected back -> rebuilds and removes Network info from layout.
@@ -2410,7 +2410,7 @@ describe("network_manager module", function()
           assert.spy(items[2].free).was.called(2)
           assert.is_false(items[2]:isEnabled())
           assert.are.equal(2, #menu.layout)
-          assert.are.equal(6, fast_repaints)
+          assert.are.equal(12, fast_repaints)
           assert.are.same({ items[1], items[2] }, scheduled_repaints)
         end
       )

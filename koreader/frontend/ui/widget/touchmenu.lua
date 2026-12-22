@@ -87,7 +87,11 @@ function TouchMenuItem:init()
       and type(v) == "function"
     then
       self[k] = function(...)
-        return v(self.menu, ...)
+        local r = v(self.menu, ...)
+        -- This event isn't triggered by an user interaction, and the update may
+        -- be heavily delayed.
+        UIManager:forceRepaintIfFastRefreshEnabled()
+        return r
       end
     end
   end
@@ -98,8 +102,12 @@ function TouchMenuItem:_resolveItemState()
   if self.item.enabled_func then
     item_enabled = self.item.enabled_func()
   end
-  local checkable = self.item.checked_func ~= nil
-  local checked = checkable and self.item.checked_func() or self.item.checked
+  local checkable = false
+  local checked = self.item.checked
+  if self.item.checked_func then
+    checkable = true
+    checked = self.item.checked_func()
+  end
   local text = Menu.getMenuText(self.item)
   if Menu.ENABLE_SHORTCUT then
     assert(self.item.shortcut ~= nil)
@@ -127,7 +135,6 @@ end
 
 function TouchMenuItem:_buildContent(state, underline_color)
   self._rendered_state = state
-  self._enabled = state.enabled
   local checkmark_widget
   if state.radio then
     checkmark_widget = RadioMark:new({
@@ -203,7 +210,7 @@ function TouchMenuItem:_buildContent(state, underline_color)
 end
 
 function TouchMenuItem:isEnabled()
-  return self._enabled
+  return self._rendered_state.enabled
 end
 
 function TouchMenuItem:refresh()
@@ -892,23 +899,6 @@ function TouchMenu:_syncFocusLayout()
       target_y,
       bit.bor(FocusManager.FOCUS_ONLY_ON_NT, FocusManager.NOT_UNFOCUS)
     )
-  end
-end
-
-function TouchMenu:broadcastEvent(event)
-  local has_item_handler = false
-  local handler = event.handler
-  for _, widget in ipairs(self.item_group) do
-    if
-      widget.item_visible_index and type(widget.item[handler]) == "function"
-    then
-      has_item_handler = true
-      break
-    end
-  end
-  FocusManager.broadcastEvent(self, event)
-  if has_item_handler then
-    UIManager:forceRepaintIfFastRefreshEnabled()
   end
 end
 
