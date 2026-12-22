@@ -857,6 +857,47 @@ describe("SDL device", function()
     )
 
     it(
+      "cancels earlier pending _turnOnWifi timer when _turnOnWifi is called again",
+      function()
+        local mock_mgr = {}
+        SDLDevice:initNetworkManager(mock_mgr)
+        G_reader_settings:makeFalse("emulator_fake_wifi_connected")
+
+        local cb1_calls = 0
+        local cb2_calls = 0
+        mock_mgr:_turnOnWifi(function()
+          cb1_calls = cb1_calls + 1
+        end)
+
+        MockTime:increase(1)
+        UIManager:_checkTasks()
+        assert.is_false(mock_mgr:isConnected())
+        assert.are.equal(0, cb1_calls)
+
+        mock_mgr:_turnOnWifi(function()
+          cb2_calls = cb2_calls + 1
+        end)
+
+        MockTime:increase(1)
+        UIManager:_checkTasks()
+        assert.is_false(mock_mgr:isConnected())
+        assert.are.equal(0, cb1_calls)
+        assert.are.equal(0, cb2_calls)
+
+        mock_mgr:_turnOffWifi()
+        assert.is_false(mock_mgr:isWifiOn())
+        assert.is_false(mock_mgr:isConnected())
+
+        MockTime:increase(5)
+        UIManager:_checkTasks()
+        assert.are.equal(0, cb1_calls)
+        assert.are.equal(0, cb2_calls)
+        assert.is_false(mock_mgr:isWifiOn())
+        assert.is_false(mock_mgr:isConnected())
+      end
+    )
+
+    it(
       "fires _networkConnected once via ConnectivityChecker on toggleWifiOn and stays silent on _turnOffWifi",
       function()
         G_reader_settings:makeFalse("emulator_fake_wifi_connected")
