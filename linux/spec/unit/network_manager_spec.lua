@@ -2551,6 +2551,7 @@ describe("network_manager module", function()
           local orig_is_wifi_on = NetworkMgr.isWifiOn
           local orig_is_connected = NetworkMgr.isConnected
           local orig_turn_on = NetworkMgr._turnOnWifi
+          local orig_turn_off = NetworkMgr._turnOffWifi
           local orig_query = NetworkMgr.queryOnlineState
 
           local warn_msgs = {}
@@ -2582,6 +2583,9 @@ describe("network_manager module", function()
             wifi_on = true
             return true
           end
+          NetworkMgr._turnOffWifi = function()
+            wifi_on = false
+          end
           NetworkMgr.queryOnlineState = function() end
 
           local menu
@@ -2600,6 +2604,7 @@ describe("network_manager module", function()
             NetworkMgr.isWifiOn = orig_is_wifi_on
             NetworkMgr.isConnected = orig_is_connected
             NetworkMgr._turnOnWifi = orig_turn_on
+            NetworkMgr._turnOffWifi = orig_turn_off
             NetworkMgr.queryOnlineState = orig_query
           end)
 
@@ -2619,15 +2624,33 @@ describe("network_manager module", function()
           UIManager:forceRepaint()
 
           local wifi_item = menu.item_group[2]
+          local info_item = menu.item_group[3]
           assert.is_number(wifi_item.item_visible_index)
           assert.is_false(wifi_item._rendered_state.checked)
+          assert.is_false(info_item:isEnabled())
           spy.on(menu, "updateItems")
 
           warn_msgs = {}
           wifi_item:onTapSelect(nil, { pos = { x = 100, y = 10 } })
           assert.spy(menu.updateItems).was_not_called()
           assert.are.equal(wifi_item, menu.item_group[2])
+          assert.are.equal(info_item, menu.item_group[3])
           assert.is_true(wifi_item._rendered_state.checked)
+          assert.is_true(info_item:isEnabled())
+
+          UIManager:forceRepaint()
+          assert.are.same({}, warn_msgs)
+
+          -- Toggling OFF fires _turnOffWifi() (wifi_on = false) before Disconnected/NetworkStateChanged,
+          -- dirtying both wifi_item and info_item inside callback(self) before onMenuSelect returns.
+          wifi_item:onTapSelect(nil, { pos = { x = 100, y = 10 } })
+          assert.spy(menu.updateItems).was_not_called()
+          assert.are.equal(wifi_item, menu.item_group[2])
+          assert.are.equal(info_item, menu.item_group[3])
+          assert.is_false(wifi_item._rendered_state.checked)
+          assert.is_false(info_item:isEnabled())
+          assert.is_true(UIManager._dirty[wifi_item])
+          assert.is_true(UIManager._dirty[info_item])
 
           UIManager:forceRepaint()
           assert.are.same({}, warn_msgs)
