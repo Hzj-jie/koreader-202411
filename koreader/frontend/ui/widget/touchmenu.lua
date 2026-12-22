@@ -795,9 +795,7 @@ function TouchMenu:updateItems()
   end
   self.item_group:resetLayout()
   WidgetContainer.clear(self.item_group, true)
-  self.layout = {}
   table.insert(self.item_group, self.bar)
-  table.insert(self.layout, self.bar.icon_widgets) -- for the focusmanager
 
   for c = 1, self.perpage do
     -- calculate index in item_table
@@ -814,9 +812,6 @@ function TouchMenu:updateItems()
         item_visible_index = c,
       })
       table.insert(self.item_group, item_tmp)
-      if item_tmp:isEnabled() then
-        table.insert(self.layout, { [self.cur_tab] = item_tmp }) -- for the focusmanager
-      end
       if item.separator and c ~= self.perpage and i ~= #self.item_table then
         -- insert split line
         table.insert(self.item_group, self.split_line)
@@ -850,7 +845,7 @@ function TouchMenu:updateItems()
   self.dimen.h = self.item_group:getSize().h
     + self.bordersize * 2
     + self.padding -- (no padding at top)
-  self:moveFocusTo(self.cur_tab, 1, FocusManager.NOT_FOCUS) -- reset the position of the focusmanager
+  self:_syncFocusLayout(true)
 
   -- NOTE: We use a slightly ugly hack to detect a brand new menu vs. a tab switch,
   --     in order to optionally flash on initial menu popup...
@@ -865,11 +860,11 @@ function TouchMenu:updateItems()
   )
 end
 
-function TouchMenu:_syncFocusLayout()
-  local prev_focus = self:getFocusItem()
+function TouchMenu:_syncFocusLayout(reset_focus)
+  local prev_focus = not reset_focus and self:getFocusItem()
   local new_layout = { self.bar.icon_widgets }
   local prev_pos
-  if self.selected.y == 1 then
+  if prev_focus and self.selected.y == 1 then
     prev_pos = { x = self.selected.x, y = 1 }
   end
   for _, widget in ipairs(self.item_group) do
@@ -882,15 +877,16 @@ function TouchMenu:_syncFocusLayout()
     end
   end
   self.layout = new_layout
-  if prev_pos then
+  if reset_focus then
+    self:moveFocusTo(self.cur_tab, 1, FocusManager.NOT_FOCUS)
+  elseif prev_pos then
     self.selected.x = prev_pos.x
     self.selected.y = prev_pos.y
   else
     prev_focus:broadcastEvent(Event:new("Unfocus"))
-    local target_y = math.min(self.selected.y, #self.layout)
     self:moveFocusTo(
       self.cur_tab,
-      target_y,
+      math.min(self.selected.y, #self.layout),
       bit.bor(FocusManager.FOCUS_ONLY_ON_NT, FocusManager.NOT_UNFOCUS)
     )
   end
