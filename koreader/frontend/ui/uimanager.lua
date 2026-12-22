@@ -310,7 +310,11 @@ function UIManager:_close(widget)
   for i = #self._window_stack, 1, -1 do
     local w = self._window_stack[i].widget
     if w == widget then
-      self:unscheduleWidgetRepaint(w)
+      for k in pairs(self._dirty) do
+        if k == w or util.arrayDfSearch(w, k) then
+          self._dirty[k] = nil
+        end
+      end
       self:_scheduleRefreshWindowWidget(self._window_stack[i])
       table.remove(self._window_stack, i)
       -- Unfortunately, here the logic needs to mark the ones *below* dirty,
@@ -1298,15 +1302,6 @@ function UIManager:scheduleWidgetRepaint(widget)
   -- Allows a widget being showed later.
   self._dirty[widget] = true
   return self:_widgetWindow(widget) ~= nil
-end
-
-function UIManager:unscheduleWidgetRepaint(widget)
-  assert(_isWidget(widget))
-  for k in pairs(self._dirty) do
-    if k == widget or util.arrayDfSearch(widget, k) then
-      self._dirty[k] = nil
-    end
-  end
 end
 
 --[[--

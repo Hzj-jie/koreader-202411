@@ -785,7 +785,10 @@ function TouchMenu:updateItems()
   self:_recalculatePageLayout()
   for _, widget in ipairs(self.item_group) do
     if widget.item_visible_index then
-      UIManager:unscheduleWidgetRepaint(widget)
+      -- TODO: Detached items that already called scheduleRepaint() (e.g. when
+      -- fast_screen_refresh() is false) remain in UIManager._dirty and can log
+      -- "FixMe: Unknown widget" on the next repaint until handled at the
+      -- container/UIManager level.
       widget:free()
     end
   end
