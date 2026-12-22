@@ -40,7 +40,7 @@ link_dir_contents() {
 echo "Linking platforms..."
 
 # Clean target directories of all existing symlinks first
-for d in linux pw2 legacy kobo; do
+for d in linux linux.riscv pw2 legacy kobo; do
     if [ -d "$d" ]; then
         echo "Cleaning existing symlinks in $d/..."
         find "$d" -type l -exec rm -f {} +
@@ -60,6 +60,17 @@ ln -rsf "linux/spec" "linux/spec/front"
 ln -rsf "linux/base/spec" "linux/spec/base"
 ln -rsf "linux/test" "linux/spec/unit/data"
 ln -rsf "origin.linux/data/tessdata" "linux/data/tessdata"
+
+# --- 1b. Linux RISC-V ---
+echo "Configuring linux.riscv/..."
+link_dir_contents "koreader" "linux.riscv" "$LINUX_EXCLUDES"
+ln -rsf "origin/test" "linux.riscv/test"
+ln -rsf "linux/spec" "linux.riscv/spec"
+ln -rsf "linux/base" "linux.riscv/base"
+ln -rsf "linux/test_runner.lua" "linux.riscv/test_runner.lua"
+ln -rsf "linux/test_helper.lua" "linux.riscv/test_helper.lua"
+ln -rsf "linux/.busted" "linux.riscv/.busted"
+ln -rsf "origin.linux/data/tessdata" "linux.riscv/data/tessdata"
 
 # --- 2. PW2 ---
 echo "Configuring pw2/..."

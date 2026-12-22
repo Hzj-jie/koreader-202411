@@ -184,4 +184,26 @@ describe("Version module", function()
       assert.are.not_equal(line2, line3)
     end)
   end)
+
+  describe("supportsLuaJIT", function()
+    it("matches runtime architecture capability", function()
+      assert.are.equal(
+        require("ffi").arch ~= "riscv64",
+        Version:supportsLuaJIT()
+      )
+    end)
+
+    it("returns false on riscv64 and true on supported arches", function()
+      local orig_ffi = package.loaded.ffi
+      finally(function()
+        package.loaded.ffi = orig_ffi
+      end)
+
+      package.loaded.ffi = { arch = "riscv64" }
+      assert.is_false(Version:supportsLuaJIT())
+
+      package.loaded.ffi = { arch = "x64" }
+      assert.is_true(Version:supportsLuaJIT())
+    end)
+  end)
 end)

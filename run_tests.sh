@@ -61,16 +61,45 @@ fi
 # Prepare and enter sandbox
 source ./prepare_sandbox_env.sh "$PLATFORM_DIR"
 
+# Default to ./luajit when available, otherwise fall back to ./lua
+if [ -z "${LUA:-}" ]; then
+    if [ -x ./luajit ]; then
+        LUA="./luajit"
+    else
+        LUA="./lua"
+    fi
+fi
+
+RUNNER_CMD="$LUA"
+if [ "$(basename "$PLATFORM_PATH")" = "linux.riscv" ] && [ "$(uname -m)" != "riscv64" ]; then
+    SYSROOT_RISCV64="${NOBLE_RISCV64_SYSROOT_DIR:-$HOME/.cache/koreader-native/noble-riscv64-sysroot}"
+    if ! command -v qemu-riscv64 >/dev/null 2>&1 || \
+       [ ! -e "$SYSROOT_RISCV64/lib/ld-linux-riscv64-lp64d.so.1" ] || \
+       [ -e "$SYSROOT_RISCV64/tmp" ] || \
+       [ ! -f "$SYSROOT_RISCV64/usr/share/lua/5.1/busted/runner.lua" ] || \
+       [ ! -e "$SYSROOT_RISCV64/usr/lib/riscv64-linux-gnu/lua/5.1/system/core.so" ] || \
+       [ ! -e "$SYSROOT_RISCV64/usr/lib/riscv64-linux-gnu/libSDL2-2.0.so.0" ]; then
+        echo "[!] Error: qemu-riscv64 and noble riscv64 busted sysroot ($SYSROOT_RISCV64) are required to run linux.riscv tests on $(uname -m). Run native/set-env.sh --noble-riscv64-only first." >&2
+        exit 1
+    fi
+    export QEMU_LD_PREFIX="$SYSROOT_RISCV64"
+    case "$LUA" in
+        qemu-riscv64*) ;;
+        *) RUNNER_CMD="qemu-riscv64 $LUA" ;;
+    esac
+fi
+export KO_TEST_LUA="$RUNNER_CMD"
+
 # Run the test runner
 export SDL_VIDEODRIVER=dummy
 if [ -n "$TEST_FILE" ]; then
     exit_code=0
-    ${LUA:-./luajit} $LUAFLAGS test_runner.lua "$TEST_FILE" || exit_code=$?
+    $RUNNER_CMD $LUAFLAGS test_runner.lua "$TEST_FILE" || exit_code=$?
     exit $exit_code
 else
     exit_code=0
     start_time=$(date +%s)
-    ${LUA:-./luajit} $LUAFLAGS test_runner.lua || exit_code=$?
+    $RUNNER_CMD $LUAFLAGS test_runner.lua || exit_code=$?
     end_time=$(date +%s)
     elapsed=$((end_time - start_time))
     echo "========================================================================="

@@ -24,8 +24,20 @@ os.exit = function(code, close)
 end
 
 -- 1. Configure relative module search paths directly in Lua to avoid global env dependencies
-package.path = "./luacov/?.lua;./luacov/?/init.lua;./base/spec/unit/?.lua;./spec/unit/?.lua;./?.lua;./common/?.lua;./frontend/?.lua;/usr/share/lua/5.1/?.lua;/usr/share/lua/5.1/?/init.lua;" .. package.path
-package.cpath = "./?.so;./common/?.so;./libs/?.so;/usr/lib/x86_64-linux-gnu/lua/5.1/?.so;;"
+local qemu_prefix = ffi.arch == "riscv64" and os.getenv("QEMU_LD_PREFIX")
+local sys_lua_path = "/usr/share/lua/5.1/?.lua;/usr/share/lua/5.1/?/init.lua;"
+if qemu_prefix and qemu_prefix ~= "" then
+    sys_lua_path = qemu_prefix .. "/usr/share/lua/5.1/?.lua;" .. qemu_prefix .. "/usr/share/lua/5.1/?/init.lua;" .. sys_lua_path
+end
+local sys_cpath = "/usr/lib/x86_64-linux-gnu/lua/5.1/?.so;;"
+if ffi.arch == "riscv64" then
+    sys_cpath = "/usr/lib/riscv64-linux-gnu/lua/5.1/?.so;;"
+    if qemu_prefix and qemu_prefix ~= "" then
+        sys_cpath = qemu_prefix .. "/usr/lib/riscv64-linux-gnu/lua/5.1/?.so;" .. sys_cpath
+    end
+end
+package.path = "./luacov/?.lua;./luacov/?/init.lua;./base/spec/unit/?.lua;./spec/unit/?.lua;./?.lua;./common/?.lua;./frontend/?.lua;" .. sys_lua_path .. package.path
+package.cpath = "./?.so;./common/?.so;./libs/?.so;" .. sys_cpath
 
 local test_env = require("test_helper")
 
@@ -164,11 +176,14 @@ local function spawn_job(idx)
     local worker_tmp_dir = worker_config_dir .. "/tmp"
     lfs.mkdir(worker_tmp_dir)
 
-    local i = 0
-    while arg[i - 1] do
-        i = i - 1
+    local lua_bin = os.getenv("KO_TEST_LUA")
+    if not lua_bin or lua_bin == "" then
+        local i = 0
+        while arg[i - 1] do
+            i = i - 1
+        end
+        lua_bin = arg[i] or "./luajit"
     end
-    local lua_bin = arg[i] or "./luajit"
 
     local cmd = string.format("%sTMPDIR=%q KO_MULTIUSER=1 KO_TEST_WORKER=1 XDG_CONFIG_HOME=%q TESSDATA_PREFIX=data %s %s test_runner.lua %q 2>&1; echo \"EXIT_STATUS:$?\"", luacov_env, worker_tmp_dir, worker_config_dir, lua_bin, lua_flags, spec_path)
     local pipe = io.popen(cmd)
