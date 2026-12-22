@@ -265,14 +265,7 @@ function TouchMenuItem:_tapEventHandler(f)
   -- Unhighlight
   --
   self.item_frame.invert = false
-  -- NOTE: If the menu is going to be closed, we can safely drop that.
-  -- If the item has no checked or check_func, menu:updateItems() won't be called.
-  if
-    self.item.keep_menu_open
-    or not (self.item.checked ~= nil or self.item.checked_func ~= nil)
-  then
-    UIManager:invertWidget(self.item_frame)
-  end
+  UIManager:invertWidget(self.item_frame)
 
   -- Callback
   f()
@@ -859,6 +852,14 @@ function TouchMenu:updateItems()
   )
 end
 
+function TouchMenu:refreshItems()
+  for _, widget in ipairs(self.item_group) do
+    if widget.item_visible_index then
+      widget:refresh()
+    end
+  end
+end
+
 function TouchMenu:_syncFocusLayout(reset_focus)
   local prev_focus = not reset_focus and self:getFocusItem()
   self.layout = { self.bar.icon_widgets }
@@ -1031,7 +1032,7 @@ end
 function TouchMenu:onMenuSelect(item, tap_on_checkmark)
   if tap_on_checkmark and item.checkmark_callback then
     item.checkmark_callback()
-    self:updateItems()
+    self:refreshItems()
     return true
   end
   if item.tap_input or type(item.tap_input_func) == "function" then
@@ -1062,7 +1063,7 @@ function TouchMenu:onMenuSelect(item, tap_on_checkmark)
         -- must set keep_menu_open=true if that is wished)
         callback(self)
         if refresh then
-          self:updateItems()
+          self:refreshItems()
         elseif not item.keep_menu_open then
           self:closeMenu()
         end

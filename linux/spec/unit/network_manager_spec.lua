@@ -2505,6 +2505,100 @@ describe("network_manager module", function()
           }, events)
         end
       )
+
+      it(
+        "refreshes Wi-Fi connection in place when tapped with fast_screen_refresh disabled without FixMe warnings",
+        function()
+          local logger = require("logger")
+          local orig_warn = logger.warn
+          local orig_fast = G_named_settings.fast_screen_refresh
+          local orig_has_net = Device.hasNetwork
+          local orig_has_toggle = Device.hasWifiToggle
+          local orig_is_wifi_on = NetworkMgr.isWifiOn
+          local orig_is_connected = NetworkMgr.isConnected
+          local orig_turn_on = NetworkMgr._turnOnWifi
+          local orig_query = NetworkMgr.queryOnlineState
+
+          local warn_msgs = {}
+          logger.warn = function(...)
+            local parts = {}
+            for i = 1, select("#", ...) do
+              table.insert(parts, tostring(select(i, ...)))
+            end
+            table.insert(warn_msgs, table.concat(parts))
+          end
+          G_named_settings.fast_screen_refresh = function()
+            return false
+          end
+
+          local wifi_on = false
+          Device.hasNetwork = function()
+            return true
+          end
+          Device.hasWifiToggle = function()
+            return true
+          end
+          NetworkMgr.isWifiOn = function()
+            return wifi_on
+          end
+          NetworkMgr.isConnected = function()
+            return false
+          end
+          NetworkMgr._turnOnWifi = function()
+            wifi_on = true
+            return true
+          end
+          NetworkMgr.queryOnlineState = function() end
+
+          local menu
+          finally(function()
+            if menu then
+              UIManager:close(menu)
+              UIManager:_repaintDirtyWidgets()
+            end
+            UIManager:clearRenderStack()
+            UIManager._dirty = {}
+            NetworkMgr.ConnectivityChecker:stop()
+            logger.warn = orig_warn
+            G_named_settings.fast_screen_refresh = orig_fast
+            Device.hasNetwork = orig_has_net
+            Device.hasWifiToggle = orig_has_toggle
+            NetworkMgr.isWifiOn = orig_is_wifi_on
+            NetworkMgr.isConnected = orig_is_connected
+            NetworkMgr._turnOnWifi = orig_turn_on
+            NetworkMgr.queryOnlineState = orig_query
+          end)
+
+          menu = TouchMenu:new({
+            width = 500,
+            tab_item_table = {
+              {
+                text = "Network",
+                icon = "dummy",
+                NetworkMgr:getWifiMenuTable(),
+                NetworkMgr:getInfoMenuTable(),
+              },
+            },
+          })
+
+          UIManager:show(menu)
+          UIManager:forceRepaint()
+
+          local wifi_item = menu.item_group[2]
+          assert.is_number(wifi_item.item_visible_index)
+          assert.is_false(wifi_item._rendered_state.checked)
+          spy.on(menu, "updateItems")
+
+          warn_msgs = {}
+          wifi_item:onTapSelect(nil, { pos = { x = 100, y = 10 } })
+          assert.spy(menu.updateItems).was_not_called()
+          assert.are.equal(wifi_item, menu.item_group[2])
+          assert.is_true(wifi_item._rendered_state.checked)
+
+          UIManager:forceRepaint()
+          assert.are.same({}, warn_msgs)
+        end
+      )
     end)
   end)
 
