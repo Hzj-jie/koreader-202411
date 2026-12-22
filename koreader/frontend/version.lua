@@ -14,10 +14,6 @@ local function getArgvMinIndex()
   return i
 end
 
-function Version:supportsLuaJIT()
-  return require("ffi").arch ~= "riscv64"
-end
-
 function Version:isLuaJIT()
   return arg[getArgvMinIndex()]:match("[^/]*$") == "luajit"
 end

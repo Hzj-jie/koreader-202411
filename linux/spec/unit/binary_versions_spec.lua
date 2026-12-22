@@ -1,15 +1,13 @@
 describe("BinaryVersions", function()
   local BinaryVersions
-  local Version
   local gettext
   local expected_count
 
   setup(function()
     require("commonrequire")
     BinaryVersions = require("binary_versions")
-    Version = require("version")
     gettext = require("gettext")
-    expected_count = Version:supportsLuaJIT() and 44 or 43
+    expected_count = require("ffi").arch ~= "riscv64" and 44 or 43
   end)
 
   it("enumerates all ELF binaries in order", function()
@@ -67,7 +65,7 @@ describe("BinaryVersions", function()
     end
 
     assert.is_truthy(by_path["lua"]:match("^Lua "))
-    if Version:supportsLuaJIT() then
+    if require("ffi").arch ~= "riscv64" then
       assert.is_truthy(by_path["luajit"]:match("^LuaJIT "))
     else
       assert.is_nil(by_path["luajit"])
