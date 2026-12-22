@@ -836,6 +836,17 @@ describe("TouchMenu", function()
         assert.are.equal(footer, menu.footer)
         assert.spy(bar.free).was_not_called()
         assert.spy(footer.free).was_not_called()
+        local full_group_h = menu.item_group:getSize().h
+        local full_menu_h = menu.dimen.h
+
+        -- Switching to a 1-item tab must reset item_group cached height and shrink menu dimen.h.
+        menu:switchMenuTab(2)
+        assert.is_true(menu.item_group:getSize().h < full_group_h)
+        assert.is_true(menu.dimen.h < full_menu_h)
+
+        menu:switchMenuTab(1)
+        assert.are.equal(full_group_h, menu.item_group:getSize().h)
+        assert.are.equal(full_menu_h, menu.dimen.h)
 
         local current_items = {}
         for _, w in ipairs(menu.item_group) do
@@ -910,9 +921,6 @@ describe("TouchMenu", function()
         -- _updateTimeInfo / onTimesChange_1M resets device_info HorizontalGroup layout.
         local orig_schedule_repaint = menu.time_info.scheduleRepaint
         menu.time_info.scheduleRepaint = function() end
-        finally(function()
-          menu.time_info.scheduleRepaint = orig_schedule_repaint
-        end)
 
         local w_short = menu.device_info:getSize().w
         hour_text = "12:00 (updated longer time string)"
@@ -923,6 +931,7 @@ describe("TouchMenu", function()
         hour_text = "12:00"
         menu:onTimesChange_1M()
         assert.are.equal(w_short, menu.device_info:getSize().w)
+        menu.time_info.scheduleRepaint = orig_schedule_repaint
       end
     )
   end)
@@ -1165,6 +1174,11 @@ describe("TouchMenu", function()
                 end,
               },
             },
+            {
+              text = "Tab 2",
+              icon = "dummy2",
+              { text = "Tab 2 Item" },
+            },
           },
         })
 
@@ -1197,6 +1211,24 @@ describe("TouchMenu", function()
         assert.are.equal(4, #menu.layout)
         assert.are.equal(items[2], menu:getFocusItem())
         assert.are.equal(3, menu.selected.y)
+
+        -- Focusing a tab icon on row 1 (even another tab) is preserved across item refresh.
+        local tab2_icon = menu.bar.icon_widgets[2]
+        spy.on(tab2_icon, "onUnfocus")
+        menu:moveFocusTo(2, 1, FocusManager.FORCED_FOCUS)
+        assert.are.equal(tab2_icon, menu:getFocusItem())
+        enabled_1 = false
+        items[1]:refresh()
+        assert.is_false(items[1]:isEnabled())
+        assert.are.equal(3, #menu.layout)
+        assert.are.same({ x = 2, y = 1 }, menu.selected)
+        assert.are.equal(tab2_icon, menu:getFocusItem())
+        assert.spy(tab2_icon.onUnfocus).was_not_called()
+
+        enabled_1 = true
+        items[1]:refresh()
+        menu:moveFocusTo(1, 3, FocusManager.FORCED_FOCUS)
+        assert.are.equal(items[2], menu:getFocusItem())
 
         -- Disabling focused Item 2 unfocuses only Item 2 (no whole-tree Unfocus blast) and moves focus.
         spy.on(items[1], "onUnfocus")
