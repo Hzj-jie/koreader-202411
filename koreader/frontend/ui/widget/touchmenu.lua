@@ -788,6 +788,7 @@ function TouchMenu:updateItems()
   self:_recalculatePageLayout()
   for _, widget in ipairs(self.item_group) do
     if widget.item_visible_index then
+      UIManager:unscheduleWidgetRepaint(widget)
       widget:free()
     end
   end
