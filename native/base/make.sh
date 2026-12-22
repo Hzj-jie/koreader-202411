@@ -778,6 +778,17 @@ build_rapidjson() {
             max_glibcxx="3.4.30"
             max_cxxabi="1.3.13"
             ;;
+        linux.riscv)
+            require_noble_riscv64_toolchain
+            cxx="riscv64-linux-gnu-g++"
+            strip_bin="riscv64-linux-gnu-strip"
+            arch_flags="-march=rv64gc -mabi=lp64d"
+            compat_cflags=""
+            compat_cxxflags=""
+            max_glibc="2.39"
+            max_glibcxx="3.4.32"
+            max_cxxabi="1.3.14"
+            ;;
         pw2)
             local tuple="arm-kindlepw2-linux-gnueabi"
             cxx="$KOX_DIR/$tuple/bin/$tuple-g++"
@@ -815,7 +826,7 @@ build_rapidjson() {
             ;;
     esac
 
-    if [ "$target" != "linux" ]; then
+    if [ "$target" != "linux" ] && [ "$target" != "linux.riscv" ]; then
         if ! command -v "$cxx" >/dev/null 2>&1 || ! command -v "$strip_bin" >/dev/null 2>&1; then
             echo "Error: Toolchain '$cxx' not found. Run native/set-env.sh (or set KOX_DIR) first." >&2
             exit 1
@@ -845,6 +856,19 @@ build_rapidjson() {
                 LUA_RAPIDJSON_VERSION="$LUA_RAPIDJSON_VERSION" \
                 MYCXXFLAGS="$arch_flags -ffile-prefix-map=/work=origin/base" \
                 MYLDFLAGS="$my_ldflags"
+    elif [ "$target" = "linux.riscv" ]; then
+        rm -rf "$work/.lua_inc"
+        cp -a "$inc_dir" "$work/.lua_inc"
+        bwrap_run_in_work "$work" \
+            make CXX="$cxx" \
+                LUA_INC=/work/.lua_inc \
+                TARGET="/work/rapidjson_${target}.so" \
+                LUA_RAPIDJSON_VERSION="$LUA_RAPIDJSON_VERSION" \
+                MYCXXFLAGS="$arch_flags -ffile-prefix-map=/work=origin/base" \
+                MYLDFLAGS="$my_ldflags"
+        bwrap_run_in_work "$work" \
+            "$strip_bin" --strip-unneeded "/work/rapidjson_${target}.so"
+        rm -rf "$work/.lua_inc"
     else
         make -C "$work" \
             CXX="$cxx" \
@@ -854,7 +878,9 @@ build_rapidjson() {
             MYCXXFLAGS="$arch_flags $compat_cflags $compat_cxxflags -ffile-prefix-map=${work}=origin/base" \
             MYLDFLAGS="$my_ldflags"
     fi
-    "$strip_bin" --strip-unneeded "$tmp_so"
+    if [ "$target" != "linux.riscv" ]; then
+        "$strip_bin" --strip-unneeded "$tmp_so"
+    fi
 
     verify_shared_lib "$target" "$tmp_so" "rapidjson.so" \
         "$max_glibc" "$max_glibcxx" "$max_cxxabi" luaopen_rapidjson
@@ -866,6 +892,9 @@ build_rapidjson() {
         exit 1
     fi
     needed="$(readelf -d "$tmp_so" | grep -F '(NEEDED)' | sed -E 's/.*\[(.*)\]/\1/' | sort -u)"
+    if [ "$target" = "linux.riscv" ]; then
+        needed="$(grep -vxF 'ld-linux-riscv64-lp64d.so.1' <<< "$needed" || true)"
+    fi
     bad_needed="$(grep -vxE 'libc\.so\.6|libgcc_s\.so\.1|libm\.so\.6|libstdc\+\+\.so\.6' <<< "$needed" || true)"
     if [ -n "$bad_needed" ]; then
         echo "Error: Unexpected NEEDED libraries in $tmp_so: $bad_needed" >&2

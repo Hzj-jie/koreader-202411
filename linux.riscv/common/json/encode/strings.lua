@@ -1,1 +1,0 @@
-../../../../koreader/common/json/encode/strings.lua
