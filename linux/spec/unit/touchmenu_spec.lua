@@ -1048,8 +1048,7 @@ describe("TouchMenu", function()
         assert.are.equal(stable_frame, item_widget.item_frame)
 
         -- Custom font change via font_func triggers rebuild and scheduleRepaint.
-        local custom_face = Font:getFace("cfont", 20)
-        local active_face = custom_face
+        local active_face = Font:getFace("cfont", 20)
         local face_menu = TouchMenu:new({
           width = 500,
           tab_item_table = {
@@ -1069,19 +1068,32 @@ describe("TouchMenu", function()
         spy.on(face_item, "scheduleRepaint")
         local orig_face_frame = face_item.item_frame
         spy.on(orig_face_frame, "free")
+        assert.are.equal(active_face, orig_face_frame[1][2].face)
 
         -- Same face is a no-op.
         face_item:refresh()
         assert.spy(orig_face_frame.free).was_not_called()
         assert.are.equal(orig_face_frame, face_item.item_frame)
 
-        -- Different face rebuilds (and clears old frame).
+        -- Different font at the same orig_size rebuilds (and clears old frame).
         face_item:paintTo(bb, 0, 0)
-        active_face = Font:getFace("cfont", 24)
+        active_face = Font:getFace("tfont", 20)
         face_item:refresh()
         assert.spy(orig_face_frame.free).was.called(1)
         assert.spy(face_item.scheduleRepaint).was.called(1)
         assert.are_not.equal(orig_face_frame, face_item.item_frame)
+        local tfont_frame = face_item.item_frame
+        spy.on(tfont_frame, "free")
+        assert.are.equal(active_face, tfont_frame[1][2].face)
+
+        -- Different font size also rebuilds (and clears old frame).
+        face_item:paintTo(bb, 0, 0)
+        active_face = Font:getFace("tfont", 24)
+        face_item:refresh()
+        assert.spy(tfont_frame.free).was.called(1)
+        assert.spy(face_item.scheduleRepaint).was.called(2)
+        assert.are_not.equal(tfont_frame, face_item.item_frame)
+        assert.are.equal(active_face, face_item.item_frame[1][2].face)
 
         -- checked_func returning false must override checked = true without falling back.
         local checked_override = true

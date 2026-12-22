@@ -128,12 +128,13 @@ function TouchMenuItem:_resolveItemState()
     checked = not not checked,
     radio = not not self.item.radio,
     text = text,
-    face = face,
+    face_hash = face.hash,
     uses_custom_font = uses_custom_font,
-  }
+  },
+    face
 end
 
-function TouchMenuItem:_buildContent(state, underline_color)
+function TouchMenuItem:_buildContent(state, face, underline_color)
   self._rendered_state = state
   local checkmark_widget
   if state.radio then
@@ -179,7 +180,7 @@ function TouchMenuItem:_buildContent(state, underline_color)
     max_width = text_max_width,
     fgcolor = state.enabled and Blitbuffer.COLOR_BLACK
       or Blitbuffer.COLOR_DARK_GRAY,
-    face = state.face,
+    face = face,
     forced_baseline = forced_baseline,
     forced_height = forced_height,
   })
@@ -214,21 +215,14 @@ function TouchMenuItem:isEnabled()
 end
 
 function TouchMenuItem:refresh()
-  local next_state = self:_resolveItemState()
+  local next_state, face = self:_resolveItemState()
   local prev_state = self._rendered_state
-  if
-    prev_state.enabled == next_state.enabled
-    and prev_state.checkable == next_state.checkable
-    and prev_state.checked == next_state.checked
-    and prev_state.radio == next_state.radio
-    and prev_state.text == next_state.text
-    and prev_state.face == next_state.face
-  then
+  if util.tableEquals(prev_state, next_state) then
     return
   end
   local underline_color = self._underline_container.color
   self:free()
-  self:_buildContent(next_state, underline_color)
+  self:_buildContent(next_state, face, underline_color)
   if next_state.enabled ~= prev_state.enabled then
     self.menu:_syncFocusLayout()
   end
