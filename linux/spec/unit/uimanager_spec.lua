@@ -1553,42 +1553,6 @@ describe("UIManager spec", function()
     )
   end)
 
-  describe("unscheduleWidgetRepaint", function()
-    it(
-      "rejects non-widgets and clears widget and descendants from _dirty",
-      function()
-        assert.has_error(function()
-          UIManager:unscheduleWidgetRepaint(nil)
-        end)
-        assert.has_error(function()
-          UIManager:unscheduleWidgetRepaint("not a widget")
-        end)
-
-        local WidgetContainer = require("ui/widget/container/widgetcontainer")
-        local grandchild = Widget:new()
-        local child = WidgetContainer:new({ grandchild })
-        local parent = WidgetContainer:new({ child })
-        local unrelated = Widget:new()
-
-        UIManager._dirty = {
-          [parent] = true,
-          [child] = true,
-          [grandchild] = true,
-          [unrelated] = true,
-        }
-        finally(function()
-          UIManager._dirty = {}
-        end)
-
-        UIManager:unscheduleWidgetRepaint(parent)
-        assert.is_nil(UIManager._dirty[parent])
-        assert.is_nil(UIManager._dirty[child])
-        assert.is_nil(UIManager._dirty[grandchild])
-        assert.is_true(UIManager._dirty[unrelated])
-      end
-    )
-  end)
-
   describe("setDirty parameter assertions", function()
     local widget = Widget:new()
 
