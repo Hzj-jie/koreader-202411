@@ -77,7 +77,7 @@ function TouchMenuItem:init()
     self.key_events.TapSelect = { { self.item.shortcut } }
   end
 
-  self:_buildContent(self:_resolveItemState())
+  self:refresh()
 
   for k, v in pairs(self.item) do
     -- on event handlers.
@@ -97,16 +97,20 @@ function TouchMenuItem:init()
   end
 end
 
-function TouchMenuItem:_resolveItemState()
+function TouchMenuItem:isEnabled()
+  return self._rendered_state.enabled
+end
+
+function TouchMenuItem:refresh()
   local item_enabled = self.item.enabled
   if self.item.enabled_func then
     item_enabled = self.item.enabled_func()
   end
-  local checkable = false
-  local checked = self.item.checked
+  local item_checkable = false
+  local item_checked = self.item.checked
   if self.item.checked_func then
-    checkable = true
-    checked = self.item.checked_func()
+    item_checkable = true
+    item_checked = self.item.checked_func()
   end
   local text = Menu.getMenuText(self.item)
   if Menu.ENABLE_SHORTCUT then
@@ -122,32 +126,38 @@ function TouchMenuItem:_resolveItemState()
       uses_custom_font = true
     end
   end
-  return {
+  local next_state = {
     enabled = item_enabled ~= false,
-    checkable = checkable,
-    checked = not not checked,
+    checkable = item_checkable,
+    checked = not not item_checked,
     radio = not not self.item.radio,
     text = text,
     face_hash = face.hash,
     uses_custom_font = uses_custom_font,
-  },
-    face
-end
+  }
+  local prev_state = self._rendered_state
+  if prev_state and util.tableEquals(prev_state, next_state) then
+    return
+  end
+  local underline_color
+  if prev_state then
+    underline_color = self._underline_container.color
+    self:free()
+  end
+  self._rendered_state = next_state
 
-function TouchMenuItem:_buildContent(state, face, underline_color)
-  self._rendered_state = state
   local checkmark_widget
-  if state.radio then
+  if self.item.radio then
     checkmark_widget = RadioMark:new({
-      checkable = state.checkable,
-      checked = state.checked,
-      enabled = state.enabled,
+      checkable = item_checkable,
+      checked = item_checked,
+      enabled = item_enabled,
     })
   else
     checkmark_widget = CheckMark:new({
-      checkable = state.checkable,
-      checked = state.checked,
-      enabled = state.enabled,
+      checkable = item_checkable,
+      checked = item_checked,
+      enabled = item_enabled,
     })
   end
 
@@ -165,7 +175,7 @@ function TouchMenuItem:_buildContent(state, face, underline_color)
     - 2 * Size.padding.default
     - checkmark_width
   local forced_baseline, forced_height
-  if state.uses_custom_font then
+  if uses_custom_font then
     -- A font_func() may be provided by ReaderFont to have each font name
     -- displayed in its own font: we must tell TextWidget to use the default
     -- font baseline and height for items to be correctly aligned without
@@ -176,9 +186,9 @@ function TouchMenuItem:_buildContent(state, face, underline_color)
     w:free()
   end
   local text_widget = TextWidget:new({
-    text = state.text,
+    text = text,
     max_width = text_max_width,
-    fgcolor = state.enabled and Blitbuffer.COLOR_BLACK
+    fgcolor = item_enabled ~= false and Blitbuffer.COLOR_BLACK
       or Blitbuffer.COLOR_DARK_GRAY,
     face = face,
     forced_baseline = forced_baseline,
@@ -208,22 +218,7 @@ function TouchMenuItem:_buildContent(state, face, underline_color)
   })
 
   self[1] = self._underline_container
-end
-
-function TouchMenuItem:isEnabled()
-  return self._rendered_state.enabled
-end
-
-function TouchMenuItem:refresh()
-  local next_state, face = self:_resolveItemState()
-  local prev_state = self._rendered_state
-  if util.tableEquals(prev_state, next_state) then
-    return
-  end
-  local underline_color = self._underline_container.color
-  self:free()
-  self:_buildContent(next_state, face, underline_color)
-  if next_state.enabled ~= prev_state.enabled then
+  if prev_state and next_state.enabled ~= prev_state.enabled then
     self.menu:_syncFocusLayout()
   end
   if not self:unpainted() then
@@ -862,26 +857,20 @@ end
 
 function TouchMenu:_syncFocusLayout(reset_focus)
   local prev_focus = not reset_focus and self:getFocusItem()
-  local new_layout = { self.bar.icon_widgets }
-  local prev_pos
-  if prev_focus and self.selected.y == 1 then
-    prev_pos = { x = self.selected.x, y = 1 }
-  end
+  self.layout = { self.bar.icon_widgets }
+  local prev_y = prev_focus and self.selected.y == 1 and 1 or nil
   for _, widget in ipairs(self.item_group) do
     if widget.item_visible_index and widget:isEnabled() then
-      local row_idx = #new_layout + 1
-      new_layout[row_idx] = { [self.cur_tab] = widget }
+      table.insert(self.layout, { [self.cur_tab] = widget })
       if widget == prev_focus then
-        prev_pos = { x = self.cur_tab, y = row_idx }
+        prev_y = #self.layout
       end
     end
   end
-  self.layout = new_layout
   if reset_focus then
     self:moveFocusTo(self.cur_tab, 1, FocusManager.NOT_FOCUS)
-  elseif prev_pos then
-    self.selected.x = prev_pos.x
-    self.selected.y = prev_pos.y
+  elseif prev_y then
+    self.selected.y = prev_y
   else
     prev_focus:broadcastEvent(Event:new("Unfocus"))
     self:moveFocusTo(
