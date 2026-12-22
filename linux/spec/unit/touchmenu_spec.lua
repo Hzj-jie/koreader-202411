@@ -856,4 +856,575 @@ describe("TouchMenu", function()
       assert.are.equal(1, menu_tiny.perpage)
     end
   )
+
+  describe("updateItems persistent widgets and footer layout", function()
+    it(
+      "preserves bar, footer, split_line, and margin across updateItems while freeing ephemeral rows and freeing all on shutdown",
+      function()
+        local tab1 = {
+          text = "Tab 1",
+          icon = "dummy1",
+        }
+        for i = 1, 20 do
+          table.insert(tab1, {
+            text = "Tab 1 Item " .. i,
+            separator = i == 1,
+          })
+        end
+        local tab2 = {
+          text = "Tab 2",
+          icon = "dummy2",
+          { text = "Tab 2 Item 1" },
+        }
+
+        local menu = TouchMenu:new({
+          width = 600,
+          tab_item_table = { tab1, tab2 },
+        })
+        local bar = menu.bar
+        local footer = menu.footer
+        local split_line = menu.split_line
+        local footer_top_margin = menu.footer_top_margin
+        local tab_icon = bar.icon_widgets[1]
+
+        local page1_items = {}
+        for _, w in ipairs(menu.item_group) do
+          if w.item_visible_index then
+            table.insert(page1_items, w)
+            spy.on(w, "free")
+          end
+        end
+        assert.is_true(#page1_items > 0)
+
+        spy.on(bar, "free")
+        spy.on(tab_icon, "free")
+        spy.on(footer, "free")
+        spy.on(split_line, "free")
+
+        menu:onNextPage()
+        assert.are.equal(bar, menu.bar)
+        assert.are.equal(footer, menu.footer)
+        assert.are.equal(split_line, menu.split_line)
+        assert.are.equal(footer_top_margin, menu.footer_top_margin)
+        assert.spy(bar.free).was_not_called()
+        assert.spy(tab_icon.free).was_not_called()
+        assert.spy(footer.free).was_not_called()
+        assert.spy(split_line.free).was_not_called()
+        for _, w in ipairs(page1_items) do
+          assert.spy(w.free).was.called(1)
+        end
+
+        menu:switchMenuTab(1)
+        assert.are.equal(bar, menu.bar)
+        assert.are.equal(footer, menu.footer)
+        assert.spy(bar.free).was_not_called()
+        assert.spy(footer.free).was_not_called()
+
+        local current_items = {}
+        for _, w in ipairs(menu.item_group) do
+          if w.item_visible_index then
+            table.insert(current_items, w)
+            spy.on(w, "free")
+          end
+        end
+
+        menu:free()
+        assert.spy(bar.free).was.called(1)
+        assert.spy(tab_icon.free).was.called(1)
+        assert.spy(footer.free).was.called(1)
+        assert.spy(split_line.free).was.called(1)
+        for _, w in ipairs(current_items) do
+          assert.spy(w.free).was.called(1)
+        end
+      end
+    )
+
+    it(
+      "resets page_info and device_info HorizontalGroup layouts when text changes",
+      function()
+        local datetime = require("datetime")
+        local Device = require("device")
+        local orig_secondsToHour = datetime.secondsToHour
+        local orig_hasBattery = Device.hasBattery
+        local orig_hasAuxBattery = Device.hasAuxBattery
+        finally(function()
+          datetime.secondsToHour = orig_secondsToHour
+          Device.hasBattery = orig_hasBattery
+          Device.hasAuxBattery = orig_hasAuxBattery
+        end)
+
+        local hour_text = "12:00"
+        datetime.secondsToHour = function()
+          return hour_text
+        end
+        Device.hasBattery = function()
+          return false
+        end
+        Device.hasAuxBattery = function()
+          return false
+        end
+
+        local tab1 = { text = "Tab 1", icon = "dummy1" }
+        for i = 1, 25 do
+          table.insert(tab1, { text = "Multi Page Item " .. i })
+        end
+        local tab2 = {
+          text = "Tab 2",
+          icon = "dummy2",
+          { text = "Single Page Item" },
+        }
+
+        local menu = TouchMenu:new({
+          width = 600,
+          tab_item_table = { tab1, tab2 },
+        })
+
+        -- Multi-page vs single-page page_info width updates in both directions.
+        local w_multi = menu.page_info:getSize().w
+        assert.is_true(#menu.page_info._offsets > 0)
+
+        menu:switchMenuTab(2)
+        local w_single = menu.page_info:getSize().w
+        assert.is_true(w_single < w_multi)
+
+        menu:switchMenuTab(1)
+        assert.are.equal(w_multi, menu.page_info:getSize().w)
+
+        -- _updateTimeInfo / onTimesChange_1M resets device_info HorizontalGroup layout.
+        local orig_schedule_repaint = menu.time_info.scheduleRepaint
+        menu.time_info.scheduleRepaint = function() end
+        finally(function()
+          menu.time_info.scheduleRepaint = orig_schedule_repaint
+        end)
+
+        local w_short = menu.device_info:getSize().w
+        hour_text = "12:00 (updated longer time string)"
+        menu:onTimesChange_1M()
+        local w_long = menu.device_info:getSize().w
+        assert.is_true(w_long > w_short)
+
+        hour_text = "12:00"
+        menu:onTimesChange_1M()
+        assert.are.equal(w_short, menu.device_info:getSize().w)
+      end
+    )
+  end)
+
+  describe("TouchMenuItem refresh and broadcastEvent", function()
+    local Blitbuffer = require("ffi/blitbuffer")
+    local Device = require("device")
+    local Event = require("ui/event")
+    local FocusManager = require("ui/widget/focusmanager")
+
+    local function getVisibleItems(menu)
+      local items = {}
+      for _, w in ipairs(menu.item_group) do
+        if w.item_visible_index then
+          table.insert(items, w)
+        end
+      end
+      return items
+    end
+
+    it(
+      "refreshes a single item with white background, frees old widgets, preserves dimen/focus, and skips unpainted repaints",
+      function()
+        local label = "MMMMMMMMMMMM Long Item Text"
+        local checked = false
+        local menu = TouchMenu:new({
+          width = 500,
+          tab_item_table = {
+            {
+              text = "Tab 1",
+              icon = "dummy",
+              {
+                text_func = function()
+                  return label
+                end,
+                checked_func = function()
+                  return checked
+                end,
+              },
+            },
+          },
+        })
+
+        local item_widget = getVisibleItems(menu)[1]
+        assert.is_table(item_widget)
+        assert.are.equal(Blitbuffer.COLOR_WHITE, item_widget.item_frame.background)
+
+        -- Refresh before initial paint frees old frame/widgets and skips scheduleRepaint.
+        local first_frame = item_widget.item_frame
+        spy.on(first_frame, "free")
+        spy.on(item_widget, "scheduleRepaint")
+        assert.is_true(item_widget:unpainted())
+
+        checked = true
+        label = "MMMMMMMMMMMM Short"
+        item_widget:refresh()
+        assert.spy(first_frame.free).was.called(1)
+        assert.spy(item_widget.scheduleRepaint).was_not_called()
+        assert.are_not.equal(first_frame, item_widget.item_frame)
+        assert.are.equal(Blitbuffer.COLOR_WHITE, item_widget.item_frame.background)
+
+        -- Paint onto an offscreen blitbuffer and give focus before a second refresh.
+        local size = item_widget:getSize()
+        local bb = Blitbuffer.new(size.w + 40, size.h + 60)
+        bb:fill(Blitbuffer.COLOR_WHITE)
+        finally(function()
+          bb:free()
+        end)
+
+        item_widget:paintTo(bb, 15, 25)
+        item_widget:onFocus()
+        assert.are.equal(
+          Blitbuffer.COLOR_BLACK,
+          item_widget._underline_container.color
+        )
+        assert.is_false(item_widget:unpainted())
+
+        -- Confirm dark pixels well inside the text column before shrinking text to empty.
+        local dark_pixels = {}
+        local frame_dimen = item_widget.item_frame.dimen
+        local text_start_x = frame_dimen.x + item_widget.checkmark_tap_width + 40
+        for py = frame_dimen.y, frame_dimen.y + frame_dimen.h - 1 do
+          for px = text_start_x, frame_dimen.x + frame_dimen.w - 1 do
+            if bb:getPixel(px, py) ~= Blitbuffer.COLOR_WHITE then
+              table.insert(dark_pixels, { px, py })
+            end
+          end
+        end
+        assert.is_true(#dark_pixels > 0)
+
+        local second_frame = item_widget.item_frame
+        spy.on(second_frame, "free")
+        label = ""
+        checked = false
+        item_widget:refresh()
+
+        assert.spy(second_frame.free).was.called(1)
+        assert.spy(item_widget.scheduleRepaint).was.called(1)
+        assert.are.equal(15, item_widget.dimen.x)
+        assert.are.equal(25, item_widget.dimen.y)
+        assert.are.equal(15, item_widget._underline_container.dimen.x)
+        assert.are.equal(25, item_widget._underline_container.dimen.y)
+        assert.are.equal(
+          Blitbuffer.COLOR_BLACK,
+          item_widget._underline_container.color
+        )
+
+        -- Re-painting over the previous glyphs must wipe all old text pixels via COLOR_WHITE background.
+        item_widget:paintTo(bb, 15, 25)
+        for _, pt in ipairs(dark_pixels) do
+          assert.are.equal(
+            Blitbuffer.COLOR_WHITE,
+            bb:getPixel(pt[1], pt[2])
+          )
+        end
+
+        -- Refreshing when visual state is unchanged is a complete no-op.
+        local stable_frame = item_widget.item_frame
+        spy.on(stable_frame, "free")
+        item_widget:refresh()
+        assert.spy(stable_frame.free).was_not_called()
+        assert.spy(item_widget.scheduleRepaint).was.called(1)
+        assert.are.equal(stable_frame, item_widget.item_frame)
+
+        -- Custom font change via font_func triggers rebuild and scheduleRepaint.
+        local active_face = Font:getFace("cfont", 20)
+        local face_menu = TouchMenu:new({
+          width = 500,
+          tab_item_table = {
+            {
+              text = "FontTab",
+              icon = "dummy",
+              {
+                text = "Font Item",
+                font_func = function()
+                  return active_face
+                end,
+              },
+            },
+          },
+        })
+        local face_item = getVisibleItems(face_menu)[1]
+        spy.on(face_item, "scheduleRepaint")
+        local orig_face_frame = face_item.item_frame
+        spy.on(orig_face_frame, "free")
+        assert.are.equal(active_face, orig_face_frame[1][2].face)
+
+        -- Same face is a no-op.
+        face_item:refresh()
+        assert.spy(orig_face_frame.free).was_not_called()
+        assert.are.equal(orig_face_frame, face_item.item_frame)
+
+        -- Different font at the same orig_size rebuilds (and clears old frame).
+        face_item:paintTo(bb, 0, 0)
+        active_face = Font:getFace("tfont", 20)
+        face_item:refresh()
+        assert.spy(orig_face_frame.free).was.called(1)
+        assert.spy(face_item.scheduleRepaint).was.called(1)
+        assert.are_not.equal(orig_face_frame, face_item.item_frame)
+        local tfont_frame = face_item.item_frame
+        spy.on(tfont_frame, "free")
+        assert.are.equal(active_face, tfont_frame[1][2].face)
+
+        -- Different font size also rebuilds (and clears old frame).
+        face_item:paintTo(bb, 0, 0)
+        active_face = Font:getFace("tfont", 24)
+        face_item:refresh()
+        assert.spy(tfont_frame.free).was.called(1)
+        assert.spy(face_item.scheduleRepaint).was.called(2)
+        assert.are_not.equal(tfont_frame, face_item.item_frame)
+        assert.are.equal(active_face, face_item.item_frame[1][2].face)
+
+        -- checked_func returning false must override checked = true without falling back.
+        local checked_override = true
+        local override_menu = TouchMenu:new({
+          width = 500,
+          tab_item_table = {
+            {
+              text = "OverrideTab",
+              icon = "dummy",
+              {
+                text = "Override Item",
+                checked = true,
+                checked_func = function()
+                  return checked_override
+                end,
+              },
+            },
+          },
+        })
+        local override_item = getVisibleItems(override_menu)[1]
+        assert.is_true(override_item._rendered_state.checked)
+        local orig_override_frame = override_item.item_frame
+        spy.on(orig_override_frame, "free")
+
+        checked_override = false
+        override_item:refresh()
+        assert.spy(orig_override_frame.free).was.called(1)
+        assert.is_false(override_item._rendered_state.checked)
+        local checkmark_widget = override_item.item_frame[1][1][1]
+        assert.are.equal("", checkmark_widget[1][1].text)
+
+        -- Repeating refresh while checked_func remains false must stay a no-op.
+        local unchecked_frame = override_item.item_frame
+        spy.on(unchecked_frame, "free")
+        override_item:refresh()
+        assert.spy(unchecked_frame.free).was_not_called()
+        assert.are.equal(unchecked_frame, override_item.item_frame)
+      end
+    )
+
+    it(
+      "syncs menu.layout and preserves or updates FocusManager selection when isEnabled flips on refresh",
+      function()
+        local enabled_1 = true
+        local enabled_2 = true
+        local enabled_3 = true
+        local menu = TouchMenu:new({
+          width = 500,
+          tab_item_table = {
+            {
+              text = "Tab 1",
+              icon = "dummy",
+              {
+                text = "Item 1",
+                enabled_func = function()
+                  return enabled_1
+                end,
+              },
+              {
+                text = "Item 2",
+                enabled_func = function()
+                  return enabled_2
+                end,
+              },
+              {
+                text = "Item 3",
+                enabled_func = function()
+                  return enabled_3
+                end,
+              },
+            },
+          },
+        })
+
+        local items = getVisibleItems(menu)
+        assert.are.equal(3, #items)
+        -- Focus Item 2 (row 1 = bar, row 2 = Item 1, row 3 = Item 2, row 4 = Item 3).
+        menu:moveFocusTo(1, 3, FocusManager.FORCED_FOCUS)
+        assert.are.equal(items[2], menu:getFocusItem())
+        assert.are.equal(
+          Blitbuffer.COLOR_BLACK,
+          items[2]._underline_container.color
+        )
+
+        -- Disabling Item 1 above shifts Item 2 up to row 2 while keeping focus on Item 2.
+        enabled_1 = false
+        items[1]:refresh()
+        assert.is_false(items[1]:isEnabled())
+        assert.are.equal(3, #menu.layout)
+        assert.are.equal(items[2], menu:getFocusItem())
+        assert.are.equal(2, menu.selected.y)
+        assert.are.equal(
+          Blitbuffer.COLOR_BLACK,
+          items[2]._underline_container.color
+        )
+
+        -- Re-enabling Item 1 restores 4 rows while still keeping focus on Item 2.
+        enabled_1 = true
+        items[1]:refresh()
+        assert.is_true(items[1]:isEnabled())
+        assert.are.equal(4, #menu.layout)
+        assert.are.equal(items[2], menu:getFocusItem())
+        assert.are.equal(3, menu.selected.y)
+
+        -- Disabling focused Item 2 unfocuses only Item 2 (no whole-tree Unfocus blast) and moves focus.
+        spy.on(items[1], "onUnfocus")
+        spy.on(items[2], "onUnfocus")
+        spy.on(items[3], "onUnfocus")
+        enabled_2 = false
+        items[2]:refresh()
+        assert.is_false(items[2]:isEnabled())
+        assert.spy(items[2].onUnfocus).was.called(1)
+        assert.spy(items[1].onUnfocus).was_not_called()
+        assert.spy(items[3].onUnfocus).was_not_called()
+        assert.are.equal(
+          Blitbuffer.COLOR_WHITE,
+          items[2]._underline_container.color
+        )
+        assert.are.equal(items[3], menu:getFocusItem())
+        assert.is_true(menu:getFocusItem():isEnabled())
+
+        -- Disabling all remaining items falls back cleanly to the tab bar row.
+        enabled_1 = false
+        items[1]:refresh()
+        enabled_3 = false
+        items[3]:refresh()
+        assert.are.equal(1, #menu.layout)
+        assert.are.equal(menu.bar.icon_widgets[1], menu:getFocusItem())
+      end
+    )
+
+    it(
+      "forwards item on* handlers via TouchMenuItem wrapper to menu, item_widget, and args",
+      function()
+        local orig_fast_repaint = UIManager.forceRepaintIfFastRefreshEnabled
+        local orig_invert = UIManager.invertWidget
+        local fast_repaint_calls = 0
+        local invert_calls = 0
+        UIManager.forceRepaintIfFastRefreshEnabled = function()
+          fast_repaint_calls = fast_repaint_calls + 1
+        end
+        UIManager.invertWidget = function()
+          invert_calls = invert_calls + 1
+        end
+        finally(function()
+          UIManager.forceRepaintIfFastRefreshEnabled = orig_fast_repaint
+          UIManager.invertWidget = orig_invert
+        end)
+
+        local calls = {}
+        local shared_handler = function(menu_arg, item_widget, payload)
+          table.insert(calls, {
+            menu = menu_arg,
+            item = item_widget,
+            payload = payload,
+          })
+          item_widget:refresh()
+        end
+
+        local menu = TouchMenu:new({
+          width = 500,
+          tab_item_table = {
+            {
+              text = "Tab 1",
+              icon = "dummy",
+              {
+                text = "First",
+                onCustomRefresh = shared_handler,
+              },
+              {
+                text = "Second",
+                onCustomRefresh = shared_handler,
+              },
+            },
+          },
+        })
+
+        local initial_items = getVisibleItems(menu)
+        assert.are.equal(2, #initial_items)
+
+        -- Both shared handlers run once per item, invoking wrapper fast-repaint once each.
+        menu:broadcastEvent(Event:new("CustomRefresh", "ping"))
+        assert.are.equal(2, #calls)
+        assert.are.equal(menu, calls[1].menu)
+        assert.are.equal(initial_items[1], calls[1].item)
+        assert.are.equal("ping", calls[1].payload)
+        assert.are.equal(menu, calls[2].menu)
+        assert.are.equal(initial_items[2], calls[2].item)
+        assert.are.equal("ping", calls[2].payload)
+        assert.are.equal(2, fast_repaint_calls)
+
+        -- Events without matching visible item handlers must not trigger fast repaint.
+        menu:broadcastEvent(Event:new("NoMatchingItemHandler"))
+        assert.are.equal(2, fast_repaint_calls)
+
+        -- PagePress onKeyPress delivered via sendEvent / handleEvent invokes handler via wrapper.
+        local pagepress_menu = require("ui/elements/pagepress_settings_menu_table")
+        local press_menu = TouchMenu:new({
+          width = 500,
+          tab_item_table = {
+            {
+              text = "PagePress",
+              icon = "dummy",
+              pagepress_menu.sub_item_table[1],
+            },
+          },
+        })
+        local fake_key = {
+          match = function(_, group)
+            return group[1] == Device.input.group.PgFwd
+          end,
+        }
+        assert.is_true(
+          press_menu:handleEvent(Event:new("KeyPress", fake_key):asUserInput())
+        )
+        assert.are.equal(1, invert_calls)
+        assert.are.equal(3, fast_repaint_calls)
+
+        -- Shared PluginLoader-style onMenuSwitched across sibling rows triggers wrapper per item.
+        local switched_prompts = 0
+        local has_changes = true
+        local shared_switched = function()
+          if not has_changes then
+            return
+          end
+          has_changes = false
+          switched_prompts = switched_prompts + 1
+        end
+        local plugin_parent = {
+          text = "Plugin management",
+          onMenuSwitched = shared_switched,
+          sub_item_table = {
+            { text = "Plugin A", onMenuSwitched = shared_switched },
+            { text = "Plugin B", onMenuSwitched = shared_switched },
+            { text = "Plugin C", onMenuSwitched = shared_switched },
+          },
+        }
+        local pl_menu = TouchMenu:new({
+          width = 500,
+          tab_item_table = {
+            { text = "Tools", icon = "dummy", plugin_parent },
+          },
+        })
+        pl_menu:onMenuSelect(plugin_parent)
+        pl_menu:backToUpperMenu()
+        assert.are.equal(1, switched_prompts)
+        assert.are.equal(6, fast_repaint_calls)
+      end
+    )
+  end)
 end)

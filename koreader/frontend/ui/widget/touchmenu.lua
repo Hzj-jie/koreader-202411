@@ -31,6 +31,8 @@ local UnderlineContainer = require("ui/widget/container/underlinecontainer")
 local Utf8Proc = require("ffi/utf8proc")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
+local WidgetContainer = require("ui/widget/container/widgetcontainer")
+local bit = require("bit")
 local datetime = require("datetime")
 local ffiUtil = require("ffi/util")
 local gettext = require("gettext")
@@ -75,6 +77,31 @@ function TouchMenuItem:init()
     self.key_events.TapSelect = { { self.item.shortcut } }
   end
 
+  self:refresh()
+
+  for k, v in pairs(self.item) do
+    -- on event handlers.
+    if
+      type(k) == "string"
+      and k:sub(1, 2) == "on"
+      and type(v) == "function"
+    then
+      self[k] = function(...)
+        local r = v(self.menu, ...)
+        -- This event isn't triggered by an user interaction, and the update may
+        -- be heavily delayed.
+        UIManager:forceRepaintIfFastRefreshEnabled()
+        return r
+      end
+    end
+  end
+end
+
+function TouchMenuItem:isEnabled()
+  return self._rendered_state.enabled
+end
+
+function TouchMenuItem:refresh()
   local item_enabled = self.item.enabled
   if self.item.enabled_func then
     item_enabled = self.item.enabled_func()
@@ -85,6 +112,40 @@ function TouchMenuItem:init()
     item_checkable = true
     item_checked = self.item.checked_func()
   end
+  local text = Menu.getMenuText(self.item)
+  if Menu.ENABLE_SHORTCUT then
+    assert(self.item.shortcut ~= nil)
+    text = "[" .. self.item.shortcut .. "] " .. text
+  end
+  local face = self.face
+  local uses_custom_font = false
+  if self.item.font_func then
+    local custom_face = self.item.font_func(self.face.orig_size)
+    if custom_face then
+      face = custom_face
+      uses_custom_font = true
+    end
+  end
+  local next_state = {
+    enabled = item_enabled ~= false,
+    checkable = item_checkable,
+    checked = not not item_checked,
+    radio = not not self.item.radio,
+    text = text,
+    face_hash = face.hash,
+    uses_custom_font = uses_custom_font,
+  }
+  local prev_state = self._rendered_state
+  if prev_state and util.tableEquals(prev_state, next_state) then
+    return
+  end
+  local underline_color
+  if prev_state then
+    underline_color = self._underline_container.color
+    self:free()
+  end
+  self._rendered_state = next_state
+
   local checkmark_widget
   if self.item.radio then
     checkmark_widget = RadioMark:new({
@@ -103,36 +164,26 @@ function TouchMenuItem:init()
   local checked_widget = CheckMark:new({ -- for layout, to :getSize()
     checked = true,
   })
+  local checkmark_width = checked_widget:getSize().w
+  checked_widget:free()
 
-  self.checkmark_tap_width = checked_widget:getSize().w
-    + 2 * Size.padding.default
+  self.checkmark_tap_width = checkmark_width + 2 * Size.padding.default
 
   -- text_max_width should be the TouchMenuItem width minus the below
   -- FrameContainer default paddings minus the checked widget width
   local text_max_width = self:getSize().w
     - 2 * Size.padding.default
-    - checked_widget:getSize().w
-  local text = Menu.getMenuText(self.item)
-  if Menu.ENABLE_SHORTCUT then
-    assert(self.item.shortcut ~= nil)
-    text = "[" .. self.item.shortcut .. "] " .. text
-  end
-  local face = self.face
+    - checkmark_width
   local forced_baseline, forced_height
-  if self.item.font_func then
+  if uses_custom_font then
     -- A font_func() may be provided by ReaderFont to have each font name
     -- displayed in its own font: we must tell TextWidget to use the default
     -- font baseline and height for items to be correctly aligned without
     -- variations due to each font different metrics.
-    face = self.item.font_func(self.face.orig_size)
-    if face then
-      local w = TextWidget:new({ text = "", face = self.face })
-      forced_baseline = w:getBaseline()
-      forced_height = w:getSize().h
-      w:free()
-    else
-      face = self.face
-    end
+    local w = TextWidget:new({ text = "", face = self.face })
+    forced_baseline = w:getBaseline()
+    forced_height = w:getSize().h
+    w:free()
   end
   local text_widget = TextWidget:new({
     text = text,
@@ -148,10 +199,11 @@ function TouchMenuItem:init()
     width = self:getSize().w,
     bordersize = 0,
     color = Blitbuffer.COLOR_BLACK,
+    background = Blitbuffer.COLOR_WHITE,
     HorizontalGroup:new({
       align = "center",
       CenterContainer:new({
-        dimen = Geom:new({ w = checked_widget:getSize().w }),
+        dimen = Geom:new({ w = checkmark_width }),
         checkmark_widget,
       }),
       text_widget,
@@ -160,30 +212,17 @@ function TouchMenuItem:init()
 
   self._underline_container = UnderlineContainer:new({
     vertical_align = "center",
+    color = underline_color,
     dimen = self.dimen:copy(),
     self.item_frame,
   })
 
   self[1] = self._underline_container
-  function self:isEnabled()
-    return item_enabled ~= false and true
+  if prev_state and next_state.enabled ~= prev_state.enabled then
+    self.menu:_syncFocusLayout()
   end
-
-  for k, v in pairs(self.item) do
-    -- on event handlers.
-    if
-      type(k) == "string"
-      and k:sub(1, 2) == "on"
-      and type(v) == "function"
-    then
-      self[k] = function(...)
-        local r = v(self.menu, ...)
-        -- This event isn't triggered by an user interaction, and the update may
-        -- be heavily delayed.
-        UIManager:forceRepaintIfFastRefreshEnabled()
-        return r
-      end
-    end
+  if not self:unpainted() then
+    self:scheduleRepaint()
   end
 end
 
@@ -741,15 +780,20 @@ function TouchMenu:_updateTimeInfo()
     end
   end
   self.time_info:setText(time_info_txt)
+  self.device_info:resetLayout()
 end
 
 function TouchMenu:updateItems()
   local old_dimen = self.dimen and self.dimen:copy()
   self:_recalculatePageLayout()
-  self.item_group:clear()
-  self.layout = {}
+  for _, widget in ipairs(self.item_group) do
+    if widget.item_visible_index then
+      widget:free()
+    end
+  end
+  self.item_group:resetLayout()
+  WidgetContainer.clear(self.item_group, true)
   table.insert(self.item_group, self.bar)
-  table.insert(self.layout, self.bar.icon_widgets) -- for the focusmanager
 
   for c = 1, self.perpage do
     -- calculate index in item_table
@@ -766,9 +810,6 @@ function TouchMenu:updateItems()
         item_visible_index = c,
       })
       table.insert(self.item_group, item_tmp)
-      if item_tmp:isEnabled() then
-        table.insert(self.layout, { [self.cur_tab] = item_tmp }) -- for the focusmanager
-      end
       if item.separator and c ~= self.perpage and i ~= #self.item_table then
         -- insert split line
         table.insert(self.item_group, self.split_line)
@@ -793,6 +834,7 @@ function TouchMenu:updateItems()
   self.page_info_right_chev:showHide(self.page_num > 1)
   self.page_info_left_chev:enableDisable(self.page > 1)
   self.page_info_right_chev:enableDisable(self.page < self.page_num)
+  self.page_info:resetLayout()
 
   self:_updateTimeInfo()
 
@@ -801,7 +843,7 @@ function TouchMenu:updateItems()
   self.dimen.h = self.item_group:getSize().h
     + self.bordersize * 2
     + self.padding -- (no padding at top)
-  self:moveFocusTo(self.cur_tab, 1, FocusManager.NOT_FOCUS) -- reset the position of the focusmanager
+  self:_syncFocusLayout(true)
 
   -- NOTE: We use a slightly ugly hack to detect a brand new menu vs. a tab switch,
   --     in order to optionally flash on initial menu popup...
@@ -814,6 +856,32 @@ function TouchMenu:updateItems()
       return "ui", old_dimen and old_dimen:combine(self.dimen) or self.dimen
     end
   )
+end
+
+function TouchMenu:_syncFocusLayout(reset_focus)
+  local prev_focus = not reset_focus and self:getFocusItem()
+  self.layout = { self.bar.icon_widgets }
+  local prev_y = prev_focus and self.selected.y == 1 and 1 or nil
+  for _, widget in ipairs(self.item_group) do
+    if widget.item_visible_index and widget:isEnabled() then
+      table.insert(self.layout, { [self.cur_tab] = widget })
+      if widget == prev_focus then
+        prev_y = #self.layout
+      end
+    end
+  end
+  if reset_focus then
+    self:moveFocusTo(self.cur_tab, 1, FocusManager.NOT_FOCUS)
+  elseif prev_y then
+    self.selected.y = prev_y
+  else
+    prev_focus:broadcastEvent(Event:new("Unfocus"))
+    self:moveFocusTo(
+      self.cur_tab,
+      math.min(self.selected.y, #self.layout),
+      bit.bor(FocusManager.FOCUS_ONLY_ON_NT, FocusManager.NOT_UNFOCUS)
+    )
+  end
 end
 
 -- Only called by TouchMenuBar:switchToTab / IconButton.callback.
