@@ -1458,5 +1458,167 @@ describe("TouchMenu", function()
         assert.are.equal(6, fast_repaint_calls)
       end
     )
+
+    it(
+      "refreshes checkable and checkmark_callback items in place on tap without updateItems, preserves focus, and un-inverts unchanged items",
+      function()
+        local logger = require("logger")
+        local orig_warn = logger.warn
+        local orig_fast = G_named_settings.fast_screen_refresh
+        local warn_msgs = {}
+        logger.warn = function(...)
+          local parts = {}
+          for i = 1, select("#", ...) do
+            table.insert(parts, tostring(select(i, ...)))
+          end
+          table.insert(warn_msgs, table.concat(parts))
+        end
+        G_named_settings.fast_screen_refresh = function()
+          return false
+        end
+
+        local invert_spy = spy.on(UIManager, "invertWidget")
+        local menu
+        finally(function()
+          if menu then
+            UIManager:close(menu)
+            UIManager:_repaintDirtyWidgets()
+          end
+          invert_spy:revert()
+          logger.warn = orig_warn
+          G_named_settings.fast_screen_refresh = orig_fast
+          UIManager._dirty = {}
+        end)
+
+        local radio_selected = 1
+        local checkmark_checked = false
+        local callback_toggle = false
+        local checkmark_item = {
+          text = "Checkmark Item",
+          checked_func = function()
+            return checkmark_checked
+          end,
+          checkmark_callback = function()
+            checkmark_checked = not checkmark_checked
+          end,
+        }
+        menu = TouchMenu:new({
+          width = 500,
+          tab_item_table = {
+            {
+              text = "Tab 1",
+              icon = "dummy",
+              {
+                text = "Radio 1",
+                radio = true,
+                checked_func = function()
+                  return radio_selected == 1
+                end,
+                callback = function()
+                  radio_selected = 1
+                end,
+              },
+              {
+                text = "Radio 2",
+                radio = true,
+                checked_func = function()
+                  return radio_selected == 2
+                end,
+                callback = function()
+                  radio_selected = 2
+                end,
+              },
+              checkmark_item,
+              {
+                text = "Callback Broadcast",
+                checked_func = function()
+                  return callback_toggle
+                end,
+                onToggleChanged = function(_m, item_widget)
+                  item_widget:refresh()
+                end,
+                callback = function(m)
+                  callback_toggle = true
+                  m:broadcastEvent(Event:new("ToggleChanged"))
+                end,
+              },
+            },
+          },
+        })
+
+        UIManager:show(menu)
+        UIManager:forceRepaint()
+
+        local rows = getVisibleItems(menu)
+        assert.are.equal(4, #rows)
+        -- Focus Radio 2 (row 3 in layout: bar + Radio 1 + Radio 2).
+        menu:moveFocusTo(1, 3, FocusManager.FORCED_FOCUS)
+        assert.are.equal(rows[2], menu:getFocusItem())
+
+        spy.on(menu, "updateItems")
+        for _, row in ipairs(rows) do
+          spy.on(row, "free")
+        end
+
+        -- Tapping Radio 2 switches Radio 1 & Radio 2 in place without updateItems or losing focus.
+        warn_msgs = {}
+        rows[2]:onTapSelect(nil, { pos = { x = 100, y = 10 } })
+        assert.spy(menu.updateItems).was_not_called()
+        assert.are.same(rows, getVisibleItems(menu))
+        assert.spy(rows[1].free).was.called(1)
+        assert.spy(rows[2].free).was.called(1)
+        assert.spy(rows[3].free).was_not_called()
+        assert.spy(rows[4].free).was_not_called()
+        assert.is_false(rows[1]._rendered_state.checked)
+        assert.is_true(rows[2]._rendered_state.checked)
+        assert.are.equal(rows[2], menu:getFocusItem())
+        assert.are.equal(3, menu.selected.y)
+        assert.are.equal(
+          Blitbuffer.COLOR_BLACK,
+          rows[2]._underline_container.color
+        )
+        assert.is_false(rows[2].item_frame.invert)
+        UIManager:forceRepaint()
+        assert.are.same({}, warn_msgs)
+
+        -- Re-tapping already-selected Radio 2 is a state no-op but still un-inverts item_frame.
+        local prev_invert_calls = #invert_spy.calls
+        rows[2]:onTapSelect(nil, { pos = { x = 100, y = 10 } })
+        assert.spy(menu.updateItems).was_not_called()
+        assert.spy(rows[2].free).was.called(1)
+        assert.is_false(rows[2].item_frame.invert)
+        assert.are.equal(prev_invert_calls + 2, #invert_spy.calls)
+
+        -- Tapping checkmark area (tap_on_checkmark) runs checkmark_callback and refreshes only row 3 in place.
+        rows[3]:onTapSelect(nil, { pos = { x = 5, y = 10 } })
+        assert.is_true(checkmark_checked)
+        assert.spy(menu.updateItems).was_not_called()
+        assert.are.same(rows, getVisibleItems(menu))
+        assert.spy(rows[3].free).was.called(1)
+        assert.spy(rows[1].free).was.called(1)
+        assert.spy(rows[2].free).was.called(1)
+        assert.spy(rows[4].free).was_not_called()
+        assert.is_true(rows[3]._rendered_state.checked)
+
+        menu:onMenuSelect(checkmark_item, true)
+        assert.is_false(checkmark_checked)
+        assert.spy(menu.updateItems).was_not_called()
+        assert.spy(rows[3].free).was.called(2)
+        assert.is_false(rows[3]._rendered_state.checked)
+
+        -- Tapping a checkable item whose callback broadcasts refresh with fast_screen_refresh == false
+        -- must leave the item attached and emit 0 FixMe warnings on forceRepaint().
+        UIManager:forceRepaint()
+        warn_msgs = {}
+        rows[4]:onTapSelect(nil, { pos = { x = 100, y = 10 } })
+        assert.spy(menu.updateItems).was_not_called()
+        assert.are.same(rows, getVisibleItems(menu))
+        assert.is_true(rows[4]._rendered_state.checked)
+        assert.is_true(UIManager._dirty[rows[4]])
+        UIManager:forceRepaint()
+        assert.is_nil(UIManager._dirty[rows[4]])
+        assert.are.same({}, warn_msgs)
+      end
+    )
   end)
 end)
