@@ -781,10 +781,6 @@ function NetworkMgr:getWifiMenuTable()
   end
 end
 
-local function refreshMenuItem(_menu, menuItem)
-  menuItem:refresh()
-end
-
 function NetworkMgr:getWifiToggleMenuTable()
   return {
     text = gettext("Wi-Fi connection"),
@@ -802,7 +798,9 @@ function NetworkMgr:getWifiToggleMenuTable()
         self:toggleWifiOn()
       end
     end,
-    onNetworkStateChanged = refreshMenuItem,
+    onNetworkStateChanged = function(_menu, menuItem)
+      menuItem:refresh()
+    end,
     hold_callback = function(menu)
       if self:isWifiOn() then
         self:showNetworkMenu(function()
@@ -904,7 +902,9 @@ function NetworkMgr:getInfoMenuTable()
     callback = function()
       UIManager:broadcastEvent(Event:new("ShowNetworkInfo"))
     end,
-    onNetworkStateChanged = refreshMenuItem,
+    onNetworkStateChanged = function(_menu, menuItem)
+      menuItem:refresh()
+    end,
   }
 end
 
