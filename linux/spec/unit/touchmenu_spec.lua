@@ -5,6 +5,32 @@ describe("TouchMenu", function()
   local UIManager
   local Font
 
+  local function countFooterDiffPixels(target_menu)
+    local Blitbuffer = require("ffi/blitbuffer")
+    local Screen = require("device").screen
+    local band_x = target_menu.dimen.x
+    local band_y = target_menu.footer.dimen.y
+    local band_w = math.min(
+      Screen.bb:getWidth(),
+      band_x + target_menu.dimen.w + 20
+    ) - band_x
+    local band_h = target_menu.dimen.y + target_menu.dimen.h - band_y
+    local actual = Blitbuffer.new(band_w, band_h, Screen.bb:getType())
+    actual:blitFrom(Screen.bb, 0, 0, band_x, band_y, band_w, band_h)
+    Screen.bb:paintRect(band_x, band_y, band_w, band_h, Blitbuffer.COLOR_WHITE)
+    target_menu:paintTo(Screen.bb, band_x, target_menu.dimen.y)
+    local diff_pixels = 0
+    for dy = 0, band_h - 1 do
+      for dx = 0, band_w - 1 do
+        if actual:getPixel(dx, dy) ~= Screen.bb:getPixel(band_x + dx, band_y + dy) then
+          diff_pixels = diff_pixels + 1
+        end
+      end
+    end
+    actual:free()
+    return diff_pixels
+  end
+
   setup(function()
     require("commonrequire")
     TouchMenu = require("ui/widget/touchmenu")
@@ -1002,9 +1028,6 @@ describe("TouchMenu", function()
         assert.are.equal(w_multi, menu.page_info:getSize().w)
 
         -- _updateTimeInfo / onTimesChange_1M resets device_info HorizontalGroup layout.
-        local orig_schedule_repaint = menu.time_info.scheduleRepaint
-        menu.time_info.scheduleRepaint = function() end
-
         local w_short = menu.device_info:getSize().w
         hour_text = "12:00 (updated longer time string)"
         menu:onTimesChange_1M()
@@ -1014,7 +1037,6 @@ describe("TouchMenu", function()
         hour_text = "12:00"
         menu:onTimesChange_1M()
         assert.are.equal(w_short, menu.device_info:getSize().w)
-        menu.time_info.scheduleRepaint = orig_schedule_repaint
       end
     )
   end)
@@ -1621,4 +1643,191 @@ describe("TouchMenu", function()
       end
     )
   end)
+
+  it(
+    "repaints footer clock cleanly without overflow or ghosting on onTimesChange_1M",
+    function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local Device = require("device")
+      local Screen = require("device").screen
+      local datetime = require("datetime")
+      local orig_secondsToHour = datetime.secondsToHour
+      local orig_hasBattery = Device.hasBattery
+      local orig_hasAuxBattery = Device.hasAuxBattery
+
+      local hour_text = "9:59"
+      datetime.secondsToHour = function()
+        return hour_text
+      end
+      Device.hasBattery = function()
+        return false
+      end
+      Device.hasAuxBattery = function()
+        return false
+      end
+
+      local menu, unpainted_menu
+      finally(function()
+        if menu then
+          UIManager:close(menu)
+          UIManager:_repaintDirtyWidgets()
+        end
+        if unpainted_menu then
+          UIManager:close(unpainted_menu)
+          UIManager:_repaintDirtyWidgets()
+        end
+        UIManager:clearRenderStack()
+        UIManager._dirty = {}
+        datetime.secondsToHour = orig_secondsToHour
+        Device.hasBattery = orig_hasBattery
+        Device.hasAuxBattery = orig_hasAuxBattery
+      end)
+
+      menu = TouchMenu:new({
+        width = 600,
+        tab_item_table = {
+          {
+            text = "Tab 1",
+            icon = "dummy",
+            { text = "Item 1" },
+          },
+        },
+      })
+
+      Screen.bb:paintRect(0, 0, Screen.bb:getWidth(), Screen.bb:getHeight(), Blitbuffer.COLOR_WHITE)
+      UIManager:show(menu)
+      UIManager:forceRepaint()
+
+      -- Grow: longer text must re-align right inside the footer without overflowing.
+      assert.is_table(menu.device_info_container)
+      hour_text = "10:00 AM"
+      menu:onTimesChange_1M()
+      assert.is_true(UIManager._dirty[menu.device_info_container])
+      UIManager:forceRepaint()
+      assert.are.equal(0, countFooterDiffPixels(menu))
+
+      -- Shrink: shorter text must clear trailing pixels and re-align right without ghosting.
+      hour_text = "1:00"
+      menu:onTimesChange_1M()
+      UIManager:forceRepaint()
+      assert.are.equal(0, countFooterDiffPixels(menu))
+
+      -- Unchanged text must not schedule a repaint.
+      UIManager._dirty = {}
+      menu:onTimesChange_1M()
+      assert.is_nil(next(UIManager._dirty))
+
+      UIManager:close(menu)
+      UIManager:_repaintDirtyWidgets()
+      menu = nil
+
+      unpainted_menu = TouchMenu:new({
+        width = 600,
+        tab_item_table = {
+          {
+            text = "Tab 1",
+            icon = "dummy",
+            { text = "Item 1" },
+          },
+        },
+      })
+      UIManager:show(unpainted_menu)
+      assert.is_table(unpainted_menu.device_info_container)
+      hour_text = "2:00"
+      unpainted_menu:onTimesChange_1M()
+      assert.is_nil(UIManager._dirty[unpainted_menu.device_info_container])
+    end
+  )
+
+  it(
+    "updates and repaints footer clock cleanly when tapping 12-hour clock",
+    function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local Device = require("device")
+      local Screen = require("device").screen
+      local datetime = require("datetime")
+      local gettext = require("gettext")
+      local orig_time = os.time
+      local orig_hasBattery = Device.hasBattery
+      local orig_hasAuxBattery = Device.hasAuxBattery
+      local orig_twelve_hour = G_reader_settings:read("twelve_hour_clock")
+      local fixed_ts = orig_time({
+        year = 2026,
+        month = 12,
+        day = 22,
+        hour = 15,
+        min = 45,
+        sec = 0,
+      })
+      local expected_24h = datetime.secondsToHour(fixed_ts, false)
+      local expected_12h = datetime.secondsToHour(fixed_ts, true)
+      assert.are_not.equal(expected_24h, expected_12h)
+
+      os.time = function(tbl)
+        if tbl ~= nil then
+          return orig_time(tbl)
+        end
+        return fixed_ts
+      end
+      Device.hasBattery = function()
+        return false
+      end
+      Device.hasAuxBattery = function()
+        return false
+      end
+      G_reader_settings:makeFalse("twelve_hour_clock")
+
+      local menu
+      finally(function()
+        if menu then
+          UIManager:close(menu)
+          UIManager:_repaintDirtyWidgets()
+        end
+        UIManager:clearRenderStack()
+        UIManager._dirty = {}
+        os.time = orig_time
+        Device.hasBattery = orig_hasBattery
+        Device.hasAuxBattery = orig_hasAuxBattery
+        G_reader_settings:save("twelve_hour_clock", orig_twelve_hour)
+      end)
+
+      local time_menu = require("ui/elements/time_settings_menu_table")
+      local item_12h = time_menu.sub_item_table[1]
+      assert.are.equal(gettext("12-hour clock"), item_12h.text)
+
+      menu = TouchMenu:new({
+        width = 600,
+        tab_item_table = {
+          {
+            text = "Time",
+            icon = "dummy",
+            item_12h,
+          },
+        },
+      })
+
+      Screen.bb:paintRect(0, 0, Screen.bb:getWidth(), Screen.bb:getHeight(), Blitbuffer.COLOR_WHITE)
+      UIManager:show(menu)
+      UIManager:forceRepaint()
+
+      local item_widget = menu.item_group[2]
+      assert.are.equal(gettext("12-hour clock"), item_widget.item.text)
+      assert.are.equal(expected_24h, menu.time_info.text)
+      assert.is_false(item_widget._rendered_state.checked)
+
+      item_widget:onTapSelect(nil, { pos = { x = 100, y = 10 } })
+      assert.is_true(G_reader_settings:isTrue("twelve_hour_clock"))
+      assert.is_true(item_widget._rendered_state.checked)
+      assert.are.equal(expected_12h, menu.time_info.text)
+      UIManager:forceRepaint()
+      assert.are.equal(0, countFooterDiffPixels(menu))
+
+      item_widget:onTapSelect(nil, { pos = { x = 100, y = 10 } })
+      assert.is_false(G_reader_settings:isTrue("twelve_hour_clock"))
+      assert.is_false(item_widget._rendered_state.checked)
+      assert.are.equal(expected_24h, menu.time_info.text)
+      UIManager:forceRepaint()
+      assert.are.equal(0, countFooterDiffPixels(menu))
+    end
+  )
 end)

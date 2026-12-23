@@ -611,7 +611,6 @@ function TouchMenu:init()
       UIManager:broadcastEvent(Event:new("ShowBatteryStatistics"))
     end,
     bordersize = 0,
-    _refresh_mode = "fast",
   })
   self.device_info = HorizontalGroup:new({
     self.time_info,
@@ -628,6 +627,19 @@ function TouchMenu:init()
     end,
   })
   local footer_height = up_button:getSize().h + Size.line.thick
+  self.device_info_container = FrameContainer:new({
+    bordersize = 0,
+    padding = 0,
+    background = Blitbuffer.COLOR_WHITE,
+    _refresh_mode = "fast",
+    RightContainer:new({
+      dimen = Geom:new({
+        w = math.floor(footer_width * 0.33),
+        h = footer_height,
+      }),
+      self.device_info,
+    }),
+  })
   self.footer = HorizontalGroup:new({
     LeftContainer:new({
       dimen = Geom:new({
@@ -643,13 +655,7 @@ function TouchMenu:init()
       }),
       self.page_info,
     }),
-    RightContainer:new({
-      dimen = Geom:new({
-        w = math.floor(footer_width * 0.33),
-        h = footer_height,
-      }),
-      self.device_info,
-    }),
+    self.device_info_container,
   })
 
   self.menu_frame = FrameContainer:new({
@@ -738,9 +744,12 @@ function TouchMenu:_recalculatePageLayout()
 end
 
 function TouchMenu:onTimesChange_1M()
-  self:_updateTimeInfo()
-  self.time_info:scheduleRepaint()
+  if self:_updateTimeInfo() and not self.device_info_container:unpainted() then
+    self.device_info_container:scheduleRepaint()
+  end
 end
+
+TouchMenu.onTimeFormatChanged = TouchMenu.onTimesChange_1M
 
 function TouchMenu:_updateTimeInfo()
   local time_info_txt = datetime.secondsToHour(
@@ -772,8 +781,12 @@ function TouchMenu:_updateTimeInfo()
         .. BD.wrap(aux_batt_lvl .. "%")
     end
   end
+  if self.time_info.text == time_info_txt then
+    return false
+  end
   self.time_info:setText(time_info_txt)
   self.device_info:resetLayout()
+  return true
 end
 
 function TouchMenu:updateItems()
