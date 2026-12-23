@@ -2519,6 +2519,8 @@ describe("network_manager module", function()
           local orig_turn_on = NetworkMgr._turnOnWifi
           local orig_turn_off = NetworkMgr._turnOffWifi
           local orig_query = NetworkMgr.queryOnlineState
+          local orig_was_online = NetworkMgr.was_online
+          local orig_last_check = NetworkMgr.last_online_check_time
 
           local warn_msgs = {}
           logger.warn = function(...)
@@ -2572,6 +2574,8 @@ describe("network_manager module", function()
             NetworkMgr._turnOnWifi = orig_turn_on
             NetworkMgr._turnOffWifi = orig_turn_off
             NetworkMgr.queryOnlineState = orig_query
+            NetworkMgr.was_online = orig_was_online
+            NetworkMgr.last_online_check_time = orig_last_check
           end)
 
           menu = TouchMenu:new({
