@@ -292,7 +292,9 @@ describe("BatteryState plugin tests #nocov", function()
 
     log_entry.callback()
 
-    assert.stub(UIManager.close).was_called_with(UIManager, kv_page)
+    assert.stub(UIManager.close).was.called(1)
+    assert.are.equal(UIManager, UIManager.close.calls[1].refs[1])
+    assert.are.equal(kv_page, UIManager.close.calls[1].refs[2])
     assert
       .stub(mock_readerui.showReader)
       .was_called_with(mock_readerui, widget.dump_file)
