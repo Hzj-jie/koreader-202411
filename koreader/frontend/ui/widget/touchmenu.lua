@@ -741,7 +741,7 @@ function TouchMenu:_recalculatePageLayout()
 end
 
 function TouchMenu:onTimesChange_1M()
-  if self:_updateTimeInfo() and not self.device_info_container:unpainted() then
+  if self:_updateTimeInfo() then
     self.device_info_container:scheduleRepaint()
   end
 end
