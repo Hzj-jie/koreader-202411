@@ -1634,4 +1634,98 @@ describe("UIManager spec", function()
       assert.is_nil(UIManager._entered_poweroff_stage)
     end)
   end)
+
+  describe("close _dirty scrubbing", function()
+    it(
+      "scrubs closed window and its descendants from _dirty while keeping unrelated windows and children",
+      function()
+        local Blitbuffer = require("ffi/blitbuffer")
+        local Geom = require("ui/geometry")
+        local Screen = require("device").screen
+        local WidgetContainer = require("ui/widget/container/widgetcontainer")
+        local logger = require("logger")
+
+        local orig_warn = logger.warn
+        local orig_schedule = UIManager.scheduleRefresh
+        local orig_bb = Screen.bb
+        local bb = Blitbuffer.new(200, 200)
+        bb:fill(Blitbuffer.COLOR_WHITE)
+        Screen.bb = bb
+
+        local warn_msgs = {}
+        logger.warn = function(...)
+          local parts = {}
+          for i = 1, select("#", ...) do
+            table.insert(parts, tostring(select(i, ...)))
+          end
+          table.insert(warn_msgs, table.concat(parts))
+        end
+        UIManager.scheduleRefresh = function() end
+
+        local bottom, top, above
+        finally(function()
+          for _, w in ipairs({ above, top, bottom }) do
+            if w and UIManager:isWindowWidget(w) then
+              UIManager:close(w)
+            end
+          end
+          UIManager._dirty = {}
+          logger.warn = orig_warn
+          UIManager.scheduleRefresh = orig_schedule
+          Screen.bb = orig_bb
+          bb:free()
+        end)
+
+        local bottom_child = Widget:new({
+          dimen = Geom:new({ x = 5, y = 5, w = 20, h = 20 }),
+        })
+        bottom = WidgetContainer:new({
+          dimen = Geom:new({ x = 0, y = 0, w = 100, h = 100 }),
+          bottom_child,
+        })
+        local grandchild = Widget:new({
+          dimen = Geom:new({ x = 15, y = 15, w = 20, h = 20 }),
+        })
+        local child = WidgetContainer:new({
+          dimen = Geom:new({ x = 10, y = 10, w = 50, h = 50 }),
+          grandchild,
+        })
+        top = WidgetContainer:new({
+          dimen = Geom:new({ x = 0, y = 0, w = 100, h = 100 }),
+          child,
+        })
+        above = Widget:new({
+          dimen = Geom:new({ x = 20, y = 20, w = 40, h = 40 }),
+        })
+
+        UIManager:show(bottom)
+        UIManager:show(top)
+        UIManager:show(above)
+        UIManager:_repaintDirtyWidgets()
+        assert.are.same({}, warn_msgs)
+
+        UIManager:scheduleWidgetRepaint(top)
+        UIManager:scheduleWidgetRepaint(child)
+        UIManager:scheduleWidgetRepaint(grandchild)
+        UIManager:scheduleWidgetRepaint(bottom_child)
+        UIManager:scheduleWidgetRepaint(above)
+        assert.is_true(UIManager._dirty[top])
+        assert.is_true(UIManager._dirty[child])
+        assert.is_true(UIManager._dirty[grandchild])
+        assert.is_true(UIManager._dirty[bottom_child])
+        assert.is_true(UIManager._dirty[above])
+
+        UIManager:close(top)
+        assert.is_nil(UIManager._dirty[top])
+        assert.is_nil(UIManager._dirty[child])
+        assert.is_nil(UIManager._dirty[grandchild])
+        assert.is_true(UIManager._dirty[bottom])
+        assert.is_true(UIManager._dirty[bottom_child])
+        assert.is_true(UIManager._dirty[above])
+
+        UIManager:_repaintDirtyWidgets()
+        assert.are.same({}, warn_msgs)
+      end
+    )
+  end)
 end)
