@@ -230,6 +230,7 @@ describe("BatteryState plugin tests #nocov", function()
     local orig_awake_state = widget.settings.data.awake_state
     local orig_discharging = widget.settings.data.discharging
     local orig_do_not_dump = G_defaults:read("BATTERY_STAT_DO_NOT_DUMP")
+    local orig_do_not_reset = G_defaults:read("BATTERY_STAT_DO_NOT_RESET")
     local orig_show = UIManager.show
     local orig_close = UIManager.close
     local orig_set_dirty = UIManager.setDirty
@@ -256,6 +257,7 @@ describe("BatteryState plugin tests #nocov", function()
       widget.settings.data.awake_state = orig_awake_state
       widget.settings.data.discharging = orig_discharging
       G_defaults:save("BATTERY_STAT_DO_NOT_DUMP", orig_do_not_dump)
+      G_defaults:save("BATTERY_STAT_DO_NOT_RESET", orig_do_not_reset)
       UIManager.show = orig_show
       UIManager.close = orig_close
       UIManager.setDirty = orig_set_dirty
@@ -279,6 +281,14 @@ describe("BatteryState plugin tests #nocov", function()
     assert.has_error(function()
       widget:reset(true, true, true)
     end)
+    G_defaults:save("BATTERY_STAT_DO_NOT_DUMP", true)
+    assert.has_error(function()
+      widget:dumpToText()
+    end)
+    assert.has_error(function()
+      widget:dumpToText("")
+    end)
+    G_defaults:save("BATTERY_STAT_DO_NOT_DUMP", false)
 
     dumps = {}
 
@@ -338,8 +348,17 @@ describe("BatteryState plugin tests #nocov", function()
       gettext("Are you sure that you want to clear battery statistics?"),
       confirm_box.text
     )
+    widget.sleeping.time = time.s(30)
+    widget.charging.time = time.s(30)
+    assert.is_true(widget.awake.time > 0)
+    assert.is_true(widget.discharging.time > 0)
+    G_defaults:save("BATTERY_STAT_DO_NOT_RESET", true)
     confirm_box.ok_callback()
     assert.are.equal(expectedHeader("manual reset"), dumps[5]:match("^([^\n]+)"))
+    for _, bucket in ipairs({ "awake", "sleeping", "charging", "discharging" }) do
+      assert.are.equal(0, widget[bucket].time)
+      assert.are.equal(0, widget[bucket].percentage)
+    end
   end)
 
   it(
