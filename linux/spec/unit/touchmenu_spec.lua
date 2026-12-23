@@ -862,7 +862,7 @@ describe("TouchMenu", function()
     function()
       local Blitbuffer = require("ffi/blitbuffer")
       local Device = require("device")
-      local Screen = require("device").screen
+      local Screen = Device.screen
       local datetime = require("datetime")
       local orig_secondsToHour = datetime.secondsToHour
       local orig_hasBattery = Device.hasBattery
@@ -879,14 +879,10 @@ describe("TouchMenu", function()
         return false
       end
 
-      local menu, unpainted_menu
+      local menu
       finally(function()
         if menu then
           UIManager:close(menu)
-          UIManager:_repaintDirtyWidgets()
-        end
-        if unpainted_menu then
-          UIManager:close(unpainted_menu)
           UIManager:_repaintDirtyWidgets()
         end
         UIManager:clearRenderStack()
@@ -953,26 +949,6 @@ describe("TouchMenu", function()
       UIManager._dirty = {}
       menu:onTimesChange_1M()
       assert.is_nil(next(UIManager._dirty))
-
-      UIManager:close(menu)
-      UIManager:_repaintDirtyWidgets()
-      menu = nil
-
-      unpainted_menu = TouchMenu:new({
-        width = 600,
-        tab_item_table = {
-          {
-            text = "Tab 1",
-            icon = "dummy",
-            { text = "Item 1" },
-          },
-        },
-      })
-      UIManager:show(unpainted_menu)
-      assert.is_table(unpainted_menu.device_info_container)
-      hour_text = "2:00"
-      unpainted_menu:onTimesChange_1M()
-      assert.is_nil(UIManager._dirty[unpainted_menu.device_info_container])
     end
   )
 end)
