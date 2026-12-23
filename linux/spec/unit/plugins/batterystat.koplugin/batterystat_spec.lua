@@ -369,11 +369,27 @@ describe("BatteryState plugin tests #nocov", function()
     end)
 
     it("should dump text when BATTERY_STAT_DO_NOT_DUMP is false", function()
+      local T = require("ffi/util").template
+      local orig_date = os.date
+      local fixed_date = "Fri Dec  4 18:35:51 2026"
+      os.date = function(fmt, ...)
+        if fmt == "%c" then
+          return fixed_date
+        end
+        return orig_date(fmt, ...)
+      end
+      finally(function()
+        os.date = orig_date
+      end)
+
       G_defaults:save("BATTERY_STAT_DO_NOT_DUMP", false)
       widget.awake.time = time.s(30)
       widget:dumpToText("test dump")
       assert.are.equal(1, #dumped_lines)
-      assert.is_true(dumped_lines[1]:find("Dump at") ~= nil)
+      assert.are.equal(
+        T(gettext("Dump at %1"), fixed_date) .. " (test dump)",
+        dumped_lines[1]:match("^([^\n]+)")
+      )
     end)
 
     it(
