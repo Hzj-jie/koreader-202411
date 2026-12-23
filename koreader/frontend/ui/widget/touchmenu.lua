@@ -746,6 +746,8 @@ function TouchMenu:onTimesChange_1M()
   end
 end
 
+TouchMenu.onTimeFormatChanged = TouchMenu.onTimesChange_1M
+
 function TouchMenu:_updateTimeInfo()
   local time_info_txt = datetime.secondsToHour(
     os.time(),
