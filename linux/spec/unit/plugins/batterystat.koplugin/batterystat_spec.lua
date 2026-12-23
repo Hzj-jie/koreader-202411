@@ -227,8 +227,8 @@ describe("BatteryState plugin tests #nocov", function()
     local orig_dump_or_log = widget.dumpOrLog
     local orig_date = os.date
     local orig_get_cap_hw = PowerD.getCapacityHW
-    local orig_awake_state = widget.settings:read("awake_state")
-    local orig_discharging = widget.settings:read("discharging")
+    local orig_awake_state = widget.settings.data.awake_state
+    local orig_discharging = widget.settings.data.discharging
     local orig_do_not_dump = G_defaults:read("BATTERY_STAT_DO_NOT_DUMP")
     local orig_show = UIManager.show
     local orig_close = UIManager.close
@@ -253,8 +253,8 @@ describe("BatteryState plugin tests #nocov", function()
       widget.dumpOrLog = orig_dump_or_log
       os.date = orig_date
       PowerD.getCapacityHW = orig_get_cap_hw
-      widget.settings:save("awake_state", orig_awake_state)
-      widget.settings:save("discharging", orig_discharging)
+      widget.settings.data.awake_state = orig_awake_state
+      widget.settings.data.discharging = orig_discharging
       G_defaults:save("BATTERY_STAT_DO_NOT_DUMP", orig_do_not_dump)
       UIManager.show = orig_show
       UIManager.close = orig_close
