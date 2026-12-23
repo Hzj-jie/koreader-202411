@@ -40,6 +40,10 @@ function Usage:new(o)
   return o
 end
 
+function Usage:isEmpty()
+  return self.time < time.s(30) and self.percentage == 0
+end
+
 function Usage:append(state)
   local curr = State:new()
   self.percentage = self.percentage
@@ -139,7 +143,7 @@ function BatteryStat:init()
   -- Whether the device was charging before current timestamp.
   self.was_charging = PowerD:isCharging()
   if self.was_charging then
-    self:reset(true, false)
+    self:reset(true, false, "init: charging")
   end
   -- Check if the battery was charging when KO was turned off.
   local battery_before_off = self.settings:readTableRef("awake_state")
@@ -148,7 +152,7 @@ function BatteryStat:init()
     and battery_before_off.percentage
     and self.awake_state.percentage > battery_before_off.percentage
   then
-    self:reset(false, true)
+    self:reset(false, true, "init: charged while off")
   end
 end
 
@@ -208,7 +212,7 @@ end
 
 function BatteryStat:onCharging()
   if not self.was_charging then
-    self:reset(true, false)
+    self:reset(true, false, "onCharging")
     self:accumulate()
   end
   self.was_charging = true
@@ -216,7 +220,7 @@ end
 
 function BatteryStat:onNotCharging()
   if self.was_charging then
-    self:reset(false, true)
+    self:reset(false, true, "onNotCharging")
     self:accumulate()
   end
   self.was_charging = false
@@ -228,7 +232,7 @@ function BatteryStat:showStatistics()
       text = gettext("Are you sure that you want to clear battery statistics?"),
       ok_text = gettext("Clear"),
       ok_callback = function()
-        self:reset(true, true, true)
+        self:reset(true, true, "manual reset", true)
         self.charging_state = State:new()
         self.awake_state = State:new()
         dbg.dassert(self.kv_page ~= nil)
@@ -259,8 +263,8 @@ function BatteryStat:showStatistics()
   UIManager:show(self.kv_page)
 end
 
-function BatteryStat:reset(withCharging, withDischarging, forceReset)
-  self:dumpToText()
+function BatteryStat:reset(withCharging, withDischarging, reason, forceReset)
+  self:dumpToText(reason)
   if G_defaults:isTrue("BATTERY_STAT_DO_NOT_RESET") and not forceReset then
     return
   end
@@ -276,12 +280,21 @@ function BatteryStat:reset(withCharging, withDischarging, forceReset)
   self.awake_state = State:new()
 end
 
-function BatteryStat:dumpToText()
+function BatteryStat:dumpToText(reason)
+  assert(type(reason) == "string" and reason ~= "")
   if G_defaults:isTrue("BATTERY_STAT_DO_NOT_DUMP") then
     return
   end
+  if
+    self.awake:isEmpty()
+    and self.sleeping:isEmpty()
+    and self.charging:isEmpty()
+    and self.discharging:isEmpty()
+  then
+    return
+  end
   local kv_pairs = self:dump()
-  local content = T(gettext("Dump at %1"), os.date("%c"))
+  local content = T(gettext("Dump at %1"), os.date("%c")) .. " (" .. reason .. ")"
   for _, pair in ipairs(kv_pairs) do
     content = content .. "\n" .. pair[1]
     if pair[2] ~= nil and pair[2] ~= "" then
