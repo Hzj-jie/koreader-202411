@@ -292,7 +292,9 @@ describe("BatteryState plugin tests #nocov", function()
 
     log_entry.callback()
 
-    assert.stub(UIManager.close).was_called_with(UIManager, kv_page)
+    assert.stub(UIManager.close).was.called(1)
+    assert.are.equal(UIManager, UIManager.close.calls[1].refs[1])
+    assert.are.equal(kv_page, UIManager.close.calls[1].refs[2])
     assert
       .stub(mock_readerui.showReader)
       .was_called_with(mock_readerui, widget.dump_file)
@@ -369,11 +371,27 @@ describe("BatteryState plugin tests #nocov", function()
     end)
 
     it("should dump text when BATTERY_STAT_DO_NOT_DUMP is false", function()
+      local T = require("ffi/util").template
+      local orig_date = os.date
+      local fixed_date = "Fri Dec  4 18:35:51 2026"
+      os.date = function(fmt, ...)
+        if fmt == "%c" then
+          return fixed_date
+        end
+        return orig_date(fmt, ...)
+      end
+      finally(function()
+        os.date = orig_date
+      end)
+
       G_defaults:save("BATTERY_STAT_DO_NOT_DUMP", false)
       widget.awake.time = time.s(30)
       widget:dumpToText("test dump")
       assert.are.equal(1, #dumped_lines)
-      assert.is_true(dumped_lines[1]:find("Dump at") ~= nil)
+      assert.are.equal(
+        T(gettext("Dump at %1"), fixed_date) .. " (test dump)",
+        dumped_lines[1]:match("^([^\n]+)")
+      )
     end)
 
     it(
@@ -672,9 +690,10 @@ describe("BatteryState plugin tests #nocov", function()
     local orig_dump_or_log = widget.dumpOrLog
     local orig_date = os.date
     local orig_get_cap_hw = PowerD.getCapacityHW
-    local orig_awake_state = widget.settings:read("awake_state")
-    local orig_discharging = widget.settings:read("discharging")
+    local orig_awake_state = widget.settings.data.awake_state
+    local orig_discharging = widget.settings.data.discharging
     local orig_do_not_dump = G_defaults:read("BATTERY_STAT_DO_NOT_DUMP")
+    local orig_do_not_reset = G_defaults:read("BATTERY_STAT_DO_NOT_RESET")
     local orig_show = UIManager.show
     local orig_close = UIManager.close
     local orig_set_dirty = UIManager.setDirty
@@ -698,9 +717,10 @@ describe("BatteryState plugin tests #nocov", function()
       widget.dumpOrLog = orig_dump_or_log
       os.date = orig_date
       PowerD.getCapacityHW = orig_get_cap_hw
-      widget.settings:save("awake_state", orig_awake_state)
-      widget.settings:save("discharging", orig_discharging)
+      widget.settings.data.awake_state = orig_awake_state
+      widget.settings.data.discharging = orig_discharging
       G_defaults:save("BATTERY_STAT_DO_NOT_DUMP", orig_do_not_dump)
+      G_defaults:save("BATTERY_STAT_DO_NOT_RESET", orig_do_not_reset)
       UIManager.show = orig_show
       UIManager.close = orig_close
       UIManager.setDirty = orig_set_dirty
@@ -724,6 +744,14 @@ describe("BatteryState plugin tests #nocov", function()
     assert.has_error(function()
       widget:reset(true, true, true)
     end)
+    G_defaults:save("BATTERY_STAT_DO_NOT_DUMP", true)
+    assert.has_error(function()
+      widget:dumpToText()
+    end)
+    assert.has_error(function()
+      widget:dumpToText("")
+    end)
+    G_defaults:save("BATTERY_STAT_DO_NOT_DUMP", false)
 
     dumps = {}
 
@@ -783,8 +811,17 @@ describe("BatteryState plugin tests #nocov", function()
       gettext("Are you sure that you want to clear battery statistics?"),
       confirm_box.text
     )
+    widget.sleeping.time = time.s(30)
+    widget.charging.time = time.s(30)
+    assert.is_true(widget.awake.time > 0)
+    assert.is_true(widget.discharging.time > 0)
+    G_defaults:save("BATTERY_STAT_DO_NOT_RESET", true)
     confirm_box.ok_callback()
     assert.are.equal(expectedHeader("manual reset"), dumps[5]:match("^([^\n]+)"))
+    for _, bucket in ipairs({ "awake", "sleeping", "charging", "discharging" }) do
+      assert.are.equal(0, widget[bucket].time)
+      assert.are.equal(0, widget[bucket].percentage)
+    end
   end)
 
   it(
