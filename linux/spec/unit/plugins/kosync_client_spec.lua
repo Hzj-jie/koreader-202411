@@ -503,6 +503,18 @@ describe("KOSyncClient plugin module", function()
       assert.is_false(ok)
       assert.are.equal("HTTP 401", body)
 
+      throw_val = {
+        response = {
+          status = 500,
+          headers = {},
+          body = { message = "   " },
+        },
+        reason = "500 not expected",
+      }
+      ok, body = inst:get_progress("u", "k", "doc")
+      assert.is_false(ok)
+      assert.are.equal("HTTP 500", body)
+
       local orig_retry_tr = gettext.translation["%1 (retry in %2s)"]
       gettext.translation["%1 (retry in %2s)"] = "%1 (%2s)"
       finally(function()

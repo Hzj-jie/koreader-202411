@@ -42,7 +42,7 @@ local function extractError(response, fallback)
     if
       type(body) == "table"
       and type(body.message) == "string"
-      and body.message ~= ""
+      and body.message:match("%S")
     then
       if not retry_after then
         return body

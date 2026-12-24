@@ -640,7 +640,12 @@ describe("KOSync plugin tests", function()
       )
 
       -- Request fails without a response body or with whitespace body
-      for _, tc in ipairs({ { body = nil }, { body = { message = "" } }, { body = "   " } }) do
+      for _, tc in ipairs({
+        { body = nil },
+        { body = { message = "" } },
+        { body = { message = "   " } },
+        { body = "   " },
+      }) do
         UIManager.show:clear()
         mock_client.authorize = spy.new(function()
           return false, tc.body
@@ -695,7 +700,12 @@ describe("KOSync plugin tests", function()
       )
 
       -- Request fails without a response body or with empty fields
-      for _, tc in ipairs({ { body = nil }, { body = { message = "" } }, { body = "   " } }) do
+      for _, tc in ipairs({
+        { body = nil },
+        { body = { message = "" } },
+        { body = { message = "   " } },
+        { body = "   " },
+      }) do
         UIManager.show:clear()
         mock_client.register = spy.new(function()
           return false, tc.body
@@ -890,6 +900,7 @@ describe("KOSync plugin tests", function()
         { body = "offline", expect = gettext("offline") },
         { body = nil, expect = gettext("Unknown server error") },
         { body = { message = "" }, expect = gettext("Unknown server error") },
+        { body = { message = "   " }, expect = gettext("Unknown server error") },
         { body = "   ", expect = gettext("Unknown server error") },
       }) do
         UIManager.show:clear()
@@ -911,6 +922,7 @@ describe("KOSync plugin tests", function()
         { body = "connection refused", expect = "connection refused" },
         { body = "offline", expect = gettext("offline") },
         { body = { message = "" }, expect = gettext("Unknown server error") },
+        { body = { message = "   " }, expect = gettext("Unknown server error") },
         { body = "   ", expect = gettext("Unknown server error") },
       }) do
         UIManager.show:clear()
@@ -2148,13 +2160,20 @@ describe("KOSync plugin tests", function()
           )
         end
 
-        -- Non-ok non-string, non-table body normalizes to nil
+        -- Non-ok non-string, non-table body normalizes to nil; whitespace message strips to nil
         mock_client.get_progress = function()
           return false, 42
         end
         kosync.pull_timestamp = 0
         kosync:_getProgress(false)
         assert.is_nil(captured_body)
+
+        mock_client.get_progress = function()
+          return false, { message = "   " }
+        end
+        kosync.pull_timestamp = 0
+        kosync:_getProgress(false)
+        assert.are.same({}, captured_body)
 
         -- Direct _applyPullUI invariant assertions reject unsanitized internal callers
         local doc_digest = kosync:_getDocumentDigest()
