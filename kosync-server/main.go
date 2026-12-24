@@ -45,12 +45,12 @@ func parseConfig(args []string) (config, error) {
 	fs := flag.NewFlagSet("kosync-server", flag.ContinueOnError)
 	var cfg config
 
-	allowRegDefault, err := envBoolOrDefault("KOSYNC_ALLOW_REGISTRATION", false)
+	allowRegDefault, err := envBoolOrDefault("KOSYNC_ALLOW_REGISTRATION", true)
 	if err != nil {
 		return cfg, err
 	}
 
-	fs.StringVar(&cfg.addr, "addr", envOrDefault("KOSYNC_ADDR", ""), "listen address (default 127.0.0.1:7200 HTTP, :443 -tls-domain, :7200 -tls-cert)")
+	fs.StringVar(&cfg.addr, "addr", envOrDefault("KOSYNC_ADDR", ""), "listen address (default 127.0.0.1:7200 HTTP, :8443 -tls-domain, :7200 -tls-cert)")
 	fs.StringVar(&cfg.dbPath, "db", envOrDefault("KOSYNC_DB", "kosync.db"), "path to SQLite database file")
 	fs.BoolVar(&cfg.allowRegistration, "allow-registration", allowRegDefault, "allow POST /users/create registration")
 	fs.StringVar(&cfg.tls.Domain, "tls-domain", envOrDefault("KOSYNC_TLS_DOMAIN", ""), "domain for automatic Let's Encrypt TLS (TLS-ALPN-01)")
@@ -73,7 +73,7 @@ func parseConfig(args []string) (config, error) {
 	if cfg.addr == "" {
 		switch {
 		case cfg.tls.Domain != "":
-			cfg.addr = ":443"
+			cfg.addr = ":8443"
 		case cfg.tls.CertFile != "":
 			cfg.addr = ":7200"
 		default:

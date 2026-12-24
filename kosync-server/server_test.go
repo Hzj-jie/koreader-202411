@@ -119,13 +119,13 @@ func TestParseConfigDefaultsAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseConfig default: %v", err)
 	}
-	if cfg.addr != "127.0.0.1:7200" || cfg.dbPath != "kosync.db" || cfg.allowRegistration {
+	if cfg.addr != "127.0.0.1:7200" || cfg.dbPath != "kosync.db" || !cfg.allowRegistration {
 		t.Fatalf("unexpected defaults: %+v", cfg)
 	}
 
 	cfg, err = parseConfig([]string{"-tls-domain", "sync.example.com"})
-	if err != nil || cfg.addr != ":443" {
-		t.Fatalf("expected :443 default for -tls-domain, got cfg=%+v err=%v", cfg, err)
+	if err != nil || cfg.addr != ":8443" {
+		t.Fatalf("expected :8443 default for -tls-domain, got cfg=%+v err=%v", cfg, err)
 	}
 
 	cfg, err = parseConfig([]string{"-tls-cert", "cert.pem", "-tls-key", "key.pem"})
@@ -143,11 +143,17 @@ func TestParseConfigDefaultsAndValidation(t *testing.T) {
 		t.Fatalf("HTTP server timeouts too low for autocert handshake: %+v", srv)
 	}
 
-	t.Setenv("KOSYNC_ALLOW_REGISTRATION", "true")
-	t.Setenv("KOSYNC_ADDR", "0.0.0.0:8443")
+	t.Setenv("KOSYNC_ALLOW_REGISTRATION", "false")
+	t.Setenv("KOSYNC_ADDR", "0.0.0.0:9443")
 	cfg, err = parseConfig([]string{"-tls-domain", "sync.example.com"})
-	if err != nil || !cfg.allowRegistration || cfg.addr != "0.0.0.0:8443" {
+	if err != nil || cfg.allowRegistration || cfg.addr != "0.0.0.0:9443" {
 		t.Fatalf("env override mismatch: %+v err=%v", cfg, err)
+	}
+
+	t.Setenv("KOSYNC_ALLOW_REGISTRATION", "true")
+	cfg, err = parseConfig([]string{"-allow-registration=false"})
+	if err != nil || cfg.allowRegistration {
+		t.Fatalf("flag -allow-registration=false override mismatch: %+v err=%v", cfg, err)
 	}
 
 	badFlagSets := [][]string{
