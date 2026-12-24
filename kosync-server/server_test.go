@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -36,7 +37,7 @@ func openTestStore(t *testing.T, dbPath string) *Store {
 	return s
 }
 
-func doReq(t *testing.T, h http.Handler, method, path, user, key string, body any) *httptest.ResponseRecorder {
+func doReqFrom(t *testing.T, h http.Handler, remoteAddr, method, path, user, key string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	var buf bytes.Buffer
 	switch v := body.(type) {
@@ -49,7 +50,7 @@ func doReq(t *testing.T, h http.Handler, method, path, user, key string, body an
 		}
 	}
 	req := httptest.NewRequest(method, path, &buf)
-	req.RemoteAddr = "127.0.0.1:12345"
+	req.RemoteAddr = remoteAddr
 	if user != "" {
 		req.Header.Set("x-auth-user", user)
 	}
@@ -59,6 +60,11 @@ func doReq(t *testing.T, h http.Handler, method, path, user, key string, body an
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
+}
+
+func doReq(t *testing.T, h http.Handler, method, path, user, key string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	return doReqFrom(t, h, "127.0.0.1:12345", method, path, user, key, body)
 }
 
 func decodeBody(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
@@ -331,7 +337,7 @@ func TestStorePersistenceArgon2AndCascadingDelete(t *testing.T) {
 	if rec.Code != http.StatusOK || decodeBody(t, rec)["updated"] != true {
 		t.Fatalf("password update failed: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec = doReq(t, srv2, http.MethodGet, "/users/auth", "alice", "key123", nil); rec.Code != http.StatusUnauthorized {
+	if rec = doReqFrom(t, srv2, "192.0.2.10:1234", http.MethodGet, "/users/auth", "alice", "key123", nil); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("old key still worked: %d", rec.Code)
 	}
 	if rec = doReq(t, srv2, http.MethodGet, "/syncs/progress/doc_001", "alice", "newkey456", nil); rec.Code != http.StatusOK {
@@ -339,7 +345,7 @@ func TestStorePersistenceArgon2AndCascadingDelete(t *testing.T) {
 	}
 
 	// DELETE /users/me distinguishes wrong key (401/2001), valid delete (200), and missing user (404/2006).
-	rec = doReq(t, srv2, http.MethodDelete, "/users/me", "alice", "wrong", nil)
+	rec = doReqFrom(t, srv2, "192.0.2.11:1234", http.MethodDelete, "/users/me", "alice", "wrong", nil)
 	if rec.Code != http.StatusUnauthorized || decodeBody(t, rec)["code"] != float64(codeUnauthorized) {
 		t.Fatalf("delete wrong key mismatch: %d %s", rec.Code, rec.Body.String())
 	}
@@ -430,40 +436,50 @@ func TestRoutingValidationAndErrors(t *testing.T) {
 	}
 }
 
-func TestRateLimiterFailureOnlyAndBoundedEviction(t *testing.T) {
-	lim := newFailureLimiter(3, time.Second)
+func assertRateLimited(t *testing.T, rec *httptest.ResponseRecorder, minRetryAfter int) {
+	t.Helper()
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 Too Many Requests, got %d: %s", rec.Code, rec.Body.String())
+	}
+	ra := rec.Header().Get("Retry-After")
+	secs, err := strconv.Atoi(ra)
+	if err != nil || secs < minRetryAfter {
+		t.Fatalf("expected Retry-After >= %d, got %q (err=%v)", minRetryAfter, ra, err)
+	}
+}
+
+func TestRateLimiterTiersAuthCooldownAndBoundedEviction(t *testing.T) {
+	fakeNow := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	var clockMu sync.Mutex
+	nowFn := func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return fakeNow
+	}
+	advance := func(d time.Duration) {
+		clockMu.Lock()
+		fakeNow = fakeNow.Add(d)
+		clockMu.Unlock()
+	}
+
+	// Direct limiter refill, Retry-After calculation, and bounded IP pruning.
+	lim := newIPLimiter(3, time.Second, nowFn)
 	ip := "203.0.113.10:5555"
-
 	for i := 0; i < 3; i++ {
-		if lim.isLimited(ip) {
-			t.Fatalf("limited prematurely at attempt %d", i)
+		if ok, ra := lim.allow(ip); !ok || ra != 0 {
+			t.Fatalf("limited prematurely at attempt %d: ok=%v ra=%d", i, ok, ra)
 		}
-		lim.recordFailure(ip)
 	}
-	if !lim.isLimited(ip) {
-		t.Fatal("expected IP to be rate limited after exhausting burst")
+	if ok, ra := lim.allow(ip); ok || ra != 1 {
+		t.Fatalf("expected limited with Retry-After=1, got ok=%v ra=%d", ok, ra)
 	}
-
-	// Successful auth clears penalty for that IP.
-	lim.recordSuccess(ip)
-	if lim.isLimited(ip) {
-		t.Fatal("expected recordSuccess to clear limit")
+	advance(time.Second)
+	if ok, _ := lim.allow(ip); !ok {
+		t.Fatal("expected limiter token to refill after 1s")
 	}
 
-	// Token-bucket refills over elapsed time.
-	refillLim := newFailureLimiter(1, 20*time.Millisecond)
-	refillLim.recordFailure(ip)
-	if !refillLim.isLimited(ip) {
-		t.Fatal("expected single-burst limiter to block right after failure")
-	}
-	time.Sleep(35 * time.Millisecond)
-	if refillLim.isLimited(ip) {
-		t.Fatal("expected limiter token to refill after interval")
-	}
-
-	// Map size stays bounded even across > rateLimitMaxEntries distinct IPs.
 	for i := 0; i < rateLimitMaxEntries+100; i++ {
-		lim.recordFailure(fmt.Sprintf("198.51.%d.%d:1000", i/256, i%256))
+		lim.allow(fmt.Sprintf("198.51.%d.%d:1000", i/256, i%256))
 	}
 	lim.mu.Lock()
 	n := len(lim.buckets)
@@ -472,22 +488,156 @@ func TestRateLimiterFailureOnlyAndBoundedEviction(t *testing.T) {
 		t.Fatalf("expected buckets capped at %d, got %d", rateLimitMaxEntries, n)
 	}
 
-	// Absent-user DELETE /users/me probes also accrue failure-limiter penalties and trigger 429.
-	store := openTestStore(t, filepath.Join(t.TempDir(), "enum.db"))
-	srv := NewServer(store, false)
-	var got429 bool
-	for i := 0; i < 35; i++ {
-		rec := doReq(t, srv, http.MethodDelete, "/users/me", fmt.Sprintf("absent_%d", i), "anykey", nil)
-		if rec.Code == http.StatusTooManyRequests {
-			got429 = true
-			break
-		}
-		if rec.Code != http.StatusNotFound {
-			t.Fatalf("attempt %d expected 404 or 429, got %d", i, rec.Code)
+	store := openTestStore(t, filepath.Join(t.TempDir(), "ratelimit.db"))
+
+	// Disabled registration always returns 402 even past registration burst.
+	disabledSrv := newServerWithClock(store, false, nowFn)
+	for i := 0; i < 5; i++ {
+		rec := doReqFrom(t, disabledSrv, "198.51.100.1:1000", http.MethodPost, "/users/create", "", "", map[string]string{
+			"username": "x", "password": "y",
+		})
+		if rec.Code != http.StatusPaymentRequired || decodeBody(t, rec)["code"] != float64(codeRegistrationDisabled) {
+			t.Fatalf("disabled register attempt %d expected 402/2005, got %d %s", i, rec.Code, rec.Body.String())
 		}
 	}
-	if !got429 {
-		t.Fatal("expected repeated absent-user DELETE /users/me attempts to hit 429")
+
+	srv := newServerWithClock(store, true, nowFn)
+
+	// 1. Global per-IP tier: burst 30, 1/1s across healthcheck/404/405.
+	globalIP := "198.51.100.2:1000"
+	for i := 0; i < 30; i++ {
+		method, path := http.MethodGet, "/healthcheck"
+		want := http.StatusOK
+		if i%3 == 1 {
+			path, want = "/missing", http.StatusNotFound
+		} else if i%3 == 2 {
+			method, want = http.MethodPost, http.StatusMethodNotAllowed
+		}
+		if rec := doReqFrom(t, srv, globalIP, method, path, "", "", nil); rec.Code != want {
+			t.Fatalf("global request %d expected %d, got %d", i, want, rec.Code)
+		}
+	}
+	assertRateLimited(t, doReqFrom(t, srv, globalIP, http.MethodGet, "/healthcheck", "", "", nil), 1)
+	advance(time.Second)
+	if rec := doReqFrom(t, srv, globalIP, http.MethodGet, "/healthcheck", "", "", nil); rec.Code != http.StatusOK {
+		t.Fatalf("expected global refill after 1s, got %d", rec.Code)
+	}
+
+	// 2. Registration tier: burst 3, 1/30m.
+	regIP := "198.51.100.3:1000"
+	for i := 0; i < 3; i++ {
+		rec := doReqFrom(t, srv, regIP, http.MethodPost, "/users/create", "", "", map[string]string{
+			"username": fmt.Sprintf("reguser_%d", i), "password": "pw1",
+		})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("register %d expected 201, got %d %s", i, rec.Code, rec.Body.String())
+		}
+	}
+	assertRateLimited(t, doReqFrom(t, srv, regIP, http.MethodPost, "/users/create", "", "", map[string]string{
+		"username": "reguser_3", "password": "pw1",
+	}), 1800)
+	advance(30 * time.Minute)
+	if rec := doReqFrom(t, srv, regIP, http.MethodPost, "/users/create", "", "", map[string]string{
+		"username": "reguser_3", "password": "pw1",
+	}); rec.Code != http.StatusCreated {
+		t.Fatalf("expected registration refill after 30m, got %d", rec.Code)
+	}
+
+	// 3. Auth & sync tier: burst 15, 1/3s shared across GET /users/auth, PUT/GET progress.
+	syncIP := "198.51.100.4:1000"
+	for i := 0; i < 15; i++ {
+		var rec *httptest.ResponseRecorder
+		switch i % 3 {
+		case 0:
+			rec = doReqFrom(t, srv, syncIP, http.MethodGet, "/users/auth", "reguser_0", "pw1", nil)
+		case 1:
+			rec = doReqFrom(t, srv, syncIP, http.MethodPut, "/syncs/progress", "reguser_0", "pw1", map[string]any{
+				"document": "doc_rate", "progress": "1", "percentage": 0.5, "device": "k",
+			})
+		case 2:
+			rec = doReqFrom(t, srv, syncIP, http.MethodGet, "/syncs/progress/doc_rate", "reguser_0", "pw1", nil)
+		}
+		if rec.Code != http.StatusOK {
+			t.Fatalf("auth/sync %d expected 200, got %d %s", i, rec.Code, rec.Body.String())
+		}
+	}
+	assertRateLimited(t, doReqFrom(t, srv, syncIP, http.MethodGet, "/syncs/progress/doc_rate", "reguser_0", "pw1", nil), 3)
+	advance(3 * time.Second)
+	if rec := doReqFrom(t, srv, syncIP, http.MethodGet, "/users/auth", "reguser_0", "pw1", nil); rec.Code != http.StatusOK {
+		t.Fatalf("expected auth/sync refill after 3s, got %d", rec.Code)
+	}
+
+	// 4. Account mutations tier: burst 5, 1/10m across PUT /users/password and DELETE /users/me.
+	mutIP := "198.51.100.5:1000"
+	pw := "pw1"
+	for i := 0; i < 4; i++ {
+		nextPw := fmt.Sprintf("pw_next_%d", i)
+		rec := doReqFrom(t, srv, mutIP, http.MethodPut, "/users/password", "reguser_1", pw, map[string]string{
+			"password": nextPw,
+		})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("password update %d expected 200, got %d", i, rec.Code)
+		}
+		pw = nextPw
+	}
+	if rec := doReqFrom(t, srv, mutIP, http.MethodDelete, "/users/me", "reguser_1", pw, nil); rec.Code != http.StatusOK {
+		t.Fatalf("5th mutation DELETE expected 200, got %d", rec.Code)
+	}
+	assertRateLimited(t, doReqFrom(t, srv, mutIP, http.MethodPut, "/users/password", "reguser_2", "pw1", map[string]string{
+		"password": "pw2",
+	}), 600)
+	advance(10 * time.Minute)
+	if rec := doReqFrom(t, srv, mutIP, http.MethodPut, "/users/password", "reguser_2", "pw1", map[string]string{
+		"password": "pw2",
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("expected mutation refill after 10m, got %d", rec.Code)
+	}
+
+	// 5. Failed-auth 30s IP cooldown: blocks auth/sync/password/delete immediately on single 401/404,
+	// stays active even if registration succeeds from that IP, and expires cleanly after 30s.
+	badIP := "198.51.100.6:1000"
+	if rec := doReqFrom(t, srv, badIP, http.MethodGet, "/users/auth", "reguser_0", "wrong", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected initial 401, got %d", rec.Code)
+	}
+	assertRateLimited(t, doReqFrom(t, srv, badIP, http.MethodGet, "/users/auth", "reguser_0", "pw1", nil), 30)
+	assertRateLimited(t, doReqFrom(t, srv, badIP, http.MethodPut, "/syncs/progress", "reguser_0", "pw1", map[string]any{
+		"document": "doc_rate", "progress": "1", "percentage": 0.5, "device": "k",
+	}), 30)
+	assertRateLimited(t, doReqFrom(t, srv, badIP, http.MethodDelete, "/users/me", "reguser_0", "pw1", nil), 30)
+
+	// Registration still allowed independently and does NOT clear the failed-auth block.
+	if rec := doReqFrom(t, srv, badIP, http.MethodPost, "/users/create", "", "", map[string]string{
+		"username": "reg_during_block", "password": "pw1",
+	}); rec.Code != http.StatusCreated {
+		t.Fatalf("expected registration 201 during auth cooldown, got %d", rec.Code)
+	}
+	advance(10 * time.Second)
+	assertRateLimited(t, doReqFrom(t, srv, badIP, http.MethodGet, "/syncs/progress/doc_rate", "reguser_0", "pw1", nil), 20)
+
+	// Another IP is unaffected.
+	if rec := doReqFrom(t, srv, "198.51.100.99:1000", http.MethodGet, "/users/auth", "reguser_0", "pw1", nil); rec.Code != http.StatusOK {
+		t.Fatalf("other IP affected by badIP cooldown: %d", rec.Code)
+	}
+
+	// After full 30s expiry, good auth works again; absent-user DELETE (404) also starts a 30s block.
+	advance(20 * time.Second)
+	if rec := doReqFrom(t, srv, badIP, http.MethodGet, "/users/auth", "reguser_0", "pw1", nil); rec.Code != http.StatusOK {
+		t.Fatalf("expected auth cooldown expiry after 30s, got %d", rec.Code)
+	}
+	if rec := doReqFrom(t, srv, badIP, http.MethodDelete, "/users/me", "absent_user", "pw1", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("absent-user DELETE expected 404, got %d", rec.Code)
+	}
+	assertRateLimited(t, doReqFrom(t, srv, badIP, http.MethodGet, "/users/auth", "reguser_0", "pw1", nil), 30)
+
+	// Bounded pruning on cooldown map across > rateLimitMaxEntries distinct IPs.
+	for i := 0; i < rateLimitMaxEntries+50; i++ {
+		srv.authBlock.recordFailure(fmt.Sprintf("203.0.%d.%d:1000", i/256, i%256))
+	}
+	srv.authBlock.mu.Lock()
+	bn := len(srv.authBlock.blocked)
+	srv.authBlock.mu.Unlock()
+	if bn > rateLimitMaxEntries {
+		t.Fatalf("expected authBlock capped at %d, got %d", rateLimitMaxEntries, bn)
 	}
 }
 
@@ -505,7 +655,7 @@ func TestConcurrentAuthAndUpsertProgress(t *testing.T) {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()
-			rec := doReq(t, srv, http.MethodPut, "/syncs/progress", "conc", "pw", map[string]any{
+			rec := doReqFrom(t, srv, fmt.Sprintf("192.0.2.%d:1000", idx+1), http.MethodPut, "/syncs/progress", "conc", "pw", map[string]any{
 				"document":   "doc_race",
 				"progress":   fmt.Sprintf("%d", idx),
 				"percentage": float64(idx) / 20.0,
@@ -514,7 +664,7 @@ func TestConcurrentAuthAndUpsertProgress(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Errorf("concurrent put %d failed: %d %s", idx, rec.Code, rec.Body.String())
 			}
-			rec = doReq(t, srv, http.MethodGet, "/syncs/progress/doc_race", "conc", "pw", nil)
+			rec = doReqFrom(t, srv, fmt.Sprintf("192.0.2.%d:1000", idx+1), http.MethodGet, "/syncs/progress/doc_race", "conc", "pw", nil)
 			if rec.Code != http.StatusOK {
 				t.Errorf("concurrent get %d failed: %d %s", idx, rec.Code, rec.Body.String())
 			}

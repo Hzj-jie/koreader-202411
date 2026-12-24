@@ -7,6 +7,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -34,20 +35,35 @@ type apiError struct {
 type Server struct {
 	store             *Store
 	allowRegistration bool
-	limiter           *failureLimiter
+	globalLimiter     *ipLimiter
+	registerLimiter   *ipLimiter
+	mutationLimiter   *ipLimiter
+	authSyncLimiter   *ipLimiter
+	authBlock         *authCooldown
 }
 
 // NewServer constructs an HTTP handler implementing the KOSync API.
 func NewServer(store *Store, allowRegistration bool) *Server {
+	return newServerWithClock(store, allowRegistration, time.Now)
+}
+
+func newServerWithClock(store *Store, allowRegistration bool, now func() time.Time) *Server {
 	return &Server{
 		store:             store,
 		allowRegistration: allowRegistration,
-		limiter:           newFailureLimiter(30, 2*time.Second),
+		globalLimiter:     newIPLimiter(30, time.Second, now),
+		registerLimiter:   newIPLimiter(3, 30*time.Minute, now),
+		mutationLimiter:   newIPLimiter(5, 10*time.Minute, now),
+		authSyncLimiter:   newIPLimiter(15, 3*time.Second, now),
+		authBlock:         newAuthCooldown(30*time.Second, now),
 	}
 }
 
 // ServeHTTP dispatches routes explicitly without automatic path-cleaning redirects.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !s.allowRate(w, r, s.globalLimiter, "Too many requests") {
+		return
+	}
 	path := r.URL.Path
 	switch path {
 	case "/healthcheck":
@@ -69,11 +85,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeMethodNotAllowed(w, http.MethodGet)
 			return
 		}
+		if !s.checkAuthRateAndCooldown(w, r, s.authSyncLimiter) {
+			return
+		}
 		s.handleAuth(w, r)
 
 	case "/users/password":
 		if r.Method != http.MethodPut {
 			writeMethodNotAllowed(w, http.MethodPut)
+			return
+		}
+		if !s.checkAuthRateAndCooldown(w, r, s.mutationLimiter) {
 			return
 		}
 		s.handleUpdatePassword(w, r)
@@ -83,11 +105,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeMethodNotAllowed(w, http.MethodDelete)
 			return
 		}
+		if !s.checkAuthRateAndCooldown(w, r, s.mutationLimiter) {
+			return
+		}
 		s.handleDeleteUser(w, r)
 
 	case "/syncs/progress":
 		if r.Method != http.MethodPut {
 			writeMethodNotAllowed(w, http.MethodPut)
+			return
+		}
+		if !s.checkAuthRateAndCooldown(w, r, s.authSyncLimiter) {
 			return
 		}
 		s.handleUpdateProgress(w, r)
@@ -100,6 +128,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			if r.Method != http.MethodGet {
 				writeMethodNotAllowed(w, http.MethodGet)
+				return
+			}
+			if !s.checkAuthRateAndCooldown(w, r, s.authSyncLimiter) {
 				return
 			}
 			s.handleGetProgress(w, r, doc)
@@ -124,6 +155,28 @@ func writeMethodNotAllowed(w http.ResponseWriter, allow string) {
 	writeError(w, http.StatusMethodNotAllowed, codeInternalError, "Method not allowed")
 }
 
+func writeRateLimited(w http.ResponseWriter, retryAfter int, msg string) {
+	w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+	writeError(w, http.StatusTooManyRequests, codeInternalError, msg)
+}
+
+func (s *Server) allowRate(w http.ResponseWriter, r *http.Request, lim *ipLimiter, msg string) bool {
+	ok, retryAfter := lim.allow(r.RemoteAddr)
+	if !ok {
+		writeRateLimited(w, retryAfter, msg)
+		return false
+	}
+	return true
+}
+
+func (s *Server) checkAuthRateAndCooldown(w http.ResponseWriter, r *http.Request, tierLimiter *ipLimiter) bool {
+	if blocked, retryAfter := s.authBlock.isBlocked(r.RemoteAddr); blocked {
+		writeRateLimited(w, retryAfter, "Too many failed requests")
+		return false
+	}
+	return s.allowRate(w, r, tierLimiter, "Too many requests")
+}
+
 func isValidKeyField(v string) bool {
 	return v != "" && !strings.Contains(v, ":")
 }
@@ -142,15 +195,10 @@ func isServableDocument(doc string) bool {
 }
 
 func (s *Server) authenticateRequest(w http.ResponseWriter, r *http.Request) (string, string, bool) {
-	if s.limiter.isLimited(r.RemoteAddr) {
-		writeError(w, http.StatusTooManyRequests, codeInternalError, "Too many failed requests")
-		return "", "", false
-	}
-
 	username := r.Header.Get("x-auth-user")
 	rawKey := r.Header.Get("x-auth-key")
 	if !isValidKeyField(username) || rawKey == "" {
-		s.limiter.recordFailure(r.RemoteAddr)
+		s.authBlock.recordFailure(r.RemoteAddr)
 		writeError(w, http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
 		return "", "", false
 	}
@@ -158,7 +206,7 @@ func (s *Server) authenticateRequest(w http.ResponseWriter, r *http.Request) (st
 	storedHash, err := s.store.Authenticate(r.Context(), username, rawKey)
 	if err != nil {
 		if errors.Is(err, ErrUnauthorized) {
-			s.limiter.recordFailure(r.RemoteAddr)
+			s.authBlock.recordFailure(r.RemoteAddr)
 			writeError(w, http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
 			return "", "", false
 		}
@@ -166,7 +214,7 @@ func (s *Server) authenticateRequest(w http.ResponseWriter, r *http.Request) (st
 		writeError(w, http.StatusInternalServerError, codeInternalError, "Internal error")
 		return "", "", false
 	}
-	s.limiter.recordSuccess(r.RemoteAddr)
+	s.authBlock.recordSuccess(r.RemoteAddr)
 	return username, storedHash, true
 }
 
@@ -222,8 +270,7 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusPaymentRequired, codeRegistrationDisabled, "User registration is disabled")
 		return
 	}
-	if s.limiter.isLimited(r.RemoteAddr) {
-		writeError(w, http.StatusTooManyRequests, codeInternalError, "Too many failed requests")
+	if !s.allowRate(w, r, s.registerLimiter, "Too many requests") {
 		return
 	}
 
@@ -234,7 +281,6 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	username, uPresent, uOK := extractString(obj, "username")
 	password, pPresent, pOK := extractString(obj, "password")
 	if !uOK || !pOK || !uPresent || !pPresent || !isValidKeyField(username) || password == "" {
-		s.limiter.recordFailure(r.RemoteAddr)
 		writeError(w, http.StatusForbidden, codeInvalidFields, "Invalid fields")
 		return
 	}
@@ -242,7 +288,6 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	err := s.store.CreateUser(r.Context(), username, password)
 	if err != nil {
 		if errors.Is(err, ErrUserExists) {
-			s.limiter.recordFailure(r.RemoteAddr)
 			writeError(w, http.StatusPaymentRequired, codeUserExists, "User already exists")
 			return
 		}
@@ -250,7 +295,6 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, codeInternalError, "Internal error")
 		return
 	}
-	s.limiter.recordSuccess(r.RemoteAddr)
 	writeJSON(w, http.StatusCreated, map[string]string{"username": username})
 }
 
@@ -279,6 +323,7 @@ func (s *Server) handleUpdatePassword(w http.ResponseWriter, r *http.Request) {
 	err := s.store.UpdatePassword(r.Context(), username, storedHash, newPassword)
 	if err != nil {
 		if errors.Is(err, ErrUnauthorized) {
+			s.authBlock.recordFailure(r.RemoteAddr)
 			writeError(w, http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
 			return
 		}
@@ -290,14 +335,10 @@ func (s *Server) handleUpdatePassword(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
-	if s.limiter.isLimited(r.RemoteAddr) {
-		writeError(w, http.StatusTooManyRequests, codeInternalError, "Too many failed requests")
-		return
-	}
 	username := r.Header.Get("x-auth-user")
 	rawKey := r.Header.Get("x-auth-key")
 	if !isValidKeyField(username) || rawKey == "" {
-		s.limiter.recordFailure(r.RemoteAddr)
+		s.authBlock.recordFailure(r.RemoteAddr)
 		writeError(w, http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
 		return
 	}
@@ -305,12 +346,12 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	err := s.store.DeleteUser(r.Context(), username, rawKey)
 	if err != nil {
 		if errors.Is(err, ErrUnauthorized) {
-			s.limiter.recordFailure(r.RemoteAddr)
+			s.authBlock.recordFailure(r.RemoteAddr)
 			writeError(w, http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
 			return
 		}
 		if errors.Is(err, ErrAccountNotFound) {
-			s.limiter.recordFailure(r.RemoteAddr)
+			s.authBlock.recordFailure(r.RemoteAddr)
 			writeError(w, http.StatusNotFound, codeAccountNotFound, "Account not found")
 			return
 		}
@@ -318,7 +359,7 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, codeInternalError, "Internal error")
 		return
 	}
-	s.limiter.recordSuccess(r.RemoteAddr)
+	s.authBlock.recordSuccess(r.RemoteAddr)
 	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 }
 
@@ -369,6 +410,7 @@ func (s *Server) handleUpdateProgress(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		if errors.Is(err, ErrUnauthorized) {
+			s.authBlock.recordFailure(r.RemoteAddr)
 			writeError(w, http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
 			return
 		}

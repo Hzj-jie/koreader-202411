@@ -6,7 +6,7 @@ Lightweight Go + SQLite implementation of the KOReader progress synchronization 
 
 - Zero runtime dependencies (`CGO_ENABLED=0` static binary using pure-Go `modernc.org/sqlite` in WAL mode).
 - Implements the core KOSync v1 routes (`GET /healthcheck`, `POST /users/create`, `GET /users/auth`, `PUT /syncs/progress`, `GET /syncs/progress/:document`) plus `PUT /users/password` and `DELETE /users/me`.
-- Stores per-user randomized Argon2id hashes of KOReader's `x-auth-key` (`md5(password)`), rate-limits failed authentication attempts per client IP, and enables public registration by default (`-allow-registration=true`; pass `-allow-registration=false` to close sign-ups after creating accounts).
+- Stores per-user randomized Argon2id hashes of KOReader's `x-auth-key` (`md5(password)`), enforces tiered per-IP rate limits across every route with a `30s` failed-auth cooldown (`429 Too Many Requests` + `Retry-After`), and enables public registration by default (`-allow-registration=true`; pass `-allow-registration=false` to close sign-ups after creating accounts).
 - Built-in Let's Encrypt ACME (`-tls-domain` using TLS-ALPN-01, or optional `-acme-http-addr`) as well as hot-reloaded external PEM certificates (`-tls-cert` + `-tls-key`) for DNS-01 workflows.
 
 ## Building
@@ -62,6 +62,16 @@ Set KOReader's **Custom sync server** to `https://myhost.ddns.example:8443`.
 - **Linux `systemd`:** Run under a dedicated unprivileged user with `WorkingDirectory=/var/lib/kosync-server` and `ExecStart=/usr/local/bin/kosync-server -tls-domain ... -addr :8443`.
 - **Home Wi-Fi (NAT hairpinning):** If devices on your home Wi-Fi fail to connect to `https://myhost.ddns.example` while cellular/external Wi-Fi succeeds, enable NAT loopback/reflection on your router or map `myhost.ddns.example` to your server's LAN IP in local DNS.
 - **No redirects or trailing slashes:** KOReader's HTTP client disables redirect following (`301`/`302`/`308`). Always enter the final `https://` scheme and exact port/domain in **Custom sync server** without trailing slashes.
+
+## Rate Limiting
+
+All routes enforce bounded per-IP limits (up to `4096` tracked IPs, pruned after `15m`) and respond with `429 Too Many Requests` and a `Retry-After` header when exceeded:
+
+- **Global (all routes):** burst `30`, refill `1` token per `1s`.
+- **Registration (`POST /users/create`, when enabled):** burst `3`, refill `1` token per `30m`.
+- **Account mutations (`PUT /users/password`, `DELETE /users/me`):** burst `5`, refill `1` token per `10m`.
+- **Auth and progress sync (`GET /users/auth`, `PUT /syncs/progress`, `GET /syncs/progress/:document`):** burst `15`, refill `1` token per `3s`.
+- **Failed-auth cooldown:** any authentication failure (`401`, or `404` on `DELETE /users/me`) blocks that IP on auth, sync, password, and delete routes for `30s` before Argon2id verification or SQLite queries run.
 
 ## Flags & Environment Variables
 
