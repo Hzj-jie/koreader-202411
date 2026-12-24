@@ -57,11 +57,10 @@ local DEFAULT_CUSTOM_SERVER_PREFIX = "https://"
 
 local cached_client
 
-local function getClient(path, custom_server)
+local function getClient(custom_server)
   if not cached_client or cached_client.custom_url ~= custom_server then
     cached_client = require("plugins/kosync.koplugin/KOSyncClient"):new({
       custom_url = custom_server,
-      service_spec = path .. "/api.json",
     })
   end
   return cached_client
@@ -435,7 +434,7 @@ function KOSync:setCustomServer(server)
   if server ~= "" and server ~= DEFAULT_CUSTOM_SERVER_PREFIX then
     target_server = server
   end
-  local ok, res = pcall(getClient, self.path, target_server)
+  local ok, res = pcall(getClient, target_server)
   if ok then
     self.settings.custom_server = target_server
     self.last_custom_server_attempt = nil
@@ -549,7 +548,7 @@ local function getErrorMessage(body)
 end
 
 function KOSync:_doRegister(username, password, menu)
-  local client = getClient(self.path, self.settings.custom_server)
+  local client = getClient(self.settings.custom_server)
   -- on Android to avoid ANR (no-op on other platforms)
   Device:setIgnoreInput(true)
   local userkey = md5(password)
@@ -572,7 +571,7 @@ function KOSync:_doRegister(username, password, menu)
 end
 
 function KOSync:_doLogin(username, password, menu)
-  local client = getClient(self.path, self.settings.custom_server)
+  local client = getClient(self.settings.custom_server)
   Device:setIgnoreInput(true)
   local userkey = md5(password)
   local ok, body = client:authorize(username, userkey)
@@ -815,7 +814,7 @@ function KOSync:_updateProgress(interactive)
   end
   self.push_timestamp = now
 
-  local client = getClient(self.path, self.settings.custom_server)
+  local client = getClient(self.settings.custom_server)
   local doc_digest = self:_getDocumentDigest()
   local progress = self:_getLastProgress()
   local percentage = self:_getLastPercent()
@@ -888,7 +887,7 @@ function KOSync:_getProgress(interactive)
   end
   self.pull_timestamp = now
 
-  local client = getClient(self.path, self.settings.custom_server)
+  local client = getClient(self.settings.custom_server)
   local doc_digest = self:_getDocumentDigest()
   local username = self.settings.username
   local userkey = self.settings.userkey
