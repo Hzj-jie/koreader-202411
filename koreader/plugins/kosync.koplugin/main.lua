@@ -156,7 +156,7 @@ local function promptLogin()
 end
 
 local function getErrorMessage(body)
-  if type(body) == "table" and type(body.message) == "string" and body.message ~= "" then
+  if type(body) == "table" and type(body.message) == "string" and body.message:match("%S") then
     return body.message
   elseif body == "offline" then
     return gettext("offline")
@@ -168,7 +168,7 @@ end
 
 local ERROR_BODY_SCHEMA = Schema.union(
   Schema.str(),
-  Schema.record({ message = Schema.opt(Schema.str({ nonempty = true })) })
+  Schema.record({ message = Schema.opt(Schema.str({ pattern = "%S" })) })
 )
 
 local function sanitizeErrorBody(body)
@@ -911,7 +911,7 @@ function KOSync:_getProgress(interactive)
         body = sanitized_body
       else
         ok = false
-        body = nil
+        body = gettext("Invalid server response")
       end
     else
       body = sanitizeErrorBody(body)

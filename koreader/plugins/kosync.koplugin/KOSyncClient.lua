@@ -1,5 +1,7 @@
 local NetworkMgr = require("ui/network/manager")
 local Schema = require("schema")
+local T = require("ffi/util").template
+local gettext = require("gettext")
 local http = require("socket.http")
 local json = require("rapidjson")
 local logger = require("logger")
@@ -41,7 +43,7 @@ end
 
 local function appendRetryAfter(msg, retry_after)
   if retry_after then
-    return string.format("%s (retry in %ss)", msg, retry_after)
+    return T(gettext("%1 (retry in %2s)"), msg, retry_after)
   end
   return msg
 end
@@ -55,7 +57,7 @@ local function extractError(code, headers, raw_body, has_body, decoded, decode_e
   end
   local parsed = Schema.parse(candidate, ERROR_BODY_SCHEMA)
   local retry_after = extractRetryAfter(code, headers)
-  if type(parsed) == "table" and type(parsed.message) == "string" and parsed.message ~= "" then
+  if type(parsed) == "table" and type(parsed.message) == "string" and parsed.message:match("%S") then
     if not retry_after then
       return parsed
     end
@@ -174,13 +176,13 @@ function KOSyncClient:_request(
   if code == expected_status then
     if decode_err ~= nil then
       logger.dbg("KOSyncClient:" .. op .. " failure:", decode_err)
-      return false, "Invalid server response"
+      return false, gettext("Invalid server response")
     end
     local body = has_body and decoded or ""
     if require_table_body then
       local parsed = Schema.parse(body, SUCCESS_BODY_SCHEMA)
       if parsed == nil then
-        return false, "Invalid server response"
+        return false, gettext("Invalid server response")
       end
       return true, parsed
     end

@@ -664,11 +664,18 @@ describe("KOSync plugin tests", function()
       )
 
       -- Request fails without a response body or with whitespace body
-      for _, empty_err in ipairs({ nil, { message = "" }, "   " }) do
+      for _, tc in ipairs({
+        { body = nil },
+        { body = { message = "" } },
+        { body = { message = "   " } },
+        { body = "   " },
+      }) do
+        UIManager.show:clear()
         mock_client.authorize = spy.new(function()
-          return false, empty_err
+          return false, tc.body
         end)
         kosync:_doLogin("user1", "wrongpass", mock_menu)
+        assert.stub(UIManager.show).was_called(1)
         assert.are.equal(
           gettext("Cannot login: %1"):gsub("%%1", gettext("Unknown server error")),
           lastShownText()
@@ -717,11 +724,18 @@ describe("KOSync plugin tests", function()
       )
 
       -- Request fails without a response body or with empty fields
-      for _, empty_err in ipairs({ nil, { message = "" }, "   " }) do
+      for _, tc in ipairs({
+        { body = nil },
+        { body = { message = "" } },
+        { body = { message = "   " } },
+        { body = "   " },
+      }) do
+        UIManager.show:clear()
         mock_client.register = spy.new(function()
-          return false, empty_err
+          return false, tc.body
         end)
         kosync:_doRegister("user3", "pass3", mock_menu)
+        assert.stub(UIManager.show).was_called(1)
         assert.are.equal(
           gettext("Cannot register: %1"):gsub("%%1", gettext("Unknown server error")),
           lastShownText()
@@ -910,6 +924,7 @@ describe("KOSync plugin tests", function()
         { body = "offline", expect = gettext("offline") },
         { body = nil, expect = gettext("Unknown server error") },
         { body = { message = "" }, expect = gettext("Unknown server error") },
+        { body = { message = "   " }, expect = gettext("Unknown server error") },
         { body = "   ", expect = gettext("Unknown server error") },
       }) do
         UIManager.show:clear()
@@ -931,6 +946,7 @@ describe("KOSync plugin tests", function()
         { body = "connection refused", expect = "connection refused" },
         { body = "offline", expect = gettext("offline") },
         { body = { message = "" }, expect = gettext("Unknown server error") },
+        { body = { message = "   " }, expect = gettext("Unknown server error") },
         { body = "   ", expect = gettext("Unknown server error") },
       }) do
         UIManager.show:clear()
@@ -2153,11 +2169,11 @@ describe("KOSync plugin tests", function()
           assert.has_no.errors(function()
             kosync:_getProgress(true)
           end)
-          assert.is_nil(captured_body)
+          assert.are.equal(gettext("Invalid server response"), captured_body)
           assert.are.equal(0, kosync.pull_timestamp)
           assert.stub(kosync._syncToProgress).was_not_called()
           assert.are.equal(
-            gettext("Failed to sync progress: %1"):gsub("%%1", gettext("Unknown server error")),
+            gettext("Failed to sync progress: %1"):gsub("%%1", gettext("Invalid server response")),
             (
               UIManager.show.calls[#UIManager.show.calls].refs[2]
               or UIManager.show.calls[#UIManager.show.calls].refs[1]
@@ -2182,6 +2198,13 @@ describe("KOSync plugin tests", function()
 
         mock_client.get_progress = function()
           return false, { message = 123 }
+        end
+        kosync.pull_timestamp = 0
+        kosync:_getProgress(false)
+        assert.is_nil(captured_body)
+
+        mock_client.get_progress = function()
+          return false, { message = "   " }
         end
         kosync.pull_timestamp = 0
         kosync:_getProgress(false)
