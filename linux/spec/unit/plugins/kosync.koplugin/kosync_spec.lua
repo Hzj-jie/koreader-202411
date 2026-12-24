@@ -436,7 +436,9 @@ describe("KOSync plugin tests", function()
       local login_item = menu_items.progress_sync.sub_item_table[2]
 
       -- When logged out
-      assert.is_truthy(login_item.text_func():find("Register / Login"))
+      assert.is_truthy(
+        login_item.text_func():find(gettext("Register") .. " / " .. gettext("Login"), 1, true)
+      )
       local cb = login_item.callback_func()
       stub(kosync, "_login")
       cb("mock_menu")
@@ -444,7 +446,7 @@ describe("KOSync plugin tests", function()
 
       -- When logged in
       kosync.settings.userkey = "dummy_userkey"
-      assert.are.equal("Logout", login_item.text_func())
+      assert.are.equal(gettext("Logout"), login_item.text_func())
       local cb_logout = login_item.callback_func()
       stub(kosync, "_logout")
       cb_logout("mock_menu")
@@ -612,7 +614,7 @@ describe("KOSync plugin tests", function()
         .was_called_with(match.is_table(), "newuser", "newpass", nil)
       assert
         .stub(UIManager.runWith)
-        .was_called_with(match.is_table(), match.is_function(), "Registering. Please wait…")
+        .was_called_with(match.is_table(), match.is_function(), gettext("Registering. Please wait…"))
     end)
 
     it("handles _doLogin success and failure cases", function()
@@ -624,7 +626,7 @@ describe("KOSync plugin tests", function()
       assert.are.equal("user1", kosync.settings.username)
       assert.is_string(kosync.settings.userkey)
       assert.spy(mock_menu.updateItems).was_called()
-      assert.are.equal("Logged in to KOReader server.", lastShownText())
+      assert.are.equal(gettext("Logged in to KOReader server."), lastShownText())
       local userkey = kosync.settings.userkey
 
       -- Server rejects the login with a message
@@ -653,9 +655,10 @@ describe("KOSync plugin tests", function()
       mock_client.authorize = spy.new(function()
         return false, "offline"
       end)
+      local orig_lang = gettext.current_lang
       gettext.changeLang("zh_CN")
       finally(function()
-        gettext.changeLang("C")
+        gettext.changeLang(orig_lang)
       end)
       local expected = gettext("Cannot login: %1"):gsub("%%1", gettext("offline"))
       assert.are_not.equal("offline", gettext("offline"))
@@ -676,7 +679,7 @@ describe("KOSync plugin tests", function()
       assert.are.equal("user2", kosync.settings.username)
       assert.is_string(kosync.settings.userkey)
       assert.spy(mock_menu.updateItems).was_called()
-      assert.are.equal("Registered to KOReader server.", lastShownText())
+      assert.are.equal(gettext("Registered to KOReader server."), lastShownText())
       local userkey = kosync.settings.userkey
 
       -- Server rejects the registration with a message
@@ -705,9 +708,10 @@ describe("KOSync plugin tests", function()
       mock_client.register = spy.new(function()
         return false, "offline"
       end)
+      local orig_lang = gettext.current_lang
       gettext.changeLang("zh_CN")
       finally(function()
-        gettext.changeLang("C")
+        gettext.changeLang(orig_lang)
       end)
       local expected = gettext("Cannot register: %1"):gsub("%%1", gettext("offline"))
       assert.are_not.equal("offline", gettext("offline"))
@@ -937,7 +941,7 @@ describe("KOSync plugin tests", function()
       on_online()
       assert
         .stub(UIManager.runWith)
-        .was_called_with(match.is_table(), match.is_function(), "Pushing progress…")
+        .was_called_with(match.is_table(), match.is_function(), gettext("Pushing progress…"))
       assert.spy(mock_client.update_progress).was_called()
     end)
 
@@ -1401,7 +1405,7 @@ describe("KOSync plugin tests", function()
       on_online()
       assert
         .stub(UIManager.runWith)
-        .was_called_with(match.is_table(), match.is_function(), "Pulling progress…")
+        .was_called_with(match.is_table(), match.is_function(), gettext("Pulling progress…"))
       assert.spy(mock_client.get_progress).was_called()
     end)
 
