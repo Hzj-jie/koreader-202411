@@ -787,3 +787,32 @@ func TestPerUserDocumentLimit(t *testing.T) {
 		t.Fatalf("bob 4th doc expected 403, got %d", rec.Code)
 	}
 }
+
+func TestGetProgressUnsyncedAndErrors(t *testing.T) {
+	store := openTestStore(t, filepath.Join(t.TempDir(), "getprogress.db"))
+	srv := NewServer(store, true)
+
+	if rec := doReqFrom(t, srv, "198.51.100.30:1000", http.MethodPost, "/users/create", "", "", map[string]string{
+		"username": "u1", "password": "p1",
+	}); rec.Code != http.StatusCreated {
+		t.Fatalf("create user failed: %d", rec.Code)
+	}
+
+	unsyncedRec := doReqFrom(t, srv, "198.51.100.30:1000", http.MethodGet, "/syncs/progress/never_synced", "u1", "p1", nil)
+	if unsyncedRec.Code != http.StatusOK {
+		t.Fatalf("unsynced get expected 200, got %d %s", unsyncedRec.Code, unsyncedRec.Body.String())
+	}
+	if strings.TrimSpace(unsyncedRec.Body.String()) != "{}" {
+		t.Fatalf("unsynced get expected {}, got %q", unsyncedRec.Body.String())
+	}
+
+	badDocRec := doReqFrom(t, srv, "198.51.100.30:1000", http.MethodGet, "/syncs/progress/doc-bad", "u1", "p1", nil)
+	if badDocRec.Code != http.StatusNotFound || decodeBody(t, badDocRec)["code"] != float64(codeDocumentNotServable) {
+		t.Fatalf("non-servable get expected 404/%d, got %d %s", codeDocumentNotServable, badDocRec.Code, badDocRec.Body.String())
+	}
+
+	unauthRec := doReqFrom(t, srv, "198.51.100.31:1000", http.MethodGet, "/syncs/progress/never_synced", "u1", "wrong", nil)
+	if unauthRec.Code != http.StatusUnauthorized || decodeBody(t, unauthRec)["code"] != float64(codeUnauthorized) {
+		t.Fatalf("unauthorized get expected 401/%d, got %d %s", codeUnauthorized, unauthRec.Code, unauthRec.Body.String())
+	}
+}
