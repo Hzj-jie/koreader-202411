@@ -70,18 +70,26 @@ describe("KOSyncClient plugin module", function()
     assert.are.equal("https://custom.sync.server:8080/", custom_client.custom_url)
     assert.are.equal("https://custom.sync.server:8080", custom_client.base_url)
 
-    assert.has_error(function()
-      KOSyncClient:new({ custom_url = "invalid_url" })
-    end)
-    assert.has_error(function()
-      KOSyncClient:new({ custom_url = "ftp://custom.sync.server:8080" })
-    end)
-    assert.has_error(function()
-      KOSyncClient:new({ custom_url = "https://" })
-    end)
-    assert.has_error(function()
-      KOSyncClient:new({ custom_url = 123 })
-    end)
+    local ipv6_client = KOSyncClient:new({
+      custom_url = "https://[::1]:8080/",
+    })
+    assert.are.equal("https://[::1]:8080", ipv6_client.base_url)
+
+    for _, bad_url in ipairs({
+      "invalid_url",
+      "ftp://custom.sync.server:8080",
+      "https://",
+      123,
+      "https://custom.sync.server?q=1",
+      "https://custom.sync.server#frag",
+      "https://custom.sync.server:abc",
+      "https://custom.sync.server:0x10",
+      "https://custom.sync.server:",
+    }) do
+      assert.has_error(function()
+        KOSyncClient:new({ custom_url = bad_url })
+      end)
+    end
   end)
 
   describe("register", function()
@@ -242,6 +250,33 @@ describe("KOSyncClient plugin module", function()
       assert.are.equal(socketutil.DEFAULT_TOTAL_TIMEOUT, socketutil.total_timeout)
     end)
 
+    it("enforces socketutil total_timeout on response sink", function()
+      local orig_os_time = os.time
+      local fake_now = 100
+      os.time = function()
+        return fake_now
+      end
+      finally(function()
+        os.time = orig_os_time
+      end)
+
+      local sink_err
+      http.request = function(req)
+        assert.are.equal(1, req.sink('{"ok":'))
+        fake_now = 111
+        local res, err = req.sink('true}')
+        assert.is_nil(res)
+        sink_err = err
+        return nil, err
+      end
+
+      local client = KOSyncClient:new()
+      local ok, body = client:authorize("u1", "hash1")
+      assert.is_false(ok)
+      assert.is_nil(body)
+      assert.are.equal(socketutil.SINK_TIMEOUT_CODE, sink_err)
+    end)
+
     it("returns false and offline when network is offline", function()
       is_online = false
       local client = KOSyncClient:new()
@@ -376,6 +411,19 @@ describe("KOSyncClient plugin module", function()
       local ok, err = client:get_progress("u1", "hash1", "doc123")
       assert.is_false(ok)
       assert.are.equal("offline", err)
+    end)
+
+    it("rejects nil or empty document identifier", function()
+      http.request = function()
+        error("unexpected network request")
+      end
+      local client = KOSyncClient:new()
+      assert.has_error(function()
+        client:get_progress("u1", "hash1", nil)
+      end)
+      assert.has_error(function()
+        client:get_progress("u1", "hash1", "")
+      end)
     end)
   end)
 end)

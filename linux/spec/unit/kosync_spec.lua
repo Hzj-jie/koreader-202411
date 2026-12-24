@@ -203,7 +203,17 @@ describe("KOSyncClient integration", function()
     local http_client = KOSyncClient:new({ custom_url = "http://localhost:7200" })
     assert.are.equal("http://localhost:7200", http_client.base_url)
 
-    for _, bad_url in ipairs({ "invalid_url", "ftp://sync.example.com", "https://", "" }) do
+    for _, bad_url in ipairs({
+      "invalid_url",
+      "ftp://sync.example.com",
+      "https://",
+      "",
+      "https://sync.example.com?foo=bar",
+      "https://sync.example.com#frag",
+      "https://sync.example.com:abc",
+      "https://sync.example.com:0x10",
+      "https://sync.example.com:",
+    }) do
       local ok = pcall(function()
         KOSyncClient:new({ custom_url = bad_url })
       end)

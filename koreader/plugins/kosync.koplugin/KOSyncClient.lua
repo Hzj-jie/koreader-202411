@@ -10,7 +10,6 @@ local url = require("socket.url")
 local PROGRESS_TIMEOUTS = { 2, 5 }
 -- Login/Register
 local AUTH_TIMEOUTS = { 5, 10 }
-local DEFAULT_SERVER_URL = "https://sync.koreader.rocks:443/"
 
 local function escapePathSegment(s)
   return (s:gsub("[^-._~%w]", function(c)
@@ -35,7 +34,7 @@ function KOSyncClient:new(o)
 end
 
 function KOSyncClient:init()
-  local raw_url = self.custom_url or DEFAULT_SERVER_URL
+  local raw_url = self.custom_url or "https://sync.koreader.rocks:443/"
   assert(
     type(raw_url) == "string" and raw_url ~= "",
     "KOSyncClient: base_url is invalid"
@@ -49,6 +48,14 @@ function KOSyncClient:init()
   assert(
     type(uri.host) == "string" and uri.host ~= "",
     "KOSyncClient: base_url without host"
+  )
+  assert(
+    uri.query == nil and uri.fragment == nil,
+    "KOSyncClient: base_url cannot contain query or fragment"
+  )
+  assert(
+    uri.port == nil or uri.port:match("^%d+$") ~= nil,
+    "KOSyncClient: base_url port is invalid"
   )
   self.base_url = raw_url:gsub("/+$", "")
 end
@@ -75,12 +82,10 @@ function KOSyncClient:_request(
     headers["x-auth-user"] = username
     headers["x-auth-key"] = password
   end
-  local sink = {}
   local req = {
     url = self.base_url .. path,
     method = method,
     headers = headers,
-    sink = socketutil.table_sink(sink),
     redirect = false,
   }
   if payload ~= nil then
@@ -90,7 +95,9 @@ function KOSyncClient:_request(
     req.source = ltn12.source.string(body)
   end
 
+  local sink = {}
   socketutil:set_timeout(timeouts[1], timeouts[2])
+  req.sink = socketutil.table_sink(sink)
   local ok, res, code = pcall(http.request, req)
   socketutil:reset_timeout()
   if not ok then
@@ -184,10 +191,14 @@ function KOSyncClient:update_progress(
 end
 
 function KOSyncClient:get_progress(username, password, document)
+  assert(
+    type(document) == "string" and document ~= "",
+    "KOSyncClient: document is required"
+  )
   return self:_request(
     "get_progress",
     "GET",
-    "/syncs/progress/" .. escapePathSegment(tostring(document)),
+    "/syncs/progress/" .. escapePathSegment(document),
     PROGRESS_TIMEOUTS,
     username,
     password,
