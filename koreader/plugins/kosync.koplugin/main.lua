@@ -162,11 +162,32 @@ local function promptLogin()
   }))
 end
 
-local function showSyncError()
+local function getErrorMessage(body)
+  if type(body) == "table" and type(body.message) == "string" and body.message ~= "" then
+    return body.message
+  elseif body == "offline" then
+    return gettext("offline")
+  elseif type(body) == "string" and body:match("%S") then
+    return body
+  end
+  return gettext("Unknown server error")
+end
+
+local function sanitizeErrorBody(body)
+  if type(body) == "table" then
+    return {
+      message = type(body.message) == "string" and body.message ~= "" and body.message
+        or nil,
+    }
+  elseif type(body) == "string" then
+    return body
+  end
+  return nil
+end
+
+local function showSyncError(body)
   UIManager:show(InfoMessage:new({
-    text = gettext(
-      "Something went wrong when syncing progress, please check your network connection and try again later."
-    ),
+    text = T(gettext("Failed to sync progress: %1"), getErrorMessage(body)),
     timeout = 3,
   }))
 end
@@ -536,17 +557,6 @@ function KOSync:_login(menu)
   end)
 end
 
-local function getErrorMessage(body)
-  if type(body) == "table" and body.message then
-    return body.message
-  elseif body == "offline" then
-    return gettext("offline")
-  elseif type(body) == "string" then
-    return body
-  end
-  return gettext("Unknown server error")
-end
-
 function KOSync:_doRegister(username, password, menu)
   local client = getClient(self.settings.custom_server)
   -- on Android to avoid ANR (no-op on other platforms)
@@ -564,7 +574,7 @@ function KOSync:_doRegister(username, password, menu)
     }))
   else
     UIManager:show(InfoMessage:new({
-      text = getErrorMessage(body),
+      text = T(gettext("Cannot register: %1"), getErrorMessage(body)),
     }))
   end
   Device:setIgnoreInput(false)
@@ -586,7 +596,7 @@ function KOSync:_doLogin(username, password, menu)
     }))
   else
     UIManager:show(InfoMessage:new({
-      text = getErrorMessage(body),
+      text = T(gettext("Cannot login: %1"), getErrorMessage(body)),
     }))
   end
   Device:setIgnoreInput(false)
@@ -690,7 +700,7 @@ function KOSync:_syncToProgress(progress, percentage)
   end
 end
 
-local function applyPushUI(ok, doc_digest, interactive)
+local function applyPushUI(ok, body, doc_digest, interactive)
   logger.dbg("KOSync: [Push] ok:", ok, "doc_digest:", doc_digest)
   if interactive then
     if ok then
@@ -699,7 +709,7 @@ local function applyPushUI(ok, doc_digest, interactive)
         timeout = 3,
       }))
     else
-      showSyncError()
+      showSyncError(body)
     end
   end
 end
@@ -713,7 +723,7 @@ function KOSync:_applyPullUI(ok, body, doc_digest, interactive)
   if not ok or not body then
     logger.dbg("KOSync: error body:", body)
     if interactive then
-      showSyncError()
+      showSyncError(body)
     end
     return
   end
@@ -823,16 +833,18 @@ function KOSync:_updateProgress(interactive)
   local device_id = self.device_id
 
   local function send()
+    local ok, body = client:update_progress(
+      username,
+      userkey,
+      doc_digest,
+      progress,
+      percentage,
+      Device.model,
+      device_id
+    )
     return {
-      ok = client:update_progress(
-        username,
-        userkey,
-        doc_digest,
-        progress,
-        percentage,
-        Device.model,
-        device_id
-      ),
+      ok = ok,
+      body = not ok and sanitizeErrorBody(body) or nil,
     }
   end
 
@@ -844,7 +856,7 @@ function KOSync:_updateProgress(interactive)
     if not res.ok then
       self.push_timestamp = 0
     end
-    applyPushUI(res.ok, doc_digest, interactive)
+    applyPushUI(res.ok, res.body, doc_digest, interactive)
   end
 
   if interactive then
@@ -923,11 +935,8 @@ function KOSync:_getProgress(interactive)
     elseif ok then
       ok = false
       body = nil
-    elseif type(body) == "table" then
-      body =
-        { message = type(body.message) == "string" and body.message or nil }
-    elseif type(body) ~= "string" then
-      body = nil
+    else
+      body = sanitizeErrorBody(body)
     end
     return { ok = ok, body = body }
   end
