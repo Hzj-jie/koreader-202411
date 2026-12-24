@@ -58,8 +58,8 @@ Set KOReader's **Custom sync server** to `https://myhost.ddns.example:8443`.
 
 ### Home Network Notes (Windows & Linux)
 
-- **Windows Firewall & startup:** Allow inbound TCP on the listen port (`8443` or `443`) in Windows Defender Firewall, and run `kosync-server.exe` from Windows Task Scheduler (At startup, working directory set cleanly so `kosync.db` and `certs/` stay together).
-- **Linux `systemd`:** Run under a dedicated unprivileged user with `WorkingDirectory=/var/lib/kosync-server` and `ExecStart=/usr/local/bin/kosync-server -tls-domain ... -addr :8443`.
+- **Windows setup guide:** See [`WINDOWS.md`](WINDOWS.md) for a step-by-step walkthrough covering `C:\kosync\` layout, router port forwarding (`443` -> `8443`), CGNAT checks, Defender Firewall rules, Windows Task Scheduler (`Register-ScheduledTask`), and SQLite backups.
+- **Linux `systemd`:** Run under a dedicated unprivileged user with `WorkingDirectory=/var/lib/kosync-server` and `ExecStart=/usr/local/bin/kosync-server -tls-domain ...`.
 - **Home Wi-Fi (NAT hairpinning):** If devices on your home Wi-Fi fail to connect to `https://myhost.ddns.example` while cellular/external Wi-Fi succeeds, enable NAT loopback/reflection on your router or map `myhost.ddns.example` to your server's LAN IP in local DNS.
 - **No redirects or trailing slashes:** KOReader's HTTP client disables redirect following (`301`/`302`/`308`). Always enter the final `https://` scheme and exact port/domain in **Custom sync server** without trailing slashes.
 
