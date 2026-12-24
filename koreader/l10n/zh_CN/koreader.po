@@ -14806,6 +14806,9 @@ msgid ""
 "connection and try again later."
 msgstr "同步中发生错误，请检查您的网络连接稍候重试。"
 
+msgid "Failed to sync progress: %1"
+msgstr "同步进度失败：%1"
+
 msgid "invalid username and password"
 msgstr "用户名和密码无效"
 

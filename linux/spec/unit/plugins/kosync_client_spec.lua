@@ -188,7 +188,8 @@ describe("KOSyncClient plugin module", function()
       )
       local success, body = inst:register("testuser", "pass")
       assert.is_false(success)
-      assert.is_nil(body)
+      assert.is_string(body)
+      assert.truthy(body:match("network error"))
       assert.stub(socketutil.reset_timeout).was_called()
     end)
 
@@ -258,7 +259,8 @@ describe("KOSyncClient plugin module", function()
       )
       local success, body = inst:authorize("testuser", "key")
       assert.is_false(success)
-      assert.is_nil(body)
+      assert.is_string(body)
+      assert.truthy(body:match("timeout"))
     end)
 
     it("returns false and offline when network is offline", function()
@@ -416,6 +418,102 @@ describe("KOSyncClient plugin module", function()
       local success, err = inst:get_progress("testuser", "key", "doc")
       assert.is_false(success)
       assert.are.equal("offline", err)
+    end)
+  end)
+
+  describe("error extraction", function()
+    it("extracts Spore response messages, 429 Retry-After, HTTP status, and transport status", function()
+      local throw_val
+      local inst = setmetatable({
+        client = {
+          reset_middlewares = function() end,
+          enable = function() end,
+          register = function()
+            error(throw_val)
+          end,
+          authorize = function()
+            error(throw_val)
+          end,
+          update_progress = function()
+            error(throw_val)
+          end,
+          get_progress = function()
+            error(throw_val)
+          end,
+        },
+      }, { __index = KOSyncClient })
+
+      local orig_body = { message = "Too many failed requests", extra = 1 }
+      throw_val = {
+        response = {
+          status = 429,
+          headers = { ["Retry-After"] = " 30 " },
+          body = orig_body,
+        },
+        reason = "429 not expected",
+      }
+      local ok, body = inst:authorize("u", "k")
+      assert.is_false(ok)
+      assert.are.same({
+        message = "Too many failed requests (retry in 30s)",
+        extra = 1,
+      }, body)
+      assert.are.equal("Too many failed requests", orig_body.message)
+
+      throw_val = {
+        response = {
+          status = 429,
+          headers = { ["retry-after"] = "12" },
+          body = "Rate limited",
+        },
+        reason = "429 not expected",
+      }
+      ok, body = inst:update_progress("u", "k", "doc", 1, 0.1, "d", "id")
+      assert.is_false(ok)
+      assert.are.equal("Rate limited (retry in 12s)", body)
+
+      throw_val = {
+        response = {
+          status = 401,
+          headers = {},
+          body = "",
+        },
+        reason = "401 not expected",
+      }
+      ok, body = inst:get_progress("u", "k", "doc")
+      assert.is_false(ok)
+      assert.are.equal("HTTP 401", body)
+
+      throw_val = {
+        response = {
+          status = 429,
+          headers = { ["RETRY-AFTER"] = "45" },
+          body = "",
+        },
+        reason = "429 not expected",
+      }
+      ok, body = inst:register("u", "k")
+      assert.is_false(ok)
+      assert.are.equal("HTTP 429 (retry in 45s)", body)
+
+      throw_val = {
+        response = {
+          status = "timeout",
+          body = "",
+        },
+        reason = "timeout not expected",
+      }
+      ok, body = inst:get_progress("u", "k", "doc")
+      assert.is_false(ok)
+      assert.are.equal("timeout", body)
+
+      throw_val = {
+        response = {},
+        reason = "socket closed",
+      }
+      ok, body = inst:authorize("u", "k")
+      assert.is_false(ok)
+      assert.are.equal("socket closed", body)
     end)
   end)
 end)
