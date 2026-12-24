@@ -162,6 +162,14 @@ describe("KOSyncClient plugin module", function()
         assert.are.equal("HTTP 500", body_empty_json)
 
         http.request = function(req)
+          writeResponseBody(req.sink, '{"message":"   "}')
+          return 1, 500
+        end
+        local ok_blank_msg, body_blank_msg = client:register("u1", "hash1")
+        assert.is_false(ok_blank_msg)
+        assert.are.equal("HTTP 500", body_blank_msg)
+
+        http.request = function(req)
           writeResponseBody(req.sink, '{"message":"Too many requests","extra":1}')
           return 1, 429, { ["Retry-After"] = " 45 " }
         end

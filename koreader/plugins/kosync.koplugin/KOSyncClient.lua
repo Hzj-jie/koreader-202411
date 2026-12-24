@@ -44,7 +44,7 @@ end
 local function extractError(code, headers, raw_body, has_body, decoded, decode_err)
   local retry_after = extractRetryAfter(code, headers)
   if decode_err == nil and type(decoded) == "table" then
-    if type(decoded.message) == "string" and decoded.message ~= "" then
+    if type(decoded.message) == "string" and decoded.message:match("%S") then
       if not retry_after then
         return decoded
       end
