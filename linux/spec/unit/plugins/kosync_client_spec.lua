@@ -505,6 +505,18 @@ describe("KOSyncClient plugin module", function()
 
       throw_val = {
         response = {
+          status = 503,
+          headers = { ["Retry-After"] = "60" },
+          body = "Service Unavailable",
+        },
+        reason = "503 not expected",
+      }
+      ok, body = inst:update_progress("u", "k", "doc", 1, 0.1, "d", "id")
+      assert.is_false(ok)
+      assert.are.equal("Service Unavailable", body)
+
+      throw_val = {
+        response = {
           status = 500,
           headers = {},
           body = { message = "   " },
