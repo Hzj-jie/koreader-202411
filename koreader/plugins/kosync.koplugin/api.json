@@ -1,5 +1,5 @@
 {
-    "base_url" : "https://sync.koreader.rocks:443/",
+    "base_url" : "https://kosync-server.duckdns.org/",
     "name" : "koreader-sync-api",
     "methods" : {
         "register" : {
