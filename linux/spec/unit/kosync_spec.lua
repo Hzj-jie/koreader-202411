@@ -1,260 +1,223 @@
-local service = [[
-{
-    "base_url" : "https://sync.koreader.rocks:443/",
-    "name" : "api",
-    "methods" : {
-        "register" : {
-            "path" : "/users/create",
-            "method" : "POST",
-            "required_params" : [
-                "username",
-                "password"
-            ],
-            "payload" : [
-                "username",
-                "password"
-            ],
-            "expected_status" : [201, 402]
-        },
-        "authorize" : {
-            "path" : "/users/auth",
-            "method" : "GET",
-            "expected_status" : [200, 401]
-        },
-        "update_progress" : {
-            "path" : "/syncs/progress",
-            "method" : "PUT",
-            "required_params" : [
-                "document",
-                "progress",
-                "percentage",
-                "device"
-            ],
-            "payload" : [
-                "document",
-                "progress",
-                "percentage",
-                "device"
-            ],
-            "expected_status" : [200, 202, 401]
-        },
-        "get_progress" : {
-            "path" : "/syncs/progress/:document",
-            "method" : "GET",
-            "required_params" : [
-                "document"
-            ],
-            "expected_status" : [200, 401]
-        }
-    }
-}
-]]
+describe("KOSyncClient integration", function()
+  local KOSyncClient, NetworkMgr, http, json, ltn12, socketutil
+  local orig_http_request
 
-describe("KOSync modules", function()
-  local json, sha2, client
-  local username, password, doc, percentage, progress, device
+  local function readRequestBody(req)
+    if not req.source then
+      return nil
+    end
+    local chunks = {}
+    while true do
+      local chunk, err = req.source()
+      assert.is_nil(err)
+      if not chunk then
+        break
+      end
+      table.insert(chunks, chunk)
+    end
+    return table.concat(chunks)
+  end
+
+  local function writeResponseBody(sink, body)
+    assert.are.equal(1, ltn12.pump.all(ltn12.source.string(body), sink))
+  end
 
   setup(function()
     require("commonrequire")
-    json = require("rapidjson")
-    sha2 = require("ffi/sha2")
-    local Spore = require("Spore")
-    client = Spore.new_from_string(service)
-    package.loaded["Spore.Middleware.GinClient"] = {
-      call = function(_, req)
-        req.headers["accept"] = "application/vnd.koreader.v1+json"
-      end,
-    }
-    package.loaded["Spore.Middleware.KOSyncAuth"] = {
-      call = function(args, req)
-        req.headers["x-auth-user"] = args.username
-        req.headers["x-auth-key"] = args.userkey
-      end,
-    }
-    -- password should be hashed before submitting to server
-    username, password = "koreader", sha2.md5("koreader")
-    -- fake progress data
-    doc, percentage, progress, device =
-      "41cce710f34e5ec21315e19c99821415", -- fast digest of the document
-      0.356, -- percentage of the progress
-      "69", -- page number or xpointer
-      "my kpw" -- device name
+    package.unloadAll()
+    require("document/canvascontext"):init(require("device"))
   end)
 
   teardown(function()
-    package.loaded["Spore.Middleware.GinClient"] = nil
-    package.loaded["Spore.Middleware.KOSyncAuth"] = nil
+    package.unloadAll()
+    require("document/canvascontext"):init(require("device"))
   end)
 
-  it("should create new user", function()
-    local captured
-    client:reset_middlewares()
-    client:enable("Format.JSON")
-    client:enable("GinClient")
-    client:enable("Mock", {
-      "/users/create$",
-      function(req)
-        captured = req
-        return {
-          status = 201,
-          headers = {},
-          body = json.encode({ username = username }),
-        }
-      end,
-    })
+  before_each(function()
+    package.loaded["Spore"] = nil
+    NetworkMgr = require("ui/network/manager")
+    http = require("socket.http")
+    json = require("rapidjson")
+    ltn12 = require("ltn12")
+    socketutil = require("socketutil")
+    KOSyncClient = require("plugins/kosync.koplugin/KOSyncClient")
 
-    local res = client:register({
-      username = username,
-      password = password,
-    })
-    assert.is_table(captured)
-    assert.are.equal("POST", captured.env.REQUEST_METHOD)
-    assert.are.equal(
-      "application/vnd.koreader.v1+json",
-      captured.headers["accept"]
-    )
+    stub(NetworkMgr, "isOnline", function()
+      return true
+    end)
+    orig_http_request = http.request
+  end)
+
+  after_each(function()
+    http.request = orig_http_request
+    NetworkMgr.isOnline:revert()
+    socketutil:reset_timeout()
+    package.unload("plugins/kosync.koplugin/KOSyncClient")
+  end)
+
+  it("should create new user without Spore", function()
+    local captured
+    http.request = function(req)
+      captured = {
+        method = req.method,
+        url = req.url,
+        redirect = req.redirect,
+        headers = req.headers,
+        body = readRequestBody(req),
+      }
+      writeResponseBody(req.sink, '{"username":"alice"}')
+      return 1, 201
+    end
+
+    local client = KOSyncClient:new()
+    assert.is_nil(client.service_spec)
+    local ok, body = client:register("alice", "secret")
+
+    assert.is_true(ok)
+    assert.are.same({ username = "alice" }, body)
+    assert.is_nil(package.loaded["Spore"])
+    assert.are.equal("POST", captured.method)
+    assert.are.equal("https://sync.koreader.rocks:443/users/create", captured.url)
+    assert.is_false(captured.redirect)
+    assert.are.equal("application/vnd.koreader.v1+json", captured.headers["accept"])
     assert.are.equal("application/json", captured.headers["content-type"])
-    assert.are.same(
-      { username = username, password = password },
-      json.decode(captured.env.spore.payload)
-    )
-    assert.are.equal(201, res.status)
-    assert.are.equal(username, res.body.username)
+    assert.are.equal(tostring(#captured.body), captured.headers["content-length"])
+    assert.are.same({ username = "alice", password = "secret" }, json.decode(captured.body))
   end)
 
   it("should authorize user", function()
     local captured
-    client:reset_middlewares()
-    client:enable("Format.JSON")
-    client:enable("GinClient")
-    client:enable("KOSyncAuth", {
-      username = username,
-      userkey = password,
-    })
-    client:enable("Mock", {
-      "/users/auth$",
-      function(req)
-        captured = req
-        return {
-          status = 200,
-          headers = {},
-          body = json.encode({ authorized = "OK" }),
-        }
-      end,
-    })
+    http.request = function(req)
+      captured = {
+        method = req.method,
+        url = req.url,
+        redirect = req.redirect,
+        headers = req.headers,
+        body = readRequestBody(req),
+      }
+      writeResponseBody(req.sink, '{"authorized":"OK"}')
+      return 1, 200
+    end
 
-    local res = client:authorize()
-    assert.is_table(captured)
-    assert.are.equal("GET", captured.env.REQUEST_METHOD)
-    assert.are.equal(
-      "application/vnd.koreader.v1+json",
-      captured.headers["accept"]
-    )
-    assert.are.equal(username, captured.headers["x-auth-user"])
-    assert.are.equal(password, captured.headers["x-auth-key"])
-    assert.are.equal(200, res.status)
-    assert.are.equal("OK", res.body.authorized)
+    local client = KOSyncClient:new()
+    local ok, body = client:authorize("alice", "secret")
+
+    assert.is_true(ok)
+    assert.are.same({ authorized = "OK" }, body)
+    assert.are.equal("GET", captured.method)
+    assert.are.equal("https://sync.koreader.rocks:443/users/auth", captured.url)
+    assert.is_false(captured.redirect)
+    assert.is_nil(captured.body)
+    assert.are.equal("application/vnd.koreader.v1+json", captured.headers["accept"])
+    assert.are.equal("alice", captured.headers["x-auth-user"])
+    assert.are.equal("secret", captured.headers["x-auth-key"])
   end)
 
   it("should update progress", function()
     local captured
-    client:reset_middlewares()
-    client:enable("Format.JSON")
-    client:enable("GinClient")
-    client:enable("KOSyncAuth", {
-      username = username,
-      userkey = password,
-    })
-    client:enable("Mock", {
-      "/syncs/progress$",
-      function(req)
-        captured = req
-        return {
-          status = 200,
-          headers = {},
-          body = json.encode({
-            document = doc,
-            timestamp = "2026-01-01T00:00:00Z",
-          }),
-        }
-      end,
-    })
+    http.request = function(req)
+      captured = {
+        method = req.method,
+        url = req.url,
+        redirect = req.redirect,
+        headers = req.headers,
+        body = readRequestBody(req),
+      }
+      writeResponseBody(req.sink, '{"document":"dummy","timestamp":123456}')
+      return 1, 200
+    end
 
-    local res = client:update_progress({
-      document = doc,
-      progress = progress,
-      percentage = percentage,
-      device = device,
-    })
-    assert.is_table(captured)
-    assert.are.equal("PUT", captured.env.REQUEST_METHOD)
-    assert.are.equal(
-      "application/vnd.koreader.v1+json",
-      captured.headers["accept"]
+    local client = KOSyncClient:new()
+    local ok, body = client:update_progress(
+      "alice",
+      "secret",
+      "dummy",
+      123,
+      0.5,
+      "kobo",
+      "dev1"
     )
+
+    assert.is_true(ok)
+    assert.are.same({ document = "dummy", timestamp = 123456 }, body)
+    assert.are.equal("PUT", captured.method)
+    assert.are.equal("https://sync.koreader.rocks:443/syncs/progress", captured.url)
+    assert.is_false(captured.redirect)
+    assert.are.equal("application/vnd.koreader.v1+json", captured.headers["accept"])
     assert.are.equal("application/json", captured.headers["content-type"])
-    assert.are.equal(username, captured.headers["x-auth-user"])
-    assert.are.equal(password, captured.headers["x-auth-key"])
+    assert.are.equal("alice", captured.headers["x-auth-user"])
+    assert.are.equal("secret", captured.headers["x-auth-key"])
+    assert.are.equal(tostring(#captured.body), captured.headers["content-length"])
     assert.are.same({
-      document = doc,
-      progress = progress,
-      percentage = percentage,
-      device = device,
-    }, json.decode(captured.env.spore.payload))
-    assert.are.equal(200, res.status)
-    assert.are.equal(doc, res.body.document)
-    assert.are.equal("2026-01-01T00:00:00Z", res.body.timestamp)
+      document = "dummy",
+      progress = "123",
+      percentage = 0.5,
+      device = "kobo",
+      device_id = "dev1",
+    }, json.decode(captured.body))
   end)
 
-  it("should get progress", function()
+  it("should get progress and percent-encode document identifiers", function()
     local captured
-    client:reset_middlewares()
-    client:enable("Format.JSON")
-    client:enable("GinClient")
-    client:enable("KOSyncAuth", {
-      username = username,
-      userkey = password,
-    })
-    client:enable("Mock", {
-      "/syncs/progress/" .. doc .. "$",
-      function(req)
-        captured = req
-        return {
-          status = 200,
-          headers = {},
-          body = json.encode({
-            document = doc,
-            progress = progress,
-            percentage = percentage,
-            device = device,
-          }),
-        }
-      end,
-    })
+    http.request = function(req)
+      captured = {
+        method = req.method,
+        url = req.url,
+        redirect = req.redirect,
+        headers = req.headers,
+        body = readRequestBody(req),
+      }
+      writeResponseBody(
+        req.sink,
+        '{"document":"my book?v=1#2/3","progress":"123","percentage":0.5,"device":"kobo","device_id":"dev1"}'
+      )
+      return 1, 200
+    end
 
-    local res = client:get_progress({
-      document = doc,
+    local client = KOSyncClient:new({
+      custom_url = "https://custom.example.com/kosync/",
     })
-    assert.is_table(captured)
-    assert.are.equal("GET", captured.env.REQUEST_METHOD)
+    assert.are.equal("https://custom.example.com/kosync/", client.custom_url)
+    local ok, body = client:get_progress("alice", "secret", "my book?v=1#2/3")
+
+    assert.is_true(ok)
+    assert.are.same({
+      document = "my book?v=1#2/3",
+      progress = "123",
+      percentage = 0.5,
+      device = "kobo",
+      device_id = "dev1",
+    }, body)
+    assert.are.equal("GET", captured.method)
     assert.are.equal(
-      "application/vnd.koreader.v1+json",
-      captured.headers["accept"]
+      "https://custom.example.com/kosync/syncs/progress/my%20book%3Fv%3D1%232%2F3",
+      captured.url
     )
-    assert.are.equal(username, captured.headers["x-auth-user"])
-    assert.are.equal(password, captured.headers["x-auth-key"])
-    assert.are.equal(200, res.status)
-    assert.are.equal(progress, res.body.progress)
-    assert.are.equal(percentage, res.body.percentage)
-    assert.are.equal(device, res.body.device)
+    assert.is_false(captured.redirect)
+    assert.are.equal("alice", captured.headers["x-auth-user"])
+    assert.are.equal("secret", captured.headers["x-auth-key"])
+    assert.is_nil(captured.body)
   end)
 
-  it("loads the shipped kosync api.json spec cleanly", function()
-    local real_client = require("Spore").new_from_spec("plugins/kosync.koplugin/api.json")
-    assert.is_table(real_client)
-    assert.is_function(real_client.register)
-    assert.is_function(real_client.authorize)
-    assert.is_function(real_client.update_progress)
-    assert.is_function(real_client.get_progress)
+  it("validates custom_url scheme and host during init", function()
+    local http_client = KOSyncClient:new({ custom_url = "http://localhost:7200" })
+    assert.are.equal("http://localhost:7200", http_client.base_url)
+
+    for _, bad_url in ipairs({
+      "invalid_url",
+      "ftp://sync.example.com",
+      "https://",
+      "",
+      "https://sync.example.com?foo=bar",
+      "https://sync.example.com#frag",
+      "https://sync.example.com:abc",
+      "https://sync.example.com:0x10",
+      "https://sync.example.com:",
+    }) do
+      local ok = pcall(function()
+        KOSyncClient:new({ custom_url = bad_url })
+      end)
+      assert.is_false(ok)
+    end
   end)
 end)

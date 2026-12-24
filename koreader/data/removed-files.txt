@@ -1,4 +1,6 @@
 # Paths removed from koreader/ (or relative sibling extensions/) on update.
+common/Spore
+common/Spore.lua
 common/json
 common/json.lua
 common/lunajson
@@ -19,6 +21,7 @@ frontend/ui/plugin/insert_menu.lua
 frontend/ui/widget/buttondialogtitle.lua
 frontend/userpatch.lua
 plugins/gestures.koplugin/migration.lua
+plugins/kosync.koplugin/api.json
 plugins/timesync.koplugin
 plugins/weather.koplugin/settings.lua
 plugins/simpleui.koplugin

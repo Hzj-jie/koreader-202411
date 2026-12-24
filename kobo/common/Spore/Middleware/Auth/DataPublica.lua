@@ -1,1 +1,0 @@
-../../../../../koreader/common/Spore/Middleware/Auth/DataPublica.lua

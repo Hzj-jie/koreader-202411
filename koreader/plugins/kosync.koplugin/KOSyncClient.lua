@@ -1,7 +1,11 @@
 local NetworkMgr = require("ui/network/manager")
 local Schema = require("schema")
+local http = require("socket.http")
+local json = require("rapidjson")
 local logger = require("logger")
+local ltn12 = require("ltn12")
 local socketutil = require("socketutil")
+local url = require("socket.url")
 
 -- Push/Pull
 local PROGRESS_TIMEOUTS = { 2, 5 }
@@ -14,48 +18,15 @@ local ERROR_BODY_SCHEMA = Schema.union(
   Schema.record({ message = Schema.opt(Schema.str()) }, { allow_unknown = true })
 )
 
+local function escapePathSegment(s)
+  return (s:gsub("[^-._~%w]", function(c)
+    return string.format("%%%02X", c:byte())
+  end))
+end
+
 local KOSyncClient = {
-  service_spec = nil,
   custom_url = nil,
 }
-
-local function callSpore(
-  self,
-  label,
-  timeouts,
-  auth,
-  expected_status,
-  require_table_body,
-  request_fn
-)
-  if not NetworkMgr:isOnline() then
-    return false, "offline"
-  end
-  self.client:reset_middlewares()
-  self.client:enable("Format.JSON")
-  self.client:enable("GinClient")
-  if auth then
-    self.client:enable("KOSyncAuth", auth)
-  end
-  socketutil:set_timeout(timeouts[1], timeouts[2])
-  local ok, res = pcall(request_fn)
-  socketutil:reset_timeout()
-  if not ok or type(res) ~= "table" then
-    logger.dbg("KOSyncClient:" .. label .. " failure:", res)
-    return false, nil
-  end
-  if res.status == expected_status then
-    if require_table_body then
-      local parsed = Schema.parse(res.body, SUCCESS_BODY_SCHEMA)
-      if parsed == nil then
-        return false, nil
-      end
-      return true, parsed
-    end
-    return true, res.body
-  end
-  return false, Schema.parse(res.body, ERROR_BODY_SCHEMA)
-end
 
 function KOSyncClient:new(o)
   if o == nil then
@@ -70,41 +41,137 @@ function KOSyncClient:new(o)
 end
 
 function KOSyncClient:init()
-  local Spore = require("Spore")
-  self.client = Spore.new_from_spec(self.service_spec, {
-    base_url = self.custom_url,
-  })
-  package.loaded["Spore.Middleware.GinClient"] = {}
-  require("Spore.Middleware.GinClient").call = function(_, req)
-    req.headers["accept"] = "application/vnd.koreader.v1+json"
+  local raw_url = self.custom_url or "https://sync.koreader.rocks:443/"
+  assert(
+    type(raw_url) == "string" and raw_url ~= "",
+    "KOSyncClient: base_url is invalid"
+  )
+  local uri = url.parse(raw_url)
+  assert(uri, "KOSyncClient: base_url is invalid")
+  assert(
+    uri.scheme == "http" or uri.scheme == "https",
+    "KOSyncClient: base_url scheme must be http or https"
+  )
+  assert(
+    type(uri.host) == "string" and uri.host ~= "",
+    "KOSyncClient: base_url without host"
+  )
+  assert(
+    uri.query == nil and uri.fragment == nil,
+    "KOSyncClient: base_url cannot contain query or fragment"
+  )
+  assert(
+    uri.port == nil or uri.port:match("^%d+$") ~= nil,
+    "KOSyncClient: base_url port is invalid"
+  )
+  self.base_url = raw_url:gsub("/+$", "")
+end
+
+function KOSyncClient:_request(
+  op,
+  method,
+  path,
+  timeouts,
+  username,
+  password,
+  payload,
+  expected_status,
+  require_table_body
+)
+  if not NetworkMgr:isOnline() then
+    return false, "offline"
   end
-  package.loaded["Spore.Middleware.KOSyncAuth"] = {}
-  require("Spore.Middleware.KOSyncAuth").call = function(args, req)
-    req.headers["x-auth-user"] = args.username
-    req.headers["x-auth-key"] = args.userkey
+  assert(self.base_url, "KOSyncClient: not initialized")
+
+  local headers = {
+    ["accept"] = "application/vnd.koreader.v1+json",
+  }
+  if username ~= nil or password ~= nil then
+    headers["x-auth-user"] = username
+    headers["x-auth-key"] = password
   end
+  local req = {
+    url = self.base_url .. path,
+    method = method,
+    headers = headers,
+    redirect = false,
+  }
+  if payload ~= nil then
+    local body = json.encode(payload)
+    headers["content-type"] = "application/json"
+    headers["content-length"] = tostring(#body)
+    req.source = ltn12.source.string(body)
+  end
+
+  local sink = {}
+  socketutil:set_timeout(timeouts[1], timeouts[2])
+  req.sink = socketutil.table_sink(sink)
+  local ok, res, code = pcall(http.request, req)
+  socketutil:reset_timeout()
+  if not ok then
+    error(res)
+  end
+
+  if res == nil or type(code) ~= "number" then
+    logger.dbg("KOSyncClient:" .. op .. " failure:", code)
+    return false, nil
+  end
+
+  local raw_body = table.concat(sink)
+  local has_body = raw_body:match("%S") ~= nil
+  local decoded, decode_err
+  if has_body then
+    decoded, decode_err = json.decode(raw_body)
+  end
+
+  if code == expected_status then
+    if decode_err ~= nil then
+      logger.dbg("KOSyncClient:" .. op .. " failure:", decode_err)
+      return false, nil
+    end
+    local body = has_body and decoded or ""
+    if require_table_body then
+      local parsed = Schema.parse(body, SUCCESS_BODY_SCHEMA)
+      if parsed == nil then
+        return false, nil
+      end
+      return true, parsed
+    end
+    return true, body
+  end
+
+  logger.dbg("KOSyncClient:" .. op .. " failure:", code, raw_body)
+  local err_body = (decode_err == nil and decoded ~= nil) and decoded
+    or (has_body and raw_body or nil)
+  return false, Schema.parse(err_body, ERROR_BODY_SCHEMA)
 end
 
 function KOSyncClient:register(username, password)
-  return callSpore(self, "register", AUTH_TIMEOUTS, nil, 201, false, function()
-    return self.client:register({
+  return self:_request(
+    "register",
+    "POST",
+    "/users/create",
+    AUTH_TIMEOUTS,
+    nil,
+    nil,
+    {
       username = username,
       password = password,
-    })
-  end)
+    },
+    201
+  )
 end
 
 function KOSyncClient:authorize(username, password)
-  return callSpore(
-    self,
+  return self:_request(
     "authorize",
+    "GET",
+    "/users/auth",
     AUTH_TIMEOUTS,
-    { username = username, userkey = password },
-    200,
-    false,
-    function()
-      return self.client:authorize()
-    end
+    username,
+    password,
+    nil,
+    200
   )
 end
 
@@ -117,38 +184,39 @@ function KOSyncClient:update_progress(
   device,
   device_id
 )
-  return callSpore(
-    self,
+  return self:_request(
     "update_progress",
+    "PUT",
+    "/syncs/progress",
     PROGRESS_TIMEOUTS,
-    { username = username, userkey = password },
-    200,
-    false,
-    function()
-      return self.client:update_progress({
-        document = document,
-        progress = tostring(progress),
-        percentage = percentage,
-        device = device,
-        device_id = device_id,
-      })
-    end
+    username,
+    password,
+    {
+      document = document,
+      progress = tostring(progress),
+      percentage = percentage,
+      device = device,
+      device_id = device_id,
+    },
+    200
   )
 end
 
 function KOSyncClient:get_progress(username, password, document)
-  return callSpore(
-    self,
+  assert(
+    type(document) == "string" and document ~= "",
+    "KOSyncClient: document is required"
+  )
+  return self:_request(
     "get_progress",
+    "GET",
+    "/syncs/progress/" .. escapePathSegment(document),
     PROGRESS_TIMEOUTS,
-    { username = username, userkey = password },
+    username,
+    password,
+    nil,
     200,
-    true,
-    function()
-      return self.client:get_progress({
-        document = document,
-      })
-    end
+    true
   )
 end
 
