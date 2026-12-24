@@ -77,7 +77,7 @@ describe("KOSyncClient plugin module", function()
     package.loaded["Spore"] = orig_spore
   end)
 
-  it("should initialize KOSyncClient", function()
+  it("should initialize KOSyncClient and use default server URL from api.json", function()
     local client = KOSyncClient:new({
       service_spec = "plugins/kosync.koplugin/api.json",
       username = "test_user",
@@ -86,6 +86,22 @@ describe("KOSyncClient plugin module", function()
 
     assert.is_table(client)
     assert.are.equal("test_user", client.username)
+
+    local captured_env
+    local http_request_stub = stub(client.client, "http_request", function(_, env)
+      captured_env = env
+      return { status = 200, headers = {}, body = { authorized = "OK" } }
+    end)
+    finally(function()
+      http_request_stub:revert()
+    end)
+
+    local ok, body = client:authorize("test_user", "test_password")
+    assert.is_true(ok)
+    assert.are.same({ authorized = "OK" }, body)
+    assert.are.equal("https://kosync-server.duckdns.org/", captured_env.spore.method.base_url)
+    assert.are.equal("https", captured_env.spore.url_scheme)
+    assert.are.equal("kosync-server.duckdns.org", captured_env.SERVER_NAME)
   end)
 
   it(
