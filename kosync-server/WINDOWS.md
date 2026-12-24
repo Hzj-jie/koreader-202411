@@ -27,6 +27,55 @@ Let's Encrypt (`autocert` via `TLS-ALPN-01`) requires **no account signup, no ma
 
 ## 3. Router & DDNS Setup
 
+### DuckDNS (`<yourname>.duckdns.org`)
+
+If you use [DuckDNS](https://www.duckdns.org/), `<yourname>` below is the subdomain prefix without `.duckdns.org`. If your router already has built-in DuckDNS support, configure it there and skip the Windows update task below.
+
+1. Test the update URL once in PowerShell (should print `OK`):
+
+   ```powershell
+   curl.exe --ipv4 "https://www.duckdns.org/update?domains=<yourname>&token=<your-token>&ip="
+   ```
+
+2. Create a recurring Windows Task Scheduler job (**Administrator PowerShell**) to refresh your IPv4 address at startup and every 5 minutes:
+
+   ```powershell
+   $action = New-ScheduledTaskAction `
+     -Execute "curl.exe" `
+     -Argument '--ipv4 -sS "https://www.duckdns.org/update?domains=<yourname>&token=<your-token>&ip="'
+
+   $triggers = @(
+     (New-ScheduledTaskTrigger -AtStartup),
+     (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5))
+   )
+
+   $settings = New-ScheduledTaskSettingsSet `
+     -AllowStartIfOnBatteries `
+     -DontStopIfGoingOnBatteries `
+     -StartWhenAvailable
+
+   $principal = New-ScheduledTaskPrincipal `
+     -UserId "NT AUTHORITY\SYSTEM" `
+     -LogonType ServiceAccount `
+     -RunLevel Highest
+
+   Register-ScheduledTask `
+     -TaskName "DuckDNSUpdater" `
+     -Action $action `
+     -Trigger $triggers `
+     -Settings $settings `
+     -Principal $principal `
+     -Force
+
+   Start-ScheduledTask -TaskName "DuckDNSUpdater"
+   ```
+
+3. Verify DNS propagation:
+
+   ```powershell
+   nslookup <yourname>.duckdns.org 1.1.1.1
+   ```
+
 ### Option A: Standard ISP (External TCP `443` Open)
 
 1. Point your DDNS hostname (e.g. `myhost.ddns.example`) to your home public IPv4 address.
