@@ -14815,6 +14815,12 @@ msgstr "在同步過程中某些東西出錯了，請檢查您的網路連線並
 msgid "Failed to sync progress: %1"
 msgstr "同步進度失敗：%1"
 
+msgid "%1 (retry in %2s)"
+msgstr "%1（%2 秒後重試）"
+
+msgid "Invalid server response"
+msgstr "伺服器回應無效"
+
 msgid "invalid username and password"
 msgstr "無效的使用者名稱和密碼"
 
