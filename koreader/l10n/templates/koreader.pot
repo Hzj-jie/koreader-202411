@@ -13106,6 +13106,12 @@ msgstr ""
 msgid "Failed to sync progress: %1"
 msgstr ""
 
+msgid "%1 (retry in %2s)"
+msgstr ""
+
+msgid "Invalid server response"
+msgstr ""
+
 msgid "invalid username and password"
 msgstr ""
 
