@@ -7,6 +7,79 @@ local PROGRESS_TIMEOUTS = { 2, 5 }
 -- Login/Register
 local AUTH_TIMEOUTS = { 5, 10 }
 
+local function extractRetryAfter(response)
+  if response.status ~= 429 or type(response.headers) ~= "table" then
+    return nil
+  end
+  for k, v in pairs(response.headers) do
+    if
+      type(k) == "string"
+      and k:lower() == "retry-after"
+      and type(v) == "string"
+    then
+      local secs = v:match("^%s*(%d+)%s*$")
+      if secs then
+        return secs
+      end
+    end
+  end
+  return nil
+end
+
+local function appendRetryAfter(msg, retry_after)
+  if retry_after then
+    return string.format("%s (retry in %ss)", msg, retry_after)
+  end
+  return msg
+end
+
+local function extractError(response, fallback)
+  if type(response) == "table" then
+    local retry_after = extractRetryAfter(response)
+    local body = response.body
+    if
+      type(body) == "table"
+      and type(body.message) == "string"
+      and body.message ~= ""
+    then
+      if not retry_after then
+        return body
+      end
+      local copy = {}
+      for k, v in pairs(body) do
+        copy[k] = v
+      end
+      copy.message = appendRetryAfter(body.message, retry_after)
+      return copy
+    elseif type(body) == "string" and body:match("%S") then
+      return appendRetryAfter(body, retry_after)
+    elseif type(response.status) == "number" then
+      return appendRetryAfter("HTTP " .. tostring(response.status), retry_after)
+    elseif type(response.status) == "string" and response.status:match("%S") then
+      return response.status
+    end
+  end
+  if type(fallback) == "string" and fallback:match("%S") then
+    return fallback
+  end
+  return nil
+end
+
+local function handleResponse(op, expected_status, ok, res)
+  if ok then
+    if res.status == expected_status then
+      return true, res.body
+    end
+    logger.dbg("KOSyncClient:" .. op .. " failure:", res)
+    return false, extractError(res)
+  end
+  logger.dbg("KOSyncClient:" .. op .. " failure:", res)
+  if type(res) == "table" then
+    return false, extractError(res.response or res, res.reason)
+  end
+  return false, extractError(nil, type(res) == "string" and res or nil)
+end
+
 local KOSyncClient = {
   service_spec = nil,
   custom_url = nil,
@@ -55,12 +128,7 @@ function KOSyncClient:register(username, password)
     })
   end)
   socketutil:reset_timeout()
-  if ok then
-    return res.status == 201, res.body
-  else
-    logger.dbg("KOSyncClient:register failure:", res)
-    return false, res.body
-  end
+  return handleResponse("register", 201, ok, res)
 end
 
 function KOSyncClient:authorize(username, password)
@@ -79,12 +147,7 @@ function KOSyncClient:authorize(username, password)
     return self.client:authorize()
   end)
   socketutil:reset_timeout()
-  if ok then
-    return res.status == 200, res.body
-  else
-    logger.dbg("KOSyncClient:authorize failure:", res)
-    return false, res.body
-  end
+  return handleResponse("authorize", 200, ok, res)
 end
 
 function KOSyncClient:update_progress(
@@ -118,12 +181,7 @@ function KOSyncClient:update_progress(
     })
   end)
   socketutil:reset_timeout()
-  if ok then
-    return res.status == 200, res.body
-  else
-    logger.dbg("KOSyncClient:update_progress failure:", res)
-    return false, res.body
-  end
+  return handleResponse("update_progress", 200, ok, res)
 end
 
 function KOSyncClient:get_progress(username, password, document)
@@ -144,12 +202,7 @@ function KOSyncClient:get_progress(username, password, document)
     })
   end)
   socketutil:reset_timeout()
-  if ok then
-    return res.status == 200, res.body
-  else
-    logger.dbg("KOSyncClient:get_progress failure:", res)
-    return false, res.body
-  end
+  return handleResponse("get_progress", 200, ok, res)
 end
 
 return KOSyncClient
