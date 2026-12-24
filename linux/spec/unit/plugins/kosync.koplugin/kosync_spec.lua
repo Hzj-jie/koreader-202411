@@ -640,11 +640,13 @@ describe("KOSync plugin tests", function()
       )
 
       -- Request fails without a response body or with whitespace body
-      for _, empty_err in ipairs({ nil, { message = "" }, "   " }) do
+      for _, tc in ipairs({ { body = nil }, { body = { message = "" } }, { body = "   " } }) do
+        UIManager.show:clear()
         mock_client.authorize = spy.new(function()
-          return false, empty_err
+          return false, tc.body
         end)
         kosync:_doLogin("user1", "wrongpass", mock_menu)
+        assert.stub(UIManager.show).was_called(1)
         assert.are.equal(
           gettext("Cannot login: %1"):gsub("%%1", gettext("Unknown server error")),
           lastShownText()
@@ -693,11 +695,13 @@ describe("KOSync plugin tests", function()
       )
 
       -- Request fails without a response body or with empty fields
-      for _, empty_err in ipairs({ nil, { message = "" }, "   " }) do
+      for _, tc in ipairs({ { body = nil }, { body = { message = "" } }, { body = "   " } }) do
+        UIManager.show:clear()
         mock_client.register = spy.new(function()
-          return false, empty_err
+          return false, tc.body
         end)
         kosync:_doRegister("user3", "pass3", mock_menu)
+        assert.stub(UIManager.show).was_called(1)
         assert.are.equal(
           gettext("Cannot register: %1"):gsub("%%1", gettext("Unknown server error")),
           lastShownText()
