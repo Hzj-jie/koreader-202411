@@ -1,421 +1,429 @@
 describe("KOSyncClient plugin module", function()
-  local KOSyncClient, NetworkMgr, socketutil, orig_service_spec
+  local KOSyncClient, NetworkMgr, http, ltn12, socketutil
+  local is_online
+  local orig_http_request
+
+  local function writeResponseBody(sink, body)
+    assert.are.equal(1, ltn12.pump.all(ltn12.source.string(body), sink))
+  end
 
   setup(function()
     require("commonrequire")
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
-
-    NetworkMgr = require("ui/network/manager")
-    socketutil = require("socketutil")
-    KOSyncClient = require("plugins/kosync.koplugin/KOSyncClient")
-    orig_service_spec = KOSyncClient.service_spec
-    KOSyncClient.service_spec = "{}"
   end)
 
   teardown(function()
-    if KOSyncClient then
-      KOSyncClient.service_spec = orig_service_spec
-    end
+    package.unloadAll()
+    require("document/canvascontext"):init(require("device"))
   end)
 
   before_each(function()
+    NetworkMgr = require("ui/network/manager")
+    http = require("socket.http")
+    ltn12 = require("ltn12")
+    socketutil = require("socketutil")
+    KOSyncClient = require("plugins/kosync.koplugin/KOSyncClient")
+
+    orig_http_request = http.request
+    is_online = true
     stub(NetworkMgr, "isOnline", function()
-      return true
+      return is_online
     end)
-    stub(socketutil, "set_timeout")
-    stub(socketutil, "reset_timeout")
   end)
 
   after_each(function()
+    http.request = orig_http_request
     NetworkMgr.isOnline:revert()
-    socketutil.set_timeout:revert()
-    socketutil.reset_timeout:revert()
+    socketutil:reset_timeout()
+    package.unload("plugins/kosync.koplugin/KOSyncClient")
   end)
 
   it("should instantiate KOSyncClient instance", function()
-    local mock_client = {
-      reset_middlewares = function() end,
-      enable = function() end,
-      register = function()
-        return { status = 201, body = { message = "User created" } }
-      end,
-      authorize = function()
-        return { status = 200, body = { key = "secret_key" } }
-      end,
-      update_progress = function()
-        return { status = 200, body = { progress = "10" } }
-      end,
-      get_progress = function()
-        return { status = 200, body = { progress = "10" } }
-      end,
-    }
-
-    local inst = setmetatable(
-      { client = mock_client },
-      { __index = KOSyncClient }
-    )
-    assert.is_table(inst)
-    assert.are.equal(mock_client, inst.client)
-  end)
-
-  it("should initialize with Spore spec safely", function()
-    local orig_spore = package.loaded["Spore"]
-    local mock_spore = {
-      new_from_spec = function()
-        return {
-          reset_middlewares = function() end,
-          enable = function() end,
-        }
-      end,
-    }
-    package.loaded["Spore"] = mock_spore
-
-    local client = KOSyncClient:new({ service_spec = "{}" })
-    assert.is_table(client)
-
-    package.loaded["Spore"] = orig_spore
-  end)
-
-  it("should initialize KOSyncClient", function()
+    local init_called = false
     local client = KOSyncClient:new({
-      service_spec = "plugins/kosync.koplugin/api.json",
-      username = "test_user",
-      password = "test_password",
+      init = function()
+        init_called = true
+      end,
     })
+    assert.is_true(init_called)
+    assert.are.equal(KOSyncClient, getmetatable(client).__index)
 
-    assert.is_table(client)
-    assert.are.equal("test_user", client.username)
+    local client_default = KOSyncClient:new()
+    assert.are.equal(KOSyncClient, getmetatable(client_default).__index)
+    assert.are.equal("https://sync.koreader.rocks:443", client_default.base_url)
+
+    local client_no_init = KOSyncClient:new({ init = false })
+    assert.are.equal(KOSyncClient, getmetatable(client_no_init).__index)
+    assert.is_nil(client_no_init.base_url)
   end)
 
-  it(
-    "should initialize KOSyncClient with custom_url and set middlewares",
-    function()
-      local client = KOSyncClient:new({
-        service_spec = "plugins/kosync.koplugin/api.json",
-        custom_url = "https://custom.sync.server:8080",
-      })
+  it("should initialize KOSyncClient with default and custom URLs", function()
+    local default_client = KOSyncClient:new()
+    assert.is_nil(default_client.custom_url)
+    assert.are.equal("https://sync.koreader.rocks:443", default_client.base_url)
+    assert.is_nil(default_client.service_spec)
 
-      assert.is_table(client)
-      assert.are.equal("https://custom.sync.server:8080", client.custom_url)
+    local custom_client = KOSyncClient:new({
+      custom_url = "https://custom.sync.server:8080/",
+    })
+    assert.are.equal("https://custom.sync.server:8080/", custom_client.custom_url)
+    assert.are.equal("https://custom.sync.server:8080", custom_client.base_url)
 
-      -- Test GinClient middleware header
-      local gin_middleware = require("Spore.Middleware.GinClient")
-      assert.is_table(gin_middleware)
-      local mock_req = { headers = {} }
-      gin_middleware.call(nil, mock_req)
-      assert.are.equal(
-        "application/vnd.koreader.v1+json",
-        mock_req.headers["accept"]
-      )
+    local ipv6_client = KOSyncClient:new({
+      custom_url = "https://[::1]:8080/",
+    })
+    assert.are.equal("https://[::1]:8080", ipv6_client.base_url)
 
-      -- Test KOSyncAuth middleware headers
-      local auth_middleware = require("Spore.Middleware.KOSyncAuth")
-      assert.is_table(auth_middleware)
-      local auth_req = { headers = {} }
-      auth_middleware.call({ username = "u1", userkey = "k1" }, auth_req)
-      assert.are.equal("u1", auth_req.headers["x-auth-user"])
-      assert.are.equal("k1", auth_req.headers["x-auth-key"])
+    for _, bad_url in ipairs({
+      "invalid_url",
+      "ftp://custom.sync.server:8080",
+      "https://",
+      123,
+      "https://custom.sync.server?q=1",
+      "https://custom.sync.server#frag",
+      "https://custom.sync.server:abc",
+      "https://custom.sync.server:0x10",
+      "https://custom.sync.server:",
+    }) do
+      assert.has_error(function()
+        KOSyncClient:new({ custom_url = bad_url })
+      end)
     end
-  )
+  end)
 
   describe("register", function()
-    it(
-      "returns true and body on successful registration (status 201)",
-      function()
-        local mock_client = {
-          reset_middlewares = function() end,
-          enable = function() end,
-          register = function(self, args)
-            assert.are.equal("testuser", args.username)
-            assert.are.equal("password123", args.password)
-            return {
-              status = 201,
-              body = { username = "testuser" },
-            }
-          end,
-        }
+    it("sends POST /users/create with AUTH_TIMEOUTS and returns true on 201", function()
+      local set_timeout_spy = spy.on(socketutil, "set_timeout")
+      local reset_timeout_spy = spy.on(socketutil, "reset_timeout")
+      finally(function()
+        set_timeout_spy:revert()
+        reset_timeout_spy:revert()
+      end)
+      local recorded_req
 
-        local inst = setmetatable(
-          { client = mock_client },
-          { __index = KOSyncClient }
-        )
-        local success, body = inst:register("testuser", "password123")
-        assert.is_true(success)
-        assert.is_table(body)
-        assert.are.equal("testuser", body.username)
-        assert.stub(socketutil.set_timeout).was_called()
-        assert.stub(socketutil.reset_timeout).was_called()
+      http.request = function(req)
+        recorded_req = req
+        assert.are.equal(5, socketutil.block_timeout)
+        assert.are.equal(10, socketutil.total_timeout)
+        writeResponseBody(req.sink, '{"username":"u1"}')
+        return 1, 201
       end
-    )
 
-    it(
-      "returns false when registration returns status other than 201",
-      function()
-        local mock_client = {
-          reset_middlewares = function() end,
-          enable = function() end,
-          register = function()
-            return {
-              status = 402,
-              body = { message = "Username taken" },
-            }
-          end,
-        }
+      local client = KOSyncClient:new({ custom_url = "https://custom.sync.server:8080" })
+      local ok, body = client:register("u1", "hash1")
 
-        local inst = setmetatable(
-          { client = mock_client },
-          { __index = KOSyncClient }
-        )
-        local success, body = inst:register("existing", "pass")
-        assert.is_false(success)
-        assert.are.equal("Username taken", body.message)
+      assert.is_true(ok)
+      assert.are.same({ username = "u1" }, body)
+      assert.are.equal("POST", recorded_req.method)
+      assert.are.equal("https://custom.sync.server:8080/users/create", recorded_req.url)
+      assert.is_nil(recorded_req.headers["x-auth-user"])
+      assert.spy(set_timeout_spy).was_called_with(socketutil, 5, 10)
+      assert.spy(reset_timeout_spy).was_called(1)
+    end)
+
+    it("returns false with decoded error body or nil on non-201 responses", function()
+      http.request = function(req)
+        writeResponseBody(req.sink, '{"message":"Username is already registered."}')
+        return 1, 409
       end
-    )
 
-    it("returns false when register throws error", function()
-      local mock_client = {
-        reset_middlewares = function() end,
-        enable = function() end,
-        register = function()
-          error("network error")
-        end,
-      }
+      local client = KOSyncClient:new()
+      local ok, body = client:register("u1", "hash1")
+      assert.is_false(ok)
+      assert.are.same({ message = "Username is already registered." }, body)
 
-      local inst = setmetatable(
-        { client = mock_client },
-        { __index = KOSyncClient }
-      )
-      local success, body = inst:register("testuser", "pass")
-      assert.is_false(success)
+      http.request = function(req)
+        writeResponseBody(req.sink, "Bad Gateway")
+        return 1, 502
+      end
+      local ok_text, body_text = client:register("u1", "hash1")
+      assert.is_false(ok_text)
+      assert.are.equal("Bad Gateway", body_text)
+
+      http.request = function()
+        return 1, 500
+      end
+      local ok_empty, body_empty = client:register("u1", "hash1")
+      assert.is_false(ok_empty)
+      assert.is_nil(body_empty)
+    end)
+
+    it("returns false and nil on transport errors or malformed 201 JSON", function()
+      http.request = function()
+        return nil, "timeout"
+      end
+
+      local client = KOSyncClient:new()
+      local ok, body = client:register("u1", "hash1")
+      assert.is_false(ok)
       assert.is_nil(body)
-      assert.stub(socketutil.reset_timeout).was_called()
+
+      http.request = function(req)
+        writeResponseBody(req.sink, "{bad json")
+        return 1, 201
+      end
+      local ok_bad, body_bad = client:register("u1", "hash1")
+      assert.is_false(ok_bad)
+      assert.is_nil(body_bad)
     end)
 
     it("returns false and offline when network is offline", function()
-      NetworkMgr.isOnline.returns(false)
-      local inst = setmetatable({ client = {} }, { __index = KOSyncClient })
-      local success, err = inst:register("testuser", "pass")
-      assert.is_false(success)
+      is_online = false
+      local called = false
+      http.request = function()
+        called = true
+        return 1, 201
+      end
+
+      local client = KOSyncClient:new()
+      local ok, err = client:register("u1", "hash1")
+      assert.is_false(ok)
       assert.are.equal("offline", err)
+      assert.is_false(called)
     end)
   end)
 
   describe("authorize", function()
-    it(
-      "returns true and body on successful authorization (status 200)",
-      function()
-        local mock_client = {
-          reset_middlewares = function() end,
-          enable = function() end,
-          authorize = function()
-            return { status = 200, body = { key = "auth_key" } }
-          end,
-        }
+    it("sends GET /users/auth with auth headers and AUTH_TIMEOUTS", function()
+      local set_timeout_spy = spy.on(socketutil, "set_timeout")
+      local reset_timeout_spy = spy.on(socketutil, "reset_timeout")
+      finally(function()
+        set_timeout_spy:revert()
+        reset_timeout_spy:revert()
+      end)
+      local recorded_req
 
-        local inst = setmetatable(
-          { client = mock_client },
-          { __index = KOSyncClient }
-        )
-        local success, body = inst:authorize("testuser", "auth_key")
-        assert.is_true(success)
-        assert.are.equal("auth_key", body.key)
-        assert.stub(socketutil.set_timeout).was_called()
-        assert.stub(socketutil.reset_timeout).was_called()
+      http.request = function(req)
+        recorded_req = req
+        writeResponseBody(req.sink, '{"authorized":"OK"}')
+        return 1, 200
       end
-    )
 
-    it("returns false when authorization returns non-200 status", function()
-      local mock_client = {
-        reset_middlewares = function() end,
-        enable = function() end,
-        authorize = function()
-          return { status = 401, body = { message = "Unauthorized" } }
-        end,
-      }
+      local client = KOSyncClient:new()
+      local ok, body = client:authorize("u1", "hash1")
 
-      local inst = setmetatable(
-        { client = mock_client },
-        { __index = KOSyncClient }
-      )
-      local success, body = inst:authorize("testuser", "wrong_key")
-      assert.is_false(success)
-      assert.are.equal("Unauthorized", body.message)
+      assert.is_true(ok)
+      assert.are.same({ authorized = "OK" }, body)
+      assert.are.equal("GET", recorded_req.method)
+      assert.are.equal("https://sync.koreader.rocks:443/users/auth", recorded_req.url)
+      assert.are.equal("u1", recorded_req.headers["x-auth-user"])
+      assert.are.equal("hash1", recorded_req.headers["x-auth-key"])
+      assert.spy(set_timeout_spy).was_called_with(socketutil, 5, 10)
+      assert.spy(reset_timeout_spy).was_called(1)
     end)
 
-    it("returns false when authorize throws error", function()
-      local mock_client = {
-        reset_middlewares = function() end,
-        enable = function() end,
-        authorize = function()
-          error("timeout")
-        end,
-      }
+    it("returns false when authorization returns non-200 or transport error", function()
+      http.request = function(req)
+        writeResponseBody(req.sink, '{"message":"Unauthorized"}')
+        return 1, 401
+      end
 
-      local inst = setmetatable(
-        { client = mock_client },
-        { __index = KOSyncClient }
-      )
-      local success, body = inst:authorize("testuser", "key")
-      assert.is_false(success)
+      local client = KOSyncClient:new()
+      local ok, body = client:authorize("u1", "bad")
+      assert.is_false(ok)
+      assert.are.same({ message = "Unauthorized" }, body)
+
+      http.request = function()
+        return nil, "closed"
+      end
+      local ok_net, body_net = client:authorize("u1", "bad")
+      assert.is_false(ok_net)
+      assert.is_nil(body_net)
+    end)
+
+    it("resets timeouts and rethrows unexpected errors from http.request", function()
+      local reset_timeout_spy = spy.on(socketutil, "reset_timeout")
+      finally(function()
+        reset_timeout_spy:revert()
+      end)
+      http.request = function()
+        error("unexpected failure")
+      end
+
+      local client = KOSyncClient:new()
+      assert.has_error(function()
+        client:authorize("u1", "hash1")
+      end)
+      assert.spy(reset_timeout_spy).was_called(1)
+      assert.are.equal(socketutil.DEFAULT_BLOCK_TIMEOUT, socketutil.block_timeout)
+      assert.are.equal(socketutil.DEFAULT_TOTAL_TIMEOUT, socketutil.total_timeout)
+    end)
+
+    it("enforces socketutil total_timeout on response sink", function()
+      local orig_os_time = os.time
+      local fake_now = 100
+      os.time = function()
+        return fake_now
+      end
+      finally(function()
+        os.time = orig_os_time
+      end)
+
+      local sink_err
+      http.request = function(req)
+        assert.are.equal(1, req.sink('{"ok":'))
+        fake_now = 111
+        local res, err = req.sink('true}')
+        assert.is_nil(res)
+        sink_err = err
+        return nil, err
+      end
+
+      local client = KOSyncClient:new()
+      local ok, body = client:authorize("u1", "hash1")
+      assert.is_false(ok)
       assert.is_nil(body)
+      assert.are.equal(socketutil.SINK_TIMEOUT_CODE, sink_err)
     end)
 
     it("returns false and offline when network is offline", function()
-      NetworkMgr.isOnline.returns(false)
-      local inst = setmetatable({ client = {} }, { __index = KOSyncClient })
-      local success, err = inst:authorize("testuser", "key")
-      assert.is_false(success)
+      is_online = false
+      local client = KOSyncClient:new()
+      local ok, err = client:authorize("u1", "hash1")
+      assert.is_false(ok)
       assert.are.equal("offline", err)
     end)
   end)
 
   describe("update_progress", function()
-    it(
-      "returns true and body on successful progress update (status 200)",
-      function()
-        local captured_args
-        local mock_client = {
-          reset_middlewares = function() end,
-          enable = function() end,
-          update_progress = function(self, args)
-            captured_args = args
-            return {
-              status = 200,
-              body = { document = args.document, timestamp = 12345 },
-            }
-          end,
-        }
+    it("sends PUT /syncs/progress with PROGRESS_TIMEOUTS and stringified progress", function()
+      local set_timeout_spy = spy.on(socketutil, "set_timeout")
+      local reset_timeout_spy = spy.on(socketutil, "reset_timeout")
+      finally(function()
+        set_timeout_spy:revert()
+        reset_timeout_spy:revert()
+      end)
+      local recorded_req
 
-        local inst = setmetatable(
-          { client = mock_client },
-          { __index = KOSyncClient }
-        )
-        local success, body = inst:update_progress(
-          "testuser",
-          "testkey",
-          "doc123",
-          50,
-          0.5,
-          "Kobo",
-          "dev1"
-        )
-        assert.is_true(success)
-        assert.are.equal("doc123", body.document)
-        assert.are.equal("50", captured_args.progress) -- tostring conversion
-        assert.are.equal(0.5, captured_args.percentage)
-        assert.are.equal("Kobo", captured_args.device)
-        assert.are.equal("dev1", captured_args.device_id)
-        assert.stub(socketutil.set_timeout).was_called()
-        assert.stub(socketutil.reset_timeout).was_called()
+      http.request = function(req)
+        recorded_req = req
+        assert.are.equal(2, socketutil.block_timeout)
+        assert.are.equal(5, socketutil.total_timeout)
+        writeResponseBody(req.sink, '{"document":"doc123","timestamp":12345}')
+        return 1, 200
       end
-    )
 
-    it("returns false on update_progress error status or exception", function()
-      local mock_client = {
-        reset_middlewares = function() end,
-        enable = function() end,
-        update_progress = function()
-          return { status = 401, body = { message = "Unauthorized" } }
-        end,
-      }
+      local client = KOSyncClient:new()
+      local ok, body = client:update_progress("u1", "hash1", "doc123", 42, 0.5, "Kindle", "dev1")
 
-      local inst = setmetatable(
-        { client = mock_client },
-        { __index = KOSyncClient }
-      )
-      local success, body =
-        inst:update_progress("testuser", "key", "doc", 1, 0.1, "d", "id")
-      assert.is_false(success)
-      assert.are.equal("Unauthorized", body.message)
+      assert.is_true(ok)
+      assert.are.same({ document = "doc123", timestamp = 12345 }, body)
+      assert.are.equal("PUT", recorded_req.method)
+      assert.are.equal("https://sync.koreader.rocks:443/syncs/progress", recorded_req.url)
+      assert.are.equal("application/json", recorded_req.headers["content-type"])
+      assert.are.equal("u1", recorded_req.headers["x-auth-user"])
+      assert.are.equal("hash1", recorded_req.headers["x-auth-key"])
+      assert.spy(set_timeout_spy).was_called_with(socketutil, 2, 5)
+      assert.spy(reset_timeout_spy).was_called(1)
+    end)
 
-      -- Exception
-      mock_client.update_progress = function()
-        error("connection reset")
+    it("returns true with empty string on empty 200 body and false on error status", function()
+      http.request = function()
+        return 1, 200
       end
-      local err_success, _ =
-        inst:update_progress("testuser", "key", "doc", 1, 0.1, "d", "id")
-      assert.is_false(err_success)
+      local client = KOSyncClient:new()
+      local ok_empty, body_empty =
+        client:update_progress("u1", "hash1", "doc123", 42, 0.5, "Kindle", "dev1")
+      assert.is_true(ok_empty)
+      assert.are.equal("", body_empty)
+
+      http.request = function(req)
+        writeResponseBody(req.sink, '{"message":"Server Error"}')
+        return 1, 500
+      end
+      local ok_err, body_err =
+        client:update_progress("u1", "hash1", "doc123", 42, 0.5, "Kindle", "dev1")
+      assert.is_false(ok_err)
+      assert.are.same({ message = "Server Error" }, body_err)
     end)
 
     it("returns false and offline when network is offline", function()
-      NetworkMgr.isOnline.returns(false)
-      local inst = setmetatable({ client = {} }, { __index = KOSyncClient })
-      local success, err =
-        inst:update_progress("testuser", "key", "doc", 1, 0.1, "d", "id")
-      assert.is_false(success)
+      is_online = false
+      local client = KOSyncClient:new()
+      local ok, err = client:update_progress("u1", "hash1", "doc123", 42, 0.5, "Kindle", "dev1")
+      assert.is_false(ok)
       assert.are.equal("offline", err)
     end)
   end)
 
   describe("get_progress", function()
-    it(
-      "returns true and body on successful get_progress (status 200)",
-      function()
-        local captured_args
-        local mock_client = {
-          reset_middlewares = function() end,
-          enable = function() end,
-          get_progress = function(self, args)
-            captured_args = args
-            return {
-              status = 200,
-              body = {
-                progress = "80",
-                percentage = 0.8,
-                device = "DeviceB",
-                timestamp = 54321,
-              },
-            }
-          end,
-        }
+    it("sends GET /syncs/progress/:document and decodes JSON null as nil", function()
+      local set_timeout_spy = spy.on(socketutil, "set_timeout")
+      local reset_timeout_spy = spy.on(socketutil, "reset_timeout")
+      finally(function()
+        set_timeout_spy:revert()
+        reset_timeout_spy:revert()
+      end)
+      local recorded_req
 
-        local inst = setmetatable(
-          { client = mock_client },
-          { __index = KOSyncClient }
-        )
-        local success, body = inst:get_progress("testuser", "testkey", "doc123")
-        assert.is_true(success)
-        assert.are.equal("doc123", captured_args.document)
-        assert.are.equal("80", body.progress)
-        assert.are.equal(0.8, body.percentage)
-        assert.are.equal("DeviceB", body.device)
-        assert.stub(socketutil.set_timeout).was_called()
-        assert.stub(socketutil.reset_timeout).was_called()
+      http.request = function(req)
+        recorded_req = req
+        writeResponseBody(req.sink, '{"progress":null,"percentage":0.5,"device":"Kindle"}')
+        return 1, 200
       end
-    )
 
-    it("returns false on get_progress error status or exception", function()
-      local mock_client = {
-        reset_middlewares = function() end,
-        enable = function() end,
-        get_progress = function()
-          return { status = 404, body = { message = "Not found" } }
-        end,
-      }
+      local client = KOSyncClient:new()
+      local ok, body = client:get_progress("u1", "hash1", "doc_123")
 
-      local inst = setmetatable(
-        { client = mock_client },
-        { __index = KOSyncClient }
-      )
-      local success, body = inst:get_progress("testuser", "key", "doc")
-      assert.is_false(success)
-      assert.are.equal("Not found", body.message)
+      assert.is_true(ok)
+      assert.are.same({ percentage = 0.5, device = "Kindle" }, body)
+      assert.is_nil(body.progress)
+      assert.are.equal("GET", recorded_req.method)
+      assert.are.equal("https://sync.koreader.rocks:443/syncs/progress/doc_123", recorded_req.url)
+      assert.are.equal("u1", recorded_req.headers["x-auth-user"])
+      assert.are.equal("hash1", recorded_req.headers["x-auth-key"])
+      assert.spy(set_timeout_spy).was_called_with(socketutil, 2, 5)
+      assert.spy(reset_timeout_spy).was_called(1)
+    end)
 
-      -- Exception
-      mock_client.get_progress = function()
-        error("broken pipe")
+    it("handles JSON null response body, malformed 200 JSON, and 404 errors", function()
+      local client = KOSyncClient:new()
+
+      http.request = function(req)
+        writeResponseBody(req.sink, "null")
+        return 1, 200
       end
-      local err_success, _ = inst:get_progress("testuser", "key", "doc")
-      assert.is_false(err_success)
+      local ok_null, body_null = client:get_progress("u1", "hash1", "doc123")
+      assert.is_true(ok_null)
+      assert.is_nil(body_null)
+
+      http.request = function(req)
+        writeResponseBody(req.sink, "{bad")
+        return 1, 200
+      end
+      local ok_bad, body_bad = client:get_progress("u1", "hash1", "doc123")
+      assert.is_false(ok_bad)
+      assert.is_nil(body_bad)
+
+      http.request = function(req)
+        writeResponseBody(req.sink, '{"message":"Not Found"}')
+        return 1, 404
+      end
+      local ok_404, body_404 = client:get_progress("u1", "hash1", "doc123")
+      assert.is_false(ok_404)
+      assert.are.same({ message = "Not Found" }, body_404)
     end)
 
     it("returns false and offline when network is offline", function()
-      NetworkMgr.isOnline.returns(false)
-      local inst = setmetatable({ client = {} }, { __index = KOSyncClient })
-      local success, err = inst:get_progress("testuser", "key", "doc")
-      assert.is_false(success)
+      is_online = false
+      local client = KOSyncClient:new()
+      local ok, err = client:get_progress("u1", "hash1", "doc123")
+      assert.is_false(ok)
       assert.are.equal("offline", err)
+    end)
+
+    it("rejects nil or empty document identifier", function()
+      http.request = function()
+        error("unexpected network request")
+      end
+      local client = KOSyncClient:new()
+      assert.has_error(function()
+        client:get_progress("u1", "hash1", nil)
+      end)
+      assert.has_error(function()
+        client:get_progress("u1", "hash1", "")
+      end)
     end)
   end)
 end)

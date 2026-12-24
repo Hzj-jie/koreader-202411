@@ -1,1 +1,0 @@
-../../../../../koreader/common/Spore/Middleware/Format/JSON.lua
