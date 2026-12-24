@@ -1,0 +1,13 @@
+# Compiled binaries
+kosync-server
+/kosync-server-*
+
+# Runtime data, SQLite WAL files, and ACME cert caches
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+certs/
+*.pem
+*.key
+.env
