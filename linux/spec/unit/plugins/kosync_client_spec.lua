@@ -1,5 +1,6 @@
 describe("KOSyncClient plugin module", function()
   local KOSyncClient, NetworkMgr, http, ltn12, socketutil
+  local T, gettext
   local is_online
   local orig_http_request
 
@@ -11,6 +12,8 @@ describe("KOSyncClient plugin module", function()
     require("commonrequire")
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
+    T = require("ffi/util").template
+    gettext = require("gettext")
   end)
 
   teardown(function()
@@ -164,14 +167,17 @@ describe("KOSyncClient plugin module", function()
         end
         local ok_429_json, body_429_json = client:register("u1", "hash1")
         assert.is_false(ok_429_json)
-        assert.are.same({ message = "Too many requests (retry in 45s)", extra = 1 }, body_429_json)
+        assert.are.same(
+          { message = T(gettext("%1 (retry in %2s)"), "Too many requests", "45"), extra = 1 },
+          body_429_json
+        )
 
         http.request = function()
           return 1, 429, { ["retry-after"] = "30" }
         end
         local ok_429_empty, body_429_empty = client:register("u1", "hash1")
         assert.is_false(ok_429_empty)
-        assert.are.equal("HTTP 429 (retry in 30s)", body_429_empty)
+        assert.are.equal(T(gettext("%1 (retry in %2s)"), "HTTP 429", "30"), body_429_empty)
 
         http.request = function(req)
           writeResponseBody(req.sink, "Slow down")
@@ -179,7 +185,16 @@ describe("KOSyncClient plugin module", function()
         end
         local ok_429_text, body_429_text = client:register("u1", "hash1")
         assert.is_false(ok_429_text)
-        assert.are.equal("Slow down (retry in 15s)", body_429_text)
+        assert.are.equal(T(gettext("%1 (retry in %2s)"), "Slow down", "15"), body_429_text)
+
+        local orig_retry_tr = gettext.translation["%1 (retry in %2s)"]
+        gettext.translation["%1 (retry in %2s)"] = "%1 (%2s)"
+        finally(function()
+          gettext.translation["%1 (retry in %2s)"] = orig_retry_tr
+        end)
+        local ok_429_l10n, body_429_l10n = client:register("u1", "hash1")
+        assert.is_false(ok_429_l10n)
+        assert.are.equal("Slow down (15s)", body_429_l10n)
       end
     )
 
@@ -199,7 +214,16 @@ describe("KOSyncClient plugin module", function()
       end
       local ok_bad, body_bad = client:register("u1", "hash1")
       assert.is_false(ok_bad)
-      assert.are.equal("Invalid server response", body_bad)
+      assert.are.equal(gettext("Invalid server response"), body_bad)
+
+      local orig_invalid_tr = gettext.translation["Invalid server response"]
+      gettext.translation["Invalid server response"] = "Bad JSON response"
+      finally(function()
+        gettext.translation["Invalid server response"] = orig_invalid_tr
+      end)
+      local ok_bad_l10n, body_bad_l10n = client:register("u1", "hash1")
+      assert.is_false(ok_bad_l10n)
+      assert.are.equal("Bad JSON response", body_bad_l10n)
     end)
 
     it("returns false and offline when network is offline", function()
@@ -428,7 +452,7 @@ describe("KOSyncClient plugin module", function()
       end
       local ok_bad, body_bad = client:get_progress("u1", "hash1", "doc123")
       assert.is_false(ok_bad)
-      assert.are.equal("Invalid server response", body_bad)
+      assert.are.equal(gettext("Invalid server response"), body_bad)
 
       http.request = function(req)
         writeResponseBody(req.sink, '{"message":"Not Found"}')

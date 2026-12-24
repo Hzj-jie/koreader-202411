@@ -1,4 +1,6 @@
 local NetworkMgr = require("ui/network/manager")
+local T = require("ffi/util").template
+local gettext = require("gettext")
 local http = require("socket.http")
 local json = require("rapidjson")
 local logger = require("logger")
@@ -34,7 +36,7 @@ end
 
 local function appendRetryAfter(msg, retry_after)
   if retry_after then
-    return string.format("%s (retry in %ss)", msg, retry_after)
+    return T(gettext("%1 (retry in %2s)"), msg, retry_after)
   end
   return msg
 end
@@ -163,7 +165,7 @@ function KOSyncClient:_request(
   if code == expected_status then
     if decode_err ~= nil then
       logger.dbg("KOSyncClient:" .. op .. " failure:", decode_err)
-      return false, "Invalid server response"
+      return false, gettext("Invalid server response")
     end
     if not has_body then
       return true, ""
