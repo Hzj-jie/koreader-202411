@@ -26,6 +26,8 @@ const (
 	argonKeyLen    uint32 = 32
 	argonSaltLen          = 16
 	argonMaxWorker        = 8
+
+	defaultMaxDocumentsPerUser = 100000
 )
 
 var (
@@ -35,6 +37,8 @@ var (
 	ErrAccountNotFound = errors.New("account not found")
 	// ErrUnauthorized indicates missing or invalid user credentials.
 	ErrUnauthorized = errors.New("unauthorized")
+	// ErrDocumentLimitReached indicates a user exceeded the per-account document cap.
+	ErrDocumentLimitReached = errors.New("document limit reached")
 )
 
 // ProgressRecord represents one user's reading state for a single document.
@@ -49,8 +53,9 @@ type ProgressRecord struct {
 
 // Store wraps SQLite persistence and bounded Argon2id verification.
 type Store struct {
-	db      *sql.DB
-	hashSem chan struct{}
+	db             *sql.DB
+	hashSem        chan struct{}
+	maxDocsPerUser int
 }
 
 // buildSQLiteDSN appends connection PRAGMAs so every pooled handle configures WAL
@@ -95,8 +100,9 @@ func OpenStore(ctx context.Context, dbPath string) (*Store, error) {
 	}
 
 	return &Store{
-		db:      db,
-		hashSem: make(chan struct{}, workers),
+		db:             db,
+		hashSem:        make(chan struct{}, workers),
+		maxDocsPerUser: defaultMaxDocumentsPerUser,
 	}, nil
 }
 
@@ -389,25 +395,52 @@ func (s *Store) UpsertProgress(ctx context.Context, username, expectedHash strin
 		devID = sql.NullString{String: *rec.DeviceID, Valid: true}
 	}
 
-	if _, err := tx.ExecContext(
+	res, err := tx.ExecContext(
 		ctx,
-		`INSERT INTO progress (username, document, progress, percentage, device, device_id, timestamp)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)
-		 ON CONFLICT (username, document) DO UPDATE SET
-			progress = excluded.progress,
-			percentage = excluded.percentage,
-			device = excluded.device,
-			device_id = COALESCE(excluded.device_id, progress.device_id),
-			timestamp = excluded.timestamp`,
-		username,
-		rec.Document,
+		`UPDATE progress
+		 SET progress = ?,
+		     percentage = ?,
+		     device = ?,
+		     device_id = COALESCE(?, device_id),
+		     timestamp = ?
+		 WHERE username = ? AND document = ?`,
 		rec.Progress,
 		rec.Percentage,
 		rec.Device,
 		devID,
 		ts,
-	); err != nil {
-		return 0, fmt.Errorf("upsert progress: %w", err)
+		username,
+		rec.Document,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("update progress: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("check updated progress rows: %w", err)
+	}
+	if n == 0 {
+		var count int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM progress WHERE username = ?`, username).Scan(&count); err != nil {
+			return 0, fmt.Errorf("count user documents: %w", err)
+		}
+		if count >= s.maxDocsPerUser {
+			return 0, ErrDocumentLimitReached
+		}
+		if _, err := tx.ExecContext(
+			ctx,
+			`INSERT INTO progress (username, document, progress, percentage, device, device_id, timestamp)
+			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			username,
+			rec.Document,
+			rec.Progress,
+			rec.Percentage,
+			rec.Device,
+			devID,
+			ts,
+		); err != nil {
+			return 0, fmt.Errorf("insert progress: %w", err)
+		}
 	}
 
 	if err := tx.Commit(); err != nil {

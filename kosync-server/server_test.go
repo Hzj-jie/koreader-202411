@@ -672,3 +672,86 @@ func TestConcurrentAuthAndUpsertProgress(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestPerUserDocumentLimit(t *testing.T) {
+	store := openTestStore(t, filepath.Join(t.TempDir(), "doclimit.db"))
+	if store.maxDocsPerUser != defaultMaxDocumentsPerUser {
+		t.Fatalf("expected default maxDocsPerUser=%d, got %d", defaultMaxDocumentsPerUser, store.maxDocsPerUser)
+	}
+	store.maxDocsPerUser = 3
+	srv := NewServer(store, true)
+
+	for _, user := range []string{"alice", "bob"} {
+		if rec := doReqFrom(t, srv, "198.51.100.10:1000", http.MethodPost, "/users/create", "", "", map[string]string{
+			"username": user, "password": "pw",
+		}); rec.Code != http.StatusCreated {
+			t.Fatalf("create %s: %d", user, rec.Code)
+		}
+	}
+
+	for i := 1; i <= 3; i++ {
+		payload := map[string]any{
+			"document":   fmt.Sprintf("doc_%d", i),
+			"progress":   "1",
+			"percentage": 0.1,
+			"device":     "k",
+		}
+		if i == 1 {
+			payload["device_id"] = "d1"
+		}
+		if rec := doReqFrom(t, srv, "198.51.100.11:1000", http.MethodPut, "/syncs/progress", "alice", "pw", payload); rec.Code != http.StatusOK {
+			t.Fatalf("alice insert doc_%d expected 200, got %d %s", i, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Updating an existing document at the cap still succeeds and preserves device_id.
+	if rec := doReqFrom(t, srv, "198.51.100.11:1000", http.MethodPut, "/syncs/progress", "alice", "pw", map[string]any{
+		"document":   "doc_1",
+		"progress":   "99",
+		"percentage": 0.9,
+		"device":     "k2",
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("alice update at cap expected 200, got %d %s", rec.Code, rec.Body.String())
+	}
+	getRec := doReqFrom(t, srv, "198.51.100.11:1000", http.MethodGet, "/syncs/progress/doc_1", "alice", "pw", nil)
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("alice get doc_1: %d", getRec.Code)
+	}
+	if body := decodeBody(t, getRec); body["device_id"] != "d1" || body["progress"] != "99" {
+		t.Fatalf("unexpected doc_1 state after update at cap: %v", body)
+	}
+
+	// Creating a 4th new document fails with 403 and codeDocumentLimitReached.
+	overRec := doReqFrom(t, srv, "198.51.100.11:1000", http.MethodPut, "/syncs/progress", "alice", "pw", map[string]any{
+		"document":   "doc_4",
+		"progress":   "1",
+		"percentage": 0.1,
+		"device":     "k",
+	})
+	if overRec.Code != http.StatusForbidden {
+		t.Fatalf("alice 4th doc expected 403, got %d %s", overRec.Code, overRec.Body.String())
+	}
+	if body := decodeBody(t, overRec); body["code"] != float64(codeDocumentLimitReached) || body["message"] != "Document limit reached" {
+		t.Fatalf("unexpected limit error body: %v", body)
+	}
+
+	// Another user's quota is independent.
+	for i := 1; i <= 3; i++ {
+		if rec := doReqFrom(t, srv, "198.51.100.12:1000", http.MethodPut, "/syncs/progress", "bob", "pw", map[string]any{
+			"document":   fmt.Sprintf("bob_%d", i),
+			"progress":   "1",
+			"percentage": 0.2,
+			"device":     "b",
+		}); rec.Code != http.StatusOK {
+			t.Fatalf("bob insert bob_%d expected 200, got %d", i, rec.Code)
+		}
+	}
+	if rec := doReqFrom(t, srv, "198.51.100.12:1000", http.MethodPut, "/syncs/progress", "bob", "pw", map[string]any{
+		"document":   "bob_4",
+		"progress":   "1",
+		"percentage": 0.2,
+		"device":     "b",
+	}); rec.Code != http.StatusForbidden {
+		t.Fatalf("bob 4th doc expected 403, got %d", rec.Code)
+	}
+}

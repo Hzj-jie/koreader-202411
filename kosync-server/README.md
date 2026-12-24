@@ -72,6 +72,7 @@ All routes enforce bounded per-IP limits (up to `4096` tracked IPs, pruned after
 - **Account mutations (`PUT /users/password`, `DELETE /users/me`):** burst `5`, refill `1` token per `10m`.
 - **Auth and progress sync (`GET /users/auth`, `PUT /syncs/progress`, `GET /syncs/progress/:document`):** burst `15`, refill `1` token per `3s`.
 - **Failed-auth cooldown:** any authentication failure (`401`, or `404` on `DELETE /users/me`) blocks that IP on auth, sync, password, and delete routes for `30s` before Argon2id verification or SQLite queries run.
+- **Per-user storage quota:** each account may track up to `100,000` distinct documents (`403 Forbidden` with code `2008` when creating new documents beyond the limit; updates to existing documents remain allowed).
 
 ## Flags & Environment Variables
 

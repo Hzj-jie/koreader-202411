@@ -23,6 +23,7 @@ const (
 	codeRegistrationDisabled = 2005
 	codeAccountNotFound      = 2006
 	codeDocumentNotServable  = 2007
+	codeDocumentLimitReached = 2008
 	codeInvalidJSON          = 104
 )
 
@@ -327,6 +328,10 @@ func (s *Server) handleUpdatePassword(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
 			return
 		}
+		if errors.Is(err, ErrDocumentLimitReached) {
+			writeError(w, http.StatusForbidden, codeDocumentLimitReached, "Document limit reached")
+			return
+		}
 		log.Printf("update password %q failed: %v", username, err)
 		writeError(w, http.StatusInternalServerError, codeInternalError, "Internal error")
 		return
@@ -348,6 +353,10 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, ErrUnauthorized) {
 			s.authBlock.recordFailure(r.RemoteAddr)
 			writeError(w, http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
+			return
+		}
+		if errors.Is(err, ErrDocumentLimitReached) {
+			writeError(w, http.StatusForbidden, codeDocumentLimitReached, "Document limit reached")
 			return
 		}
 		if errors.Is(err, ErrAccountNotFound) {
@@ -412,6 +421,10 @@ func (s *Server) handleUpdateProgress(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, ErrUnauthorized) {
 			s.authBlock.recordFailure(r.RemoteAddr)
 			writeError(w, http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
+			return
+		}
+		if errors.Is(err, ErrDocumentLimitReached) {
+			writeError(w, http.StatusForbidden, codeDocumentLimitReached, "Document limit reached")
 			return
 		}
 		log.Printf("upsert progress %q/%q failed: %v", username, doc, err)
