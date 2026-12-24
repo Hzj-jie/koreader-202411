@@ -59,6 +59,18 @@ describe("KOSyncClient plugin module", function()
     local client_no_init = KOSyncClient:new({ init = false })
     assert.are.equal(KOSyncClient, getmetatable(client_no_init).__index)
     assert.is_nil(client_no_init.base_url)
+
+    local called = false
+    http.request = function()
+      called = true
+      return 1, 200
+    end
+    local ok_no_init, err_no_init = pcall(function()
+      client_no_init:authorize("u1", "hash1")
+    end)
+    assert.is_false(ok_no_init)
+    assert.is_truthy(err_no_init:find("KOSyncClient: not initialized", 1, true))
+    assert.is_false(called)
   end)
 
   it("should initialize KOSyncClient with default and custom URLs", function()
@@ -203,6 +215,22 @@ describe("KOSyncClient plugin module", function()
         local ok_429_l10n, body_429_l10n = client:register("u1", "hash1")
         assert.is_false(ok_429_l10n)
         assert.are.equal("Slow down (15s)", body_429_l10n)
+
+        http.request = function(req)
+          writeResponseBody(req.sink, "Service Unavailable")
+          return 1, 503, { ["Retry-After"] = "60" }
+        end
+        local ok_503, body_503 = client:register("u1", "hash1")
+        assert.is_false(ok_503)
+        assert.are.equal("Service Unavailable", body_503)
+
+        http.request = function(req)
+          writeResponseBody(req.sink, '"Rate limited"')
+          return 1, 503
+        end
+        local ok_json_str, body_json_str = client:register("u1", "hash1")
+        assert.is_false(ok_json_str)
+        assert.are.equal("Rate limited", body_json_str)
       end
     )
 
@@ -215,6 +243,13 @@ describe("KOSyncClient plugin module", function()
       local ok, body = client:register("u1", "hash1")
       assert.is_false(ok)
       assert.are.equal("timeout", body)
+
+      http.request = function()
+        return nil, "   "
+      end
+      local ok_ws, body_ws = client:register("u1", "hash1")
+      assert.is_false(ok_ws)
+      assert.is_nil(body_ws)
 
       http.request = function(req)
         writeResponseBody(req.sink, "{bad json")
@@ -480,16 +515,20 @@ describe("KOSyncClient plugin module", function()
     end)
 
     it("rejects nil or empty document identifier", function()
+      local called = false
       http.request = function()
-        error("unexpected network request")
+        called = true
+        return 1, 200
       end
       local client = KOSyncClient:new()
-      assert.has_error(function()
-        client:get_progress("u1", "hash1", nil)
-      end)
-      assert.has_error(function()
-        client:get_progress("u1", "hash1", "")
-      end)
+      for _, bad_doc in ipairs({ { value = nil }, { value = "" } }) do
+        local ok, err = pcall(function()
+          client:get_progress("u1", "hash1", bad_doc.value)
+        end)
+        assert.is_false(ok)
+        assert.is_truthy(err:find("KOSyncClient: document is required", 1, true))
+      end
+      assert.is_false(called)
     end)
   end)
 end)
