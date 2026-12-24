@@ -122,34 +122,68 @@ describe("KOSyncClient plugin module", function()
       assert.spy(reset_timeout_spy).was_called(1)
     end)
 
-    it("returns false with decoded error body or nil on non-201 responses", function()
-      http.request = function(req)
-        writeResponseBody(req.sink, '{"message":"Username is already registered."}')
-        return 1, 409
+    it(
+      "returns false with decoded error body, HTTP status fallback, or Retry-After suffix on non-201 responses",
+      function()
+        http.request = function(req)
+          writeResponseBody(req.sink, '{"message":"Username is already registered."}')
+          return 1, 409
+        end
+
+        local client = KOSyncClient:new()
+        local ok, body = client:register("u1", "hash1")
+        assert.is_false(ok)
+        assert.are.same({ message = "Username is already registered." }, body)
+
+        http.request = function(req)
+          writeResponseBody(req.sink, "Bad Gateway")
+          return 1, 502
+        end
+        local ok_text, body_text = client:register("u1", "hash1")
+        assert.is_false(ok_text)
+        assert.are.equal("Bad Gateway", body_text)
+
+        http.request = function()
+          return 1, 500
+        end
+        local ok_empty, body_empty = client:register("u1", "hash1")
+        assert.is_false(ok_empty)
+        assert.are.equal("HTTP 500", body_empty)
+
+        http.request = function(req)
+          writeResponseBody(req.sink, "{}")
+          return 1, 500
+        end
+        local ok_empty_json, body_empty_json = client:register("u1", "hash1")
+        assert.is_false(ok_empty_json)
+        assert.are.equal("HTTP 500", body_empty_json)
+
+        http.request = function(req)
+          writeResponseBody(req.sink, '{"message":"Too many requests","extra":1}')
+          return 1, 429, { ["Retry-After"] = " 45 " }
+        end
+        local ok_429_json, body_429_json = client:register("u1", "hash1")
+        assert.is_false(ok_429_json)
+        assert.are.same({ message = "Too many requests (retry in 45s)", extra = 1 }, body_429_json)
+
+        http.request = function()
+          return 1, 429, { ["retry-after"] = "30" }
+        end
+        local ok_429_empty, body_429_empty = client:register("u1", "hash1")
+        assert.is_false(ok_429_empty)
+        assert.are.equal("HTTP 429 (retry in 30s)", body_429_empty)
+
+        http.request = function(req)
+          writeResponseBody(req.sink, "Slow down")
+          return 1, 429, { ["RETRY-AFTER"] = "15" }
+        end
+        local ok_429_text, body_429_text = client:register("u1", "hash1")
+        assert.is_false(ok_429_text)
+        assert.are.equal("Slow down (retry in 15s)", body_429_text)
       end
+    )
 
-      local client = KOSyncClient:new()
-      local ok, body = client:register("u1", "hash1")
-      assert.is_false(ok)
-      assert.are.same({ message = "Username is already registered." }, body)
-
-      http.request = function(req)
-        writeResponseBody(req.sink, "Bad Gateway")
-        return 1, 502
-      end
-      local ok_text, body_text = client:register("u1", "hash1")
-      assert.is_false(ok_text)
-      assert.are.equal("Bad Gateway", body_text)
-
-      http.request = function()
-        return 1, 500
-      end
-      local ok_empty, body_empty = client:register("u1", "hash1")
-      assert.is_false(ok_empty)
-      assert.is_nil(body_empty)
-    end)
-
-    it("returns false and nil on transport errors or malformed 201 JSON", function()
+    it("returns false with error string on transport errors or malformed 201 JSON", function()
       http.request = function()
         return nil, "timeout"
       end
@@ -157,7 +191,7 @@ describe("KOSyncClient plugin module", function()
       local client = KOSyncClient:new()
       local ok, body = client:register("u1", "hash1")
       assert.is_false(ok)
-      assert.is_nil(body)
+      assert.are.equal("timeout", body)
 
       http.request = function(req)
         writeResponseBody(req.sink, "{bad json")
@@ -165,7 +199,7 @@ describe("KOSyncClient plugin module", function()
       end
       local ok_bad, body_bad = client:register("u1", "hash1")
       assert.is_false(ok_bad)
-      assert.is_nil(body_bad)
+      assert.are.equal("Invalid server response", body_bad)
     end)
 
     it("returns false and offline when network is offline", function()
@@ -229,7 +263,7 @@ describe("KOSyncClient plugin module", function()
       end
       local ok_net, body_net = client:authorize("u1", "bad")
       assert.is_false(ok_net)
-      assert.is_nil(body_net)
+      assert.are.equal("closed", body_net)
     end)
 
     it("resets timeouts and rethrows unexpected errors from http.request", function()
@@ -273,7 +307,7 @@ describe("KOSyncClient plugin module", function()
       local client = KOSyncClient:new()
       local ok, body = client:authorize("u1", "hash1")
       assert.is_false(ok)
-      assert.is_nil(body)
+      assert.are.equal(socketutil.SINK_TIMEOUT_CODE, body)
       assert.are.equal(socketutil.SINK_TIMEOUT_CODE, sink_err)
     end)
 
@@ -386,7 +420,7 @@ describe("KOSyncClient plugin module", function()
       end
       local ok_null, body_null = client:get_progress("u1", "hash1", "doc123")
       assert.is_false(ok_null)
-      assert.is_nil(body_null)
+      assert.are.equal("Invalid server response", body_null)
 
       http.request = function(req)
         writeResponseBody(req.sink, "{bad")
@@ -394,7 +428,7 @@ describe("KOSyncClient plugin module", function()
       end
       local ok_bad, body_bad = client:get_progress("u1", "hash1", "doc123")
       assert.is_false(ok_bad)
-      assert.is_nil(body_bad)
+      assert.are.equal("Invalid server response", body_bad)
 
       http.request = function(req)
         writeResponseBody(req.sink, '{"message":"Not Found"}')
@@ -418,14 +452,14 @@ describe("KOSyncClient plugin module", function()
         response_body = bad_ok_body
         local ok, res_body = client:get_progress("u1", "hash1", "doc123")
         assert.is_false(ok)
-        assert.is_nil(res_body)
+        assert.are.equal("Invalid server response", res_body)
       end
 
       response_status = 401
       response_body = '{"message":123}'
       local err_ok, err_body = client:authorize("u1", "hash1")
       assert.is_false(err_ok)
-      assert.is_nil(err_body)
+      assert.are.equal("HTTP 401", err_body)
     end)
 
     it("returns false and offline when network is offline", function()

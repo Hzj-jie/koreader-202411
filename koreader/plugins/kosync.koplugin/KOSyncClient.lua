@@ -24,6 +24,53 @@ local function escapePathSegment(s)
   end))
 end
 
+local function extractRetryAfter(code, headers)
+  if code ~= 429 or type(headers) ~= "table" then
+    return nil
+  end
+  for k, v in pairs(headers) do
+    if type(k) == "string" and k:lower() == "retry-after" and type(v) == "string" then
+      local secs = v:match("^%s*(%d+)%s*$")
+      if secs then
+        return secs
+      end
+    end
+  end
+  return nil
+end
+
+local function appendRetryAfter(msg, retry_after)
+  if retry_after then
+    return string.format("%s (retry in %ss)", msg, retry_after)
+  end
+  return msg
+end
+
+local function extractError(code, headers, raw_body, has_body, decoded, decode_err)
+  local candidate
+  if decode_err == nil then
+    candidate = decoded
+  elseif has_body then
+    candidate = raw_body
+  end
+  local parsed = Schema.parse(candidate, ERROR_BODY_SCHEMA)
+  local retry_after = extractRetryAfter(code, headers)
+  if type(parsed) == "table" and type(parsed.message) == "string" and parsed.message ~= "" then
+    if not retry_after then
+      return parsed
+    end
+    local copy = {}
+    for k, v in pairs(parsed) do
+      copy[k] = v
+    end
+    copy.message = appendRetryAfter(parsed.message, retry_after)
+    return copy
+  elseif type(parsed) == "string" and parsed:match("%S") then
+    return appendRetryAfter(parsed, retry_after)
+  end
+  return appendRetryAfter("HTTP " .. tostring(code), retry_after)
+end
+
 local KOSyncClient = {
   custom_url = nil,
 }
@@ -106,7 +153,7 @@ function KOSyncClient:_request(
   local sink = {}
   socketutil:set_timeout(timeouts[1], timeouts[2])
   req.sink = socketutil.table_sink(sink)
-  local ok, res, code = pcall(http.request, req)
+  local ok, res, code, resp_headers = pcall(http.request, req)
   socketutil:reset_timeout()
   if not ok then
     error(res)
@@ -114,7 +161,7 @@ function KOSyncClient:_request(
 
   if res == nil or type(code) ~= "number" then
     logger.dbg("KOSyncClient:" .. op .. " failure:", code)
-    return false, nil
+    return false, type(code) == "string" and code:match("%S") and code or nil
   end
 
   local raw_body = table.concat(sink)
@@ -127,13 +174,13 @@ function KOSyncClient:_request(
   if code == expected_status then
     if decode_err ~= nil then
       logger.dbg("KOSyncClient:" .. op .. " failure:", decode_err)
-      return false, nil
+      return false, "Invalid server response"
     end
     local body = has_body and decoded or ""
     if require_table_body then
       local parsed = Schema.parse(body, SUCCESS_BODY_SCHEMA)
       if parsed == nil then
-        return false, nil
+        return false, "Invalid server response"
       end
       return true, parsed
     end
@@ -141,9 +188,7 @@ function KOSyncClient:_request(
   end
 
   logger.dbg("KOSyncClient:" .. op .. " failure:", code, raw_body)
-  local err_body = (decode_err == nil and decoded ~= nil) and decoded
-    or (has_body and raw_body or nil)
-  return false, Schema.parse(err_body, ERROR_BODY_SCHEMA)
+  return false, extractError(code, resp_headers, raw_body, has_body, decoded, decode_err)
 end
 
 function KOSyncClient:register(username, password)
