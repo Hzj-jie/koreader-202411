@@ -164,7 +164,7 @@ local function promptLogin()
 end
 
 local function getErrorMessage(body)
-  if type(body) == "table" and type(body.message) == "string" and body.message ~= "" then
+  if type(body) == "table" and type(body.message) == "string" and body.message:match("%S") then
     return body.message
   elseif body == "offline" then
     return gettext("offline")
@@ -177,7 +177,7 @@ end
 local function sanitizeErrorBody(body)
   if type(body) == "table" then
     return {
-      message = type(body.message) == "string" and body.message ~= "" and body.message
+      message = type(body.message) == "string" and body.message:match("%S") and body.message
         or nil,
     }
   elseif type(body) == "string" then
@@ -935,7 +935,7 @@ function KOSync:_getProgress(interactive)
       body = sanitized_body
     elseif ok then
       ok = false
-      body = nil
+      body = gettext("Invalid server response")
     else
       body = sanitizeErrorBody(body)
     end
