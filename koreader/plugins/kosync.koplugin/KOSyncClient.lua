@@ -78,7 +78,7 @@ function KOSyncClient:new(o)
 end
 
 function KOSyncClient:init()
-  local raw_url = self.custom_url or "https://sync.koreader.rocks:443/"
+  local raw_url = self.custom_url or "https://kosync-server.duckdns.org/"
   assert(
     type(raw_url) == "string" and raw_url ~= "",
     "KOSyncClient: base_url is invalid"
