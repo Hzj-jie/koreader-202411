@@ -1,6 +1,6 @@
 # Standalone KOSync Server
 
-Lightweight Go + SQLite implementation of the KOReader progress synchronization API (`api.json`), designed to run as a single binary on a home Windows or Linux machine behind DDNS with Let's Encrypt TLS.
+Lightweight Go + SQLite implementation of the KOReader progress synchronization API, designed to run as a single binary on a home Windows or Linux machine behind DDNS with Let's Encrypt TLS.
 
 ## Features
 
@@ -65,7 +65,7 @@ Set KOReader's **Custom sync server** to `https://myhost.ddns.example:8443`.
 
 ## Rate Limiting
 
-All routes enforce bounded per-IP limits (up to `4096` tracked IPs, pruned after `15m`) and respond with `429 Too Many Requests` and a `Retry-After` header when exceeded:
+All routes enforce bounded per-IP limits (up to `4096` tracked IPs, pruned once refilled) and respond with `429 Too Many Requests` and a `Retry-After` header when exceeded:
 
 - **Global (all routes):** burst `30`, refill `1` token per `1s`.
 - **Registration (`POST /users/create`, when enabled):** burst `3`, refill `1` token per `30m`.

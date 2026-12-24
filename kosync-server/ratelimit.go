@@ -7,10 +7,7 @@ import (
 	"time"
 )
 
-const (
-	rateLimitMaxEntries = 4096
-	rateLimitStaleAfter = 15 * time.Minute
-)
+const rateLimitMaxEntries = 4096
 
 type ipBucket struct {
 	tokens   float64
@@ -91,7 +88,8 @@ func (l *ipLimiter) allow(remoteAddr string) (bool, int) {
 				l.buckets,
 				rateLimitMaxEntries,
 				func(entry *ipBucket) bool {
-					return now.Sub(entry.lastSeen) >= rateLimitStaleAfter
+					l.refillLocked(entry, now)
+					return entry.tokens >= l.burst
 				},
 				func(entry *ipBucket) time.Time {
 					return entry.lastSeen
@@ -184,11 +182,4 @@ func (c *authCooldown) recordFailure(remoteAddr string) {
 		)
 	}
 	c.blocked[ip] = now.Add(c.window)
-}
-
-func (c *authCooldown) recordSuccess(remoteAddr string) {
-	ip := extractClientIP(remoteAddr)
-	c.mu.Lock()
-	delete(c.blocked, ip)
-	c.mu.Unlock()
 }

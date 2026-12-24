@@ -215,7 +215,6 @@ func (s *Server) authenticateRequest(w http.ResponseWriter, r *http.Request) (st
 		writeError(w, http.StatusInternalServerError, codeInternalError, "Internal error")
 		return "", "", false
 	}
-	s.authBlock.recordSuccess(r.RemoteAddr)
 	return username, storedHash, true
 }
 
@@ -328,10 +327,6 @@ func (s *Server) handleUpdatePassword(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
 			return
 		}
-		if errors.Is(err, ErrDocumentLimitReached) {
-			writeError(w, http.StatusForbidden, codeDocumentLimitReached, "Document limit reached")
-			return
-		}
 		log.Printf("update password %q failed: %v", username, err)
 		writeError(w, http.StatusInternalServerError, codeInternalError, "Internal error")
 		return
@@ -355,10 +350,6 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
 			return
 		}
-		if errors.Is(err, ErrDocumentLimitReached) {
-			writeError(w, http.StatusForbidden, codeDocumentLimitReached, "Document limit reached")
-			return
-		}
 		if errors.Is(err, ErrAccountNotFound) {
 			s.authBlock.recordFailure(r.RemoteAddr)
 			writeError(w, http.StatusNotFound, codeAccountNotFound, "Account not found")
@@ -368,7 +359,6 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, codeInternalError, "Internal error")
 		return
 	}
-	s.authBlock.recordSuccess(r.RemoteAddr)
 	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 }
 

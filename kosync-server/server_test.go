@@ -639,6 +639,38 @@ func TestRateLimiterTiersAuthCooldownAndBoundedEviction(t *testing.T) {
 	if bn > rateLimitMaxEntries {
 		t.Fatalf("expected authBlock capped at %d, got %d", rateLimitMaxEntries, bn)
 	}
+
+	// Long-refill buckets (e.g. registration burst 3, 1/30m) must not be pruned at 20m
+	// while still exhausted; only fully refilled entries are pruned as stale.
+	regLim := newIPLimiter(3, 30*time.Minute, nowFn)
+	if ok, _ := regLim.allow("198.51.100.60:1000"); !ok {
+		t.Fatal("expected first call for refilled probe IP to succeed")
+	}
+	advance(70 * time.Minute)
+	exhaustedIP := "198.51.100.50:1000"
+	for i := 0; i < 3; i++ {
+		if ok, _ := regLim.allow(exhaustedIP); !ok {
+			t.Fatalf("expected register attempt %d to succeed before cap", i)
+		}
+	}
+	if ok, _ := regLim.allow(exhaustedIP); ok {
+		t.Fatal("expected exhaustedIP to be rate limited after burst")
+	}
+	advance(20 * time.Minute)
+	for i := 0; i < rateLimitMaxEntries-2; i++ {
+		regLim.allow(fmt.Sprintf("198.51.%d.%d:1000", 128+i/256, i%256))
+	}
+	// Map is now at rateLimitMaxEntries; next distinct IP triggers pruneBoundedMap.
+	regLim.allow("198.51.250.1:1000")
+	regLim.mu.Lock()
+	_, refilledStillPresent := regLim.buckets["198.51.100.60"]
+	regLim.mu.Unlock()
+	if refilledStillPresent {
+		t.Fatal("expected fully-refilled entry 198.51.100.60 to be pruned as stale")
+	}
+	if ok, _ := regLim.allow(exhaustedIP); ok {
+		t.Fatal("expected exhausted 198.51.100.50 at 20m idle to remain rate limited under map saturation")
+	}
 }
 
 func TestConcurrentAuthAndUpsertProgress(t *testing.T) {
