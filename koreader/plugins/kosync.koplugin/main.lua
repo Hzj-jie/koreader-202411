@@ -935,7 +935,7 @@ function KOSync:_getProgress(interactive)
       body = sanitized_body
     elseif ok then
       ok = false
-      body = nil
+      body = gettext("Invalid server response")
     else
       body = sanitizeErrorBody(body)
     end

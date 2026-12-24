@@ -2136,11 +2136,11 @@ describe("KOSync plugin tests", function()
           assert.has_no.errors(function()
             kosync:_getProgress(true)
           end)
-          assert.is_nil(captured_body)
+          assert.are.equal(gettext("Invalid server response"), captured_body)
           assert.are.equal(0, kosync.pull_timestamp)
           assert.stub(kosync._syncToProgress).was_not_called()
           assert.are.equal(
-            gettext("Failed to sync progress: %1"):gsub("%%1", gettext("Unknown server error")),
+            gettext("Failed to sync progress: %1"):gsub("%%1", gettext("Invalid server response")),
             (
               UIManager.show.calls[#UIManager.show.calls].refs[2]
               or UIManager.show.calls[#UIManager.show.calls].refs[1]

@@ -1,4 +1,6 @@
 local NetworkMgr = require("ui/network/manager")
+local T = require("ffi/util").template
+local gettext = require("gettext")
 local logger = require("logger")
 local socketutil = require("socketutil")
 
@@ -28,7 +30,7 @@ end
 
 local function appendRetryAfter(msg, retry_after)
   if retry_after then
-    return string.format("%s (retry in %ss)", msg, retry_after)
+    return T(gettext("%1 (retry in %2s)"), msg, retry_after)
   end
   return msg
 end
