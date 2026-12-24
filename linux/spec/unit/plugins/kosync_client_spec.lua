@@ -1,11 +1,14 @@
 describe("KOSyncClient plugin module", function()
   local KOSyncClient, NetworkMgr, socketutil, orig_service_spec
+  local T, gettext
 
   setup(function()
     require("commonrequire")
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
 
+    T = require("ffi/util").template
+    gettext = require("gettext")
     NetworkMgr = require("ui/network/manager")
     socketutil = require("socketutil")
     KOSyncClient = require("plugins/kosync.koplugin/KOSyncClient")
@@ -471,7 +474,7 @@ describe("KOSyncClient plugin module", function()
       local ok, body = inst:authorize("u", "k")
       assert.is_false(ok)
       assert.are.same({
-        message = "Too many failed requests (retry in 30s)",
+        message = T(gettext("%1 (retry in %2s)"), "Too many failed requests", "30"),
         extra = 1,
       }, body)
       assert.are.equal("Too many failed requests", orig_body.message)
@@ -486,7 +489,7 @@ describe("KOSyncClient plugin module", function()
       }
       ok, body = inst:update_progress("u", "k", "doc", 1, 0.1, "d", "id")
       assert.is_false(ok)
-      assert.are.equal("Rate limited (retry in 12s)", body)
+      assert.are.equal(T(gettext("%1 (retry in %2s)"), "Rate limited", "12"), body)
 
       throw_val = {
         response = {
@@ -502,6 +505,35 @@ describe("KOSyncClient plugin module", function()
 
       throw_val = {
         response = {
+          status = 503,
+          headers = { ["Retry-After"] = "60" },
+          body = "Service Unavailable",
+        },
+        reason = "503 not expected",
+      }
+      ok, body = inst:update_progress("u", "k", "doc", 1, 0.1, "d", "id")
+      assert.is_false(ok)
+      assert.are.equal("Service Unavailable", body)
+
+      throw_val = {
+        response = {
+          status = 500,
+          headers = {},
+          body = { message = "   " },
+        },
+        reason = "500 not expected",
+      }
+      ok, body = inst:get_progress("u", "k", "doc")
+      assert.is_false(ok)
+      assert.are.equal("HTTP 500", body)
+
+      local orig_retry_tr = gettext.translation["%1 (retry in %2s)"]
+      gettext.translation["%1 (retry in %2s)"] = "%1 (%2s)"
+      finally(function()
+        gettext.translation["%1 (retry in %2s)"] = orig_retry_tr
+      end)
+      throw_val = {
+        response = {
           status = 429,
           headers = { ["RETRY-AFTER"] = "45" },
           body = "",
@@ -510,7 +542,8 @@ describe("KOSyncClient plugin module", function()
       }
       ok, body = inst:register("u", "k")
       assert.is_false(ok)
-      assert.are.equal("HTTP 429 (retry in 45s)", body)
+      assert.are.equal(T(gettext("%1 (retry in %2s)"), "HTTP 429", "45"), body)
+      assert.are.equal("HTTP 429 (45s)", body)
 
       throw_val = {
         response = {
