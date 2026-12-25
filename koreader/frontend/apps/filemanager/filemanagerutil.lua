@@ -10,6 +10,7 @@ local UIManager = require("ui/uimanager")
 local ffiutil = require("ffi/util")
 local gettext = require("gettext")
 local lfs = require("libs/libkoreader-lfs")
+local logger = require("logger")
 local util = require("util")
 local T = ffiutil.template
 
@@ -341,6 +342,10 @@ function filemanagerutil.genExecuteScriptButton(file, caller_callback)
     text = T(gettext("Execute %1 script"), util.getScriptType(file)),
     callback = function()
       caller_callback()
+      if util.isMonkeyTest() then
+        logger.warn("Script execution is ignored in monkey test mode:", file)
+        return
+      end
       local script_is_running_msg = InfoMessage:new({
         -- @translators %1 is the script's programming language (e.g., shell or python), %2 is the filename
         text = T(
