@@ -1088,4 +1088,51 @@ describe("filemanagerutil.genExecuteScriptButton", function()
       )
     end
   )
+
+  it(
+    "skips script execution in monkey test mode while calling caller_callback",
+    function()
+      local orig_is_monkey = util.isMonkeyTest
+      local orig_show = UIManager.show
+      local orig_schedule = UIManager.scheduleIn
+      local root = createTempRoot()
+      finally(function()
+        util.isMonkeyTest = orig_is_monkey
+        UIManager.show = orig_show
+        UIManager.scheduleIn = orig_schedule
+        ffiutil.purgeDir(root)
+      end)
+
+      local sentinel_path = root .. "/monkey_ran.txt"
+      local script_path = root .. "/monkey.sh"
+      writeExecutableScript(
+        script_path,
+        "touch " .. util.shell_escape({ sentinel_path })
+      )
+
+      util.isMonkeyTest = function()
+        return true
+      end
+      local show_called = false
+      local schedule_called = false
+      UIManager.show = function()
+        show_called = true
+      end
+      UIManager.scheduleIn = function(_, _delay, cb)
+        schedule_called = true
+        cb()
+      end
+
+      local caller_called = false
+      local btn = filemanagerutil.genExecuteScriptButton(script_path, function()
+        caller_called = true
+      end)
+      btn.callback()
+
+      assert.is_true(caller_called)
+      assert.is_false(show_called)
+      assert.is_false(schedule_called)
+      assert.is_nil(lfs.attributes(sentinel_path))
+    end
+  )
 end)
