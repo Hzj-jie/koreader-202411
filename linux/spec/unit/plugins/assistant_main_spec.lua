@@ -154,20 +154,24 @@ describe("assistant.koplugin main and registration", function()
     assert.is_nil(filemanager_menu_order.search_settings)
 
     local reader_vocab = index_of(reader_menu_order.search, "vocabbuilder")
+    local reader_ask_general =
+      index_of(reader_menu_order.search, "ai_assistant_ask")
     local reader_ask = index_of(reader_menu_order.search, "ai_assistant_ask_book")
     local reader_wiki = index_of(reader_menu_order.search, "wikipedia_lookup")
     local reader_bookmark = index_of(reader_menu_order.search, "bookmark_search")
     local reader_ai = index_of(reader_menu_order.search, "ai_assistant")
     assert.is_number(reader_vocab)
+    assert.is_number(reader_ask_general)
     assert.is_number(reader_ask)
     assert.is_number(reader_wiki)
     assert.is_number(reader_bookmark)
     assert.is_number(reader_ai)
-    assert.is_true(reader_vocab < reader_ask)
+    assert.is_true(reader_vocab < reader_ask_general)
+    assert.are.equal(reader_ask_general + 1, reader_ask)
     assert.is_true(reader_ask < reader_wiki)
     assert.are.equal(
       "----------------------------",
-      reader_menu_order.search[reader_ask - 1]
+      reader_menu_order.search[reader_ask_general - 1]
     )
     assert.are.equal(
       "----------------------------",
@@ -176,14 +180,29 @@ describe("assistant.koplugin main and registration", function()
     assert.is_true(reader_bookmark < reader_ai)
 
     local fm_vocab = index_of(filemanager_menu_order.search, "vocabbuilder")
+    local fm_ask = index_of(filemanager_menu_order.search, "ai_assistant_ask")
+    local fm_ask_book =
+      index_of(filemanager_menu_order.search, "ai_assistant_ask_book")
     local fm_wiki = index_of(filemanager_menu_order.search, "wikipedia_lookup")
     local fm_opds = index_of(filemanager_menu_order.search, "opds")
     local fm_ai = index_of(filemanager_menu_order.search, "ai_assistant")
     assert.is_number(fm_vocab)
+    assert.is_number(fm_ask)
+    assert.is_number(fm_ask_book)
     assert.is_number(fm_wiki)
     assert.is_number(fm_opds)
     assert.is_number(fm_ai)
-    assert.is_true(fm_vocab < fm_wiki)
+    assert.is_true(fm_vocab < fm_ask)
+    assert.are.equal(fm_ask + 1, fm_ask_book)
+    assert.is_true(fm_ask_book < fm_wiki)
+    assert.are.equal(
+      "----------------------------",
+      filemanager_menu_order.search[fm_ask - 1]
+    )
+    assert.are.equal(
+      "----------------------------",
+      filemanager_menu_order.search[fm_ask_book + 1]
+    )
     assert.is_true(fm_opds < fm_ai)
   end)
 
@@ -207,6 +226,7 @@ describe("assistant.koplugin main and registration", function()
       local menu_items = {}
       plugin:addToMainMenu(menu_items)
       assert.is_nil(menu_items.ai_assistant_ask_book)
+      assert.is_table(menu_items.ai_assistant_ask)
       assert.is_table(menu_items.ai_assistant)
       assert.are.equal(
         gettext("AI Assistant settings"),
@@ -217,11 +237,15 @@ describe("assistant.koplugin main and registration", function()
       local sub = menu_items.ai_assistant.sub_item_table_func()
       assert.is_not_nil(package.loaded["plugins/assistant.koplugin/settings"])
       assert.is_nil(package.loaded["plugins/assistant.koplugin/providersetup"])
+      assert.are.equal(5, #sub)
       assert.are.equal(gettext("Providers"), sub[1].text)
       assert.are.equal(gettext("System prompt"), sub[2].text)
       assert.are.equal(gettext("Annotation summary prompt"), sub[3].text)
       assert.are.equal(gettext("Highlight quick prompts"), sub[4].text)
       assert.are.equal(gettext("Book quick prompts"), sub[5].text)
+      for _, item in ipairs(sub) do
+        assert.is_true(item.keep_menu_open)
+      end
 
       -- 1. System prompt editor: open, save, reopen, reset.
       sub[2].callback()
@@ -350,11 +374,18 @@ describe("assistant.koplugin main and registration", function()
       reader_plugin:addToMainMenu(reader_menu)
       assert.is_nil(package.loaded["plugins/assistant.koplugin/settings"])
 
-      -- FileManager never gets the top-level book prompt; both AI Assistant submenus contain only settings.
+      -- FileManager gets ai_assistant_ask (never ai_assistant_ask_book); ReaderUI gets only ai_assistant_ask_book; both AI Assistant submenus contain only settings.
       assert.is_nil(fm_menu.ai_assistant_ask_book)
+      assert.is_table(fm_menu.ai_assistant_ask)
+      assert.is_nil(reader_menu.ai_assistant_ask)
       assert.is_table(reader_menu.ai_assistant_ask_book)
 
-      -- Without an active provider, Ask entry is disabled with a non-nil fallback label, and AI Assistant starts at Providers.
+      -- Without an active provider, Ask entries are disabled with non-nil fallback labels, and AI Assistant starts at Providers.
+      assert.is_false(fm_menu.ai_assistant_ask.enabled_func())
+      assert.are.equal(
+        T(gettext("Ask %1"), "AI"),
+        fm_menu.ai_assistant_ask.text_func()
+      )
       assert.is_false(reader_menu.ai_assistant_ask_book.enabled_func())
       assert.are.equal(
         gettext("Ask AI about this book"),
@@ -369,7 +400,7 @@ describe("assistant.koplugin main and registration", function()
         reader_menu.ai_assistant.sub_item_table_func()[1].text
       )
 
-      -- Adding an active provider enables the top-level ReaderUI item without adding it into AI Assistant settings or FileManager.
+      -- Adding an active provider enables top-level entries dynamically without adding them into AI Assistant settings.
       local p1 = assert(reader_plugin:getSettings():saveProvider({
         name = "Claude",
         protocol = "anthropic",
@@ -380,6 +411,11 @@ describe("assistant.koplugin main and registration", function()
       fm_plugin._settings = nil
 
       assert.is_nil(fm_menu.ai_assistant_ask_book)
+      assert.is_true(fm_menu.ai_assistant_ask.enabled_func())
+      assert.are.equal(
+        T(gettext("Ask %1"), "Claude"),
+        fm_menu.ai_assistant_ask.text_func()
+      )
       local fm_items = fm_menu.ai_assistant.sub_item_table_func()
       assert.are.equal(gettext("Providers"), fm_items[1].text)
 
@@ -392,7 +428,7 @@ describe("assistant.koplugin main and registration", function()
       assert.are.equal(5, #reader_items)
       assert.are.equal(gettext("Providers"), reader_items[1].text)
 
-      -- Switching active provider updates the label dynamically.
+      -- Switching active provider updates labels dynamically on both menus.
       local p2 = assert(reader_plugin:getSettings():saveProvider({
         name = "Gemini",
         protocol = "gemini",
@@ -400,20 +436,100 @@ describe("assistant.koplugin main and registration", function()
         model = "gemini-flash-lite-latest",
       }))
       reader_plugin:getSettings():setActiveProvider(p2.id)
+      reader_plugin:getSettings():flush()
+      fm_plugin._settings = nil
+
+      assert.is_true(fm_menu.ai_assistant_ask.enabled_func())
+      assert.are.equal(
+        T(gettext("Ask %1"), "Gemini"),
+        fm_menu.ai_assistant_ask.text_func()
+      )
       assert.is_true(reader_menu.ai_assistant_ask_book.enabled_func())
       assert.are.equal(
         T(gettext("Ask %1 about this book"), "Gemini"),
         reader_menu.ai_assistant_ask_book.text_func()
       )
 
-      -- Deleting all providers disables the top-level entry and falls back to the generic label.
+      -- Deleting all providers disables both top-level entries and falls back to generic labels.
       assert.is_true(reader_plugin:getSettings():deleteProvider(p2.id))
       assert.is_true(reader_plugin:getSettings():deleteProvider(p1.id))
+      reader_plugin:getSettings():flush()
+      fm_plugin._settings = nil
+
+      assert.is_false(fm_menu.ai_assistant_ask.enabled_func())
+      assert.are.equal(
+        T(gettext("Ask %1"), "AI"),
+        fm_menu.ai_assistant_ask.text_func()
+      )
       assert.is_false(reader_menu.ai_assistant_ask_book.enabled_func())
       assert.are.equal(
         gettext("Ask AI about this book"),
         reader_menu.ai_assistant_ask_book.text_func()
       )
+    end
+  )
+
+  it(
+    "opens general ResultViewer and Ask InputDialog via openGeneralViewer and handles missing API key",
+    function()
+      local Assistant = require("plugins/assistant.koplugin/main")
+      local Request = require("plugins/assistant.koplugin/request")
+      local Settings = require("plugins/assistant.koplugin/settings")
+      local fm_plugin = Assistant:new({
+        ui = {
+          menu = { registerToMainMenu = function() end },
+        },
+      })
+      assert(fm_plugin:getSettings():saveProvider({
+        name = "Claude",
+        protocol = "anthropic",
+        base_url = "https://api.anthropic.com/v1",
+        model = "claude-sonnet-4-5",
+      }))
+      fm_plugin:getSettings():flush()
+
+      local key_path, rel_path = assert(Settings.getKeyFilePath("Claude"))
+      os.remove(key_path)
+      local send_spy = spy.on(Request, "send")
+      finally(function()
+        send_spy:revert()
+        os.remove(key_path)
+      end)
+
+      local fm_menu = {}
+      fm_plugin:addToMainMenu(fm_menu)
+      assert.is_table(fm_menu.ai_assistant_ask)
+
+      -- Missing API key surfaces InfoMessage cleanly without opening ResultViewer.
+      assert.is_nil(fm_plugin:openGeneralViewer())
+      local info_msg = UIManager:getTopmostVisibleWidget()
+      assert.is_table(info_msg)
+      assert.is_truthy(info_msg.text:find(rel_path, 1, true))
+      assert.spy(send_spy).was_not_called()
+      close_all_widgets()
+
+      -- Active provider with API key opens ResultViewer and immediately opens Ask InputDialog.
+      assert(Settings.writeKeyFile("Claude", "sk-test-key"))
+      fm_menu.ai_assistant_ask.callback()
+      local ask_dialog = top_titled_widget()
+      assert.is_table(ask_dialog)
+      assert.are.equal(gettext("Ask"), ask_dialog.title)
+      assert.spy(send_spy).was_not_called()
+
+      find_button(ask_dialog, gettext("Cancel")).callback()
+      local viewer = top_titled_widget()
+      assert.is_table(viewer)
+      assert.are.equal("Claude (claude-sonnet-4-5)", viewer.title)
+      assert.are.equal("general", viewer.conversation.mode)
+      assert.are.equal("", viewer.conversation:buildContextText())
+      assert.are.same({}, viewer.quick_prompts)
+      UIManager:close(viewer)
+
+      local returned_viewer = fm_plugin:openGeneralViewer()
+      assert.is_table(returned_viewer)
+      assert.are.equal("general", returned_viewer.conversation.mode)
+      assert.are.equal(gettext("Ask"), top_titled_widget().title)
+      assert.spy(send_spy).was_not_called()
     end
   )
 end)
