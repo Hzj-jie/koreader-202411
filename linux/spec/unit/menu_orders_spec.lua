@@ -150,6 +150,7 @@ describe("menu_order modules", function()
         "dictionary_lookup_history",
         "vocabbuilder",
         "----------------------------",
+        "ai_assistant_ask",
         "ai_assistant_ask_book",
         "----------------------------",
         "wikipedia_lookup",
@@ -222,6 +223,7 @@ describe("menu_order modules", function()
         "dictionary_lookup",
         "dictionary_lookup_history",
         "vocabbuilder",
+        "ai_assistant_ask",
         "wikipedia_lookup",
         "wikipedia_history",
         "file_search",
@@ -257,11 +259,15 @@ describe("menu_order modules", function()
       )
       assert.is_true(
         index_of(fm_order.search, "vocabbuilder")
+          < index_of(fm_order.search, "ai_assistant_ask")
+      )
+      assert.is_true(
+        index_of(fm_order.search, "ai_assistant_ask")
           < index_of(fm_order.search, "wikipedia_lookup")
       )
 
-      -- End-to-end MenuSorter verification: Reader keeps Ask entry before Wikipedia,
-      -- FileManager omits it while collapsing adjacent separators, and both append settings last.
+      -- End-to-end MenuSorter verification: Reader keeps Ask book entry before Wikipedia,
+      -- FileManager keeps general Ask entry in the same slot, and both append settings last.
       local function make_items(include_reader)
         local items = {
           ["KOMenu:menu_buttons"] = {},
@@ -300,6 +306,7 @@ describe("menu_order modules", function()
             sub_item_table = { { text = "F1" }, { text = "F2" } },
           }
         else
+          items.ai_assistant_ask = { text = "Ask Claude" }
           items.file_search = { text = "File search" }
           items.file_search_results = { text = "Last file search results" }
           items.opds = { text = "OPDS catalog" }
@@ -341,6 +348,7 @@ describe("menu_order modules", function()
         "dictionary_lookup",
         "dictionary_lookup_history",
         "vocabbuilder",
+        "ai_assistant_ask",
         "wikipedia_lookup",
         "wikipedia_history",
         "file_search",
@@ -352,7 +360,8 @@ describe("menu_order modules", function()
         "ai_assistant",
       }, fm_search_ids)
       assert.is_true(sorted_fm[1][3].separator)
-      assert.is_true(sorted_fm[1][9].separator)
+      assert.is_true(sorted_fm[1][4].separator)
+      assert.is_true(sorted_fm[1][10].separator)
     end
   )
 end)
