@@ -237,11 +237,15 @@ describe("assistant.koplugin main and registration", function()
       local sub = menu_items.ai_assistant.sub_item_table_func()
       assert.is_not_nil(package.loaded["plugins/assistant.koplugin/settings"])
       assert.is_nil(package.loaded["plugins/assistant.koplugin/providersetup"])
+      assert.are.equal(5, #sub)
       assert.are.equal(gettext("Providers"), sub[1].text)
       assert.are.equal(gettext("System prompt"), sub[2].text)
       assert.are.equal(gettext("Annotation summary prompt"), sub[3].text)
       assert.are.equal(gettext("Highlight quick prompts"), sub[4].text)
       assert.are.equal(gettext("Book quick prompts"), sub[5].text)
+      for _, item in ipairs(sub) do
+        assert.is_true(item.keep_menu_open)
+      end
 
       -- 1. System prompt editor: open, save, reopen, reset.
       sub[2].callback()

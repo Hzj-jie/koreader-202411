@@ -380,12 +380,14 @@ function Assistant:buildMenuItems()
   local items = {
     {
       text = gettext("Providers"),
+      keep_menu_open = true,
       callback = function()
         require("plugins/assistant.koplugin/providersetup").showMenu(self)
       end,
     },
     {
       text = gettext("System prompt"),
+      keep_menu_open = true,
       callback = function()
         self:editPromptDialog(
           gettext("System prompt"),
@@ -401,6 +403,7 @@ function Assistant:buildMenuItems()
     },
     {
       text = gettext("Annotation summary prompt"),
+      keep_menu_open = true,
       callback = function()
         self:editPromptDialog(
           gettext("Annotation summary prompt"),
@@ -416,6 +419,7 @@ function Assistant:buildMenuItems()
     },
     {
       text = gettext("Highlight quick prompts"),
+      keep_menu_open = true,
       callback = function()
         self:editQuickPromptsMenu(
           gettext("Highlight quick prompts"),
@@ -430,6 +434,7 @@ function Assistant:buildMenuItems()
     },
     {
       text = gettext("Book quick prompts"),
+      keep_menu_open = true,
       callback = function()
         self:editQuickPromptsMenu(
           gettext("Book quick prompts"),
