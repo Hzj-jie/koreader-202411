@@ -19,9 +19,13 @@ describe("assistant.koplugin conversation", function()
   it(
     "builds highlight and book context messages without mutating turns until exchange commits",
     function()
-      assert.has_error(function()
+      local mode_ok, mode_err = pcall(function()
         Conversation:new({ mode = "invalid", system_prompt = "ok" })
       end)
+      assert.is_false(mode_ok)
+      assert.is_truthy(
+        mode_err:find("conversation mode must be highlight, book, or general", 1, true)
+      )
       assert.has_error(function()
         Conversation:new({ mode = "book", system_prompt = "" })
       end)
@@ -108,6 +112,26 @@ describe("assistant.koplugin conversation", function()
         'Book: "Solaris"\n\nLanguage: pl\n\nChapter: Book One > Part II',
         chapter_book_conv:buildContextText()
       )
+
+      local general_conv = Conversation:new({
+        mode = "general",
+        system_prompt = "Be concise.",
+        highlighted_text = "ignored in general mode",
+      })
+      assert.are.equal("", general_conv:buildContextText())
+      assert.are.same({
+        { role = "system", content = "Be concise." },
+        { role = "user", content = "What is E Ink?" },
+      }, general_conv:buildMessages("What is E Ink?"))
+      assert.are.equal("", general_conv:renderHtml())
+      assert.is_nil(general_conv:renderHtml():find('class="context"', 1, true))
+      assert.is_nil(general_conv:renderHtml():find("<blockquote>", 1, true))
+      general_conv:addExchange("What is E Ink?", "Electronic paper.")
+      local general_html = general_conv:renderHtml()
+      assert.is_nil(general_html:find('class="context"', 1, true))
+      assert.is_nil(general_html:find("<blockquote>", 1, true))
+      assert.is_truthy(general_html:find("What is E Ink?", 1, true))
+      assert.is_truthy(general_html:find("Electronic paper.", 1, true))
     end
   )
 
