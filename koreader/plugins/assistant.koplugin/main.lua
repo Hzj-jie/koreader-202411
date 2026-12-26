@@ -161,6 +161,24 @@ function Assistant:openBookViewer(file, book_props)
   return viewer
 end
 
+function Assistant:openGeneralViewer()
+  local provider = self:resolveActiveProvider()
+  if not provider then
+    return nil
+  end
+  local viewer = require("plugins/assistant.koplugin/resultviewer"):new({
+    provider = provider,
+    conversation = require("plugins/assistant.koplugin/conversation"):new({
+      mode = "general",
+      system_prompt = self:getSettings():getSystemPrompt(),
+    }),
+    quick_prompts = {},
+  })
+  require("ui/uimanager"):show(viewer)
+  viewer:openAskDialog()
+  return viewer
+end
+
 function Assistant:onFileDialogButtonsReady(
   buttons,
   file,
@@ -362,12 +380,14 @@ function Assistant:buildMenuItems()
   local items = {
     {
       text = gettext("Providers"),
+      keep_menu_open = true,
       callback = function()
         require("plugins/assistant.koplugin/providersetup").showMenu(self)
       end,
     },
     {
       text = gettext("System prompt"),
+      keep_menu_open = true,
       callback = function()
         self:editPromptDialog(
           gettext("System prompt"),
@@ -383,6 +403,7 @@ function Assistant:buildMenuItems()
     },
     {
       text = gettext("Annotation summary prompt"),
+      keep_menu_open = true,
       callback = function()
         self:editPromptDialog(
           gettext("Annotation summary prompt"),
@@ -398,6 +419,7 @@ function Assistant:buildMenuItems()
     },
     {
       text = gettext("Highlight quick prompts"),
+      keep_menu_open = true,
       callback = function()
         self:editQuickPromptsMenu(
           gettext("Highlight quick prompts"),
@@ -412,6 +434,7 @@ function Assistant:buildMenuItems()
     },
     {
       text = gettext("Book quick prompts"),
+      keep_menu_open = true,
       callback = function()
         self:editQuickPromptsMenu(
           gettext("Book quick prompts"),
@@ -446,6 +469,22 @@ function Assistant:addToMainMenu(menu_items)
       end,
       callback = function()
         self:openBookViewer()
+      end,
+    }
+  else
+    menu_items.ai_assistant_ask = {
+      text_func = function()
+        local provider = self:getSettings():getActiveProvider()
+        return require("ffi/util").template(
+          gettext("Ask %1"),
+          provider and provider.name or "AI"
+        )
+      end,
+      enabled_func = function()
+        return self:getSettings():getActiveProvider() ~= nil
+      end,
+      callback = function()
+        self:openGeneralViewer()
       end,
     }
   end
