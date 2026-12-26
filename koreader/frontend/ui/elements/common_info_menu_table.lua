@@ -193,7 +193,7 @@ common_info.about = {
     local uncached_rev = Version:getUncachedCurrentRevision()
     local version_mismatch = uncached_rev ~= current_rev
     UIManager:show(ConfirmBox:new({
-      width = Device.screen:getWidth() - 2 * Size.margin.default,
+      width = version_mismatch and Device.screen:getWidth() - 2 * Size.margin.default or nil,
       text = T(
         gettext(
           "KOReader %1\n\nA document viewer for E Ink devices.\n\n"
