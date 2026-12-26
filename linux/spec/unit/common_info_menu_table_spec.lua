@@ -306,7 +306,6 @@ describe("CommonInfoMenuTable element", function()
     end)
 
     it("shows info message when revision matches source revision", function()
-      local Size = require("ui/size")
       local gettext = require("gettext")
       local uncached_calls = 0
       Version.getCurrentRevision = function()
@@ -326,9 +325,11 @@ describe("CommonInfoMenuTable element", function()
 
       assert.stub(spy_show).was_called(1)
       local info_msg = spy_show.calls[1].vals[2]
-      local expected_width = Device.screen:getWidth() - 2 * Size.margin.default
-      assert.are.equal(expected_width, info_msg.width)
-      assert.are.equal(expected_width, info_msg.movable[1]:getSize().w)
+      assert.is_nil(info_msg.width)
+      assert.are.equal(
+        math.floor(math.min(Device.screen:getWidth(), Device.screen:getHeight()) * 2 / 3),
+        info_msg.text_widget_width
+      )
       assert.are.equal("koreader", info_msg.icon)
       assert.is_true(info_msg.no_ok_button)
       assert.are.equal(
