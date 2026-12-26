@@ -157,6 +157,7 @@ local function mergeWith(b)
       "dictionary_lookup_history",
       "vocabbuilder",
       "----------------------------",
+      "ai_assistant_ask",
       "ai_assistant_ask_book",
       "----------------------------",
       "wikipedia_lookup",
