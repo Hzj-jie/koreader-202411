@@ -21,8 +21,8 @@ end
 function Conversation:new(opts)
   assert(type(opts) == "table", "conversation opts must be a table")
   assert(
-    opts.mode == "highlight" or opts.mode == "book",
-    "conversation mode must be highlight or book"
+    opts.mode == "highlight" or opts.mode == "book" or opts.mode == "general",
+    "conversation mode must be highlight, book, or general"
   )
   assert(
     type(opts.system_prompt) == "string" and opts.system_prompt ~= "",
