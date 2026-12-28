@@ -268,7 +268,6 @@ function ReadTimer:addToMainMenu(menu_items)
     sub_item_table = {
       {
         text = gettext("Set time"),
-        keep_menu_open = true,
         callback = function(menu)
           local now_t = os.date("*t")
           local curr_hour = now_t.hour
@@ -323,7 +322,6 @@ function ReadTimer:addToMainMenu(menu_items)
       },
       {
         text = gettext("Set interval"),
-        keep_menu_open = true,
         callback = function(menu)
           local remain_time = {}
           local remain_hours, remain_minutes = self:remainingTime()
@@ -375,7 +373,6 @@ function ReadTimer:addToMainMenu(menu_items)
       },
       {
         text = gettext("Stop timer"),
-        keep_menu_open = true,
         enabled_func = function()
           return self:scheduled()
         end,

@@ -174,7 +174,6 @@ local sub_item_table = {
   },
   {
     text = gettext("Keyboard appearance settings"),
-    keep_menu_open = true,
     callback = function(menu)
       local InputDialog = require("ui/widget/inputdialog")
       input_dialog = InputDialog:new({

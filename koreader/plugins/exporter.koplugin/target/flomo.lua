@@ -64,7 +64,6 @@ function FlomoExporter:getMenuTable()
     sub_item_table = {
       {
         text = gettext("Set Flomo API URL"),
-        keep_menu_open = true,
         callback = function()
           local auth_dialog
           auth_dialog = InputDialog:new({

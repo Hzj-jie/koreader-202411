@@ -38,7 +38,6 @@ end
 function ExtAssoc:getSettingsMenuTable()
   local ret = {
     {
-      keep_menu_open = true,
       text = gettext("Enable all"),
       callback = function(menu)
         self:setAll(true)
@@ -46,7 +45,6 @@ function ExtAssoc:getSettingsMenuTable()
       end,
     },
     {
-      keep_menu_open = true,
       text = gettext("Disable all"),
       callback = function(menu)
         self:setAll(false)
@@ -63,7 +61,6 @@ function ExtAssoc:getSettingsMenuTable()
   table.sort(keys)
   for __, k in ipairs(keys) do
     table.insert(ret, {
-      keep_menu_open = true,
       text = k,
       checked_func = function()
         return self.assoc[k]

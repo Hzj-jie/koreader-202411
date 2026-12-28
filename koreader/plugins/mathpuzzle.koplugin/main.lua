@@ -23,6 +23,7 @@ function MathPuzzle:addToMainMenu(menu_items)
   menu_items.mathpuzzle = {
     text = gettext("Math puzzle"),
     sorting_hint = "games",
+    close_menu = true,
     callback = function()
       self:showModeSelection()
     end,

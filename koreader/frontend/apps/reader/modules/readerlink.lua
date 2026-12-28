@@ -334,6 +334,7 @@ function ReaderLink:addToMainMenu(menu_items)
   -- insert table to main reader menu
   menu_items.go_to_previous_location = {
     text = gettext("Go back to previous location"),
+    close_menu = true,
     enabled_func = function()
       return self.location_stack and #self.location_stack > 0
     end,
@@ -353,6 +354,7 @@ function ReaderLink:addToMainMenu(menu_items)
   }
   menu_items.go_to_next_location = {
     text = gettext("Go forward to next location"),
+    close_menu = true,
     enabled_func = function()
       return self.forward_location_stack and #self.forward_location_stack > 0
     end,
@@ -555,7 +557,6 @@ From the footnote popup, you can jump to the footnote location in the book by sw
         return isFootnoteLinkInPopupEnabled()
           and (isTapToFollowLinksOn() or isSwipeToFollowNearestLinkEnabled())
       end,
-      keep_menu_open = true,
       callback = function()
         local spin_widget
         local get_font_size_widget

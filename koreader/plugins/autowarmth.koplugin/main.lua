@@ -725,7 +725,6 @@ function AutoWarmth:getSubMenuItems()
           width = math.floor(Screen:getWidth() * 0.9),
         }))
       end,
-      keep_menu_open = true,
       separator = true,
     },
     {
@@ -759,7 +758,6 @@ function AutoWarmth:getSubMenuItems()
           self:updateItems(menu)
         end
       end,
-      keep_menu_open = true,
     },
     {
       text = gettext("Location settings"),
@@ -885,7 +883,6 @@ For cloudy autumn days, the switch-on/off time can be shifted by an offset.]]
         ),
       }))
     end,
-    keep_menu_open = true,
     separator = true,
   }
 end
@@ -974,7 +971,6 @@ function AutoWarmth:getLocationMenu()
         })
         UIManager:show(location_name_dialog)
       end,
-      keep_menu_open = true,
     },
     {
       text_func = function()
@@ -1020,7 +1016,6 @@ function AutoWarmth:getLocationMenu()
         })
         UIManager:show(location_widget)
       end,
-      keep_menu_open = true,
     },
     {
       text_func = function()
@@ -1057,7 +1052,6 @@ function AutoWarmth:getLocationMenu()
           end,
         }))
       end,
-      keep_menu_open = true,
     },
   }
 end
@@ -1160,7 +1154,6 @@ function AutoWarmth:getScheduleMenu()
           end,
         }))
       end,
-      keep_menu_open = true,
     }
   end
 
@@ -1298,7 +1291,6 @@ function AutoWarmth:getWarmthMenu()
           }))
         end
       end,
-      keep_menu_open = true,
     }
   end
 
@@ -1366,7 +1358,6 @@ function AutoWarmth:getWarmthMenu()
           self:updateItems(menu)
         end
       end,
-      keep_menu_open = true,
       separator = true,
     },
     {
@@ -1584,7 +1575,6 @@ function AutoWarmth:getTimesMenu(title, location, activator)
     callback = function()
       self:showTimesInfo(title, location, activator, self.easy_mode)
     end,
-    keep_menu_open = true,
   }
 end
 

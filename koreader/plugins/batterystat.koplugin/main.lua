@@ -374,7 +374,6 @@ end
 function BatteryStatWidget:addToMainMenu(menu_items)
   menu_items.battery_statistics = {
     text = gettext("Battery statistics"),
-    keep_menu_open = true,
     callback = function()
       BatteryStat:showStatistics()
     end,

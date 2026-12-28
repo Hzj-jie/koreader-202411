@@ -137,10 +137,10 @@ function Checkers:addToMainMenu(menu_items)
   menu_items.checkers = {
     text = gettext("Checkers"),
     sorting_hint = "games",
+    close_menu = true,
     callback = function()
       self:openSettings()
     end,
-    keep_menu_open = false,
   }
 end
 

@@ -288,7 +288,6 @@ function AnnotationSyncPlugin:addToMainMenu(menu_items)
       },
       {
         text = T(gettext("Plugin version: %1"), self.version),
-        keep_menu_open = true,
         callback = function()
           UIManager:show(InfoMessage:new({
             text = T(

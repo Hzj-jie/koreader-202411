@@ -16,6 +16,7 @@ end
 function ReaderStatus:addToMainMenu(menu_items)
   menu_items.book_status = {
     text = gettext("Book status"),
+    close_menu = true,
     callback = function()
       self:onShowBookStatus()
     end,

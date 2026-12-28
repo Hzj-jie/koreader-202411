@@ -44,7 +44,6 @@ local PageOverlap = {
 }
 
 table.insert(PageOverlap.sub_item_table, {
-  keep_menu_open = true,
   text_func = function()
     return T(
       gettext("Number of lines: %1"),

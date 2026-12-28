@@ -230,12 +230,14 @@ end
 function ReaderDictionary:addToMainMenu(menu_items)
   menu_items.dictionary_lookup = {
     text = gettext("Dictionary lookup"),
+    close_menu = true,
     callback = function()
       self:onShowDictionaryLookup()
     end,
   }
   menu_items.dictionary_lookup_history = {
     text = gettext("Dictionary lookup history"),
+    close_menu = true,
     enabled_func = function()
       return lookup_history:notEmpty()
     end,
@@ -269,7 +271,6 @@ function ReaderDictionary:addToMainMenu(menu_items)
     text = gettext("Dictionary settings"),
     sub_item_table = {
       {
-        keep_menu_open = true,
         text_func = function()
           local nb_available, nb_enabled, nb_disabled =
             self:getNumberOfDictionaries()
@@ -344,7 +345,6 @@ function ReaderDictionary:addToMainMenu(menu_items)
         enabled_func = function()
           return lookup_history:notEmpty()
         end,
-        keep_menu_open = true,
         callback = function(menu)
           self:showWidget(ConfirmBox:new({
             text = gettext("Clean dictionary lookup history?"),
@@ -399,7 +399,6 @@ function ReaderDictionary:addToMainMenu(menu_items)
           })
           self:showWidget(items_font)
         end,
-        keep_menu_open = true,
       },
     },
   }
@@ -593,7 +592,6 @@ function ReaderDictionary:_genDownloadDictionariesMenu()
   local menu_items = {}
   for lang_key, available_langs in ffiUtil.orderedPairs(languages) do
     table.insert(menu_items, {
-      keep_menu_open = true,
       text = lang_key,
       callback = function()
         self:showDownload(available_langs)

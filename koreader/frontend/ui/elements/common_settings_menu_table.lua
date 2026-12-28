@@ -18,6 +18,7 @@ if Device:isCervantes() then
   if util.pathExists("/usr/bin/restart.sh") then
     common_settings.start_bq = {
       text = T(gettext("Start %1 reader app"), "BQ"),
+      close_menu = true,
       callback = function()
         UIManager:quit(87)
       end,
@@ -109,7 +110,6 @@ if Device:isKindle() and PowerD:hasHallSensor() then
       [[Toggle the Hall effect sensor.
 This is used to detect if the cover is closed, which will automatically sleep and wake the device. If there is no cover present the sensor may cause spurious wakeups when located next to a magnetic source.]]
     ),
-    keep_menu_open = true,
     checked_func = function()
       return not PowerD:isHallSensorEnabled()
     end,
@@ -528,7 +528,6 @@ common_settings.document_metadata_location = {
   sub_item_table = {
     {
       text = gettext("About book metadata location"),
-      keep_menu_open = true,
       callback = function()
         UIManager:show(InfoMessage:new({ text = metadata_folder_help_text }))
       end,
@@ -549,7 +548,6 @@ common_settings.document_metadata_location = {
         end
         return no_hash_text
       end,
-      keep_menu_open = true,
       enabled_func = function()
         return DocSettings.isHashLocationEnabled()
       end,
@@ -742,7 +740,6 @@ common_settings.screenshot = {
     local Screenshoter = require("ui/widget/screenshoter")
     Screenshoter:chooseFolder()
   end,
-  keep_menu_open = true,
 }
 
 return common_settings

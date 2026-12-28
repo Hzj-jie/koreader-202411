@@ -347,10 +347,10 @@ function ReaderPageMap:addToMainMenu(menu_items)
           })
           self:showWidget(infomsg)
         end,
-        keep_menu_open = true,
       },
       {
         text = gettext("Reference page numbers list"),
+        close_menu = true,
         callback = function()
           self:onShowPageList()
         end,
@@ -487,7 +487,6 @@ function ReaderPageMap:addToMainMenu(menu_items)
           })
           self:showWidget(spin_w)
         end,
-        keep_menu_open = true,
       },
     },
   }

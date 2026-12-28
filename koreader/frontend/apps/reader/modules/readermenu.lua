@@ -186,7 +186,6 @@ function ReaderMenu:setUpdateItemTable()
   -- typeset tab
   self.menu_items.reset_document_settings = {
     text = gettext("Reset document settings to default"),
-    keep_menu_open = true,
     callback = function()
       self:showWidget(ConfirmBox:new({
         text = gettext(
@@ -208,7 +207,6 @@ function ReaderMenu:setUpdateItemTable()
 
   self.menu_items.save_document_settings = {
     text = gettext("Save document settings as default"),
-    keep_menu_open = true,
     callback = function()
       self:showWidget(ConfirmBox:new({
         text = gettext("Save current document settings as default values?"),
@@ -308,6 +306,7 @@ function ReaderMenu:setUpdateItemTable()
     enabled_func = function()
       return self:getPreviousFile() ~= nil
     end,
+    close_menu = true,
     callback = function()
       self.ui:onOpenLastDoc()
     end,

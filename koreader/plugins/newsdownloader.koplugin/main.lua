@@ -216,20 +216,19 @@ function NewsDownloader:getSubMenuItems()
   sub_item_table = {
     {
       text = gettext("Go to news folder"),
+      close_menu = true,
       callback = function()
         self:openDownloadsFolder()
       end,
     },
     {
       text = gettext("Sync news feeds"),
-      keep_menu_open = true,
       callback = function()
         self:syncNewsFeeds()
       end,
     },
     {
       text = gettext("Edit news feeds"),
-      keep_menu_open = true,
       callback = function()
         local Trapper = require("ui/trapper")
         Trapper:wrap(function()
@@ -242,14 +241,12 @@ function NewsDownloader:getSubMenuItems()
       sub_item_table = {
         {
           text = gettext("Set download folder"),
-          keep_menu_open = true,
           callback = function()
             self:setCustomDownloadDirectory()
           end,
         },
         {
           text = gettext("Automatically sync when idle"),
-          keep_menu_open = true,
           checked_func = function()
             return self.settings:isTrue("auto_sync")
           end,
@@ -260,7 +257,6 @@ function NewsDownloader:getSubMenuItems()
         },
         {
           text = gettext("Never download images"),
-          keep_menu_open = true,
           checked_func = function()
             return self.settings:isTrue("never_download_images")
           end,
@@ -271,7 +267,6 @@ function NewsDownloader:getSubMenuItems()
         },
         {
           text = gettext("Delete all downloaded items"),
-          keep_menu_open = true,
           callback = function()
             local Trapper = require("ui/trapper")
             Trapper:wrap(function()
@@ -293,7 +288,6 @@ function NewsDownloader:getSubMenuItems()
     },
     {
       text = gettext("About"),
-      keep_menu_open = true,
       callback = function()
         UIManager:show(InfoMessage:new({
           text = T(

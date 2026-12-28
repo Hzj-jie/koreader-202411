@@ -504,7 +504,6 @@ When the book's language tag is not among our presets, no specific features will
         height = math.floor(Screen:getHeight() * 0.8),
       }))
     end,
-    keep_menu_open = true,
     separator = true,
   })
 

@@ -162,7 +162,6 @@ This is interesting on eInk if you only pan to better adjust page vertical posit
             self.scroll_activation_delay_ms
           )
         end,
-        keep_menu_open = true,
         callback = function(menu)
           local scroll_activation_delay_default_ms =
             self:getDefaultScrollActivationDelay_ms()

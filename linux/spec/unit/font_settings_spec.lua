@@ -240,7 +240,8 @@ describe("FontSettings element", function()
 
       local items = FontSettings:getSystemFontMenuItems()
       assert.are.equal(2, #items)
-      assert.is_true(items[2].keep_menu_open)
+      assert.is_nil(items[2].close_menu)
+      assert.is_nil(items[2].keep_menu_open)
       assert.is_function(items[2].callback)
     end)
 

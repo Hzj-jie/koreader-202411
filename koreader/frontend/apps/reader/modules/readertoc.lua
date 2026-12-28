@@ -1115,6 +1115,7 @@ function ReaderToc:addToMainMenu(menu_items)
       text_func = function()
         return self:getTitle()
       end,
+      close_menu = true,
       callback = function()
         self:onShowToc()
       end,
@@ -1290,7 +1291,6 @@ Enabling this option will restrict display to the chapter titles of progress bar
   }
   menu_items.toc_items_per_page = {
     text = gettext("ToC entries per page"),
-    keep_menu_open = true,
     callback = function()
       local SpinWidget = require("ui/widget/spinwidget")
       local default_perpage = ReaderToc.getDefaultItemsPerPage()
@@ -1317,7 +1317,6 @@ Enabling this option will restrict display to the chapter titles of progress bar
   }
   menu_items.toc_items_font_size = {
     text = gettext("ToC entry font size"),
-    keep_menu_open = true,
     callback = function()
       local SpinWidget = require("ui/widget/spinwidget")
       local default_font_size = ReaderToc.getDefaultItemFontSize()
@@ -1340,7 +1339,6 @@ Enabling this option will restrict display to the chapter titles of progress bar
   }
   menu_items.toc_items_show_chapter_length = {
     text = gettext("Show chapter length"),
-    keep_menu_open = true,
     checked_func = function()
       return not G_reader_settings:nilOrFalse("toc_items_show_chapter_length")
     end,
@@ -1351,7 +1349,6 @@ Enabling this option will restrict display to the chapter titles of progress bar
   }
   menu_items.toc_items_with_dots = {
     text = gettext("Dot leaders"),
-    keep_menu_open = true,
     checked_func = function()
       return G_reader_settings:nilOrTrue("toc_items_with_dots")
     end,

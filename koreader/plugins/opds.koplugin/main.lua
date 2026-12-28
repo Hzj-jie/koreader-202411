@@ -53,6 +53,7 @@ function OPDS:addToMainMenu(menu_items)
   if not self.ui.view then
     menu_items.opds = {
       text = gettext("OPDS catalog"),
+      close_menu = true,
       callback = function()
         self:showCatalog()
       end,

@@ -128,7 +128,6 @@ function ReaderSearch:addToMainMenu(menu_items)
             self.findall_nb_context_words
           )
         end,
-        keep_menu_open = true,
         callback = function(menu)
           local widget = SpinWidget:new({
             title_text = gettext("Words in context"),
@@ -157,7 +156,6 @@ function ReaderSearch:addToMainMenu(menu_items)
             self.findall_results_max_lines or gettext("disabled")
           )
         end,
-        keep_menu_open = true,
         callback = function(menu)
           local default_value = 4
           local widget = SpinWidget:new({
@@ -200,7 +198,6 @@ function ReaderSearch:addToMainMenu(menu_items)
         enabled_func = function()
           return not self.findall_results_max_lines
         end,
-        keep_menu_open = true,
         callback = function(menu)
           local widget = SpinWidget:new({
             title_text = gettext("Results per page"),
@@ -224,12 +221,14 @@ function ReaderSearch:addToMainMenu(menu_items)
   }
   menu_items.fulltext_search = {
     text = gettext("Fulltext search"),
+    close_menu = true,
     callback = function()
       self:onShowFulltextSearchInput()
     end,
   }
   menu_items.fulltext_search_findall_results = {
     text = gettext("Last fulltext search results"),
+    close_menu = true,
     callback = function()
       self:onShowFindAllResults()
     end,

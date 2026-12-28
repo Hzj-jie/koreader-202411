@@ -218,7 +218,8 @@ function FileManagerMenu:setUpdateItemTable()
 - Search results and folder shortcuts
 - File and folder selection
 - Calibre and OPDS browsers/search results]]),
-            callback = function(menu)
+            close_menu = true,
+            callback = function()
               local Menu = require("ui/widget/menu")
               local default_value = Menu.getDefaultItemsPerPage()
               local current_value = G_reader_settings:readInt(
@@ -239,7 +240,6 @@ function FileManagerMenu:setUpdateItemTable()
                     default_value
                   )
                   FileChooser:refreshPath()
-                  menu:updateItems()
                 end,
               })
               self:showWidget(widget)
@@ -249,7 +249,8 @@ function FileManagerMenu:setUpdateItemTable()
             text_func = function()
               return T(gettext("Item font size: %1"), FileChooser.font_size)
             end,
-            callback = function(menu)
+            close_menu = true,
+            callback = function()
               local current_value = FileChooser.font_size
               local default_value = FileChooser.getItemFontSize(
                 G_reader_settings:readInt(
@@ -274,7 +275,6 @@ function FileManagerMenu:setUpdateItemTable()
                     default_value
                   )
                   FileChooser:refreshPath()
-                  menu:updateItems()
                 end,
               })
               self:showWidget(widget)
@@ -451,7 +451,6 @@ To:
 - Dictionary and Wikipedia lookup history
 - Reading statistics details
 - A few other plugins]]),
-        keep_menu_open = true,
         callback = function(menu)
           local default_value = KeyValuePage.getDefaultItemsPerPage()
           local current_value = G_reader_settings:readInt(
@@ -533,7 +532,6 @@ To:
   -- settings tab - Document submenu
   self.menu_items.document_metadata_location_move = {
     text = gettext("Move book metadata"),
-    keep_menu_open = true,
     callback = function()
       self.ui.bookinfo:moveBookMetadata()
     end,
@@ -550,6 +548,7 @@ To:
   self.menu_items.file_search = {
     -- @translators Search for files by name.
     text = gettext("File search"),
+    close_menu = true,
     help_text = gettext(
       [[Search a book by filename in the current or home folder and its subfolders.
 
@@ -566,6 +565,7 @@ Tap a book in the search results to open it.]]
   }
   self.menu_items.file_search_results = {
     text = gettext("Last file search results"),
+    close_menu = true,
     callback = function()
       self.ui.filesearcher:onShowSearchResults()
     end,
@@ -587,6 +587,7 @@ Tap a book in the search results to open it.]]
     enabled_func = function()
       return G_reader_settings:has("lastfile")
     end,
+    close_menu = true,
     callback = function()
       self:onOpenLastDoc()
     end,

@@ -85,12 +85,14 @@ end
 function ReaderWikipedia:addToMainMenu(menu_items)
   menu_items.wikipedia_lookup = {
     text = gettext("Wikipedia lookup"),
+    close_menu = true,
     callback = function()
       self:onShowWikipediaLookup()
     end,
   }
   menu_items.wikipedia_history = {
     text = gettext("Wikipedia history"),
+    close_menu = true,
     enabled_func = function()
       return wikipedia_history:notEmpty()
     end,
@@ -160,7 +162,6 @@ function ReaderWikipedia:addToMainMenu(menu_items)
     sub_item_table = {
       {
         text = gettext("Set Wikipedia languages"),
-        keep_menu_open = true,
         callback = function()
           local wikilang_input
           local function save_wikilang()
@@ -220,7 +221,6 @@ function ReaderWikipedia:addToMainMenu(menu_items)
       },
       { -- setting used by dictquicklookup
         text = gettext("Set Wikipedia 'Save as EPUB' folder"),
-        keep_menu_open = true,
         help_text = gettext(
           [[
 Wikipedia articles can be saved as an EPUB for more comfortable reading.
@@ -337,7 +337,6 @@ You can choose an existing folder, or use a default folder named "Wikipedia" in 
         enabled_func = function()
           return wikipedia_history:notEmpty()
         end,
-        keep_menu_open = true,
         callback = function(menu)
           self:showWidget(ConfirmBox:new({
             text = gettext("Clean Wikipedia history?"),

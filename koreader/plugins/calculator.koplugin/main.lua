@@ -114,7 +114,7 @@ end
 function Calculator:addToMainMenu(menu_items)
   menu_items.calculator = {
     text = gettext("Calculator"),
-    keep_menu_open = true,
+    close_menu = true,
     callback = function()
       self:onCalculatorStart()
     end,

@@ -550,7 +550,7 @@ end
 function Terminal:addToMainMenu(menu_items)
   menu_items.legacy_terminal = {
     text = gettext("Legacy terminal emulator"),
-    keep_menu_open = true,
+    close_menu = true,
     callback = function()
       self:onTerminalStart()
     end,

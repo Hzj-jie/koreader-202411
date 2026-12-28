@@ -106,7 +106,6 @@ function Weather:getSubMenuItems()
           text_func = function()
             return T(gettext("Postal Code (%1)"), self.postal_code)
           end,
-          keep_menu_open = true,
           callback = function(menu)
             local postal_code = self.postal_code
             local input
@@ -142,7 +141,6 @@ function Weather:getSubMenuItems()
           text_func = function()
             return T(gettext("Auth Token (%1)"), self.api_key)
           end,
-          keep_menu_open = true,
           callback = function(menu)
             local api_key = self.api_key
             local input
@@ -186,7 +184,6 @@ function Weather:getSubMenuItems()
               checked_func = function()
                 return self:celsius()
               end,
-              keep_menu_open = true,
               callback = function()
                 self.temp_scale = "C"
               end,
@@ -196,7 +193,6 @@ function Weather:getSubMenuItems()
               checked_func = function()
                 return self:fahrenheit()
               end,
-              keep_menu_open = true,
               callback = function(_menu)
                 self.temp_scale = "F"
               end,
@@ -213,7 +209,6 @@ function Weather:getSubMenuItems()
               checked_func = function()
                 return self:clock_12()
               end,
-              keep_menu_open = true,
               callback = function()
                 self.clock_style = "12"
               end,
@@ -223,7 +218,6 @@ function Weather:getSubMenuItems()
               checked_func = function()
                 return self:clock_24()
               end,
-              keep_menu_open = true,
               callback = function(_menu)
                 self.clock_style = "24"
               end,
@@ -234,7 +228,6 @@ function Weather:getSubMenuItems()
     },
     {
       text = gettext("Today's weather forecast"),
-      keep_menu_open = true,
       callback = function()
         self:_fetchForecast(1, function(result)
           local day = result.forecast.forecastday[1]
@@ -247,7 +240,6 @@ function Weather:getSubMenuItems()
     },
     {
       text = gettext("Weekly weather forecast"),
-      keep_menu_open = true,
       callback = function()
         self:_fetchForecast(7, function(result)
           self:weeklyForecast(result)

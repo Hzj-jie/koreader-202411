@@ -236,7 +236,7 @@ function TouchMenuItem:onUnfocus()
   return true
 end
 
-function TouchMenuItem:_tapEventHandler(f)
+function TouchMenuItem:_tapEventHandler(f, will_close)
   assert(f ~= nil)
   local enabled = self.item.enabled
   if self.item.enabled_func then
@@ -265,12 +265,12 @@ function TouchMenuItem:_tapEventHandler(f)
   -- Unhighlight
   --
   self.item_frame.invert = false
-  UIManager:invertWidget(self.item_frame)
-
-  -- Callback
-  f()
-
-  if self.item.keep_menu_open then
+  if will_close then
+    -- NOTE: If the menu is going to be closed, we can safely skip unhighlighting.
+    f()
+  else
+    UIManager:invertWidget(self.item_frame)
+    f()
     UIManager:forceRepaint()
   end
 
@@ -288,13 +288,13 @@ function TouchMenuItem:onTapSelect(_, ges)
       end
     end
     self.menu:onMenuSelect(self.item, tap_on_checkmark)
-  end)
+  end, self.item.close_menu)
 end
 
 function TouchMenuItem:onHoldSelect()
   return self:_tapEventHandler(function()
     self.menu:onMenuHold(self.item, self.text_truncated)
-  end)
+  end, self.item.hold_close_menu)
 end
 
 --[[
@@ -1052,7 +1052,7 @@ function TouchMenu:onMenuSelect(item, tap_on_checkmark)
     return true
   end
   if item.tap_input or type(item.tap_input_func) == "function" then
-    if not item.keep_menu_open then
+    if item.close_menu then
       self:closeMenu()
     end
     if item.tap_input then
@@ -1066,22 +1066,22 @@ function TouchMenu:onMenuSelect(item, tap_on_checkmark)
       sub_item_table = item.sub_item_table_func()
     end
     if sub_item_table == nil then
-      -- keep menu opened if this item is a check option
+      -- keep menu opened by default
       local callback, refresh =
         item.callback, item.checked ~= nil or item.checked_func ~= nil
       if item.callback_func then
         callback = item.callback_func()
       end
       if callback then
-        -- Provide callback with us, so it can call our
-        -- closemenu() or updateItems() when it sees fit
-        -- (if not providing checked or checked_func, caller
-        -- must set keep_menu_open=true if that is wished)
-        callback(self)
-        if refresh then
-          self:refreshItems()
-        elseif not item.keep_menu_open then
+        if item.close_menu then
           self:closeMenu()
+        end
+        -- Provide callback with us, so it can call our
+        -- closeMenu() or updateItems() / refreshItems() when it sees fit
+        -- (set close_menu=true if the menu should close before callback)
+        callback(self)
+        if not item.close_menu and refresh then
+          self:refreshItems()
         end
       end
     else
@@ -1108,7 +1108,7 @@ end
 
 function TouchMenu:onMenuHold(item, text_truncated) --> None
   if item.hold_input or type(item.hold_input_func) == "function" then
-    if item.hold_keep_menu_open == false then
+    if item.hold_close_menu then
       self:closeMenu()
     end
     if item.hold_input then
@@ -1126,12 +1126,12 @@ function TouchMenu:onMenuHold(item, text_truncated) --> None
     if callback then
       -- With hold, the default is to keep menu open, as we're
       -- most often showing a ConfirmBox that can be cancelled
-      -- (provide hold_keep_menu_open=false to override)
-      if item.hold_keep_menu_open == false then
+      -- (provide hold_close_menu=true to override)
+      if item.hold_close_menu then
         self:closeMenu()
       end
       -- Provide callback with us, so it can call our
-      -- closemenu() or updateItems() when it sees fit
+      -- closeMenu() or updateItems() when it sees fit
       callback(self)
     end
     return

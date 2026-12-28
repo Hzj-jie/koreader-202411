@@ -475,7 +475,10 @@ describe("Weather main plugin module", function()
         end
         assert.is_number(today_idx)
         assert.are.equal(today_idx + 1, weekly_idx)
-        assert.is_true(sub_items[today_idx].keep_menu_open)
+        assert.is_nil(sub_items[today_idx].keep_menu_open)
+        assert.is_nil(sub_items[today_idx].close_menu)
+        assert.is_nil(sub_items[weekly_idx].keep_menu_open)
+        assert.is_nil(sub_items[weekly_idx].close_menu)
 
         local stale_kv = { title = "Stale Forecast" }
         inst.kv = stale_kv

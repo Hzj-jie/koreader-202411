@@ -131,7 +131,6 @@ function MarkdownExporter:getMenuTable()
       enabled_func = function()
         return self.settings.highlight_formatting
       end,
-      keep_menu_open = true,
       callback = function(menu)
         self:editFormatStyle(entry[2], entry[1], menu)
       end,

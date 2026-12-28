@@ -24,7 +24,6 @@ local menu = {
     },
     {
       text = gettext("Low pressure"),
-      keep_menu_open = true,
       radio = true,
       checked_func = function()
         return Device:pagePressPressure() == 0
@@ -35,7 +34,6 @@ local menu = {
     },
     {
       text = gettext("Medium pressure"),
-      keep_menu_open = true,
       radio = true,
       checked_func = function()
         return Device:pagePressPressure() == 1
@@ -46,7 +44,6 @@ local menu = {
     },
     {
       text = gettext("High pressure"),
-      keep_menu_open = true,
       radio = true,
       checked_func = function()
         return Device:pagePressPressure() == 2
@@ -58,7 +55,6 @@ local menu = {
     },
     {
       text = gettext("No feedback"),
-      keep_menu_open = true,
       radio = true,
       checked_func = function()
         return Device:pagePressFeedback() == 0
@@ -69,7 +65,6 @@ local menu = {
     },
     {
       text = gettext("Low feedback"),
-      keep_menu_open = true,
       radio = true,
       checked_func = function()
         return Device:pagePressFeedback() == 1
@@ -80,7 +75,6 @@ local menu = {
     },
     {
       text = gettext("Medium feedback"),
-      keep_menu_open = true,
       radio = true,
       checked_func = function()
         return Device:pagePressFeedback() == 2
@@ -91,7 +85,6 @@ local menu = {
     },
     {
       text = gettext("High feedback"),
-      keep_menu_open = true,
       radio = true,
       checked_func = function()
         return Device:pagePressFeedback() == 3

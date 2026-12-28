@@ -722,7 +722,6 @@ function CoverImage:menuEntryCache()
             end,
           }))
         end,
-        keep_menu_open = true,
       },
     },
   }
@@ -857,7 +856,6 @@ function CoverImage:menuEntrySBF()
               or gettext("off")
           )
         end,
-        keep_menu_open = true,
         help_text_func = function()
           return T(
             gettext(
@@ -951,7 +949,6 @@ function CoverImage:addToMainMenu(menu_items)
             text = about_text,
           }))
         end,
-        keep_menu_open = true,
         separator = true,
       },
       -- menu entry: filename dialog

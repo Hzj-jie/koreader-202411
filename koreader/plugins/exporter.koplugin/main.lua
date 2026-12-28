@@ -413,6 +413,7 @@ function Exporter:addToMainMenu(menu_items)
     if #files > limit then
       table.insert(sub_item_table, {
         text = gettext("More..."),
+        close_menu = true,
         callback = function()
           self:_gotoFolder(clipping_dir)
         end,
@@ -435,7 +436,6 @@ function Exporter:addToMainMenu(menu_items)
     },
     {
       text = gettext("Choose export folder"),
-      keep_menu_open = true,
       callback = function()
         self:chooseFolder()
       end,

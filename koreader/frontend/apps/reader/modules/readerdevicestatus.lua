@@ -214,7 +214,6 @@ function ReaderDeviceStatus:addToMainMenu(menu_items)
       enabled_func = function()
         return G_reader_settings:isTrue("device_status_battery_alarm")
       end,
-      keep_menu_open = true,
       callback = function(menu)
         local DoubleSpinWidget = require("ui/widget/doublespinwidget")
         local thresholds_widget
@@ -274,7 +273,6 @@ High level threshold is checked when the device is charging.]]),
       enabled_func = function()
         return G_reader_settings:isTrue("device_status_memory_alarm")
       end,
-      keep_menu_open = true,
       callback = function(menu)
         self:showWidget(SpinWidget:new({
           value = self.memory_threshold,

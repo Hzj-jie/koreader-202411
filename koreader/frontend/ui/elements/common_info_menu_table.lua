@@ -78,6 +78,7 @@ if G_defaults:isTrue("DEV_MODE") then
       FfiUtil.realpath(DataStorage:getFullDataDir() .. "/" .. file)
     table.insert(common_info.common_log_files.sub_item_table, {
       text = file,
+      close_menu = true,
       enabled_func = function()
         return fullpath ~= nil and lfs.attributes(fullpath, "mode") == "file"
       end,
@@ -94,6 +95,7 @@ end
 
 common_info.quickstart_guide = {
   text = gettext("Quickstart guide"),
+  close_menu = true,
   callback = function()
     require("apps/reader/readerui"):showReader(
       require("ui/quickstart"):getQuickStart()
@@ -105,7 +107,6 @@ common_info.search_menu = {
   callback = function()
     UIManager:broadcastEvent(Event:new("ShowMenuSearch"))
   end,
-  keep_menu_open = true,
 }
 common_info.report_bug = {
   text_func = function()
@@ -115,7 +116,6 @@ common_info.report_bug = {
     end
     return label
   end,
-  keep_menu_open = true,
   callback = function(menu)
     local log_path =
       string.format("%s/%s", DataStorage:getDataDir(), "crash.log")
@@ -187,7 +187,6 @@ common_info.about = {
   text = gettext("About")
     .. " - "
     .. T(gettext("Version: %1"), Version:getShortVersion()),
-  keep_menu_open = true,
   callback = function()
     local current_rev = Version:getCurrentRevision()
     local uncached_rev = Version:getUncachedCurrentRevision()

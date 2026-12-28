@@ -2646,18 +2646,22 @@ describe("network_manager module", function()
           assert.are.same({}, warn_msgs)
 
           -- Toggling OFF fires _turnOffWifi() (wifi_on = false) before Disconnected/NetworkStateChanged,
-          -- dirtying both wifi_item and info_item inside callback(self) before onMenuSelect returns.
+          -- dirtying both wifi_item and info_item inside callback(self) before _tapEventHandler flushes them.
+          local wifi_schedule_spy = spy.on(wifi_item, "scheduleRepaint")
+          local info_schedule_spy = spy.on(info_item, "scheduleRepaint")
           wifi_item:onTapSelect(nil, { pos = { x = 100, y = 10 } })
           assert.spy(menu.updateItems).was_not_called()
           assert.are.equal(wifi_item, menu.item_group[2])
           assert.are.equal(info_item, menu.item_group[3])
           assert.is_false(wifi_item._rendered_state.checked)
           assert.is_false(info_item:isEnabled())
-          assert.is_true(UIManager._dirty[wifi_item])
-          assert.is_true(UIManager._dirty[info_item])
-
-          UIManager:forceRepaint()
+          assert.spy(wifi_schedule_spy).was.called(1)
+          assert.spy(info_schedule_spy).was.called(1)
+          assert.is_nil(UIManager._dirty[wifi_item])
+          assert.is_nil(UIManager._dirty[info_item])
           assert.are.same({}, warn_msgs)
+          wifi_schedule_spy:revert()
+          info_schedule_spy:revert()
         end
       )
     end)

@@ -91,7 +91,6 @@ function FontSettings:getSystemFontMenuItems()
   if Device:isDesktop() then
     table.insert(t, 2, {
       text = gettext("Open fonts folder"),
-      keep_menu_open = true,
       callback = openFontDir,
     })
   end

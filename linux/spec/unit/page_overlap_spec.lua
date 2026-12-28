@@ -137,8 +137,9 @@ describe("PageOverlap menu element", function()
       item = PageOverlap.sub_item_table[2]
     end)
 
-    it("has keep_menu_open and separator properties set", function()
-      assert.is_true(item.keep_menu_open)
+    it("has separator property set and leaves close_menu unset", function()
+      assert.is_nil(item.keep_menu_open)
+      assert.is_nil(item.close_menu)
       assert.is_true(item.separator)
     end)
 

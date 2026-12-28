@@ -521,7 +521,6 @@ function ReaderFont:getFontFamiliesTable()
 In a CSS font-family declaration, publishers may precede a family name with one or more font names, that are to be used if found among embedded fonts or your own fonts.
 Enabling this will ignore such font names and make sure your preferred family fonts are used.]]
       ),
-      keep_menu_open = true,
       separator = true,
     },
   }

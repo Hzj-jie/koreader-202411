@@ -70,7 +70,8 @@ describe("FontUIFallbacks element", function()
       local about_item = menu_items[1]
       assert.is_string(about_item.text)
       assert.is_true(about_item.separator)
-      assert.is_true(about_item.keep_menu_open)
+      assert.is_nil(about_item.keep_menu_open)
+      assert.is_nil(about_item.close_menu)
       assert.is_function(about_item.callback)
 
       -- Hardcoded fallbacks should follow

@@ -249,7 +249,8 @@ describe("AnnotationSync menus, lifecycle, and settings edge cases", function()
 
         sync_instance.fullname = "Annotation Sync"
         sync_instance.description = "Syncs annotations"
-        assert.is_true(root_sub[10].keep_menu_open)
+        assert.is_nil(root_sub[10].keep_menu_open)
+        assert.is_nil(root_sub[10].close_menu)
         root_sub[10].callback()
         assert.is_truthy(
           shown_widgets[#shown_widgets].text:find("Annotation Sync", 1, true)

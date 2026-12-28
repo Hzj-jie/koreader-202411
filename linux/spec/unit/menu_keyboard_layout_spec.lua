@@ -270,7 +270,8 @@ describe("Menu Keyboard Layout element", function()
         end
       end
       assert.is_not_nil(appearance_item)
-      assert.is_true(appearance_item.keep_menu_open)
+      assert.is_nil(appearance_item.keep_menu_open)
+      assert.is_nil(appearance_item.close_menu)
 
       local shown_dialog
       local old_show = UIManager.show

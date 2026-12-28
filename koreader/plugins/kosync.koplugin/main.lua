@@ -249,7 +249,6 @@ function KOSync:addToMainMenu(menu_items)
     sub_item_table = {
       {
         text = gettext("Custom sync server"),
-        keep_menu_open = true,
         tap_input_func = function()
           return {
             -- @translators Server address defined by user for progress sync.
@@ -269,7 +268,6 @@ function KOSync:addToMainMenu(menu_items)
           return self.settings.userkey and (gettext("Logout"))
             or gettext("Register") .. " / " .. gettext("Login")
         end,
-        keep_menu_open = true,
         callback_func = function()
           if self.settings.userkey then
             return function(menu)

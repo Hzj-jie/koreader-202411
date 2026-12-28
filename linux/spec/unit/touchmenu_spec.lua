@@ -1629,17 +1629,18 @@ describe("TouchMenu", function()
         assert.is_false(rows[3]._rendered_state.checked)
 
         -- Tapping a checkable item whose callback broadcasts refresh with fast_screen_refresh == false
-        -- must leave the item attached and emit 0 FixMe warnings on forceRepaint().
+        -- must leave the item attached, repaint it cleanly during onTapSelect, and emit 0 FixMe warnings.
         UIManager:forceRepaint()
         warn_msgs = {}
+        local schedule_spy = spy.on(rows[4], "scheduleRepaint")
         rows[4]:onTapSelect(nil, { pos = { x = 100, y = 10 } })
         assert.spy(menu.updateItems).was_not_called()
         assert.are.same(rows, getVisibleItems(menu))
         assert.is_true(rows[4]._rendered_state.checked)
-        assert.is_true(UIManager._dirty[rows[4]])
-        UIManager:forceRepaint()
+        assert.spy(schedule_spy).was.called(1)
         assert.is_nil(UIManager._dirty[rows[4]])
         assert.are.same({}, warn_msgs)
+        schedule_spy:revert()
       end
     )
   end)
@@ -1806,4 +1807,324 @@ describe("TouchMenu", function()
       assert.are.equal(0, countFooterDiffPixels(menu))
     end
   )
+
+  describe("close_menu and hold_close_menu behavior", function()
+    it("keeps menu open by default for tap callbacks and tap_input", function()
+      local callback_calls = 0
+      local func_calls = 0
+      local inputs = {}
+      local close_calls = 0
+
+      local cb_item = {
+        text = "Callback",
+        callback = function()
+          callback_calls = callback_calls + 1
+        end,
+      }
+      local func_item = {
+        text = "CallbackFunc",
+        callback_func = function()
+          return function()
+            func_calls = func_calls + 1
+          end
+        end,
+      }
+      local input_item = {
+        text = "TapInput",
+        tap_input = "input_a",
+      }
+      local input_func_item = {
+        text = "TapInputFunc",
+        tap_input_func = function()
+          return "input_b"
+        end,
+      }
+      local menu = TouchMenu:new({
+        tab_item_table = {
+          {
+            text = "Tab 1",
+            icon = "dummy",
+            cb_item,
+            func_item,
+            input_item,
+            input_func_item,
+          },
+        },
+        close_callback = function()
+          close_calls = close_calls + 1
+        end,
+      })
+      menu.onInput = function(_, input)
+        table.insert(inputs, input)
+      end
+
+      menu:onMenuSelect(cb_item)
+      menu:onMenuSelect(func_item)
+      menu:onMenuSelect(input_item)
+      menu:onMenuSelect(input_func_item)
+
+      assert.are.equal(1, callback_calls)
+      assert.are.equal(1, func_calls)
+      assert.are.same({ "input_a", "input_b" }, inputs)
+      assert.are.equal(0, close_calls)
+    end)
+
+    it(
+      "closes menu before callback when close_menu = true and skips refreshItems and updateItems",
+      function()
+        local events = {}
+        local close_calls = 0
+        local refresh_calls = 0
+        local update_calls = 0
+
+        local close_cb_item = {
+          text = "CloseCallback",
+          close_menu = true,
+          callback = function()
+            table.insert(events, "callback:cb")
+          end,
+        }
+        local close_checked_item = {
+          text = "CloseChecked",
+          close_menu = true,
+          checked_func = function()
+            return true
+          end,
+          callback = function()
+            table.insert(events, "callback:checked")
+          end,
+        }
+        local close_input_item = {
+          text = "CloseInput",
+          close_menu = true,
+          tap_input = "close_in",
+        }
+        local menu = TouchMenu:new({
+          tab_item_table = {
+            {
+              text = "Tab 1",
+              icon = "dummy",
+              close_cb_item,
+              close_checked_item,
+              close_input_item,
+            },
+          },
+        })
+        menu.closeMenu = function()
+          close_calls = close_calls + 1
+          table.insert(events, "closeMenu")
+        end
+        menu.refreshItems = function()
+          refresh_calls = refresh_calls + 1
+        end
+        menu.updateItems = function()
+          update_calls = update_calls + 1
+        end
+        menu.onInput = function(_, input)
+          table.insert(events, "onInput:" .. input)
+        end
+
+        menu:onMenuSelect(close_cb_item)
+        menu:onMenuSelect(close_checked_item)
+        menu:onMenuSelect(close_input_item)
+
+        assert.are.same({
+          "closeMenu",
+          "callback:cb",
+          "closeMenu",
+          "callback:checked",
+          "closeMenu",
+          "onInput:close_in",
+        }, events)
+        assert.are.equal(3, close_calls)
+        assert.are.equal(0, refresh_calls)
+        assert.are.equal(0, update_calls)
+      end
+    )
+
+    it(
+      "keeps menu open on hold by default and closes on hold_close_menu = true",
+      function()
+        local events = {}
+        local close_calls = 0
+
+        local default_hold = {
+          text = "DefaultHold",
+          hold_callback = function()
+            table.insert(events, "default")
+          end,
+        }
+        local default_hold_input = {
+          text = "DefaultHoldInput",
+          hold_input = "hold_keep",
+        }
+        local close_hold = {
+          text = "CloseHold",
+          hold_close_menu = true,
+          hold_callback_func = function()
+            return function()
+              table.insert(events, "close")
+            end
+          end,
+        }
+        local close_hold_input = {
+          text = "CloseHoldInput",
+          hold_close_menu = true,
+          hold_input_func = function()
+            return "hold_close"
+          end,
+        }
+        local menu = TouchMenu:new({
+          tab_item_table = {
+            {
+              text = "Tab 1",
+              icon = "dummy",
+              default_hold,
+              default_hold_input,
+              close_hold,
+              close_hold_input,
+            },
+          },
+        })
+        menu.closeMenu = function()
+          close_calls = close_calls + 1
+          table.insert(events, "closeMenu")
+        end
+        menu.onInput = function(_, input)
+          table.insert(events, input)
+        end
+
+        menu:onMenuHold(default_hold)
+        menu:onMenuHold(default_hold_input)
+        assert.are.equal(0, close_calls)
+
+        menu:onMenuHold(close_hold)
+        menu:onMenuHold(close_hold_input)
+        assert.are.equal(2, close_calls)
+        assert.are.same({
+          "default",
+          "hold_keep",
+          "closeMenu",
+          "close",
+          "closeMenu",
+          "hold_close",
+        }, events)
+      end
+    )
+
+    it(
+      "passes tap vs hold close flags from TouchMenuItem to _tapEventHandler",
+      function()
+        local keep_item = {
+          text = "KeepChecked",
+          checked = true,
+          callback = function() end,
+          hold_callback = function() end,
+        }
+        local tap_close_item = {
+          text = "TapClose",
+          close_menu = true,
+          callback = function() end,
+          hold_callback = function() end,
+        }
+        local hold_close_item = {
+          text = "HoldClose",
+          hold_close_menu = true,
+          callback = function() end,
+          hold_callback = function() end,
+        }
+        local menu = TouchMenu:new({
+          width = 400,
+          tab_item_table = {
+            {
+              text = "Tab 1",
+              icon = "dummy",
+              keep_item,
+              tap_close_item,
+              hold_close_item,
+            },
+          },
+        })
+
+        local item_widgets = {}
+        for _, w in ipairs(menu.item_group) do
+          if w._tapEventHandler then
+            table.insert(item_widgets, w)
+          end
+        end
+        assert.are.equal(3, #item_widgets)
+
+        for _, w in ipairs(item_widgets) do
+          w.item_frame:getSize()
+          w.item_frame.dimen.x = 0
+          w.item_frame.dimen.y = 0
+        end
+
+        local orig_invert = UIManager.invertWidget
+        local orig_repaint = UIManager.forceRepaint
+        local orig_wait = UIManager.waitForScreenRefresh
+        local orig_select = menu.onMenuSelect
+        local orig_hold = menu.onMenuHold
+        local invert_calls = 0
+        local repaint_calls = 0
+        UIManager.invertWidget = function()
+          invert_calls = invert_calls + 1
+        end
+        UIManager.forceRepaint = function()
+          repaint_calls = repaint_calls + 1
+        end
+        UIManager.waitForScreenRefresh = function() end
+        menu.onMenuSelect = function()
+          return true
+        end
+        menu.onMenuHold = function() end
+        finally(function()
+          UIManager.invertWidget = orig_invert
+          UIManager.forceRepaint = orig_repaint
+          UIManager.waitForScreenRefresh = orig_wait
+          menu.onMenuSelect = orig_select
+          menu.onMenuHold = orig_hold
+        end)
+
+        -- Keep-open checked item: both tap and hold uninvert (2 invert calls) and repaint after callback.
+        invert_calls, repaint_calls = 0, 0
+        item_widgets[1]:onTapSelect()
+        assert.are.equal(2, invert_calls)
+        assert.are.equal(2, repaint_calls)
+
+        invert_calls, repaint_calls = 0, 0
+        item_widgets[1]:onHoldSelect()
+        assert.are.equal(2, invert_calls)
+        assert.are.equal(2, repaint_calls)
+
+        -- Tap-closing item: tap skips uninvert/final forceRepaint; hold stays open and uninverts/repaints.
+        invert_calls, repaint_calls = 0, 0
+        item_widgets[2]:onTapSelect()
+        assert.are.equal(1, invert_calls)
+        assert.are.equal(1, repaint_calls)
+
+        invert_calls, repaint_calls = 0, 0
+        item_widgets[2]:onHoldSelect()
+        assert.are.equal(2, invert_calls)
+        assert.are.equal(2, repaint_calls)
+
+        -- Hold-closing item: tap stays open and uninverts/repaints; hold skips uninvert/final forceRepaint.
+        invert_calls, repaint_calls = 0, 0
+        item_widgets[3]:onTapSelect()
+        assert.are.equal(2, invert_calls)
+        assert.are.equal(2, repaint_calls)
+
+        invert_calls, repaint_calls = 0, 0
+        item_widgets[3]:onHoldSelect()
+        assert.are.equal(1, invert_calls)
+        assert.are.equal(1, repaint_calls)
+
+        -- Omitted will_close defaults to keep-open.
+        invert_calls, repaint_calls = 0, 0
+        item_widgets[2]:_tapEventHandler(function() end)
+        assert.are.equal(2, invert_calls)
+        assert.are.equal(2, repaint_calls)
+      end
+    )
+  end)
 end)

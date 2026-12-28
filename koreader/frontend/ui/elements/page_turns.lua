@@ -62,7 +62,6 @@ table.insert(page_turns_tap_zones_sub_items, {
       forward_zone
     )
   end,
-  keep_menu_open = true,
   callback = function(menu)
     local is_left_right = G_reader_settings:readStr("page_turns_tap_zones")
       == "left_right"

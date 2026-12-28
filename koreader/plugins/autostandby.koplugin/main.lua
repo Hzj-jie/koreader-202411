@@ -76,7 +76,6 @@ function AutoStandby:addToMainMenu(menu_items)
     text = gettext("Auto-standby settings"),
     sub_item_table = {
       {
-        keep_menu_open = true,
         text = gettext("Allow auto-standby"),
         checked_func = function()
           return self:isAllowedByConfig()
@@ -188,7 +187,6 @@ end
 
 function AutoStandby:genSpinMenuItem(text, cfg, min, max)
   return {
-    keep_menu_open = true,
     text = text,
     enabled_func = function()
       return self:isAllowedByConfig()

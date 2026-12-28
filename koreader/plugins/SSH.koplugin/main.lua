@@ -206,7 +206,6 @@ function SSH:addToMainMenu(menu_items)
           return self:isRunning() and gettext("Stop SSH server")
             or gettext("Start SSH server")
         end,
-        keep_menu_open = true,
         callback = function(menu)
           self:onToggleSSHServer()
           menu:updateItems()
@@ -216,7 +215,6 @@ function SSH:addToMainMenu(menu_items)
         text_func = function()
           return T(gettext("SSH port (%1)"), self.SSH_port)
         end,
-        keep_menu_open = true,
         enabled_func = function()
           return not self:isRunning()
         end,
@@ -227,7 +225,6 @@ function SSH:addToMainMenu(menu_items)
       },
       {
         text = gettext("SSH public key"),
-        keep_menu_open = true,
         enabled_func = function()
           return not self:isRunning()
         end,

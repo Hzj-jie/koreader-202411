@@ -191,7 +191,6 @@ local function genMenuItems(self)
       help_text = gettext(
         "How long to wait for the next tap when in keitai input mode before committing to the current character. During this window, tapping a single key will loop through candidates for the current character being input. Any other input will cause you to leave keitai mode."
       ),
-      keep_menu_open = true,
       callback = function(menu)
         local SpinWidget = require("ui/widget/spinwidget")
         local UIManager = require("ui/uimanager")
