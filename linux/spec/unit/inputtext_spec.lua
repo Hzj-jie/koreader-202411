@@ -76,6 +76,146 @@ describe("InputText widget module", function()
       local expected_width = 200 - input.text_widget.reserved_width
       assert.are.equal(expected_width, input.text_widget.text_widget.width)
     end)
+
+    it(
+      "enables scroll and reserves full gutter for omitted height with scroll=false and long hint",
+      function()
+        local InputTextClass = require("ui/widget/inputtext")
+        local RenderText = require("ui/rendertext")
+
+        local probe, hint_input
+        finally(function()
+          if hint_input then
+            hint_input:onClose()
+          end
+          if probe then
+            probe:onClose()
+          end
+        end)
+
+        probe = InputTextClass:new({ text = "x", width = 200 })
+        local default_span = probe.text_scroll_span
+        local sb_req_w = probe.text_widget.v_scroll_bar:getRequiredWidth()
+        assert.are.equal(
+          sb_req_w + default_span,
+          probe.text_widget.reserved_width
+        )
+
+        local hint = "first second third fourth placeholder"
+        local hint_w =
+          RenderText:sizeUtf8Text(0, false, InputTextClass.face, hint).x
+        local w_hint = hint_w + sb_req_w + math.floor(default_span / 2)
+        hint_input = InputTextClass:new({
+          text = "",
+          hint = hint,
+          width = w_hint,
+          scroll = false,
+        })
+        assert.is_true(hint_input.scroll)
+        assert.are.equal(default_span, hint_input.text_scroll_span)
+        assert.is_false(hint_input.text_widget.v_scroll_bar.enable)
+        assert.is_true(
+          hint_input.text_widget.text_widget:getAllLineCount() >= 2
+        )
+        assert.are.equal(
+          hint_input.text_widget.text_widget:getAllLineCount(),
+          hint_input.text_widget.text_widget:getVisLineCount()
+        )
+      end
+    )
+
+    it(
+      "enables scroll and reserves full gutter for omitted height with scroll=false and non-empty text",
+      function()
+        local InputTextClass = require("ui/widget/inputtext")
+        local RenderText = require("ui/rendertext")
+
+        local probe, text_input
+        finally(function()
+          if text_input then
+            text_input:onClose()
+          end
+          if probe then
+            probe:onClose()
+          end
+        end)
+
+        probe = InputTextClass:new({ text = "x", width = 200 })
+        local default_span = probe.text_scroll_span
+        local sb_req_w = probe.text_widget.v_scroll_bar:getRequiredWidth()
+        local text = "alpha beta gamma delta epsilon"
+        local text_w =
+          RenderText:sizeUtf8Text(0, false, InputTextClass.face, text).x
+        local w_text = text_w + sb_req_w + math.floor(default_span / 2)
+        text_input = InputTextClass:new({
+          text = text,
+          width = w_text,
+          scroll = false,
+        })
+        assert.is_true(text_input.scroll)
+        assert.are.equal(default_span, text_input.text_scroll_span)
+        assert.is_false(text_input.text_widget.v_scroll_bar.enable)
+        assert.is_true(
+          text_input.text_widget.text_widget:getAllLineCount() >= 2
+        )
+        assert.are.equal(
+          text_input.text_widget.text_widget:getAllLineCount(),
+          text_input.text_widget.text_widget:getVisLineCount()
+        )
+      end
+    )
+
+    it(
+      "preserves explicit text_scroll_span = 0 when height is omitted",
+      function()
+        local InputTextClass = require("ui/widget/inputtext")
+
+        local probe, term_like
+        finally(function()
+          if term_like then
+            term_like:onClose()
+          end
+          if probe then
+            probe:onClose()
+          end
+        end)
+
+        probe = InputTextClass:new({ text = "x", width = 200 })
+        local sb_req_w = probe.text_widget.v_scroll_bar:getRequiredWidth()
+        term_like = InputTextClass:new({
+          width = 200,
+          text = "hello",
+          text_scroll_span = 0,
+        })
+        assert.is_true(term_like.scroll)
+        assert.are.equal(0, term_like.text_scroll_span)
+        assert.are.equal(sb_req_w, term_like.text_widget.reserved_width)
+      end
+    )
+
+    it(
+      "keeps plain TextBoxWidget when height is explicit and scroll = false",
+      function()
+        local InputTextClass = require("ui/widget/inputtext")
+
+        local plain
+        finally(function()
+          if plain then
+            plain:onClose()
+          end
+        end)
+
+        plain = InputTextClass:new({
+          width = 200,
+          height = 50,
+          text = "hello",
+          scroll = false,
+        })
+        assert.is_false(plain.scroll)
+        assert.is_nil(plain.text_widget.v_scroll_bar)
+        assert.are.equal(200, plain.text_widget.width)
+      end
+    )
   end)
 
   describe("Text manipulation & deletion", function()
