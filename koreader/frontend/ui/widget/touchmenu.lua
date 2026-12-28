@@ -265,15 +265,12 @@ function TouchMenuItem:_tapEventHandler(f, will_close)
   -- Unhighlight
   --
   self.item_frame.invert = false
-  -- NOTE: If the menu is going to be closed, we can safely drop that.
-  if not will_close then
+  if will_close then
+    -- NOTE: If the menu is going to be closed, we can safely skip unhighlighting.
+    f()
+  else
     UIManager:invertWidget(self.item_frame)
-  end
-
-  -- Callback
-  f()
-
-  if not will_close then
+    f()
     UIManager:forceRepaint()
   end
 
