@@ -1046,4 +1046,54 @@ describe("ReaderMenu integration", function()
       assert.is_not_nil(rui.menu.menu_container)
     end
   )
+
+  it(
+    "sets close_menu and hold_close_menu on reader menu items that leave the menu",
+    function()
+      local Device = require("device")
+      local sample_epub = "spec/front/unit/data/leaves.epub"
+      local orig_can_toggle_ms = Device.canToggleMassStorage
+      local rui
+      finally(function()
+        Device.canToggleMassStorage = orig_can_toggle_ms
+        package.loaded["ui/elements/common_settings_menu_table"] = nil
+        if rui and ReaderUI.instance == rui then
+          rui:onExit(true)
+        end
+        DocSettings:open(sample_epub):purge()
+        os.remove(DocSettings:getHistoryPath(sample_epub))
+      end)
+
+      Device.canToggleMassStorage = function()
+        return true
+      end
+      package.loaded["ui/elements/common_settings_menu_table"] = nil
+
+      rui = ReaderUI:new({
+        dimen = Screen:getSize(),
+        document = DocumentRegistry:openDocument(sample_epub),
+      })
+      rui.menu:setUpdateItemTable()
+      local items = rui.menu.menu_items
+
+      for _, key in ipairs({
+        "table_of_contents",
+        "bookmarks",
+        "go_to",
+        "skim_to",
+        "book_map",
+        "page_browser",
+        "book_status",
+        "go_to_previous_location",
+        "go_to_next_location",
+        "open_previous_document",
+        "cloud_storage",
+        "mass_storage_actions",
+      }) do
+        assert.is_table(items[key], key .. " should be present")
+        assert.is_true(items[key].close_menu, key .. " should close menu")
+      end
+      assert.is_true(items.book_map.hold_close_menu)
+    end
+  )
 end)

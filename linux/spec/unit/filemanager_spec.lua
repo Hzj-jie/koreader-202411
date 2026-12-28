@@ -2085,4 +2085,47 @@ describe("FileManager module", function()
       )
     end
   )
+
+  it(
+    "sets close_menu on file manager menu items that leave the menu",
+    function()
+      local Device = require("device")
+      local orig_can_toggle_ms = Device.canToggleMassStorage
+      local fm
+      finally(function()
+        Device.canToggleMassStorage = orig_can_toggle_ms
+        package.loaded["ui/elements/common_settings_menu_table"] = nil
+        if fm then
+          fm:onExit()
+        end
+        UIManager:clearRenderStack()
+      end)
+
+      Device.canToggleMassStorage = function()
+        return true
+      end
+      package.loaded["ui/elements/common_settings_menu_table"] = nil
+
+      fm = FileManager:new({
+        dimen = Screen:getSize(),
+        root_path = "spec/unit/data",
+      })
+      fm.menu:setUpdateItemTable()
+      local items = fm.menu.menu_items
+
+      for _, key in ipairs({
+        "history",
+        "favorites",
+        "collections",
+        "open_previous_document",
+        "file_search",
+        "file_search_results",
+        "cloud_storage",
+        "mass_storage_actions",
+      }) do
+        assert.is_table(items[key], key .. " should be present")
+        assert.is_true(items[key].close_menu, key .. " should close menu")
+      end
+    end
+  )
 end)
