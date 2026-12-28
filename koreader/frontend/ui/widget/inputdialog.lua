@@ -290,7 +290,9 @@ function InputDialog:init()
     -- Create a dummy input widget to get some metrics
     local input_widget = self.inputtext_class:new({
       text = self.fullscreen and "-" or self.input,
+      hint = self.input_hint,
       input_type = self.input_type,
+      text_type = self.text_type,
       face = self.input_face,
       width = self.text_width,
       padding = self.input_padding,
