@@ -508,6 +508,10 @@ function InputText:initTextBox(text, char_added)
     self._password_toggle = nil
   end
 
+  if not self.height then
+    self.scroll = true
+  end
+
   if self.scroll then
     self.text_scroll_span = self.text_scroll_span
       or Screen:scaleByDPI(ScrollTextWidget.DEFAULT_TEXT_SCROLL_SPAN)
@@ -522,7 +526,7 @@ function InputText:initTextBox(text, char_added)
       -- height, so widget does not overflow container if we extend
       -- the text and increase the number of lines.
       local text_width = self.width
-      if text_width and self.scroll then
+      if text_width then
         -- Account for the scrollbar that will be used
         local default_sb_w =
           Screen:scaleByDPI(ScrollTextWidget.DEFAULT_SCROLL_BAR_WIDTH)
@@ -541,7 +545,6 @@ function InputText:initTextBox(text, char_added)
         for_measurement_only = true, -- flag it as a dummy, so it won't trigger any bogus repaint/refresh...
       })
       self.height = text_widget:getTextHeight()
-      self.scroll = true
       text_widget:free(true)
     end
     if self.scroll then

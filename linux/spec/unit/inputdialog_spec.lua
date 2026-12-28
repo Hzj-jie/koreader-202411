@@ -1394,4 +1394,185 @@ describe("InputDialog widget", function()
     assert.is_false(UIManager:isWindowWidget(dialog))
     assert.are.equal(0, under_tapped)
   end)
+
+  it(
+    "sizes box for multi-line password hint without enabling scrollbar",
+    function()
+      local Font = require("ui/font")
+      local InputText = require("ui/widget/inputtext")
+      local RenderText = require("ui/rendertext")
+      local gettext = require("gettext")
+
+      local probe, hint_dlg
+      finally(function()
+        if hint_dlg then
+          hint_dlg._input_widget:onClose()
+          hint_dlg:free()
+        end
+        if probe then
+          probe:onClose()
+        end
+      end)
+
+      probe = InputText:new({ text = "x", width = 200 })
+      local gutter = probe.text_widget.reserved_width
+      local face = InputDialog.input_face or Font:getFace("x_smallinfofont")
+      local hint = gettext("password (leave empty for open networks)")
+      local hint_w = RenderText:sizeUtf8Text(0, false, face, hint).x
+      local target_text_w = hint_w + math.floor(gutter / 2)
+      hint_dlg = InputDialog:new({
+        title = "Wi-Fi",
+        input = "",
+        input_hint = hint,
+        input_type = "text",
+        text_type = "password",
+        width = math.ceil(target_text_w / 0.9),
+        text_width = target_text_w,
+        buttons = { { { text = "Cancel" }, { text = "Connect" } } },
+      })
+      local stw = hint_dlg._input_widget.text_widget
+      local tbw = stw.text_widget
+      assert.is_false(stw.v_scroll_bar.enable)
+      assert.are.equal(tbw:getAllLineCount(), tbw:getVisLineCount())
+      assert.is_true(tbw:getAllLineCount() >= 2)
+    end
+  )
+
+  it(
+    "accounts for _password_toggle padding when use_available_height is enabled",
+    function()
+      local Font = require("ui/font")
+      local InputText = require("ui/widget/inputtext")
+      local RenderText = require("ui/rendertext")
+      local Screen = require("device").screen
+      local gettext = require("gettext")
+
+      local probe, plain_avail_dlg, avail_dlg
+      finally(function()
+        if avail_dlg then
+          avail_dlg._input_widget:onClose()
+          avail_dlg:free()
+        end
+        if plain_avail_dlg then
+          plain_avail_dlg._input_widget:onClose()
+          plain_avail_dlg:free()
+        end
+        if probe then
+          probe:onClose()
+        end
+      end)
+
+      probe = InputText:new({ text = "x", width = 200 })
+      local face = InputDialog.input_face or Font:getFace("x_smallinfofont")
+      local hint = gettext("password (leave empty for open networks)")
+      local target_text_w = RenderText:sizeUtf8Text(0, false, face, hint).x
+        + math.floor(probe.text_widget.reserved_width / 2)
+      local dlg_width = math.ceil(target_text_w / 0.9)
+      plain_avail_dlg = InputDialog:new({
+        title = "Wi-Fi Avail",
+        input = "",
+        input_hint = hint,
+        input_type = "text",
+        text_type = "text",
+        width = dlg_width,
+        text_width = target_text_w,
+        use_available_height = true,
+        buttons = { { { text = "Cancel" }, { text = "Connect" } } },
+      })
+      avail_dlg = InputDialog:new({
+        title = "Wi-Fi Avail",
+        input = "",
+        input_hint = hint,
+        input_type = "text",
+        text_type = "password",
+        width = dlg_width,
+        text_width = target_text_w,
+        use_available_height = true,
+        buttons = { { { text = "Cancel" }, { text = "Connect" } } },
+      })
+      local max_h = Screen:getHeight()
+        - avail_dlg:_getReservedKeyboardHeight(avail_dlg._input_widget)
+      assert.is_true(avail_dlg.dialog_frame:getSize().h <= max_h)
+      assert.is_true(avail_dlg.text_height < plain_avail_dlg.text_height)
+    end
+  )
+
+  it(
+    "measures masked password characters rather than unmasked narrow characters",
+    function()
+      local Font = require("ui/font")
+      local InputText = require("ui/widget/inputtext")
+      local RenderText = require("ui/rendertext")
+
+      local probe, masked_dlg
+      finally(function()
+        if masked_dlg then
+          masked_dlg._input_widget:onClose()
+          masked_dlg:free()
+        end
+        if probe then
+          probe:onClose()
+        end
+      end)
+
+      probe = InputText:new({ text = "x", width = 200 })
+      local gutter = probe.text_widget.reserved_width
+      local face = InputDialog.input_face or Font:getFace("x_smallinfofont")
+      local w_i = RenderText:sizeUtf8Text(0, false, face, "i").x
+      local w_star = RenderText:sizeUtf8Text(0, false, face, "*").x
+      assert.is_true(w_star > w_i)
+      local box_w = 240
+      local inner_w = box_w - gutter
+      local n = math.floor(inner_w / w_star) + 2
+      while n * w_i > inner_w do
+        box_w = box_w + 40
+        inner_w = box_w - gutter
+        n = math.floor(inner_w / w_star) + 2
+      end
+      assert.is_true(n * w_i <= inner_w)
+      masked_dlg = InputDialog:new({
+        title = "Masked Password",
+        input = string.rep("i", n),
+        input_type = "text",
+        text_type = "password",
+        text_width = box_w,
+        buttons = { { { text = "Cancel" }, { text = "Connect" } } },
+      })
+      local m_stw = masked_dlg._input_widget.text_widget
+      local m_tbw = m_stw.text_widget
+      assert.is_false(m_stw.v_scroll_bar.enable)
+      assert.is_true(m_tbw:getAllLineCount() >= 2)
+      assert.are.equal(m_tbw:getAllLineCount(), m_tbw:getVisLineCount())
+    end
+  )
+
+  it(
+    "sizes fullscreen dialog with multi-line input_hint within available height",
+    function()
+      local Screen = require("device").screen
+
+      local fs_dlg
+      finally(function()
+        if fs_dlg then
+          fs_dlg._input_widget:onClose()
+          fs_dlg:free()
+        end
+      end)
+
+      fs_dlg = InputDialog:new({
+        title = "Fullscreen",
+        fullscreen = true,
+        input = "",
+        input_hint = "Line 1\nLine 2\nLine 3\nLine 4",
+        buttons = { { { text = "Cancel" }, { text = "OK" } } },
+      })
+      local fs_max_h = Screen:getHeight()
+        - fs_dlg:_getReservedKeyboardHeight(fs_dlg._input_widget)
+      local fs_tbw = fs_dlg._input_widget.text_widget.text_widget
+      assert.is_true(fs_dlg.dialog_frame:getSize().h <= fs_max_h)
+      assert.is_false(fs_dlg._input_widget.text_widget.v_scroll_bar.enable)
+      assert.are.equal(4, fs_tbw:getAllLineCount())
+      assert.is_true(fs_tbw:getAllLineCount() <= fs_tbw:getVisLineCount())
+    end
+  )
 end)
