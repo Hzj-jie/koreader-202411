@@ -56,6 +56,18 @@ describe("ScrollHtmlWidget module", function()
     )
   end)
 
+  it(
+    "top-aligns htmlbox_widget and v_scroll_bar in its HorizontalGroup",
+    function()
+      local widget = ScrollHtmlWidget:new({
+        html_body = "test",
+        width = 200,
+        height = 200,
+      })
+      assert.are.equal("top", widget[1].align)
+    end
+  )
+
   describe("Scrolling and Gestures", function()
     local widget
     local orig_setDirty

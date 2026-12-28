@@ -14,9 +14,7 @@ local VerticalScrollBar = InputContainer:extend({
   width = Size.padding.default,
   height = Size.item.height_large,
   bordersize = Size.border.thin,
-  bordercolor = Blitbuffer.COLOR_BLACK,
   radius = 0,
-  rectcolor = Blitbuffer.COLOR_BLACK,
   -- minimal height of the thumb/knob/grip (usually showing the current
   -- view size and position relative to the whole scrollable height):
   min_thumb_size = Size.line.thick,
@@ -85,7 +83,7 @@ function VerticalScrollBar:_applyScroll(ges)
 end
 
 function VerticalScrollBar:onTapScroll(arg, ges)
-  if self.scroll_callback then
+  if self.enable and self.scroll_callback then
     self._pan_throttle:reset()
     self:_applyScroll(ges)
     return true
@@ -96,7 +94,7 @@ VerticalScrollBar.onHoldReleaseScroll = VerticalScrollBar.onTapScroll
 VerticalScrollBar.onPanScrollRelease = VerticalScrollBar.onTapScroll
 
 function VerticalScrollBar:onPanScroll(_, ges)
-  if self.scroll_callback then
+  if self.enable and self.scroll_callback then
     if self._pan_throttle:allow() then
       self:_applyScroll(ges)
     end
@@ -120,15 +118,16 @@ end
 
 function VerticalScrollBar:paintTo(bb, x, y)
   self:mergePosition(x, y)
-  if not self.enable then
-    return
-  end
-  self.touch_dimen = Geom:new({
-    x = x - self.width,
-    y = y,
-    w = 3 * self.width,
-    h = self.height,
-  })
+  self.touch_dimen = self.enable
+      and Geom:new({
+        x = x - self.width,
+        y = y,
+        w = 3 * self.width,
+        h = self.height,
+      })
+    or nil
+  local bordercolor = self.enable and Blitbuffer.COLOR_BLACK
+    or Blitbuffer.COLOR_GRAY
   if self.width > 0 and self.bordersize > 0 then
     local line_x
     if BD.mirroredUILayout() then
@@ -136,7 +135,7 @@ function VerticalScrollBar:paintTo(bb, x, y)
     else
       line_x = x - self.width
     end
-    bb:paintRect(line_x, y, self.bordersize, self.height, self.bordercolor)
+    bb:paintRect(line_x, y, self.bordersize, self.height, bordercolor)
   end
   -- Reset the area first.
   bb:paintRect(x, y, self.width, self.height, Blitbuffer.COLOR_WHITE)
@@ -146,19 +145,21 @@ function VerticalScrollBar:paintTo(bb, x, y)
     self.width,
     self.height,
     self.bordersize,
-    self.bordercolor,
+    bordercolor,
     self.radius
   )
-  bb:paintRect(
-    x + self.bordersize,
-    y + self.bordersize + self.low * self.height,
-    self.width - 2 * self.bordersize,
-    math.max(
-      (self.height - 2 * self.bordersize) * (self.high - self.low),
-      self.min_thumb_size
-    ),
-    self.rectcolor
-  )
+  if self.enable then
+    bb:paintRect(
+      x + self.bordersize,
+      y + self.bordersize + self.low * self.height,
+      self.width - 2 * self.bordersize,
+      math.max(
+        (self.height - 2 * self.bordersize) * (self.high - self.low),
+        self.min_thumb_size
+      ),
+      Blitbuffer.COLOR_BLACK
+    )
+  end
 end
 
 return VerticalScrollBar

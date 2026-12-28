@@ -162,4 +162,124 @@ describe("ScrollTextWidget module", function()
       assert.are.equal(1, widget.text_widget.virtual_line_num)
     end
   )
+
+  it(
+    "paints muted track without thumb when short, activates on long text, and reverts to no-op on short text",
+    function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local Device = require("device")
+      local Event = require("ui/event")
+      local Geom = require("ui/geometry")
+      local UIManager = require("ui/uimanager")
+      local stub = require("luassert.stub")
+
+      local bb, dirty_stub, touch_stub, widget
+      finally(function()
+        if dirty_stub then
+          dirty_stub:revert()
+        end
+        if touch_stub then
+          touch_stub:revert()
+        end
+        if widget then
+          widget:free()
+        end
+        if bb then
+          bb:free()
+        end
+      end)
+
+      dirty_stub = stub(UIManager, "setDirty")
+      touch_stub = stub(Device, "isTouchDevice", function()
+        return true
+      end)
+      bb = Blitbuffer.new(250, 150)
+
+      widget = ScrollTextWidget:new({
+        text = "1\n2",
+        height = 100,
+        width = 200,
+        dialog = {},
+      })
+      local sb = widget.v_scroll_bar
+      local sb_x = 10 + 200 - sb.width
+      local sb_y = 20
+
+      -- 1. Short text: paints GRAY divider/border and WHITE track with no thumb, clears touch_dimen, ignores taps.
+      assert.is_false(sb.enable)
+      bb:fill(Blitbuffer.COLOR_LIGHT_GRAY)
+      widget:paintTo(bb, 10, 20)
+      assert.is_nil(sb.touch_dimen)
+      assert.are.equal(
+        Blitbuffer.COLOR_GRAY.a,
+        bb:getPixel(sb_x - sb.width, sb_y + 10).a
+      )
+      assert.are.equal(Blitbuffer.COLOR_GRAY.a, bb:getPixel(sb_x, sb_y).a)
+      assert.are.equal(
+        Blitbuffer.COLOR_WHITE.a,
+        bb:getPixel(sb_x + sb.bordersize, sb_y + sb.bordersize + 10).a
+      )
+      local prev_pos = {
+        x = sb_x,
+        y = sb_y + math.floor(sb.height * 0.8),
+      }
+      assert.is_false(
+        widget:handleEvent(
+          Event:new("Gesture", { ges = "tap", pos = Geom:new(prev_pos) })
+            :asUserInput()
+        )
+      )
+      assert.is_nil(sb:onTapScroll(nil, { pos = Geom:new(prev_pos) }))
+      assert.are.equal(1, widget.text_widget.virtual_line_num)
+
+      -- 2. Long text: sets touch_dimen, paints active border + thumb, and tap gesture scrolls down.
+      widget:setText("1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15")
+      assert.is_true(sb.enable)
+      bb:fill(Blitbuffer.COLOR_LIGHT_GRAY)
+      widget:paintTo(bb, 10, 20)
+      assert.is_not_nil(sb.touch_dimen)
+      assert.are.equal(Blitbuffer.COLOR_BLACK.a, bb:getPixel(sb_x, sb_y).a)
+      assert.are.equal(
+        Blitbuffer.COLOR_BLACK.a,
+        bb:getPixel(sb_x + sb.bordersize, sb_y + sb.bordersize).a
+      )
+      assert.are.equal(
+        Blitbuffer.COLOR_WHITE.a,
+        bb:getPixel(sb_x + sb.bordersize, sb_y + sb.height - sb.bordersize - 1).a
+      )
+      local tap_ges = Event:new("Gesture", {
+        ges = "tap",
+        pos = Geom:new({
+          x = sb.touch_dimen.x + 1,
+          y = sb.touch_dimen.y + math.floor(sb.height * 0.8),
+        }),
+      }):asUserInput()
+      assert.is_true(widget:handleEvent(tap_ges))
+      assert.is_true(widget.text_widget.virtual_line_num > 1)
+
+      -- 3. Back to short text: disables again, clears touch_dimen, paints no thumb, and ignores taps.
+      widget:setText("1\n2")
+      assert.is_false(sb.enable)
+      bb:fill(Blitbuffer.COLOR_LIGHT_GRAY)
+      widget:paintTo(bb, 10, 20)
+      assert.is_nil(sb.touch_dimen)
+      assert.are.equal(Blitbuffer.COLOR_GRAY.a, bb:getPixel(sb_x, sb_y).a)
+      assert.are.equal(
+        Blitbuffer.COLOR_WHITE.a,
+        bb:getPixel(sb_x + sb.bordersize, sb_y + sb.bordersize + 10).a
+      )
+      local line_before_disabled_tap = widget.text_widget.virtual_line_num
+      assert.is_false(
+        widget:handleEvent(
+          Event:new("Gesture", { ges = "tap", pos = Geom:new(prev_pos) })
+            :asUserInput()
+        )
+      )
+      assert.is_nil(sb:onTapScroll(nil, { pos = Geom:new(prev_pos) }))
+      assert.are.equal(
+        line_before_disabled_tap,
+        widget.text_widget.virtual_line_num
+      )
+    end
+  )
 end)

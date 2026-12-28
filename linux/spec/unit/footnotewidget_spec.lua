@@ -227,4 +227,17 @@ describe("FootnoteWidget", function()
     assert.is_false(UIManager:isWindowWidget(widget))
     assert.are.equal(widget.height, callback_height)
   end)
+
+  it(
+    "shrinks single-page disabled scrollbar height to single_page_height",
+    function()
+      local widget = FootnoteWidget:new({
+        html = "<p>Short footnote</p>",
+      })
+      local single_h = widget.htmlwidget:getSinglePageHeight()
+      assert.is_number(single_h)
+      assert.is_false(widget.htmlwidget.v_scroll_bar.enable)
+      assert.are.equal(single_h, widget.htmlwidget.v_scroll_bar.height)
+    end
+  )
 end)

@@ -14,9 +14,7 @@ local HorizontalScrollBar = InputContainer:extend({
   height = Size.padding.default,
   width = Size.item.height_large, -- as in VerticalScrollBar
   bordersize = Size.border.thin,
-  bordercolor = Blitbuffer.COLOR_BLACK,
   radius = 0,
-  rectcolor = Blitbuffer.COLOR_BLACK,
   -- minimal width of the thumb/knob/grip (usually showing the current
   -- view size and position relative to the whole scrollable width):
   min_thumb_size = Size.line.thick,
@@ -88,7 +86,7 @@ function HorizontalScrollBar:_applyScroll(ges)
 end
 
 function HorizontalScrollBar:onTapScroll(arg, ges)
-  if self.scroll_callback then
+  if self.enable and self.scroll_callback then
     self._pan_throttle:reset()
     self:_applyScroll(ges)
     return true
@@ -99,7 +97,7 @@ HorizontalScrollBar.onHoldReleaseScroll = HorizontalScrollBar.onTapScroll
 HorizontalScrollBar.onPanScrollRelease = HorizontalScrollBar.onTapScroll
 
 function HorizontalScrollBar:onPanScroll(_, ges)
-  if self.scroll_callback then
+  if self.enable and self.scroll_callback then
     if self._pan_throttle:allow() then
       self:_applyScroll(ges)
     end
@@ -122,23 +120,18 @@ end
 
 function HorizontalScrollBar:paintTo(bb, x, y)
   self:mergePosition(x, y)
-  if not self.enable then
-    return
-  end
-  self.touch_dimen = Geom:new({
-    x = x,
-    y = y - self.height,
-    w = self.width,
-    h = 3 * self.height,
-  })
+  self.touch_dimen = self.enable
+      and Geom:new({
+        x = x,
+        y = y - self.height,
+        w = self.width,
+        h = 3 * self.height,
+      })
+    or nil
+  local bordercolor = self.enable and Blitbuffer.COLOR_BLACK
+    or Blitbuffer.COLOR_GRAY
   if self.height > 0 and self.bordersize > 0 then
-    bb:paintRect(
-      x,
-      y - self.height,
-      self.width,
-      self.bordersize,
-      self.bordercolor
-    )
+    bb:paintRect(x, y - self.height, self.width, self.bordersize, bordercolor)
   end
   -- Reset the area first.
   bb:paintRect(x, y, self.width, self.height, Blitbuffer.COLOR_WHITE)
@@ -148,31 +141,33 @@ function HorizontalScrollBar:paintTo(bb, x, y)
     self.width,
     self.height,
     self.bordersize,
-    self.bordercolor,
+    bordercolor,
     self.radius
   )
-  if BD.mirroredUILayout() then
-    bb:paintRect(
-      x + self.bordersize + (1 - self.high) * self.width,
-      y + self.bordersize,
-      math.max(
-        (self.width - 2 * self.bordersize) * (self.high - self.low),
-        self.min_thumb_size
-      ),
-      self.height - 2 * self.bordersize,
-      self.rectcolor
-    )
-  else
-    bb:paintRect(
-      x + self.bordersize + self.low * self.width,
-      y + self.bordersize,
-      math.max(
-        (self.width - 2 * self.bordersize) * (self.high - self.low),
-        self.min_thumb_size
-      ),
-      self.height - 2 * self.bordersize,
-      self.rectcolor
-    )
+  if self.enable then
+    if BD.mirroredUILayout() then
+      bb:paintRect(
+        x + self.bordersize + (1 - self.high) * self.width,
+        y + self.bordersize,
+        math.max(
+          (self.width - 2 * self.bordersize) * (self.high - self.low),
+          self.min_thumb_size
+        ),
+        self.height - 2 * self.bordersize,
+        Blitbuffer.COLOR_BLACK
+      )
+    else
+      bb:paintRect(
+        x + self.bordersize + self.low * self.width,
+        y + self.bordersize,
+        math.max(
+          (self.width - 2 * self.bordersize) * (self.high - self.low),
+          self.min_thumb_size
+        ),
+        self.height - 2 * self.bordersize,
+        Blitbuffer.COLOR_BLACK
+      )
+    end
   end
 end
 
