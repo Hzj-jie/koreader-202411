@@ -81,7 +81,7 @@ function HorizontalScrollBar:init()
 end
 
 function HorizontalScrollBar:onTapScroll(arg, ges)
-  if self.scroll_callback then
+  if self.enable and self.scroll_callback then
     local ratio = (ges.pos.x - self.touch_dimen.x) / self.width
     if BD.mirroredUILayout() then
       ratio = 1 - ratio
@@ -110,23 +110,17 @@ end
 
 function HorizontalScrollBar:paintTo(bb, x, y)
   self:mergePosition(x, y)
-  if not self.enable then
-    return
-  end
-  self.touch_dimen = Geom:new({
-    x = x,
-    y = y - self.height,
-    w = self.width,
-    h = 3 * self.height,
-  })
+  self.touch_dimen = self.enable
+      and Geom:new({
+        x = x,
+        y = y - self.height,
+        w = self.width,
+        h = 3 * self.height,
+      })
+    or nil
+  local bordercolor = self.enable and self.bordercolor or Blitbuffer.COLOR_GRAY
   if self.height > 0 and self.bordersize > 0 then
-    bb:paintRect(
-      x,
-      y - self.height,
-      self.width,
-      self.bordersize,
-      self.bordercolor
-    )
+    bb:paintRect(x, y - self.height, self.width, self.bordersize, bordercolor)
   end
   -- Reset the area first.
   bb:paintRect(x, y, self.width, self.height, Blitbuffer.COLOR_WHITE)
@@ -136,31 +130,33 @@ function HorizontalScrollBar:paintTo(bb, x, y)
     self.width,
     self.height,
     self.bordersize,
-    self.bordercolor,
+    bordercolor,
     self.radius
   )
-  if BD.mirroredUILayout() then
-    bb:paintRect(
-      x + self.bordersize + (1 - self.high) * self.width,
-      y + self.bordersize,
-      math.max(
-        (self.width - 2 * self.bordersize) * (self.high - self.low),
-        self.min_thumb_size
-      ),
-      self.height - 2 * self.bordersize,
-      self.rectcolor
-    )
-  else
-    bb:paintRect(
-      x + self.bordersize + self.low * self.width,
-      y + self.bordersize,
-      math.max(
-        (self.width - 2 * self.bordersize) * (self.high - self.low),
-        self.min_thumb_size
-      ),
-      self.height - 2 * self.bordersize,
-      self.rectcolor
-    )
+  if self.enable then
+    if BD.mirroredUILayout() then
+      bb:paintRect(
+        x + self.bordersize + (1 - self.high) * self.width,
+        y + self.bordersize,
+        math.max(
+          (self.width - 2 * self.bordersize) * (self.high - self.low),
+          self.min_thumb_size
+        ),
+        self.height - 2 * self.bordersize,
+        self.rectcolor
+      )
+    else
+      bb:paintRect(
+        x + self.bordersize + self.low * self.width,
+        y + self.bordersize,
+        math.max(
+          (self.width - 2 * self.bordersize) * (self.high - self.low),
+          self.min_thumb_size
+        ),
+        self.height - 2 * self.bordersize,
+        self.rectcolor
+      )
+    end
   end
 end
 

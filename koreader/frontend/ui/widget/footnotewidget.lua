@@ -354,10 +354,11 @@ function FootnoteWidget:init()
   })
 
   -- If htmlwidget contains only one page (small footnote content),
-  -- display only the valuable area: push the blank area down the screen
-  -- (we can do that because no scroll bar will be displayed)
+  -- display only the valuable area: push the blank area down the screen,
+  -- and shrink the disabled scrollbar to match single_page_height.
   local single_page_height = self.htmlwidget:getSinglePageHeight() -- nil if multi-pages
   if single_page_height then
+    self.htmlwidget.v_scroll_bar.height = single_page_height
     local added_bottom_pad = 0
     -- See if needed:
     -- Add a bit to bottom padding, as getSinglePageHeight() cut can be rough
