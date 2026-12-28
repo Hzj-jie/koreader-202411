@@ -118,6 +118,7 @@ describe("common_exit_menu_table", function()
       package.loaded["ui/elements/common_exit_menu_table"] = nil
       local exit_settings = require("ui/elements/common_exit_menu_table")
       assert.is_not_nil(exit_settings.switch_lua)
+      assert.is_true(exit_settings.switch_lua.close_menu)
       assert.are.equal("Switch to LuaJIT", exit_settings.switch_lua.text)
 
       -- 2. Test when running on LuaJIT with absolute path: switch text is "Switch to Lua"
@@ -166,6 +167,80 @@ describe("common_exit_menu_table", function()
 
       -- Clean up
       UIManager.broadcastEvent = orig_broadcast
+    end
+  )
+
+  it(
+    "sets close_menu and hold_close_menu flags across exit menu variants",
+    function()
+      local Device = require("device")
+      local LuaDefaults = require("luadefaults")
+
+      local orig_can_suspend = Device.canSuspend
+      local orig_can_reboot = Device.canReboot
+      local orig_can_power_off = Device.canPowerOff
+      local orig_can_restart = Device.canRestart
+      local orig_is_true = LuaDefaults.isTrue
+      finally(function()
+        Device.canSuspend = orig_can_suspend
+        Device.canReboot = orig_can_reboot
+        Device.canPowerOff = orig_can_power_off
+        Device.canRestart = orig_can_restart
+        LuaDefaults.isTrue = orig_is_true
+        package.loaded["ui/elements/common_exit_menu_table"] = nil
+      end)
+
+      local do_not_exit = false
+      local can_restart = true
+      Device.canSuspend = function()
+        return true
+      end
+      Device.canReboot = function()
+        return true
+      end
+      Device.canPowerOff = function()
+        return true
+      end
+      Device.canRestart = function()
+        return can_restart
+      end
+      LuaDefaults.isTrue = function(self, key)
+        if key == "DO_NOT_EXIT" then
+          return do_not_exit
+        end
+        return orig_is_true(self, key)
+      end
+
+      -- Default: canRestart = true, DO_NOT_EXIT = false
+      package.loaded["ui/elements/common_exit_menu_table"] = nil
+      local exit_default = require("ui/elements/common_exit_menu_table")
+      assert.is_true(exit_default.exit_menu.hold_close_menu)
+      assert.is_true(exit_default.exit.close_menu)
+      assert.is_true(exit_default.restart_koreader.close_menu)
+      assert.is_true(exit_default.sleep.close_menu)
+      assert.is_table(exit_default.reboot)
+      assert.is_nil(exit_default.reboot.close_menu)
+      assert.is_table(exit_default.poweroff)
+      assert.is_nil(exit_default.poweroff.close_menu)
+
+      -- DO_NOT_EXIT = true, canRestart = true
+      do_not_exit = true
+      package.loaded["ui/elements/common_exit_menu_table"] = nil
+      local exit_dne_restart = require("ui/elements/common_exit_menu_table")
+      assert.is_table(exit_dne_restart.exit_menu)
+      assert.is_nil(exit_dne_restart.exit_menu.hold_close_menu)
+
+      -- DO_NOT_EXIT = true, canRestart = false
+      can_restart = false
+      package.loaded["ui/elements/common_exit_menu_table"] = nil
+      local exit_dne_no_restart = require("ui/elements/common_exit_menu_table")
+      assert.is_nil(exit_dne_no_restart.exit_menu)
+
+      -- DO_NOT_EXIT = false, canRestart = false
+      do_not_exit = false
+      package.loaded["ui/elements/common_exit_menu_table"] = nil
+      local exit_no_restart = require("ui/elements/common_exit_menu_table")
+      assert.is_true(exit_no_restart.exit_menu.close_menu)
     end
   )
 end)
