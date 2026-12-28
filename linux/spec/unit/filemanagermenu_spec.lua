@@ -750,9 +750,11 @@ describe("filemanagermenu", function()
       local menu = FileManagerMenu:new({ ui = mock_ui })
       menu:setUpdateItemTable()
 
+      assert.is_true(menu.menu_items.file_search.close_menu)
       menu.menu_items.file_search.callback()
       assert.spy(mock_ui.filesearcher.onShowFileSearch).was.called()
 
+      assert.is_true(menu.menu_items.file_search_results.close_menu)
       menu.menu_items.file_search_results.callback()
       assert.spy(mock_ui.filesearcher.onShowSearchResults).was.called()
     end)

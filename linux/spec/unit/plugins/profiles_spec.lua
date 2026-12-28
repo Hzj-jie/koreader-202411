@@ -668,10 +668,14 @@ describe("Profiles plugin", function()
       assert.is_table(p1_item.sub_item_table)
 
       local p1_sub = p1_item.sub_item_table
+      assert.is_true(p1_item.hold_close_menu)
       -- Execute
-      p1_sub[1].callback(mock_menu)
+      assert.is_true(p1_sub[1].close_menu)
+      p1_sub[1].callback()
       -- Show as QuickMenu
-      p1_sub[2].callback(mock_menu)
+      assert.is_true(p1_sub[2].close_menu)
+      p1_sub[2].callback()
+      assert.stub(mock_menu.onExit).was_not_called()
       -- Auto-execute checked & hold
       assert.is_true(p1_sub[3].checked_func())
       p1_sub[3].hold_callback(mock_menu)

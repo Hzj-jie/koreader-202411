@@ -1787,10 +1787,9 @@ describe("TouchMenu", function()
     end)
 
     it(
-      "closes menu when close_menu = true and skips refreshItems and updateItems",
+      "closes menu before callback when close_menu = true and skips refreshItems and updateItems",
       function()
-        local callback_calls = 0
-        local inputs = {}
+        local events = {}
         local close_calls = 0
         local refresh_calls = 0
         local update_calls = 0
@@ -1799,7 +1798,7 @@ describe("TouchMenu", function()
           text = "CloseCallback",
           close_menu = true,
           callback = function()
-            callback_calls = callback_calls + 1
+            table.insert(events, "callback:cb")
           end,
         }
         local close_checked_item = {
@@ -1809,7 +1808,7 @@ describe("TouchMenu", function()
             return true
           end,
           callback = function()
-            callback_calls = callback_calls + 1
+            table.insert(events, "callback:checked")
           end,
         }
         local close_input_item = {
@@ -1830,6 +1829,7 @@ describe("TouchMenu", function()
         })
         menu.closeMenu = function()
           close_calls = close_calls + 1
+          table.insert(events, "closeMenu")
         end
         menu.refreshItems = function()
           refresh_calls = refresh_calls + 1
@@ -1838,15 +1838,21 @@ describe("TouchMenu", function()
           update_calls = update_calls + 1
         end
         menu.onInput = function(_, input)
-          table.insert(inputs, input)
+          table.insert(events, "onInput:" .. input)
         end
 
         menu:onMenuSelect(close_cb_item)
         menu:onMenuSelect(close_checked_item)
         menu:onMenuSelect(close_input_item)
 
-        assert.are.equal(2, callback_calls)
-        assert.are.same({ "close_in" }, inputs)
+        assert.are.same({
+          "closeMenu",
+          "callback:cb",
+          "closeMenu",
+          "callback:checked",
+          "closeMenu",
+          "onInput:close_in",
+        }, events)
         assert.are.equal(3, close_calls)
         assert.are.equal(0, refresh_calls)
         assert.are.equal(0, update_calls)
@@ -1856,14 +1862,13 @@ describe("TouchMenu", function()
     it(
       "keeps menu open on hold by default and closes on hold_close_menu = true",
       function()
-        local calls = {}
-        local inputs = {}
+        local events = {}
         local close_calls = 0
 
         local default_hold = {
           text = "DefaultHold",
           hold_callback = function()
-            table.insert(calls, "default")
+            table.insert(events, "default")
           end,
         }
         local default_hold_input = {
@@ -1875,7 +1880,7 @@ describe("TouchMenu", function()
           hold_close_menu = true,
           hold_callback_func = function()
             return function()
-              table.insert(calls, "close")
+              table.insert(events, "close")
             end
           end,
         }
@@ -1900,9 +1905,10 @@ describe("TouchMenu", function()
         })
         menu.closeMenu = function()
           close_calls = close_calls + 1
+          table.insert(events, "closeMenu")
         end
         menu.onInput = function(_, input)
-          table.insert(inputs, input)
+          table.insert(events, input)
         end
 
         menu:onMenuHold(default_hold)
@@ -1912,8 +1918,14 @@ describe("TouchMenu", function()
         menu:onMenuHold(close_hold)
         menu:onMenuHold(close_hold_input)
         assert.are.equal(2, close_calls)
-        assert.are.same({ "default", "close" }, calls)
-        assert.are.same({ "hold_keep", "hold_close" }, inputs)
+        assert.are.same({
+          "default",
+          "hold_keep",
+          "closeMenu",
+          "close",
+          "closeMenu",
+          "hold_close",
+        }, events)
       end
     )
 

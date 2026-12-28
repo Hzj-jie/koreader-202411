@@ -133,16 +133,14 @@ function Profiles:getSubMenuItems()
       {
         text = gettext("Execute"),
         close_menu = true,
-        callback = function(menu)
-          menu:onExit()
+        callback = function()
           self:onProfileExecute(k, { qm_show = false })
         end,
       },
       {
         text = gettext("Show as QuickMenu"),
         close_menu = true,
-        callback = function(menu)
-          menu:onExit()
+        callback = function()
           self:onProfileExecute(k, { qm_show = true })
         end,
       },

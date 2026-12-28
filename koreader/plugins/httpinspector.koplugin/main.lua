@@ -1657,7 +1657,6 @@ function HttpInspectorWidget:addToMainMenu(menu_items)
                 },
                 {
                   text = gettext("OK"),
-                  -- keep_menu_open = true,
                   callback = function()
                     local port = port_dialog:getInputValue()
                     logger.warn("port", port)

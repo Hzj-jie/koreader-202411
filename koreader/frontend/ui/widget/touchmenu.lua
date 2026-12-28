@@ -1073,13 +1073,14 @@ function TouchMenu:onMenuSelect(item, tap_on_checkmark)
         callback = item.callback_func()
       end
       if callback then
-        -- Provide callback with us, so it can call our
-        -- closeMenu() or updateItems() / refreshItems() when it sees fit
-        -- (set close_menu=true if the menu should close after callback)
-        callback(self)
         if item.close_menu then
           self:closeMenu()
-        elseif refresh then
+        end
+        -- Provide callback with us, so it can call our
+        -- closeMenu() or updateItems() / refreshItems() when it sees fit
+        -- (set close_menu=true if the menu should close before callback)
+        callback(self)
+        if not item.close_menu and refresh then
           self:refreshItems()
         end
       end

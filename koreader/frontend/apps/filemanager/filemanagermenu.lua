@@ -219,7 +219,7 @@ function FileManagerMenu:setUpdateItemTable()
 - File and folder selection
 - Calibre and OPDS browsers/search results]]),
             close_menu = true,
-            callback = function(menu)
+            callback = function()
               local default_value = FileChooser.items_per_page_default
               local current_value = G_reader_settings:readInt(
                 "items_per_page",
@@ -239,7 +239,6 @@ function FileManagerMenu:setUpdateItemTable()
                     default_value
                   )
                   FileChooser:refreshPath()
-                  menu:updateItems()
                 end,
               })
               self:showWidget(widget)
@@ -250,7 +249,7 @@ function FileManagerMenu:setUpdateItemTable()
               return T(gettext("Item font size: %1"), FileChooser.font_size)
             end,
             close_menu = true,
-            callback = function(menu)
+            callback = function()
               local current_value = FileChooser.font_size
               local default_value = FileChooser.getItemFontSize(
                 G_reader_settings:readInt(
@@ -275,7 +274,6 @@ function FileManagerMenu:setUpdateItemTable()
                     default_value
                   )
                   FileChooser:refreshPath()
-                  menu:updateItems()
                 end,
               })
               self:showWidget(widget)
@@ -549,6 +547,7 @@ To:
   self.menu_items.file_search = {
     -- @translators Search for files by name.
     text = gettext("File search"),
+    close_menu = true,
     help_text = gettext(
       [[Search a book by filename in the current or home folder and its subfolders.
 
