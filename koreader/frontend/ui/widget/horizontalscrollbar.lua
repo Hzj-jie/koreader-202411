@@ -13,9 +13,7 @@ local HorizontalScrollBar = InputContainer:extend({
   height = Size.padding.default,
   width = Size.item.height_large, -- as in VerticalScrollBar
   bordersize = Size.border.thin,
-  bordercolor = Blitbuffer.COLOR_BLACK,
   radius = 0,
-  rectcolor = Blitbuffer.COLOR_BLACK,
   -- minimal width of the thumb/knob/grip (usually showing the current
   -- view size and position relative to the whole scrollable width):
   min_thumb_size = Size.line.thick,
@@ -118,7 +116,8 @@ function HorizontalScrollBar:paintTo(bb, x, y)
         h = 3 * self.height,
       })
     or nil
-  local bordercolor = self.enable and self.bordercolor or Blitbuffer.COLOR_GRAY
+  local bordercolor = self.enable and Blitbuffer.COLOR_BLACK
+    or Blitbuffer.COLOR_GRAY
   if self.height > 0 and self.bordersize > 0 then
     bb:paintRect(x, y - self.height, self.width, self.bordersize, bordercolor)
   end
@@ -143,7 +142,7 @@ function HorizontalScrollBar:paintTo(bb, x, y)
           self.min_thumb_size
         ),
         self.height - 2 * self.bordersize,
-        self.rectcolor
+        Blitbuffer.COLOR_BLACK
       )
     else
       bb:paintRect(
@@ -154,7 +153,7 @@ function HorizontalScrollBar:paintTo(bb, x, y)
           self.min_thumb_size
         ),
         self.height - 2 * self.bordersize,
-        self.rectcolor
+        Blitbuffer.COLOR_BLACK
       )
     end
   end

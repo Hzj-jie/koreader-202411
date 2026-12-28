@@ -93,9 +93,9 @@ describe("VerticalScrollBar module", function()
         height = 100,
         bordersize = 1,
         radius = 0,
-        bordercolor = 0,
-        rectcolor = 0,
       })
+      assert.is_nil(sb.bordercolor)
+      assert.is_nil(sb.rectcolor)
       sb:paintTo(bb, 50, 100)
 
       -- Touch dimen: x = 50 - 10 = 40, w = 3 * 10 = 30
@@ -103,7 +103,12 @@ describe("VerticalScrollBar module", function()
       assert.are.equal(30, sb.touch_dimen.w)
 
       -- Separator line: LTR => x - width = 50 - 10 = 40
-      assert.spy(bb.paintRect).was_called_with(bb, 40, 100, 1, 100, match._)
+      assert
+        .spy(bb.paintRect)
+        .was_called_with(bb, 40, 100, 1, 100, Blitbuffer.COLOR_BLACK)
+      assert
+        .spy(bb.paintBorder)
+        .was_called_with(bb, 50, 100, 10, 100, 1, Blitbuffer.COLOR_BLACK, 0)
       bb.paintRect:clear()
 
       -- Test RTL
@@ -115,7 +120,9 @@ describe("VerticalScrollBar module", function()
       sb:paintTo(bb, 50, 100)
 
       -- Separator line: RTL => x + 2 * width - border = 50 + 20 - 1 = 69
-      assert.spy(bb.paintRect).was_called_with(bb, 69, 100, 1, 100, match._)
+      assert
+        .spy(bb.paintRect)
+        .was_called_with(bb, 69, 100, 1, 100, Blitbuffer.COLOR_BLACK)
 
       mirrored_stub:revert()
 
@@ -149,14 +156,22 @@ describe("VerticalScrollBar module", function()
         .was_called_with(bb, 69, 100, 1, 100, Blitbuffer.COLOR_GRAY)
       mirrored_stub:revert()
 
-      -- Re-enabling restores touch_dimen, active bordercolor, and thumb paintRect
+      -- Re-enabling restores touch_dimen, active border/thumb colors, and thumb paintRect
       sb.enable = true
       bb.paintRect:clear()
       bb.paintBorder:clear()
       sb:paintTo(bb, 50, 100)
       assert.is_not_nil(sb.touch_dimen)
       assert.spy(bb.paintRect).was_called(3)
-      assert.spy(bb.paintBorder).was_called_with(bb, 50, 100, 10, 100, 1, 0, 0)
+      assert
+        .spy(bb.paintRect)
+        .was_called_with(bb, 40, 100, 1, 100, Blitbuffer.COLOR_BLACK)
+      assert
+        .spy(bb.paintRect)
+        .was_called_with(bb, 51, match._, 8, match._, Blitbuffer.COLOR_BLACK)
+      assert
+        .spy(bb.paintBorder)
+        .was_called_with(bb, 50, 100, 10, 100, 1, Blitbuffer.COLOR_BLACK, 0)
     end
   )
 

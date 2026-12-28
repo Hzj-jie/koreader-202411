@@ -98,9 +98,9 @@ describe("HorizontalScrollBar module", function()
         height = 10,
         bordersize = 1,
         radius = 0,
-        bordercolor = 0,
-        rectcolor = 0,
       })
+      assert.is_nil(sb.bordercolor)
+      assert.is_nil(sb.rectcolor)
       sb:paintTo(bb, 50, 100)
 
       -- Touch dimen: y = 100 - 10 = 90, h = 3 * 10 = 30
@@ -108,7 +108,12 @@ describe("HorizontalScrollBar module", function()
       assert.are.equal(30, sb.touch_dimen.h)
 
       -- Separator line: y - height = 100 - 10 = 90
-      assert.spy(bb.paintRect).was_called_with(bb, 50, 90, 100, 1, match._)
+      assert
+        .spy(bb.paintRect)
+        .was_called_with(bb, 50, 90, 100, 1, Blitbuffer.COLOR_BLACK)
+      assert
+        .spy(bb.paintBorder)
+        .was_called_with(bb, 50, 100, 100, 10, 1, Blitbuffer.COLOR_BLACK, 0)
 
       -- RTL painting
       bb.paintRect:clear()
@@ -147,14 +152,22 @@ describe("HorizontalScrollBar module", function()
       assert.spy(bb.paintRect).was_called(2)
       mirrored_stub:revert()
 
-      -- Re-enabling restores touch_dimen, active bordercolor, and thumb paintRect
+      -- Re-enabling restores touch_dimen, active border/thumb colors, and thumb paintRect
       sb.enable = true
       bb.paintRect:clear()
       bb.paintBorder:clear()
       sb:paintTo(bb, 50, 100)
       assert.is_not_nil(sb.touch_dimen)
       assert.spy(bb.paintRect).was_called(3)
-      assert.spy(bb.paintBorder).was_called_with(bb, 50, 100, 100, 10, 1, 0, 0)
+      assert
+        .spy(bb.paintRect)
+        .was_called_with(bb, 50, 90, 100, 1, Blitbuffer.COLOR_BLACK)
+      assert
+        .spy(bb.paintRect)
+        .was_called_with(bb, match._, 101, match._, 8, Blitbuffer.COLOR_BLACK)
+      assert
+        .spy(bb.paintBorder)
+        .was_called_with(bb, 50, 100, 100, 10, 1, Blitbuffer.COLOR_BLACK, 0)
     end
   )
 

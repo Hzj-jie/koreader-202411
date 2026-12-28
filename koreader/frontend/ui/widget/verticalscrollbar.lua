@@ -13,9 +13,7 @@ local VerticalScrollBar = InputContainer:extend({
   width = Size.padding.default,
   height = Size.item.height_large,
   bordersize = Size.border.thin,
-  bordercolor = Blitbuffer.COLOR_BLACK,
   radius = 0,
-  rectcolor = Blitbuffer.COLOR_BLACK,
   -- minimal height of the thumb/knob/grip (usually showing the current
   -- view size and position relative to the whole scrollable height):
   min_thumb_size = Size.line.thick,
@@ -117,7 +115,8 @@ function VerticalScrollBar:paintTo(bb, x, y)
         h = self.height,
       })
     or nil
-  local bordercolor = self.enable and self.bordercolor or Blitbuffer.COLOR_GRAY
+  local bordercolor = self.enable and Blitbuffer.COLOR_BLACK
+    or Blitbuffer.COLOR_GRAY
   if self.width > 0 and self.bordersize > 0 then
     local line_x
     if BD.mirroredUILayout() then
@@ -147,7 +146,7 @@ function VerticalScrollBar:paintTo(bb, x, y)
         (self.height - 2 * self.bordersize) * (self.high - self.low),
         self.min_thumb_size
       ),
-      self.rectcolor
+      Blitbuffer.COLOR_BLACK
     )
   end
 end

@@ -145,9 +145,9 @@ describe("ScrollTextWidget module", function()
       bb:fill(Blitbuffer.COLOR_LIGHT_GRAY)
       widget:paintTo(bb, 10, 20)
       assert.is_not_nil(sb.touch_dimen)
-      assert.are.equal(sb.bordercolor.a, bb:getPixel(sb_x, sb_y).a)
+      assert.are.equal(Blitbuffer.COLOR_BLACK.a, bb:getPixel(sb_x, sb_y).a)
       assert.are.equal(
-        sb.rectcolor.a,
+        Blitbuffer.COLOR_BLACK.a,
         bb:getPixel(sb_x + sb.bordersize, sb_y + sb.bordersize).a
       )
       assert.are.equal(
