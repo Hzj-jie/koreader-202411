@@ -166,7 +166,6 @@ This custom table of contents is currently limited to a single level and can't h
               ),
             }))
           end,
-          keep_menu_open = true,
         },
         {
           text = gettext("Edit mode"),
@@ -206,7 +205,6 @@ This custom table of contents is currently limited to a single level and can't h
               end,
             }))
           end,
-          keep_menu_open = true,
           separator = true,
         },
         {
@@ -230,7 +228,6 @@ Hidden flows are shown with gray or hatched background in Book map and Page brow
               ),
             }))
           end,
-          keep_menu_open = true,
         },
         {
           text = gettext("Edit mode"),
@@ -273,7 +270,6 @@ Hidden flows are shown with gray or hatched background in Book map and Page brow
               end,
             }))
           end,
-          keep_menu_open = true,
         },
         {
           text = gettext("Clear all marked pages"),
@@ -297,7 +293,6 @@ Hidden flows are shown with gray or hatched background in Book map and Page brow
               end,
             }))
           end,
-          keep_menu_open = true,
           separator = true,
         },
         --[[ Not yet implemented

@@ -164,7 +164,6 @@ function ExternalKeyboard:addToMainMenu(menu_items)
       },
       {
         text = gettext("Help"),
-        keep_menu_open = true,
         callback = function()
           self:showHelp()
         end,

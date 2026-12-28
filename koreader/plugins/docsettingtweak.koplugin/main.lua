@@ -48,6 +48,7 @@ end
 function DocSettingTweak:addToMainMenu(menu_items)
   menu_items.doc_setting_tweak = {
     text = gettext("Tweak document settings"),
+    close_menu = true,
     callback = function()
       DocSettingTweak:editDirectoryDefaults()
     end,

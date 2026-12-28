@@ -2183,6 +2183,7 @@ end
 function VocabBuilder:addToMainMenu(menu_items)
   menu_items.vocabbuilder = {
     text = gettext("Vocabulary builder"),
+    close_menu = true,
     callback = function()
       self:onShowVocabBuilder()
     end,

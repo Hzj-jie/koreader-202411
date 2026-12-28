@@ -652,7 +652,6 @@ Not every conversion will be applied at once. Instead, all possible combinations
     {
       -- @translators A deinflector is a program which converts a word into its dictionary form, similar to deconjugation in European languages. See <https://en.wikipedia.org/wiki/Japanese_verb_conjugation> for more detail.
       text = gettext("Deinflector information"),
-      keep_menu_open = true,
       callback = function()
         local nrules, nvariants = 0, 0
         for _, rules in pairs(self.rules) do

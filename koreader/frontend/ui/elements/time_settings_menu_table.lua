@@ -12,7 +12,6 @@ local menu = {
   sub_item_table = {
     {
       text = gettext("12-hour clock"),
-      keep_menu_open = true,
       checked_func = function()
         return G_reader_settings:isTrue("twelve_hour_clock")
       end,
@@ -88,7 +87,6 @@ local menu = {
 if Device:setDateTime() then
   table.insert(menu.sub_item_table, {
     text = gettext("Set time"),
-    keep_menu_open = true,
     callback = function()
       local now_t = os.date("*t")
       local curr_hour = now_t.hour
@@ -121,7 +119,6 @@ if Device:setDateTime() then
   })
   table.insert(menu.sub_item_table, {
     text = gettext("Set date"),
-    keep_menu_open = true,
     callback = function()
       local now_t = os.date("*t")
       local curr_year = now_t.year
@@ -252,7 +249,6 @@ local function add_sync_time()
 
   table.insert(menu.sub_item_table, {
     text = gettext("Automatically synchronize time"),
-    keep_menu_open = true,
     checked_func = function()
       return G_reader_settings:isTrue("auto_sync_time")
     end,

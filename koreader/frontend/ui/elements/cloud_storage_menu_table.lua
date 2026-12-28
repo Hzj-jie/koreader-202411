@@ -3,6 +3,7 @@ local gettext = require("gettext")
 
 return {
   text = gettext("Cloud storage"),
+  close_menu = true,
   callback = function()
     local cloud_storage = require("apps/cloudstorage/cloudstorage"):new()
     UIManager:show(cloud_storage)

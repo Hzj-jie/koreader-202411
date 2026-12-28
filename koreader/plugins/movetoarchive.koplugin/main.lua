@@ -45,6 +45,7 @@ function MoveToArchive:addToMainMenu(menu_items)
     sub_item_table = {
       {
         text = self.title,
+        close_menu = true,
         callback = function()
           self:onMoveToArchive()
         end,
@@ -54,6 +55,7 @@ function MoveToArchive:addToMainMenu(menu_items)
       },
       {
         text = gettext("Copy current book to archive"),
+        close_menu = true,
         callback = function()
           self:onMoveToArchive(true)
         end,
@@ -63,6 +65,7 @@ function MoveToArchive:addToMainMenu(menu_items)
       },
       {
         text = gettext("Go to archive folder"),
+        close_menu = true,
         callback = function()
           if
             self.archive_dir_path
@@ -76,6 +79,7 @@ function MoveToArchive:addToMainMenu(menu_items)
       },
       {
         text = gettext("Go to last copied/moved from folder"),
+        close_menu = true,
         callback = function()
           if self.last_copied_from_dir then
             self:openFileBrowser(self.last_copied_from_dir)
@@ -88,7 +92,6 @@ function MoveToArchive:addToMainMenu(menu_items)
       },
       {
         text = gettext("Set archive folder"),
-        keep_menu_open = true,
         callback = function()
           self:setArchiveDirectory()
         end,

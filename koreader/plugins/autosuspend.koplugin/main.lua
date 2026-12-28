@@ -230,7 +230,6 @@ function AutoSuspend:addToMainMenu(menu_items)
         return gettext("Autosuspend timeout")
       end
     end,
-    keep_menu_open = true,
     callback = function(menu)
       -- 60 sec (1') is the minimum and 24*3600 sec (1day) is the maximum suspend time.
       -- A suspend time of one day seems to be excessive.

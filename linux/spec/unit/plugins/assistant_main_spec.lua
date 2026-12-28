@@ -227,6 +227,7 @@ describe("assistant.koplugin main and registration", function()
       plugin:addToMainMenu(menu_items)
       assert.is_nil(menu_items.ai_assistant_ask_book)
       assert.is_table(menu_items.ai_assistant_ask)
+      assert.is_true(menu_items.ai_assistant_ask.close_menu)
       assert.is_table(menu_items.ai_assistant)
       assert.are.equal(
         gettext("AI Assistant settings"),
@@ -244,7 +245,8 @@ describe("assistant.koplugin main and registration", function()
       assert.are.equal(gettext("Highlight quick prompts"), sub[4].text)
       assert.are.equal(gettext("Book quick prompts"), sub[5].text)
       for _, item in ipairs(sub) do
-        assert.is_true(item.keep_menu_open)
+        assert.is_nil(item.keep_menu_open)
+        assert.is_nil(item.close_menu)
       end
 
       -- 1. System prompt editor: open, save, reopen, reset.

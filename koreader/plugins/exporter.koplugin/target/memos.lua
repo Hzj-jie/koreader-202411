@@ -64,7 +64,6 @@ function MemosExporter:getMenuTable()
     sub_item_table = {
       {
         text = gettext("Set Memos API URL"),
-        keep_menu_open = true,
         callback = function()
           local auth_dialog
           auth_dialog = InputDialog:new({
@@ -95,7 +94,6 @@ function MemosExporter:getMenuTable()
       },
       {
         text = gettext("Set Memos token"),
-        keep_menu_open = true,
         callback = function()
           local token_dialog
           token_dialog = InputDialog:new({

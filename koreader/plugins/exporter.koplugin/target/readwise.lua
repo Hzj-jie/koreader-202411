@@ -64,7 +64,6 @@ function ReadwiseExporter:getMenuTable()
     sub_item_table = {
       {
         text = gettext("Set authorization token"),
-        keep_menu_open = true,
         callback = function()
           local auth_dialog
           auth_dialog = InputDialog:new({

@@ -29,7 +29,6 @@ function XMNoteExporter:getMenuTable()
     sub_item_table = {
       {
         text = gettext("Set XMNote IP"),
-        keep_menu_open = true,
         callback = function()
           local url_dialog
           url_dialog = InputDialog:new({
@@ -70,7 +69,6 @@ function XMNoteExporter:getMenuTable()
       },
       {
         text = gettext("Help"),
-        keep_menu_open = true,
         callback = function()
           UIManager:show(InfoMessage:new({
             text = T(

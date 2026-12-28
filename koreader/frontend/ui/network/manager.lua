@@ -893,7 +893,6 @@ end
 function NetworkMgr:getInfoMenuTable()
   return {
     text = gettext("Network info"),
-    keep_menu_open = true,
     enabled_func = function()
       -- Technically speaking self:isConnected() == true means
       -- self:isWifiOn() == true.

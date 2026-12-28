@@ -100,7 +100,6 @@ function Profiles:getSubMenuItems()
   local sub_item_table = {
     {
       text = gettext("New"),
-      keep_menu_open = true,
       callback = function(menu)
         local function editCallback(new_name)
           self.data[new_name] = { ["settings"] = { ["name"] = new_name } }
@@ -115,7 +114,6 @@ function Profiles:getSubMenuItems()
     {
       text = gettext("New with current book settings"),
       enabled = self.ui.document ~= nil,
-      keep_menu_open = true,
       callback = function(menu)
         local function editCallback(new_name)
           self.data[new_name] = self:getProfileFromCurrentBookSettings(new_name)
@@ -134,6 +132,7 @@ function Profiles:getSubMenuItems()
       ignored_by_menu_search = true,
       {
         text = gettext("Execute"),
+        close_menu = true,
         callback = function(menu)
           menu:onExit()
           self:onProfileExecute(k, { qm_show = false })
@@ -141,6 +140,7 @@ function Profiles:getSubMenuItems()
       },
       {
         text = gettext("Show as QuickMenu"),
+        close_menu = true,
         callback = function(menu)
           menu:onExit()
           self:onProfileExecute(k, { qm_show = true })
@@ -246,7 +246,6 @@ function Profiles:getSubMenuItems()
       },
       {
         text = T(gettext("Rename: %1"), k),
-        keep_menu_open = true,
         callback = function(menu)
           local function editCallback(new_name)
             self.data[new_name] = util.tableDeepCopy(v)
@@ -268,7 +267,6 @@ function Profiles:getSubMenuItems()
       },
       {
         text = gettext("Duplicate"),
-        keep_menu_open = true,
         callback = function(menu)
           local function editCallback(new_name)
             self.data[new_name] = util.tableDeepCopy(v)
@@ -286,7 +284,6 @@ function Profiles:getSubMenuItems()
       },
       {
         text = gettext("Delete"),
-        keep_menu_open = true,
         separator = true,
         callback = function(menu)
           UIManager:show(ConfirmBox:new({
@@ -313,7 +310,7 @@ function Profiles:getSubMenuItems()
         return (v.settings.show_as_quickmenu and "\u{F0CA} " or "\u{F144} ")
           .. k
       end,
-      hold_keep_menu_open = false,
+      hold_close_menu = true,
       sub_item_table = sub_items,
       hold_callback = function()
         self:onProfileExecute(k)

@@ -79,7 +79,6 @@ function NextcloudExporter:getMenuTable()
     sub_item_table = {
       {
         text = dialog_title,
-        keep_menu_open = true,
         callback = function()
           local url_dialog
           url_dialog = MultiInputDialog:new({
@@ -152,7 +151,6 @@ function NextcloudExporter:getMenuTable()
       },
       {
         text = gettext("Help"),
-        keep_menu_open = true,
         callback = function()
           UIManager:show(InfoMessage:new({
             text = T(

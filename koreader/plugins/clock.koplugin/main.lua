@@ -59,6 +59,7 @@ end
 Clock.addToMainMenu = function(self, menu_items)
   menu_items.clock = {
     text = gettext("Clock"),
+    close_menu = true,
     callback = function()
       self:onClockShow()
     end,

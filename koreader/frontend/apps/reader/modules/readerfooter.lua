@@ -1298,7 +1298,6 @@ function ReaderFooter:addToMainMenu(menu_items)
               })
               self:showWidget(items)
             end,
-            keep_menu_open = true,
           },
         },
       },
@@ -1312,7 +1311,6 @@ function ReaderFooter:addToMainMenu(menu_items)
         enabled_func = function()
           return not self.settings.disable_progress_bar
         end,
-        keep_menu_open = true,
         callback = function(menu)
           local spin_widget
           spin_widget = SpinWidget:new({
@@ -1381,7 +1379,6 @@ function ReaderFooter:addToMainMenu(menu_items)
           })
           self:showWidget(items)
         end,
-        keep_menu_open = true,
         separator = true,
       },
       {
@@ -1604,7 +1601,6 @@ With this feature enabled, the current page is factored in, resulting in the cou
               })
               self:showWidget(items_font)
             end,
-            keep_menu_open = true,
           },
           {
             text = gettext("Items in bold"),
@@ -1706,7 +1702,6 @@ With this feature enabled, the current page is factored in, resulting in the cou
           })
           self:showWidget(spin_widget)
         end,
-        keep_menu_open = true,
       },
       {
         text_func = function()
@@ -1735,7 +1730,6 @@ With this feature enabled, the current page is factored in, resulting in the cou
           })
           self:showWidget(spin_widget)
         end,
-        keep_menu_open = true,
       },
     },
   })
@@ -1791,7 +1785,6 @@ With this feature enabled, the current page is factored in, resulting in the cou
         })
         self:showWidget(battery_threshold)
       end,
-      keep_menu_open = true,
       separator = true,
     })
   end
@@ -1991,7 +1984,6 @@ function ReaderFooter:genItemMaxWidthMenuItems(title_text, item_text, setting)
       })
       self:showWidget(spin_widget)
     end,
-    keep_menu_open = true,
   }
 end
 

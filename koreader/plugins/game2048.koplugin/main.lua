@@ -725,6 +725,7 @@ function Game2048:addToMainMenu(menu_items)
   menu_items.game2048 = {
     text = gettext("2048"),
     sorting_hint = "games",
+    close_menu = true,
     callback = function()
       self:showGame()
     end,

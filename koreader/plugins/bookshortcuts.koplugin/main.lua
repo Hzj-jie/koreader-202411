@@ -99,7 +99,6 @@ function BookShortcuts:getSubMenuItems()
   local sub_item_table = {
     {
       text = gettext("New shortcut"),
-      keep_menu_open = true,
       callback = function(menu)
         local path_chooser = PathChooser:new({
           path = G_named_settings.home_dir(),
@@ -121,7 +120,6 @@ function BookShortcuts:getSubMenuItems()
             or last_text
         )
       end,
-      keep_menu_open = true,
       sub_item_table = {
         {
           text = last_text,
@@ -145,7 +143,6 @@ function BookShortcuts:getSubMenuItems()
     },
     {
       text = gettext("Recursively search folders"),
-      keep_menu_open = true,
       checked_func = function()
         return G_reader_settings:isTrue("BookShortcuts_recursive_directory")
       end,
@@ -161,6 +158,7 @@ function BookShortcuts:getSubMenuItems()
   for k, v in FFIUtil.orderedPairs(self.shortcuts.data) do
     table.insert(sub_item_table, {
       text = k,
+      close_menu = true,
       callback = function()
         self:onBookShortcut(k)
       end,

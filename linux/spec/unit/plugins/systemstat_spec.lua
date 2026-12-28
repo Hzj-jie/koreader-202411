@@ -81,7 +81,8 @@ describe("systemstat plugin", function()
 
       assert.is_not_nil(menu_items.system_statistics)
       assert.are.equal("System statistics", menu_items.system_statistics.text)
-      assert.is_true(menu_items.system_statistics.keep_menu_open)
+      assert.is_nil(menu_items.system_statistics.keep_menu_open)
+      assert.is_nil(menu_items.system_statistics.close_menu)
       assert.is_function(menu_items.system_statistics.callback)
 
       menu_items.system_statistics.callback()

@@ -1712,7 +1712,6 @@ function Dispatcher:_addItem(
             return location[settings] ~= nil and location[settings][k] ~= nil
           end,
           sub_item_table = sub_item_table,
-          keep_menu_open = true,
           hold_callback = function(menu)
             if location[settings] ~= nil and location[settings][k] ~= nil then
               setValue(k, nil, menu)

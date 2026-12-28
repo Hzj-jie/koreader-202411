@@ -188,7 +188,8 @@ function CoverBrowser:addToMainMenu(menu_items)
             fc.nb_rows_portrait
           )
         end,
-        -- Best to not "keep_menu_open = true", to see how this apply on the full view
+        -- Close the menu so the user can see how this applies on the full view
+        close_menu = true,
         callback = function()
           local nb_cols = fc.nb_cols_portrait
           local nb_rows = fc.nb_rows_portrait
@@ -244,6 +245,7 @@ function CoverBrowser:addToMainMenu(menu_items)
             fc.nb_rows_landscape
           )
         end,
+        close_menu = true,
         callback = function()
           local nb_cols = fc.nb_cols_landscape
           local nb_rows = fc.nb_rows_landscape
@@ -302,6 +304,7 @@ function CoverBrowser:addToMainMenu(menu_items)
             fc.files_per_page or 10
           )
         end,
+        close_menu = true,
         callback = function()
           local files_per_page = fc.files_per_page or 10
           local SpinWidget = require("ui/widget/spinwidget")
@@ -490,12 +493,10 @@ function CoverBrowser:addToMainMenu(menu_items)
               local sstr = BookInfoManager:getDbSize()
               return gettext("Current cache size: ") .. sstr
             end,
-            keep_menu_open = true,
             callback = function() end, -- no callback, only for information
           },
           {
             text = gettext("Prune cache of removed books"),
-            keep_menu_open = true,
             callback = function()
               local ConfirmBox = require("ui/widget/confirmbox")
               UIManager:close(self.file_dialog)
@@ -522,7 +523,6 @@ function CoverBrowser:addToMainMenu(menu_items)
           },
           {
             text = gettext("Compact cache database"),
-            keep_menu_open = true,
             callback = function()
               local ConfirmBox = require("ui/widget/confirmbox")
               UIManager:close(self.file_dialog)
@@ -548,7 +548,6 @@ function CoverBrowser:addToMainMenu(menu_items)
           },
           {
             text = gettext("Delete cache database"),
-            keep_menu_open = true,
             callback = function()
               local ConfirmBox = require("ui/widget/confirmbox")
               UIManager:close(self.file_dialog)

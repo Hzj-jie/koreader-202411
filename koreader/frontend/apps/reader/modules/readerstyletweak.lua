@@ -653,7 +653,6 @@ You can enable individual tweaks on this book with a tap, or view more details a
         text = item.title or "### undefined menu title ###",
         -- No check box.
         -- Show the info text when either tap or hold
-        keep_menu_open = true,
         callback = function()
           self:showWidget(InfoMessage:new({
             text = item.info_text,

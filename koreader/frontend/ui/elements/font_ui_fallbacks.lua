@@ -121,7 +121,6 @@ local getSubMenuItems = function()
           text = more_info_text,
         }))
       end,
-      keep_menu_open = true,
       separator = true,
     },
   }

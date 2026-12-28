@@ -100,6 +100,7 @@ ReaderBookmark.onPhysicalKeyboardConnected = ReaderBookmark.registerKeyEvents
 function ReaderBookmark:addToMainMenu(menu_items)
   menu_items.bookmarks = {
     text = gettext("Bookmarks"),
+    close_menu = true,
     callback = function()
       self:onShowBookmark()
     end,
@@ -114,6 +115,7 @@ function ReaderBookmark:addToMainMenu(menu_items)
             and gettext("Remove bookmark for current page")
           or gettext("Bookmark current page")
       end,
+      close_menu = true,
       callback = function()
         self:onToggleBookmark()
       end,
@@ -122,12 +124,12 @@ function ReaderBookmark:addToMainMenu(menu_items)
   if self.ui.paging then
     menu_items.bookmark_browsing_mode = {
       text = gettext("Bookmark browsing mode"),
+      close_menu = true,
       checked_func = function()
         return self.ui.paging.bookmark_flipping_mode
       end,
-      callback = function(menu)
+      callback = function()
         self.ui.paging:onToggleBookmarkFlipping()
-        menu:closeMenu()
       end,
     }
   end
@@ -141,7 +143,6 @@ function ReaderBookmark:addToMainMenu(menu_items)
             self.items_max_lines or gettext("disabled")
           )
         end,
-        keep_menu_open = true,
         callback = function(menu)
           local default_value = 4
           local spin_wodget = SpinWidget:new({
@@ -178,7 +179,6 @@ function ReaderBookmark:addToMainMenu(menu_items)
         enabled_func = function()
           return not self.items_max_lines
         end,
-        keep_menu_open = true,
         callback = function(menu)
           local curr_perpage = get_bookmarks_items_per_page()
           local items = SpinWidget:new({
@@ -200,7 +200,6 @@ function ReaderBookmark:addToMainMenu(menu_items)
           local curr_font_size = get_bookmarks_items_font_size()
           return T(gettext("Bookmark font size: %1"), curr_font_size)
         end,
-        keep_menu_open = true,
         callback = function(menu)
           local curr_perpage = get_bookmarks_items_per_page()
           local default_font_size = Menu.getItemFontSize(curr_perpage)
@@ -282,6 +281,7 @@ function ReaderBookmark:addToMainMenu(menu_items)
   }
   menu_items.bookmark_search = {
     text = gettext("Bookmark search"),
+    close_menu = true,
     enabled_func = function()
       return self.ui.annotation:hasAnnotations()
     end,

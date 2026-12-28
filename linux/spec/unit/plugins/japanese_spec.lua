@@ -90,7 +90,8 @@ describe("Japanese plugin & Deinflector", function()
       -- Item 2: deinflector information
       local info_item = menu_items[2]
       assert.is_string(info_item.text)
-      assert.is_true(info_item.keep_menu_open)
+      assert.is_nil(info_item.keep_menu_open)
+      assert.is_nil(info_item.close_menu)
       assert.is_function(info_item.callback)
     end)
 

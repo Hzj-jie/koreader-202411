@@ -15,12 +15,14 @@ end
 function ReaderGoto:addToMainMenu(menu_items)
   menu_items.go_to = {
     text = gettext("Go to page"),
+    close_menu = true,
     callback = function()
       self:onShowGotoDialog()
     end,
   }
   menu_items.skim_to = {
     text = gettext("Skim document"),
+    close_menu = true,
     callback = function()
       self:onShowSkimtoDialog()
     end,

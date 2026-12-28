@@ -8,6 +8,7 @@ local exit_settings = {}
 
 exit_settings.exit_menu = {
   text = gettext("Exit"),
+  hold_close_menu = true,
   hold_callback = function()
     UIManager:broadcastEvent("ExitKOReader")
   end,
@@ -15,12 +16,14 @@ exit_settings.exit_menu = {
 }
 exit_settings.exit = {
   text = gettext("Exit"),
+  close_menu = true,
   callback = function()
     UIManager:broadcastEvent("ExitKOReader")
   end,
 }
 exit_settings.restart_koreader = {
   text = gettext("Restart KOReader"),
+  close_menu = true,
   callback = function()
     UIManager:broadcastEvent(Event:new("Restart"))
   end,
@@ -28,6 +31,7 @@ exit_settings.restart_koreader = {
 exit_settings.switch_lua = {
   text = Version:isLuaJIT() and gettext("Switch to Lua")
     or gettext("Switch to LuaJIT"),
+  close_menu = true,
   callback = function()
     UIManager:broadcastEvent(Event:new("Restart", 89))
   end,
@@ -41,6 +45,7 @@ end
 if Device:canSuspend() then
   exit_settings.sleep = {
     text = gettext("Sleep"),
+    close_menu = true,
     callback = function()
       UIManager:suspend()
     end,
@@ -49,7 +54,6 @@ end
 if Device:canReboot() then
   exit_settings.reboot = {
     text = gettext("Reboot the device"),
-    keep_menu_open = true,
     callback = function()
       UIManager:askForReboot()
     end,
@@ -58,7 +62,6 @@ end
 if Device:canPowerOff() then
   exit_settings.poweroff = {
     text = gettext("Power off"),
-    keep_menu_open = true,
     callback = function()
       UIManager:askForPowerOff()
     end,
@@ -73,6 +76,7 @@ if require("luadefaults"):open():isTrue("DO_NOT_EXIT") then
   if not Device:canRestart() then
     exit_settings.exit_menu = nil
   else
+    exit_settings.exit_menu.hold_close_menu = nil
     exit_settings.exit_menu.hold_callback = nil
   end
 end

@@ -1308,6 +1308,7 @@ function Sudoku:addToMainMenu(menu_items)
   menu_items.sudoku = {
     text = gettext("Sudoku"),
     sorting_hint = "games",
+    close_menu = true,
     callback = function()
       self:showGame()
     end,

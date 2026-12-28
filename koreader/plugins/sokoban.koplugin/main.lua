@@ -98,6 +98,7 @@ function Sokoban:addToMainMenu(menu_items)
   menu_items.sokoban = {
     text = gettext("Sokoban"),
     sorting_hint = "games",
+    close_menu = true,
     callback = function()
       self:_loadSettings()
       self:startLevel(self:_setIndex(self.current_set), self.current_level)

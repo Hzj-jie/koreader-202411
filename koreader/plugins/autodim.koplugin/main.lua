@@ -90,7 +90,6 @@ function AutoDim:addToMainMenu(menu_items)
       })
       UIManager:show(idle_dialog)
     end,
-    keep_menu_open = true,
     help_text = HELP_TEXT,
   }
 end

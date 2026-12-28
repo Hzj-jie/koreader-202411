@@ -1315,6 +1315,7 @@ function Nonogram:addToMainMenu(menu_items)
   menu_items.nonogram = {
     text = gettext("Nonogram"),
     sorting_hint = "games",
+    close_menu = true,
     callback = function()
       self:showGame()
     end,

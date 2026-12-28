@@ -148,7 +148,6 @@ function TextEditor:getSubMenuItems()
           text_func = function()
             return T(gettext("Text font size: %1"), self.font_size)
           end,
-          keep_menu_open = true,
           callback = function(menu)
             local SpinWidget = require("ui/widget/spinwidget")
             local font_size = self.font_size
@@ -235,7 +234,6 @@ Export text to QR code, that can be scanned, for example, by a phone.]]
           enabled_func = function()
             return #self.history > 0
           end,
-          keep_menu_open = true,
           callback = function(menu)
             UIManager:show(ConfirmBox:new({
               text = gettext("Clean text editor history?"),
@@ -261,7 +259,6 @@ Export text to QR code, that can be scanned, for example, by a phone.]]
     },
     {
       text = gettext("New file"),
-      keep_menu_open = true,
       callback = function(menu)
         self:setupWhenDoneFunc(menu)
         self:newFile()
@@ -269,7 +266,6 @@ Export text to QR code, that can be scanned, for example, by a phone.]]
     },
     {
       text = gettext("Open file"),
-      keep_menu_open = true,
       callback = function(menu)
         self:setupWhenDoneFunc(menu)
         self:chooseFile()
@@ -282,7 +278,6 @@ Export text to QR code, that can be scanned, for example, by a phone.]]
     local __, filename = util.splitFilePathName(file_path)
     table.insert(sub_item_table, {
       text = T("\u{f016} %1", BD.filename(filename)), -- file symbol
-      keep_menu_open = true,
       callback = function(menu)
         self:setupWhenDoneFunc(menu)
         self:checkEditFile(file_path, true)

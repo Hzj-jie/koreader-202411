@@ -210,14 +210,12 @@ function PerceptionExpander:addToMainMenu(menu_items)
       },
       {
         text = gettext("Settings"),
-        keep_menu_open = true,
         callback = function()
           self:showSettingsDialog()
         end,
       },
       {
         text = gettext("About"),
-        keep_menu_open = true,
         callback = function()
           UIManager:show(InfoMessage:new({
             text = gettext(

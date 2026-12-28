@@ -45,6 +45,7 @@ end
 function FileManagerHistory:addToMainMenu(menu_items)
   menu_items.history = {
     text = self.hist_menu_title,
+    close_menu = true,
     callback = function()
       UIManager:runWith(function()
         self:onShowHist()

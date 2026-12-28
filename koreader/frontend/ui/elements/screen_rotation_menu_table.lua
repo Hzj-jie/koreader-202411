@@ -16,9 +16,9 @@ local function genMenuItem(text, mode)
       return Screen:getRotationMode() == mode
     end,
     radio = true,
-    callback = function(menu)
+    close_menu = true,
+    callback = function()
       UIManager:broadcastEvent(Event:new("SetRotationMode", mode))
-      menu:closeMenu()
     end,
     hold_callback = function(menu)
       G_reader_settings:save("fm_rotation_mode", mode)

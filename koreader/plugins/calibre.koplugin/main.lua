@@ -156,12 +156,10 @@ function Calibre:addToMainMenu(menu_items)
       },
       {
         text = gettext("Search settings"),
-        keep_menu_open = true,
         sub_item_table = self:getSearchMenuTable(),
       },
       {
         text = gettext("Wireless settings"),
-        keep_menu_open = true,
         sub_item_table = self:getWirelessMenuTable(),
       },
     },
@@ -176,6 +174,7 @@ function Calibre:addToMainMenu(menu_items)
   then
     menu_items.find_book_in_calibre_catalog = {
       text = gettext("Calibre metadata search"),
+      close_menu = true,
       callback = function()
         CalibreSearch:ShowSearch()
       end,
@@ -189,7 +188,6 @@ function Calibre:getSearchMenuTable()
     {
       text = gettext("Manage libraries"),
       separator = true,
-      keep_menu_open = true,
       sub_item_table_func = function()
         local result = {}
         -- append previous scanned dirs to the list.
@@ -197,7 +195,6 @@ function Calibre:getSearchMenuTable()
         for path, _ in pairs(cache.data) do
           table.insert(result, {
             text = path,
-            keep_menu_open = true,
             checked_func = function()
               return cache:isTrue(path)
             end,
@@ -451,7 +448,6 @@ function Calibre:getWirelessMenuTable()
         local submenu = {
           {
             text = gettext("About formats"),
-            keep_menu_open = true,
             separator = true,
             callback = function()
               UIManager:show(InfoMessage:new({

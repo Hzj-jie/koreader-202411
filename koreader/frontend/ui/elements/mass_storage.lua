@@ -51,6 +51,7 @@ end
 function MassStorage:getActionsMenuTable()
   return {
     text = gettext("Start USB storage"),
+    close_menu = true,
     enabled_func = function()
       return self:isEnabled()
     end,

@@ -188,29 +188,35 @@ describe("ScreenRotationMenuTable", function()
         assert.is_false(mode_item_1.checked_func())
       end)
 
-      it("callback broadcasts SetRotationMode event and closes menu", function()
-        local items = ScreenRotationMenuTable.sub_item_table_func()
-        local mode_item_1 = items[2]
-        local mode = require("ui/data/optionsutil").rotation_modes[1]
+      it(
+        "sets close_menu and broadcasts SetRotationMode event when selected",
+        function()
+          local TouchMenu = require("ui/widget/touchmenu")
+          local items = ScreenRotationMenuTable.sub_item_table_func()
+          local mode_item_1 = items[2]
+          local mode = require("ui/data/optionsutil").rotation_modes[1]
 
-        local mock_menu = {
-          close_called = false,
-          closeMenu = function(self)
-            self.close_called = true
-          end,
-        }
+          assert.is_true(mode_item_1.close_menu)
 
-        local spy_broadcast = spy.on(UIManager, "broadcastEvent")
-        mode_item_1.callback(mock_menu)
+          local mock_menu = {
+            close_called = false,
+            closeMenu = function(self)
+              self.close_called = true
+            end,
+          }
 
-        assert.spy(spy_broadcast).was_called(1)
-        local event_arg = spy_broadcast.calls[1].vals[2]
-        assert.are.equal("onSetRotationMode", event_arg.handler)
-        assert.are.equal(mode, event_arg.args[1])
-        assert.is_true(mock_menu.close_called)
+          local spy_broadcast = spy.on(UIManager, "broadcastEvent")
+          TouchMenu.onMenuSelect(mock_menu, mode_item_1)
 
-        UIManager.broadcastEvent:revert()
-      end)
+          assert.spy(spy_broadcast).was_called(1)
+          local event_arg = spy_broadcast.calls[1].vals[2]
+          assert.are.equal("onSetRotationMode", event_arg.handler)
+          assert.are.equal(mode, event_arg.args[1])
+          assert.is_true(mock_menu.close_called)
+
+          UIManager.broadcastEvent:revert()
+        end
+      )
 
       it("hold_callback saves fm_rotation_mode and updates menu", function()
         local items = ScreenRotationMenuTable.sub_item_table_func()

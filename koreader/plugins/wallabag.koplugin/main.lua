@@ -188,6 +188,7 @@ function Wallabag:addToMainMenu(menu_items)
       },
       {
         text = gettext("Go to download folder"),
+        close_menu = true,
         callback = function()
           if self.ui.document then
             self.ui:onExit()
@@ -208,14 +209,12 @@ function Wallabag:addToMainMenu(menu_items)
         sub_item_table = {
           {
             text = gettext("Configure Wallabag server"),
-            keep_menu_open = true,
             callback = function()
               self:editServerSettings()
             end,
           },
           {
             text = gettext("Configure Wallabag client"),
-            keep_menu_open = true,
             callback = function()
               self:editClientSettings()
             end,
@@ -230,7 +229,6 @@ function Wallabag:addToMainMenu(menu_items)
               end
               return T(gettext("Set download folder: %1"), BD.dirpath(path))
             end,
-            keep_menu_open = true,
             callback = function(menu)
               self:setDownloadDirectory(menu)
             end,
@@ -246,7 +244,6 @@ function Wallabag:addToMainMenu(menu_items)
               end
               return T(gettext("Filter articles by tag: %1"), filter)
             end,
-            keep_menu_open = true,
             callback = function(menu)
               self:setFilterTag(menu)
             end,
@@ -258,7 +255,6 @@ function Wallabag:addToMainMenu(menu_items)
               end
               return T(gettext("Ignore tags (%1)"), self.ignore_tags)
             end,
-            keep_menu_open = true,
             callback = function(menu)
               self:setTagsDialog(
                 menu,
@@ -278,7 +274,6 @@ function Wallabag:addToMainMenu(menu_items)
               end
               return T(gettext("Automatic tags (%1)"), self.auto_tags)
             end,
-            keep_menu_open = true,
             callback = function(menu)
               self:setTagsDialog(
                 menu,
@@ -367,7 +362,6 @@ function Wallabag:addToMainMenu(menu_items)
             help_text = gettext(
               "This allow you to write tags in the review field, separated by commas, which can then be sent to Wallabag."
             ),
-            keep_menu_open = true,
             checked_func = function()
               return self.send_review_as_tags or false
             end,
@@ -378,7 +372,6 @@ function Wallabag:addToMainMenu(menu_items)
           },
           {
             text = gettext("Remove finished articles from history"),
-            keep_menu_open = true,
             checked_func = function()
               return self.remove_finished_from_history or false
             end,
@@ -390,7 +383,6 @@ function Wallabag:addToMainMenu(menu_items)
           },
           {
             text = gettext("Remove 100% read articles from history"),
-            keep_menu_open = true,
             checked_func = function()
               return self.remove_read_from_history or false
             end,
@@ -401,7 +393,6 @@ function Wallabag:addToMainMenu(menu_items)
           },
           {
             text = gettext("Remove articles on hold from history"),
-            keep_menu_open = true,
             checked_func = function()
               return self.remove_abandoned_from_history or false
             end,
@@ -414,7 +405,6 @@ function Wallabag:addToMainMenu(menu_items)
           },
           {
             text = gettext("Prefer original non-HTML document"),
-            keep_menu_open = true,
             checked_func = function()
               return self.download_original_document
             end,
@@ -427,7 +417,6 @@ function Wallabag:addToMainMenu(menu_items)
           },
           {
             text = gettext("Help"),
-            keep_menu_open = true,
             callback = function()
               UIManager:show(InfoMessage:new({
                 text = gettext(
@@ -444,7 +433,6 @@ The 'Synchronize remotely deleted files' option will remove local files that no 
       },
       {
         text = gettext("Info"),
-        keep_menu_open = true,
         callback = function()
           UIManager:show(InfoMessage:new({
             text = T(

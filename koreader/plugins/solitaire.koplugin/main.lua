@@ -22,6 +22,7 @@ function Solitaire:addToMainMenu(menu_items)
   menu_items.solitaire = {
     text = gettext("Solitaire"),
     sorting_hint = "games", -- Changed from "more_tools" to "tools"
+    close_menu = true,
     callback = function()
       self:startGame()
     end,

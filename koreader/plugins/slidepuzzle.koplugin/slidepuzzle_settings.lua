@@ -160,7 +160,6 @@ function Settings.buildSubMenu(plugin)
       )
       plugin.settings:flush()
     end,
-    keep_menu_open = true,
   }
 
   -- Font ------------------------------------------------------------------
@@ -189,7 +188,6 @@ function Settings.buildSubMenu(plugin)
       return T("%1: %2", I18n.t("Font"), fontLabel(Settings.getFont(plugin)))
     end,
     sub_item_table = font_sub_items,
-    keep_menu_open = true,
   }
 
   -- Font size -------------------------------------------------------------
@@ -204,7 +202,6 @@ function Settings.buildSubMenu(plugin)
       end
       return T(I18n.t("Font size: %1"), value_text)
     end,
-    keep_menu_open = true,
     callback = function(touchmenu_instance)
       local current = Settings.getFontSize(plugin)
       local auto_px = Settings.computeAutoFontSize(plugin)
@@ -291,7 +288,6 @@ function Settings.buildSubMenu(plugin)
       return T("%1: %2", I18n.t("Language"), label)
     end,
     sub_item_table = lang_sub_items,
-    keep_menu_open = true,
     separator = true,
   }
 
@@ -303,7 +299,6 @@ function Settings.buildSubMenu(plugin)
     text_func = function()
       return I18n.t("Reset best results")
     end,
-    keep_menu_open = true,
     callback = function()
       UIManager:show(ConfirmBox:new({
         text = I18n.t("Reset all best results?"),

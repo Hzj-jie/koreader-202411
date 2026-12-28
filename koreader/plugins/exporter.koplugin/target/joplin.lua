@@ -234,7 +234,6 @@ function JoplinExporter:getMenuTable()
     sub_item_table = {
       {
         text = gettext("Set Joplin IP and Port"),
-        keep_menu_open = true,
         callback = function()
           local MultiInputDialog = require("ui/widget/multiinputdialog")
           local url_dialog
@@ -283,7 +282,6 @@ function JoplinExporter:getMenuTable()
       },
       {
         text = gettext("Set authorization token"),
-        keep_menu_open = true,
         callback = function()
           local auth_dialog
           auth_dialog = InputDialog:new({
@@ -323,7 +321,6 @@ function JoplinExporter:getMenuTable()
       },
       {
         text = gettext("Help"),
-        keep_menu_open = true,
         callback = function()
           UIManager:show(InfoMessage:new({
             text = T(

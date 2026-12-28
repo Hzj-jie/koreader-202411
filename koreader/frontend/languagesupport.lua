@@ -342,7 +342,6 @@ function LanguageSupport:addToMainMenu(menu_items)
       table.insert(sub_table, {
         text = plugin.pretty_name or plugin.fullname or name,
         help_text = plugin.description,
-        keep_menu_open = true,
       })
     end
   end

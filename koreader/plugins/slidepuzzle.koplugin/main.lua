@@ -64,7 +64,7 @@ function SlidePuzzle:addToMainMenu(menu_items)
           text_func = function()
             return I18n.t("Play")
           end,
-          keep_menu_open = false,
+          close_menu = true,
           callback = function()
             self:showGame()
           end,
@@ -74,7 +74,6 @@ function SlidePuzzle:addToMainMenu(menu_items)
             return I18n.t("Settings")
           end,
           sub_item_table = Settings.buildSubMenu(self),
-          keep_menu_open = true,
         },
       }
     end,

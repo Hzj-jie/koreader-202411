@@ -52,12 +52,14 @@ end
 function FileManagerCollection:addToMainMenu(menu_items)
   menu_items.favorites = {
     text = self.default_collection_title,
+    close_menu = true,
     callback = function()
       self:onShowColl()
     end,
   }
   menu_items.collections = {
     text = self.title,
+    close_menu = true,
     callback = function()
       self:onShowCollList()
     end,

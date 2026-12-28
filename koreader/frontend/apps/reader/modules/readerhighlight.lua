@@ -464,6 +464,7 @@ function ReaderHighlight:addToMainMenu(menu_items)
   then
     menu_items.start_content_selection = {
       text = gettext("Start content selection"),
+      close_menu = true,
       callback = function()
         self:onStartHighlightIndicator()
       end,
@@ -521,7 +522,6 @@ function ReaderHighlight:addToMainMenu(menu_items)
     enabled_func = function()
       return self.ui.view.highlight.saved_drawer ~= "invert"
     end,
-    keep_menu_open = true,
     callback = function(menu) -- set color for new highlights in this book
       local function apply_color(color)
         self.ui.view.highlight.saved_color = color
@@ -855,7 +855,6 @@ If you wish your highlights to be saved in the document, just move it to a writa
           G_reader_settings:readFloat("highlight_long_hold_threshold_s") or 3
         )
       end,
-      keep_menu_open = true,
       callback = function(menu)
         local items = SpinWidget:new({
           title_text = gettext("Highlight very-long-press interval"),
@@ -1015,6 +1014,7 @@ Except when in two columns mode, where this is limited to showing only the previ
     menu_items.translation_settings = Translator:genSettingsMenu()
     menu_items.translate_current_page = {
       text = gettext("Translate current page"),
+      close_menu = true,
       callback = function()
         self:onTranslateCurrentPage()
       end,

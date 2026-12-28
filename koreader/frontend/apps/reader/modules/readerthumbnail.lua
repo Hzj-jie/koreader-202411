@@ -77,6 +77,8 @@ end
 function ReaderThumbnail:addToMainMenu(menu_items)
   menu_items.book_map = {
     text = gettext("Book map"),
+    close_menu = true,
+    hold_close_menu = true,
     callback = function()
       self:onShowBookMap()
     end,
@@ -93,6 +95,7 @@ function ReaderThumbnail:addToMainMenu(menu_items)
   end
   menu_items.page_browser = {
     text = gettext("Page browser"),
+    close_menu = true,
     callback = function()
       self:onShowPageBrowser()
     end,

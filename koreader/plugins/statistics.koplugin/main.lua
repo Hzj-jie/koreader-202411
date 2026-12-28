@@ -1404,7 +1404,6 @@ The max value ensures a page you stay on for a long time (because you fell aslee
               })
               UIManager:show(durations_widget)
             end,
-            keep_menu_open = true,
           },
           {
             text = gettext("Freeze statistics of finished books"),
@@ -1489,7 +1488,6 @@ The max value ensures a page you stay on for a long time (because you fell aslee
                 end,
               }))
             end,
-            keep_menu_open = true,
           },
           {
             text = gettext("Show hourly histogram in calendar days"),
@@ -1548,7 +1546,6 @@ Time is in hours and minutes.]]),
               })
               UIManager:show(start_of_day_widget)
             end,
-            keep_menu_open = true,
           },
           {
             text = gettext("Also use in calendar view"),
@@ -1642,7 +1639,6 @@ Time is in hours and minutes.]]),
             enabled_func = function()
               return self.settings.is_enabled
             end,
-            keep_menu_open = true,
           },
           {
             text = gettext("Auto sync when idle"),
@@ -1672,12 +1668,10 @@ Time is in hours and minutes.]]),
         enabled_func = function()
           return self:canSync()
         end,
-        keep_menu_open = true,
         separator = true,
       },
       {
         text = gettext("Current book"),
-        keep_menu_open = true,
         callback = function()
           self:onShowBookStats()
         end,
@@ -1687,28 +1681,24 @@ Time is in hours and minutes.]]),
       },
       {
         text = gettext("Reading progress"),
-        keep_menu_open = true,
         callback = function()
           self:onShowReaderProgress()
         end,
       },
       {
         text = gettext("Time range"),
-        keep_menu_open = true,
         callback = function()
           self:statMenu()
         end,
       },
       {
         text = gettext("Calendar view"),
-        keep_menu_open = true,
         callback = function()
           self:onShowCalendarView()
         end,
       },
       {
         text = gettext("Today's timeline"),
-        keep_menu_open = true,
         callback = function()
           self:onShowCalendarDayView()
         end,
@@ -3136,7 +3126,6 @@ function ReaderStatistics:genResetBookSubItemTable()
   local sub_item_table = {}
   table.insert(sub_item_table, {
     text = gettext("Reset statistics for the current book"),
-    keep_menu_open = true,
     callback = function()
       self:resetCurrentBook()
     end,
@@ -3147,7 +3136,6 @@ function ReaderStatistics:genResetBookSubItemTable()
   })
   table.insert(sub_item_table, {
     text = gettext("Reset statistics per book"),
-    keep_menu_open = true,
     callback = function()
       self:resetPerBook()
     end,
@@ -3162,7 +3150,6 @@ function ReaderStatistics:genResetBookSubItemTable()
     )
     table.insert(sub_item_table, {
       text = text,
-      keep_menu_open = true,
       callback = function()
         self:deleteBooksByTotalDuration(minutes)
       end,

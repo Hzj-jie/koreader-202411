@@ -225,7 +225,6 @@ function Japanese:genMenuItem()
       help_text = gettext(
         "Number of characters to look ahead when trying to expand tap-and-hold word selection in documents."
       ),
-      keep_menu_open = true,
       callback = function(menu)
         local SpinWidget = require("ui/widget/spinwidget")
         local Screen = require("device").screen

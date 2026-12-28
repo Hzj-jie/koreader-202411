@@ -6,7 +6,6 @@ local gettext = require("gettext")
 return {
   {
     text = gettext("About fully refreshing screens"),
-    keep_menu_open = true,
     callback = function()
       UIManager:show(InfoMessage:new({
         text = gettext(

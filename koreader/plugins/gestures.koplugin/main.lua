@@ -277,7 +277,6 @@ function Gestures:genMenu(ges)
         gettext("%1 (default)"),
         Dispatcher:menuTextFunc(self.defaults[ges])
       ),
-      keep_menu_open = true,
       separator = true,
       checked_func = function()
         return util.tableEquals(self.gestures[ges], self.defaults[ges])
@@ -524,7 +523,6 @@ function Gestures:genCustomMultiswipeSubmenu()
   local submenu = {
     {
       text = gettext("Multiswipe recorder"),
-      keep_menu_open = true,
       callback = function(menu)
         self:multiswipeRecorder(menu)
       end,
@@ -577,7 +575,6 @@ function Gestures:addIntervals(menu_items)
     sub_item_table = {
       {
         text = gettext("Text selection rate"),
-        keep_menu_open = true,
         callback = function()
           local default_value = G_named_settings.low_pan_rate_or_full(5.0)
           local current_value = G_reader_settings:readFloat("hold_pan_rate")
@@ -607,7 +604,6 @@ Higher values mean faster screen updates, but also use more CPU.]]),
       },
       {
         text = gettext("Tap interval"),
-        keep_menu_open = true,
         callback = function()
           local items = SpinWidget:new({
             title_text = gettext("Tap interval"),
@@ -636,7 +632,6 @@ The interval value is in milliseconds and can range from 0 (0 seconds) to 2000 (
       },
       {
         text = gettext("Tap interval on keyboard"),
-        keep_menu_open = true,
         callback = function()
           local items = SpinWidget:new({
             title_text = gettext("Tap interval on keyboard"),
@@ -669,7 +664,6 @@ The interval value is in milliseconds and can range from 0 (0 seconds) to 2000 (
       },
       {
         text = gettext("Double tap interval"),
-        keep_menu_open = true,
         callback = function()
           local items = SpinWidget:new({
             title_text = gettext("Double tap interval"),
@@ -698,7 +692,6 @@ The interval value is in milliseconds and can range from 100 (0.1 seconds) to 20
       },
       {
         text = gettext("Two finger tap duration"),
-        keep_menu_open = true,
         callback = function()
           local items = SpinWidget:new({
             title_text = gettext("Two finger tap duration"),
@@ -730,7 +723,6 @@ The duration value is in milliseconds and can range from 100 (0.1 seconds) to 20
       },
       {
         text = gettext("Long-press interval"),
-        keep_menu_open = true,
         callback = function()
           local items = SpinWidget:new({
             title_text = gettext("Long-press interval"),
@@ -759,7 +751,6 @@ The interval value is in milliseconds and can range from 100 (0.1 seconds) to 20
       },
       {
         text = gettext("Swipe interval"),
-        keep_menu_open = true,
         callback = function()
           local items = SpinWidget:new({
             title_text = gettext("Swipe interval"),

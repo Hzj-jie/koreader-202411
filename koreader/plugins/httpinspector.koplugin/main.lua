@@ -1610,7 +1610,6 @@ function HttpInspectorWidget:addToMainMenu(menu_items)
           end
           return gettext("Start HTTP server")
         end,
-        keep_menu_open = true,
         callback = function(menu)
           if HttpInspector:isRunning() then
             should_run = false
@@ -1636,7 +1635,6 @@ function HttpInspectorWidget:addToMainMenu(menu_items)
         text_func = function()
           return T(gettext("Port: %1"), HttpInspector.port)
         end,
-        keep_menu_open = true,
         callback = function(menu)
           local InputDialog = require("ui/widget/inputdialog")
           local port_dialog

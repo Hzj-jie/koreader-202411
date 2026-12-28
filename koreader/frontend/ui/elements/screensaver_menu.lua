@@ -171,7 +171,6 @@ return {
             help_text = gettext(
               "Also used as the first fallback when other wallpaper modes have no image to show or a book cover is excluded."
             ),
-            keep_menu_open = true,
             callback = function()
               Screensaver:chooseFile()
             end,
@@ -181,7 +180,6 @@ return {
             help_text = gettext(
               "Also used as a fallback when no book cover or custom image is available."
             ),
-            keep_menu_open = true,
             callback = function()
               Screensaver:chooseFolder()
             end,
@@ -208,7 +206,6 @@ return {
         enabled_func = function()
           return G_reader_settings:isTrue("screensaver_show_message")
         end,
-        keep_menu_open = true,
         callback = function()
           Screensaver:setMessage()
         end,

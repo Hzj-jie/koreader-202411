@@ -668,7 +668,6 @@ end
 function Terminal:addToMainMenu(menu_items)
   menu_items.terminal = {
     text = gettext("Terminal emulator"),
-    keep_menu_open = true,
     sub_item_table = {
       {
         text = gettext("About terminal emulator"),
@@ -695,7 +694,6 @@ Aliases (shortcuts) to frequently used commands can be placed in:
             text = about_text,
           }))
         end,
-        keep_menu_open = true,
         separator = true,
       },
       {
@@ -707,7 +705,6 @@ Aliases (shortcuts) to frequently used commands can be placed in:
         callback = function(menu)
           self:onTerminalStart(menu)
         end,
-        keep_menu_open = true,
       },
       {
         text = gettext("End terminal session"),
@@ -720,7 +717,6 @@ Aliases (shortcuts) to frequently used commands can be placed in:
             menu:updateItems()
           end
         end,
-        keep_menu_open = true,
         separator = true,
       },
       {
@@ -748,7 +744,6 @@ Aliases (shortcuts) to frequently used commands can be placed in:
           })
           UIManager:show(size_spin)
         end,
-        keep_menu_open = true,
       },
       {
         text_func = function()
@@ -776,7 +771,6 @@ Aliases (shortcuts) to frequently used commands can be placed in:
           })
           UIManager:show(buffer_spin)
         end,
-        keep_menu_open = true,
       },
       {
         text_func = function()
@@ -843,7 +837,6 @@ Aliases (shortcuts) to frequently used commands can be placed in:
           })
           UIManager:show(self.shell_dialog)
         end,
-        keep_menu_open = true,
       },
     },
   }
