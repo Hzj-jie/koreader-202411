@@ -474,10 +474,10 @@ describe("TouchMenu", function()
       UIManager:forceRepaint()
 
       -- Grow: longer text must re-align right inside the footer without overflowing.
-      assert.is_table(menu.device_info_container)
+      assert.is_nil(menu.device_info_container)
       hour_text = "10:00 AM"
       menu:onTimesChange_1M()
-      assert.is_true(UIManager._dirty[menu.device_info_container])
+      assert.is_true(UIManager._dirty[menu.footer])
       UIManager:forceRepaint()
       assert.are.equal(0, countFooterDiffPixels(menu))
 
@@ -491,6 +491,143 @@ describe("TouchMenu", function()
       UIManager._dirty = {}
       menu:onTimesChange_1M()
       assert.is_nil(next(UIManager._dirty))
+    end
+  )
+
+  it(
+    "does not clip page_info_right_chev against the footer right slot on multi-page menus",
+    function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      local Device = require("device")
+      local Screen = Device.screen
+      local datetime = require("datetime")
+      local orig_secondsToHour = datetime.secondsToHour
+      local orig_hasBattery = Device.hasBattery
+      local orig_hasAuxBattery = Device.hasAuxBattery
+
+      local hour_text = "9:59"
+      datetime.secondsToHour = function()
+        return hour_text
+      end
+      Device.hasBattery = function()
+        return false
+      end
+      Device.hasAuxBattery = function()
+        return false
+      end
+
+      local menu
+      finally(function()
+        if menu then
+          UIManager:close(menu)
+          UIManager:_repaintDirtyWidgets()
+        end
+        UIManager:clearRenderStack()
+        UIManager._dirty = {}
+        datetime.secondsToHour = orig_secondsToHour
+        Device.hasBattery = orig_hasBattery
+        Device.hasAuxBattery = orig_hasAuxBattery
+      end)
+
+      local function countFooterDiffPixels(target_menu)
+        local band_x = target_menu.dimen.x
+        local band_y = target_menu.footer.dimen.y
+        local band_w = math.min(
+          Screen.bb:getWidth(),
+          band_x + target_menu.dimen.w + 20
+        ) - band_x
+        local band_h = target_menu.dimen.y + target_menu.dimen.h - band_y
+        local actual = Blitbuffer.new(band_w, band_h, Screen.bb:getType())
+        actual:blitFrom(Screen.bb, 0, 0, band_x, band_y, band_w, band_h)
+        Screen.bb:paintRect(
+          band_x,
+          band_y,
+          band_w,
+          band_h,
+          Blitbuffer.COLOR_WHITE
+        )
+        target_menu:paintTo(Screen.bb, band_x, target_menu.dimen.y)
+        local diff_pixels = 0
+        for dy = 0, band_h - 1 do
+          for dx = 0, band_w - 1 do
+            if
+              actual:getPixel(dx, dy)
+              ~= Screen.bb:getPixel(band_x + dx, band_y + dy)
+            then
+              diff_pixels = diff_pixels + 1
+            end
+          end
+        end
+        actual:free()
+        return diff_pixels
+      end
+
+      local function countChevronDiffPixels(target_menu)
+        local chev = target_menu.page_info_right_chev
+        local size = chev:getSize()
+        local x, y, w, h = chev.dimen.x, chev.dimen.y, size.w, size.h
+        local expected = Blitbuffer.new(
+          Screen.bb:getWidth(),
+          Screen.bb:getHeight(),
+          Screen.bb:getType()
+        )
+        expected:paintRect(x, y, w, h, Blitbuffer.COLOR_WHITE)
+        chev:paintTo(expected, x, y)
+        local diff_pixels = 0
+        for dy = 0, h - 1 do
+          for dx = 0, w - 1 do
+            if
+              Screen.bb:getPixel(x + dx, y + dy)
+              ~= expected:getPixel(x + dx, y + dy)
+            then
+              diff_pixels = diff_pixels + 1
+            end
+          end
+        end
+        expected:free()
+        return diff_pixels
+      end
+
+      local tab = { text = "Tab 1", icon = "dummy" }
+      for i = 1, 1000 do
+        tab[i] = { text = "Item " .. i }
+      end
+      menu = TouchMenu:new({
+        width = 600,
+        tab_item_table = { tab },
+      })
+
+      Screen.bb:paintRect(
+        0,
+        0,
+        Screen.bb:getWidth(),
+        Screen.bb:getHeight(),
+        Blitbuffer.COLOR_WHITE
+      )
+      UIManager:show(menu)
+      UIManager:forceRepaint()
+
+      assert.is_true(menu.page_num > 1)
+      local chev = menu.page_info_right_chev
+      assert.are.equal(0, countChevronDiffPixels(menu))
+      assert.is_true(
+        chev.dimen.x + chev:getSize().w > menu.footer[1][3].dimen.x
+      )
+      assert.are.equal(0, countFooterDiffPixels(menu))
+
+      -- Grow clock text
+      hour_text = "10:00 AM"
+      menu:onTimesChange_1M()
+      UIManager:forceRepaint()
+      assert.are.equal(0, countChevronDiffPixels(menu))
+      assert.are.equal(0, countFooterDiffPixels(menu))
+
+      -- Shrink clock text
+      hour_text = "1:00"
+      menu:onTimesChange_1M()
+      UIManager:forceRepaint()
+      assert.are.equal(0, countChevronDiffPixels(menu))
+      assert.are.equal(0, countFooterDiffPixels(menu))
     end
   )
 end)
