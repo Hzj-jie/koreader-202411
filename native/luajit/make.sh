@@ -134,7 +134,7 @@ for TARGET in "${TARGETS[@]}"; do
         verify_exported_lua_api "$LUAJIT_BIN"
 
         DISASM="$(bwrap_run_in_work "$BUILD_DIR" riscv64-linux-gnu-objdump -M no-aliases -d /work/src/luajit)"
-        BAD_INSNS="$(grep -E $'\t(sh1add|sh2add|sh3add|clz|ctz|cpop|clzw|ctzw|cpopw|min|max|minu|maxu|orc\.b|rev8|rol|ror|rolw|rorw|sext\.b|sext\.h|zext\.h|bclr|bext|binv|bset|bclri|bexti|binvi|bseti|czero\.eqz|czero\.nez|fround|froundnx|fleq|fltq|fli)\b' <<< "$DISASM" || true)"
+        BAD_INSNS="$(awk '/^[[:space:]]+[0-9a-f]+:/ {print $3}' <<< "$DISASM" | grep -E '^(sh1add|sh2add|sh3add|add\.uw|slli\.uw|andn|orn|xnor|clz|ctz|cpop|clzw|ctzw|cpopw|min|max|minu|maxu|orc\.b|rev8|rol|ror|rolw|rorw|rori|roriw|sext\.b|sext\.h|zext\.h|bclr|bext|binv|bset|bclri|bexti|binvi|bseti|czero\.eqz|czero\.nez|fround|froundnx|fleq|fltq|fli|fmvh|fmvp|fcvtmod|th\..*)$' || true)"
         if [ -n "$BAD_INSNS" ]; then
             echo "Error: Non-RVA20 static instructions found in linux.riscv/luajit:" >&2
             echo "$BAD_INSNS" | head -n 20 >&2

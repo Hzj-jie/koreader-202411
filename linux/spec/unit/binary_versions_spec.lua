@@ -1,19 +1,17 @@
 describe("BinaryVersions", function()
   local BinaryVersions
   local gettext
-  local expected_count
 
   setup(function()
     require("commonrequire")
     BinaryVersions = require("binary_versions")
     gettext = require("gettext")
-    expected_count = 44
   end)
 
-  it("enumerates all ELF binaries in order", function()
+  it("enumerates all 44 ELF binaries in order", function()
     assert.is_nil(BinaryVersions.getKeyValuePairs)
     local items = BinaryVersions:getMenuItems()
-    assert.are.equal(expected_count, #items)
+    assert.are.equal(44, #items)
 
     local section = 1
     local prev_path = ""
@@ -152,7 +150,7 @@ describe("BinaryVersions", function()
     assert.is_true(menu.title_bar_fm_style)
     assert.is_true(menu.multilines_show_more_text)
     assert.is_table(menu.item_table)
-    assert.are.equal(expected_count, #menu.item_table)
+    assert.are.equal(44, #menu.item_table)
     assert.is_false(menu.item_table[1].select_enabled)
     assert.is_nil(menu.item_table[1].dim)
 

@@ -245,7 +245,7 @@ install_noble_riscv64_toolchain() {
         "$NOBLE_MIRROR" \
         "dists/noble/main/binary-amd64/Packages.gz@${NOBLE_AMD64_PACKAGES_SHA256},dists/noble/universe/binary-amd64/Packages.gz@${NOBLE_AMD64_UNIVERSE_PACKAGES_SHA256}" \
         "gcc-13,libc6-dev,gcc-13-riscv64-linux-gnu,g++-13-riscv64-linux-gnu,binutils-riscv64-linux-gnu,libc6-dev-riscv64-cross,libstdc++-13-dev-riscv64-cross,cmake,meson,ninja-build,make,patch,pkgconf,pkg-config,bash,dash,coreutils,grep,sed,gawk,diffutils,findutils,file,libtinfo6" \
-        "usr/bin/gcc=gcc-13,usr/bin/cc=gcc-13,usr/bin/riscv64-linux-gnu-gcc=riscv64-linux-gnu-gcc-13,usr/bin/riscv64-linux-gnu-g++=riscv64-linux-gnu-g++-13,usr/bin/strip=riscv64-linux-gnu-strip,bin/sh=dash,usr/bin/awk=gawk"
+        "usr/bin/gcc=gcc-13,usr/bin/cc=gcc-13,usr/bin/riscv64-linux-gnu-gcc=riscv64-linux-gnu-gcc-13,usr/bin/riscv64-linux-gnu-g++=riscv64-linux-gnu-g++-13,bin/sh=dash,usr/bin/awk=gawk"
 
     # Stage static libcrypt.a + crypt.h (without libcrypt.so so -lcrypt links statically).
     local crypt_stage="$TMP_DIR/noble-riscv64-libcrypt-dev"

@@ -100,15 +100,11 @@ describe("common_exit_menu_table", function()
       local LuaDefaults = require("luadefaults")
 
       local orig_arg = _G.arg
-      local orig_ffi = package.loaded.ffi
 
       finally(function()
-        package.loaded.ffi = orig_ffi
         _G.arg = orig_arg
         package.loaded["ui/elements/common_exit_menu_table"] = nil
       end)
-
-      package.loaded.ffi = { arch = "x64" }
 
       local broadcast_events = {}
       local orig_broadcast = UIManager.broadcastEvent
