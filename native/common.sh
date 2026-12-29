@@ -235,6 +235,7 @@ verify_needed_libs() {
 require_noble_riscv64_toolchain() {
     if ! command -v bwrap >/dev/null 2>&1 || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-gcc" ] || \
+       [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/gcc" ] || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-g++" ] || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-ar" ] || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-ld" ] || \
