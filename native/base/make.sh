@@ -192,9 +192,10 @@ readonly NATIVE_CACHE_DIR="${NATIVE_CACHE_DIR:-$HOME/.cache/koreader-native}"
 readonly SRC_CACHE_DIR="$NATIVE_CACHE_DIR/src"
 readonly JAMMY_ROOTFS_DIR="${JAMMY_ROOTFS_DIR:-$NATIVE_CACHE_DIR/jammy-rootfs}"
 
-readonly LUAJIT_ARCHIVE="LuaJIT-a4c064539.tar.gz"
-readonly LUAJIT_URL="https://github.com/LuaJIT/LuaJIT/archive/a4c064539ea931274d407e1249b4bb575424a0f4.tar.gz"
-readonly LUAJIT_SHA256="15625df3ebfbd1f76371005bffae39b84c65e718e57acc9a9c57863c7c101541"
+readonly LUAJIT_ARCHIVE="LuaJIT-2.1-2f6ea3b65.tar.gz"
+readonly LUAJIT_URL="https://github.com/Hzj-jie/LuaJIT-2.1/archive/2f6ea3b654ee701e755d2c3ff5e4f511ed5ffdd6.tar.gz"
+readonly LUAJIT_SHA256="2a317488f81be20ced836e513e65644469a83b842a7e10dcfedfc58352218e9a"
+readonly LUAJIT_DIR="LuaJIT-2.1-2f6ea3b654ee701e755d2c3ff5e4f511ed5ffdd6"
 readonly UTF8PROC_ARCHIVE="utf8proc-2.12.0.tar.gz"
 readonly UTF8PROC_URL="https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v2.12.0.tar.gz"
 readonly UTF8PROC_SHA256="f564011d38b2888d583d510b08e69ffa15aa117155db1b9b49ef1dfe1fa25111"
@@ -280,8 +281,8 @@ stage_3p_headers() {
         "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz" \
         "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
 
-    tar -xzf "$SRC_CACHE_DIR/LuaJIT-a4c064539.tar.gz" -C "$extract_dir"
-    cp "$extract_dir"/LuaJIT-a4c064539ea931274d407e1249b4bb575424a0f4/src/{lua.h,lauxlib.h,lualib.h,luaconf.h,lua.hpp} \
+    tar -xzf "$SRC_CACHE_DIR/$LUAJIT_ARCHIVE" -C "$extract_dir"
+    cp "$extract_dir/$LUAJIT_DIR"/src/{lua.h,lauxlib.h,lualib.h,luaconf.h,lua.hpp} \
         "$stage_dir/"
 
     tar -xzf "$SRC_CACHE_DIR/freetype-2.15.0.tar.gz" -C "$extract_dir"
@@ -842,7 +843,7 @@ prepare_utf8proc_lua_headers() {
     fetch_archive "$UTF8PROC_ARCHIVE" "$UTF8PROC_URL" "$UTF8PROC_SHA256"
 
     tar -xzf "$SRC_CACHE_DIR/$LUAJIT_ARCHIVE" -C "$extract_dir"
-    cp "$extract_dir"/LuaJIT-a4c064539ea931274d407e1249b4bb575424a0f4/src/{lua.h,lauxlib.h,lualib.h,luaconf.h} \
+    cp "$extract_dir/$LUAJIT_DIR"/src/{lua.h,lauxlib.h,lualib.h,luaconf.h} \
         "$inc_dir/"
     tar -xzf "$SRC_CACHE_DIR/$UTF8PROC_ARCHIVE" -C "$extract_dir"
     cp "$extract_dir/utf8proc-2.12.0/utf8proc.h" "$inc_dir/"
