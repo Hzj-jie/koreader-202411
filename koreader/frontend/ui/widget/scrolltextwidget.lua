@@ -23,7 +23,6 @@ end
 
 local ScrollTextWidget = InputContainer:extend({
   text = nil,
-  charlist = nil,
   charpos = nil,
   top_line_num = nil,
   editable = false,
@@ -73,7 +72,6 @@ function ScrollTextWidget:init()
 
   self.text_widget = TextBoxWidget:new({
     text = self.text,
-    charlist = self.charlist,
     charpos = self.charpos,
     top_line_num = self.top_line_num,
     dialog = self.dialog,
@@ -404,15 +402,13 @@ function ScrollTextWidget:_layoutScrollBar()
     < self.text_widget:getAllLineCount()
 end
 
-function ScrollTextWidget:setText(text, charlist, charpos, fgcolor)
+function ScrollTextWidget:setText(text, charpos, fgcolor)
   self.text = text
-  self.charlist = charlist
   self.charpos = charpos
   if fgcolor then
     self.fgcolor = fgcolor
-    self.text_widget.fgcolor = fgcolor
   end
-  self.text_widget:setText(text, charlist, charpos)
+  self.text_widget:setText(text, charpos, fgcolor)
   self:_layoutScrollBar()
   self:_updateScrollBar()
 end

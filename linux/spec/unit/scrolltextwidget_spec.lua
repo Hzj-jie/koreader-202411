@@ -69,4 +69,33 @@ describe("ScrollTextWidget module", function()
     })
     assert.is_false(widget.v_scroll_bar.enable)
   end)
+
+  it("forwards text and fgcolor-only updates to inner TextBoxWidget", function()
+    local Blitbuffer = require("ffi/blitbuffer")
+    local widget = ScrollTextWidget:new({
+      text = "hello",
+      fgcolor = Blitbuffer.COLOR_BLACK,
+      height = 100,
+      width = 200,
+    })
+    local tbw = widget.text_widget
+    local updates = 0
+    local orig_update = tbw.update
+    tbw.update = function(self, ...)
+      updates = updates + 1
+      return orig_update(self, ...)
+    end
+
+    widget:setText("hello", nil, Blitbuffer.COLOR_DARK_GRAY)
+    assert.are.equal(Blitbuffer.COLOR_DARK_GRAY, widget.fgcolor)
+    assert.are.equal(Blitbuffer.COLOR_DARK_GRAY, tbw.fgcolor)
+    assert.are.equal(1, updates)
+
+    widget:setText("world", 1, Blitbuffer.COLOR_BLACK)
+    tbw.update = orig_update
+    assert.are.equal("world", tbw.text)
+    assert.are.equal("world", tbw._xtext:getText(1, #tbw._xtext))
+    assert.are.equal(Blitbuffer.COLOR_BLACK, tbw.fgcolor)
+    assert.are.equal(2, updates)
+  end)
 end)

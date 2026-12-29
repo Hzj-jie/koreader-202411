@@ -448,7 +448,7 @@ function InputText:initTextBox(text, char_added)
   -- 'text' is passed in init() and setText() only, to check editability;
   -- other methods modify and provide self.charlist
   self.text = text or table.concat(self.charlist)
-  local show_charlist, show_text, fgcolor
+  local show_text, fgcolor
   if self.text == "" then
     -- no preset value, use hint text if set
     show_text = self.hint
@@ -458,17 +458,16 @@ function InputText:initTextBox(text, char_added)
   else
     fgcolor = Blitbuffer.COLOR_BLACK
     if self.text_type == "password" then
-      show_charlist = {}
+      local masked = {}
       for i = 1, #self.charlist do
         if char_added and i == self.charpos - 1 then -- show last entered char
-          show_charlist[i] = self.charlist[i]
+          masked[i] = self.charlist[i]
         else
-          show_charlist[i] = "*"
+          masked[i] = "*"
         end
       end
-      show_text = table.concat(show_charlist)
+      show_text = table.concat(masked)
     else
-      show_charlist = self.charlist
       show_text = self.text
     end
     -- keep previous cursor position if charpos not nil
@@ -518,7 +517,7 @@ function InputText:initTextBox(text, char_added)
   end
 
   if self.text_widget then
-    self.text_widget:setText(show_text, show_charlist, self.charpos, fgcolor)
+    self.text_widget:setText(show_text, self.charpos, fgcolor)
   else
     if not self.height then
       -- If no height provided, measure the text widget height
@@ -536,7 +535,6 @@ function InputText:initTextBox(text, char_added)
       end
       local text_widget = TextBoxWidget:new({
         text = show_text,
-        charlist = show_charlist,
         face = self.face,
         width = text_width,
         lang = self.lang, -- these might influence height
@@ -550,7 +548,6 @@ function InputText:initTextBox(text, char_added)
     if self.scroll then
       self.text_widget = ScrollTextWidget:new({
         text = show_text,
-        charlist = show_charlist,
         charpos = self.charpos,
         top_line_num = self.top_line_num,
         editable = self.focused,
@@ -575,7 +572,6 @@ function InputText:initTextBox(text, char_added)
     else
       self.text_widget = TextBoxWidget:new({
         text = show_text,
-        charlist = show_charlist,
         charpos = self.charpos,
         top_line_num = self.top_line_num,
         editable = self.focused,
@@ -968,7 +964,7 @@ end
 function InputText:getLineNums()
   local curr_line_num, last_line_num = 1, 1
   for i = 1, #self.charlist do
-    if self.text_widget.charlist[i] == "\n" then
+    if self.charlist[i] == "\n" then
       if i < self.charpos then
         curr_line_num = curr_line_num + 1
       end

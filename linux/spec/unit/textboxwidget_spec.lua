@@ -171,7 +171,6 @@ describe("TextBoxWidget widget", function()
       })
       tw.virtual_line_num = 5
       tw.text = "A"
-      tw.charlist = { "A" }
       tw:_computeTextDimensions()
       tw:update()
 
@@ -621,4 +620,39 @@ describe("TextBoxWidget widget", function()
       end
     )
   end)
+
+  it(
+    "derives rendered text solely from text and forwards fgcolor-only setText updates",
+    function()
+      local Blitbuffer = require("ffi/blitbuffer")
+      for _, use_xtext in ipairs({ true, false }) do
+        local tw = TextBoxWidget:new({
+          width = 200,
+          use_xtext = use_xtext,
+          face = Font:getFace("cfont", 20),
+          text = "abc",
+          charlist = { "x", "y", "z" },
+        })
+        local init_rendered = use_xtext and tw._xtext:getText(1, #tw._xtext)
+          or table.concat(tw.charlist)
+        assert.are.equal("abc", init_rendered)
+
+        tw:setText("xyz")
+        local rendered = use_xtext and tw._xtext:getText(1, #tw._xtext)
+          or table.concat(tw.charlist)
+        assert.are.equal("xyz", rendered)
+
+        local updates = 0
+        local orig_update = tw.update
+        tw.update = function(self, ...)
+          updates = updates + 1
+          return orig_update(self, ...)
+        end
+        tw:setText("xyz", nil, Blitbuffer.COLOR_DARK_GRAY)
+        tw.update = orig_update
+        assert.are.equal(Blitbuffer.COLOR_DARK_GRAY, tw.fgcolor)
+        assert.are.equal(1, updates)
+      end
+    end
+  )
 end)
