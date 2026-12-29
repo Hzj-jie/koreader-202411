@@ -4,100 +4,11 @@ set -euo pipefail
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 readonly KOX_DIR="${KOX_DIR:-$HOME/x-tools}"
-readonly NATIVE_CACHE_DIR="${NATIVE_CACHE_DIR:-$HOME/.cache/koreader-native}"
-readonly JAMMY_ROOTFS_DIR="${JAMMY_ROOTFS_DIR:-$NATIVE_CACHE_DIR/jammy-rootfs}"
+readonly NOBLE_RISCV64_SYSROOT_DIR="${NOBLE_RISCV64_SYSROOT_DIR:-$HOME/.cache/koreader-native/noble-riscv64-sysroot}"
+source "$SCRIPT_DIR/../common.sh"
 
 readonly LUAJIT_FORK_URL="${LUAJIT_FORK_URL:-https://github.com/Hzj-jie/LuaJIT-2.1/archive/v2.1.zip}"
 readonly SMOKE_LUA="local ffi = require('ffi'); assert(ffi.libc == 'GNU'); local p = table.pack(1, nil, 3, nil); assert(p.n == 4 and p[1] == 1 and p[2] == nil and p[3] == 3 and p[4] == nil); local a, b, c, d = table.unpack(p, 1, p.n); assert(a == 1 and b == nil and c == 3 and d == nil); ffi.cdef('int getpid(void); int snprintf(char *s, size_t n, const char *fmt, ...);'); assert(ffi.C.getpid() > 0); local buf = ffi.new('char[32]'); ffi.C.snprintf(buf, 32, 'pid: %d', ffi.C.getpid()); assert(ffi.string(buf):find('^pid: ')); local cb = ffi.cast('int (*)(int, int)', function(x, y) return x + y end); assert(cb(10, 20) == 30); cb:free(); assert(ffi.cast('void (*)()', 0) == nil); local s = 0; for i = 1, 10000 do s = s + i end; assert(s == 50005000)"
-
-check_version_le() {
-    local actual="$1"
-    local max_ver="$2"
-    [ -n "$max_ver" ] && [ "$(printf '%s\n%s\n' "$max_ver" "$actual" | sort -V | tail -n 1)" = "$max_ver" ]
-}
-
-verify_executable() {
-    local target="$1"
-    local bin="$2"
-    local max_glibc="$3"
-    local hdr
-    hdr="$(readelf -h "$bin")"
-    if grep -qE 'Type:[[:space:]]+DYN' <<< "$hdr"; then
-        if ! readelf -l "$bin" | grep -qE '^[[:space:]]+INTERP[[:space:]]'; then
-            echo "Error: Expected PIE PT_INTERP program header in $bin" >&2
-            exit 1
-        fi
-    elif ! grep -qE 'Type:[[:space:]]+EXEC' <<< "$hdr"; then
-        echo "Error: Expected ET_EXEC or PIE ET_DYN executable for $bin" >&2
-        exit 1
-    fi
-    if readelf -d "$bin" 2>/dev/null | grep -qF '(SONAME)'; then
-        echo "Error: Unexpected SONAME in $bin" >&2
-        exit 1
-    fi
-    if readelf -S "$bin" | grep -qE '[[:space:]]\.symtab[[:space:]]'; then
-        echo "Error: Expected stripped ELF binary (found .symtab) in $bin" >&2
-        exit 1
-    fi
-    if ! readelf -d "$bin" | grep -F '(RPATH)' | grep -qF '[$ORIGIN:$ORIGIN/libs]'; then
-        echo "Error: Expected RPATH [\$ORIGIN:\$ORIGIN/libs] in $bin" >&2
-        exit 1
-    fi
-    if readelf -d "$bin" | grep -qF '(RUNPATH)'; then
-        echo "Error: Unexpected RUNPATH in $bin" >&2
-        exit 1
-    fi
-    local versions ver
-    versions="$(readelf -V "$bin" | grep -oE 'Name: [^ ]+' | awk '{print $2}' | sort -u || true)"
-    if [ -z "$versions" ]; then
-        echo "Error: No symbol versions found in $bin" >&2
-        exit 1
-    fi
-    for ver in $versions; do
-        case "$ver" in
-            GLIBC_*)
-                if ! check_version_le "${ver#GLIBC_}" "$max_glibc"; then
-                    echo "Error: Symbol version $ver exceeds GLIBC_$max_glibc in $bin" >&2
-                    exit 1
-                fi
-                ;;
-            GCC_*)
-                if ! check_version_le "${ver#GCC_}" "3.5"; then
-                    echo "Error: Symbol version $ver exceeds GCC_3.5 in $bin" >&2
-                    exit 1
-                fi
-                ;;
-            *)
-                echo "Error: Unexpected symbol version '$ver' in $bin" >&2
-                exit 1
-                ;;
-        esac
-    done
-    if [ "$target" = "legacy" ]; then
-        local attrs
-        attrs="$(readelf -A "$bin")"
-        if ! grep -qF 'Tag_CPU_arch: v6' <<< "$attrs" || ! grep -qF 'Tag_FP_arch: VFPv2' <<< "$attrs"; then
-            echo "Error: Unexpected ARM architecture attributes in $bin" >&2
-            exit 1
-        fi
-        if grep -qF 'Tag_CPU_unaligned_access: v6' <<< "$attrs"; then
-            echo "Error: Unexpected v6 unaligned-access attribute in $bin" >&2
-            exit 1
-        fi
-    fi
-}
-
-verify_needed_libs() {
-    local bin="$1"
-    shift
-    local actual expected
-    actual="$(readelf -d "$bin" | grep -F '(NEEDED)' | sed -E 's/.*\[(.*)\]/\1/' | LC_ALL=C sort)"
-    expected="$(printf '%s\n' "$@" | sed '/^$/d' | LC_ALL=C sort)"
-    if [ "$actual" != "$expected" ]; then
-        echo "Error: Unexpected NEEDED libraries in $bin (got: '$actual', expected: '$expected')" >&2
-        exit 1
-    fi
-}
 
 TARGETS=("$@")
 if [ ${#TARGETS[@]} -eq 0 ]; then
@@ -176,14 +87,72 @@ for TARGET in "${TARGETS[@]}"; do
 
         cp "$BUILD_DIR/src/luajit" "$REPO_ROOT/linux/luajit"
         LUAJIT_BIN="$REPO_ROOT/linux/luajit"
-        verify_executable "linux" "$LUAJIT_BIN" "2.35"
-        verify_needed_libs "$LUAJIT_BIN" libm.so.6 libgcc_s.so.1 libc.so.6
+        verify_executable "linux" "$LUAJIT_BIN" "2.35" "0" "0"
+        verify_needed_libs "linux" "$LUAJIT_BIN" libm.so.6 libgcc_s.so.1 libc.so.6
         verify_exported_lua_api "$LUAJIT_BIN"
         "$LUAJIT_BIN" -v
         "$LUAJIT_BIN" -e "$SMOKE_LUA"
         "$LUAJIT_BIN" -joff -e "$SMOKE_LUA"
         sync_or_verify_jit_lua "$BUILD_DIR/src/jit"
         echo "Target linux luajit built and verified successfully."
+        continue
+    fi
+
+    if [ "$TARGET" = "linux.riscv" ]; then
+        require_noble_riscv64_toolchain
+        if ! command -v qemu-riscv64 >/dev/null 2>&1 || \
+           [ ! -e "$NOBLE_RISCV64_SYSROOT_DIR/lib/ld-linux-riscv64-lp64d.so.1" ]; then
+            echo "Error: qemu-riscv64 or noble riscv64 sysroot ($NOBLE_RISCV64_SYSROOT_DIR) missing. Run native/set-env.sh --noble-riscv64-only first." >&2
+            exit 1
+        fi
+
+        bwrap_run_in_work "$BUILD_DIR" \
+            make -j"$(nproc)" amalg \
+            CC=false \
+            HOST_CC="gcc" \
+            HOST_CFLAGS="-O2" \
+            HOST_LDFLAGS="" \
+            STATIC_CC="riscv64-linux-gnu-gcc" \
+            DYNAMIC_CC="riscv64-linux-gnu-gcc -fPIC" \
+            TARGET_LD="riscv64-linux-gnu-gcc" \
+            TARGET_AR="riscv64-linux-gnu-ar rcus" \
+            TARGET_RANLIB="riscv64-linux-gnu-ranlib" \
+            TARGET_STRIP="riscv64-linux-gnu-strip" \
+            TARGET_CFLAGS="-march=rv64gc -mabi=lp64d -O2 -DLUAJIT_SECURITY_STRHASH=0 -DLUAJIT_SECURITY_STRID=0" \
+            TARGET_LDFLAGS="-Wl,-rpath,'\$\$ORIGIN:\$\$ORIGIN/libs' -Wl,--disable-new-dtags" \
+            LJ_LIBC_NAME=GNU
+
+        mkdir -p "$REPO_ROOT/linux.riscv"
+        cp "$BUILD_DIR/src/luajit" "$REPO_ROOT/linux.riscv/luajit"
+        LUAJIT_BIN="$REPO_ROOT/linux.riscv/luajit"
+        verify_executable "linux.riscv" "$LUAJIT_BIN" "2.39" "0" "0"
+        if ! readelf -l "$LUAJIT_BIN" | grep -F "program interpreter" | grep -qF "/lib/ld-linux-riscv64-lp64d.so.1"; then
+            echo "Error: Interpreter check failed for linux.riscv/luajit" >&2
+            exit 1
+        fi
+        verify_needed_libs "linux.riscv" "$LUAJIT_BIN" libm.so.6 libgcc_s.so.1 libc.so.6
+        verify_exported_lua_api "$LUAJIT_BIN"
+
+        DISASM="$(bwrap_run_in_work "$BUILD_DIR" riscv64-linux-gnu-objdump -M no-aliases -d /work/src/luajit)"
+        BAD_INSNS="$(grep -E $'\t(sh1add|sh2add|sh3add|clz|ctz|cpop|clzw|ctzw|cpopw|min|max|minu|maxu|orc\.b|rev8|rol|ror|rolw|rorw|sext\.b|sext\.h|zext\.h|bclr|bext|binv|bset|bclri|bexti|binvi|bseti|czero\.eqz|czero\.nez|fround|froundnx|fleq|fltq|fli)\b' <<< "$DISASM" || true)"
+        if [ -n "$BAD_INSNS" ]; then
+            echo "Error: Non-RVA20 static instructions found in linux.riscv/luajit:" >&2
+            echo "$BAD_INSNS" | head -n 20 >&2
+            exit 1
+        fi
+
+        qemu-riscv64 -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" -v
+        qemu-riscv64 -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" -e "local ffi = require('ffi'); assert(ffi.os == 'Linux' and ffi.arch == 'riscv64' and jit.arch == 'riscv64'); $SMOKE_LUA"
+        qemu-riscv64 -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" -joff -e "local ffi = require('ffi'); assert(ffi.os == 'Linux' and ffi.arch == 'riscv64' and jit.arch == 'riscv64'); $SMOKE_LUA"
+        RVA20_STATUS="$(qemu-riscv64 -cpu rv64,zba=false,zbb=false,zbs=false,zicond=false,zfa=false -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" -e "local ffi = require('ffi'); assert(ffi.os == 'Linux' and ffi.arch == 'riscv64' and jit.arch == 'riscv64'); $SMOKE_LUA; local st = {jit.status()}; print(table.concat(st, ',', 2))")"
+        echo "Strict RVA20 jit features: $RVA20_STATUS"
+        if grep -qiE '\b(zba|zbb|zicond|zfa)\b' <<< "$RVA20_STATUS"; then
+            echo "Error: Strict RVA20 run reported forbidden extension: $RVA20_STATUS" >&2
+            exit 1
+        fi
+        qemu-riscv64 -cpu rv64,zba=false,zbb=false,zbs=false,zicond=false,zfa=false -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" -joff -e "local ffi = require('ffi'); assert(ffi.os == 'Linux' and ffi.arch == 'riscv64' and jit.arch == 'riscv64'); $SMOKE_LUA"
+        sync_or_verify_jit_lua "$BUILD_DIR/src/jit"
+        echo "Target linux.riscv luajit built and verified successfully."
         continue
     fi
 
@@ -239,12 +208,12 @@ for TARGET in "${TARGETS[@]}"; do
         echo "Error: Expected ET_EXEC binary for $TARGET/luajit" >&2
         exit 1
     fi
-    verify_executable "$TARGET" "$LUAJIT_BIN" "2.4"
+    verify_executable "$TARGET" "$LUAJIT_BIN" "2.4" "0" "0"
     if ! readelf -l "$LUAJIT_BIN" | grep -F "program interpreter" | grep -qF "$INTERP"; then
         echo "Error: Interpreter check failed for $TARGET/luajit. Expected $INTERP" >&2
         exit 1
     fi
-    verify_needed_libs "$LUAJIT_BIN" libm.so.6 libdl.so.2 libgcc_s.so.1 libc.so.6
+    verify_needed_libs "$TARGET" "$LUAJIT_BIN" libm.so.6 libdl.so.2 libgcc_s.so.1 libc.so.6
     verify_exported_lua_api "$LUAJIT_BIN"
     qemu-arm -L "$SYSROOT" "$LUAJIT_BIN" -v
     qemu-arm -L "$SYSROOT" "$LUAJIT_BIN" -e "$SMOKE_LUA"

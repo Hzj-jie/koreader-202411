@@ -7,7 +7,7 @@ describe("BinaryVersions", function()
     require("commonrequire")
     BinaryVersions = require("binary_versions")
     gettext = require("gettext")
-    expected_count = require("ffi").arch ~= "riscv64" and 44 or 43
+    expected_count = 44
   end)
 
   it("enumerates all ELF binaries in order", function()
@@ -65,11 +65,7 @@ describe("BinaryVersions", function()
     end
 
     assert.is_truthy(by_path["lua"]:match("^Lua "))
-    if require("ffi").arch ~= "riscv64" then
-      assert.is_truthy(by_path["luajit"]:match("^LuaJIT "))
-    else
-      assert.is_nil(by_path["luajit"])
-    end
+    assert.is_truthy(by_path["luajit"]:match("^LuaJIT "))
     assert.is_truthy(by_path["dropbear"]:match("^Dropbear v"))
     assert.is_truthy(by_path["sdcv"]:match("Stardict"))
     assert.is_truthy(by_path["common/lpeg.so"]:match("%d+%.%d+"))

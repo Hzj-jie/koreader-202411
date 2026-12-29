@@ -25,15 +25,13 @@ exit_settings.restart_koreader = {
     UIManager:broadcastEvent(Event:new("Restart"))
   end,
 }
-if require("ffi").arch ~= "riscv64" then
-  exit_settings.switch_lua = {
-    text = Version:isLuaJIT() and gettext("Switch to Lua")
-      or gettext("Switch to LuaJIT"),
-    callback = function()
-      UIManager:broadcastEvent(Event:new("Restart", 89))
-    end,
-  }
-end
+exit_settings.switch_lua = {
+  text = Version:isLuaJIT() and gettext("Switch to Lua")
+    or gettext("Switch to LuaJIT"),
+  callback = function()
+    UIManager:broadcastEvent(Event:new("Restart", 89))
+  end,
+}
 if not Device:canRestart() then
   exit_settings.exit_menu = exit_settings.exit
   exit_settings.exit = nil

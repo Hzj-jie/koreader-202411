@@ -168,13 +168,6 @@ describe("common_exit_menu_table", function()
       assert.is_not_nil(exit_do_not_exit.switch_lua)
       do_not_exit_stub:revert()
 
-      -- 7. Verify switch_lua is nil on riscv64
-      package.loaded.ffi = { arch = "riscv64" }
-      _G.arg = { [-1] = "./lua", [0] = "reader.lua" }
-      package.loaded["ui/elements/common_exit_menu_table"] = nil
-      local exit_no_luajit = require("ui/elements/common_exit_menu_table")
-      assert.is_nil(exit_no_luajit.switch_lua)
-
       -- Clean up
       UIManager.broadcastEvent = orig_broadcast
     end
