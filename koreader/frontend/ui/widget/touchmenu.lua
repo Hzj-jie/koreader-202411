@@ -627,35 +627,34 @@ function TouchMenu:init()
     end,
   })
   local footer_height = up_button:getSize().h + Size.line.thick
-  self.device_info_container = FrameContainer:new({
+  self.footer = FrameContainer:new({
     bordersize = 0,
     padding = 0,
     background = Blitbuffer.COLOR_WHITE,
     _refresh_mode = "fast",
-    RightContainer:new({
-      dimen = Geom:new({
-        w = math.floor(footer_width * 0.33),
-        h = footer_height,
+    HorizontalGroup:new({
+      LeftContainer:new({
+        dimen = Geom:new({
+          w = math.floor(footer_width * 0.33),
+          h = footer_height,
+        }),
+        up_button,
       }),
-      self.device_info,
-    }),
-  })
-  self.footer = HorizontalGroup:new({
-    LeftContainer:new({
-      dimen = Geom:new({
-        w = math.floor(footer_width * 0.33),
-        h = footer_height,
+      CenterContainer:new({
+        dimen = Geom:new({
+          w = math.floor(footer_width * 0.33),
+          h = footer_height,
+        }),
+        self.page_info,
       }),
-      up_button,
-    }),
-    CenterContainer:new({
-      dimen = Geom:new({
-        w = math.floor(footer_width * 0.33),
-        h = footer_height,
+      RightContainer:new({
+        dimen = Geom:new({
+          w = math.floor(footer_width * 0.33),
+          h = footer_height,
+        }),
+        self.device_info,
       }),
-      self.page_info,
     }),
-    self.device_info_container,
   })
 
   self.menu_frame = FrameContainer:new({
@@ -742,7 +741,7 @@ end
 
 function TouchMenu:onTimesChange_1M()
   if self:_updateTimeInfo() then
-    self.device_info_container:scheduleRepaint()
+    self.footer:scheduleRepaint()
   end
 end
 
