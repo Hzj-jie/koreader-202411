@@ -28,14 +28,22 @@ function NetworkListener:_wifiActivityCheck()
     return
   end
 
-  -- This should be more than enough to catch actual activity vs. noise spread
-  -- over 5 minutes.
-  local NETWORK_ACTIVITY_NOISE_MARGIN = 12 -- unscaled_size_check: ignore
   local current_tx_packets = self:_getTxPackets()
-  if
-    _last_tx_packets == nil -- Initial state
-    or current_tx_packets - _last_tx_packets > NETWORK_ACTIVITY_NOISE_MARGIN
-  then
+  if _last_tx_packets == nil then -- Initial state
+    _last_tx_packets = current_tx_packets
+    return
+  end
+  -- Kindle emits ~4-5 (rarely 6) background TX packets/min while idle, so use
+  -- a higher noise margin over the 5-minute window on Kindle devices.
+  local noise_margin = Device:isKindle() and 30 or 12 -- unscaled_size_check: ignore
+  local delta = current_tx_packets - _last_tx_packets
+  logger.dbg(
+    "NetworkListener: _wifiActivityCheck tx delta",
+    delta,
+    "margin",
+    noise_margin
+  )
+  if delta > noise_margin then
     _last_tx_packets = current_tx_packets
     return
   end
