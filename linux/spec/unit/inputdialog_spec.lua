@@ -1575,4 +1575,82 @@ describe("InputDialog widget", function()
       assert.is_true(fs_tbw:getAllLineCount() <= fs_tbw:getVisLineCount())
     end
   )
+
+  it(
+    "restores input_hint in rendered text after clearing typed or pre-filled input",
+    function()
+      local hint = "Enter value"
+      local function renderedText(dlg)
+        local tbw = dlg._input_widget.text_widget.text_widget
+        if tbw.use_xtext then
+          return #tbw._xtext == 0 and "" or tbw._xtext:getText(1, #tbw._xtext)
+        end
+        return table.concat(tbw.charlist)
+      end
+      local dlgs = {}
+      local function track(dlg)
+        table.insert(dlgs, dlg)
+        return dlg
+      end
+      finally(function()
+        for _, dlg in ipairs(dlgs) do
+          dlg._input_widget:onClose()
+          dlg:free()
+        end
+      end)
+
+      -- 1. Password InputDialog: type "ab", delete both -> hint, no ghost "*"
+      local pw_dlg = track(InputDialog:new({
+        title = "Password",
+        input = "",
+        input_hint = hint,
+        text_type = "password",
+      }))
+      pw_dlg._input_widget:addChars("a")
+      pw_dlg._input_widget:addChars("b")
+      pw_dlg._input_widget:delChar()
+      pw_dlg._input_widget:delChar()
+      assert.are.equal("", pw_dlg:getInputText())
+      assert.are.equal(hint, renderedText(pw_dlg))
+
+      -- 2. Normal InputDialog: type "a", delete -> hint, not ""
+      local normal_dlg = track(InputDialog:new({
+        title = "Normal",
+        input = "",
+        input_hint = hint,
+      }))
+      normal_dlg._input_widget:addChars("a")
+      normal_dlg._input_widget:delChar()
+      assert.are.equal("", normal_dlg:getInputText())
+      assert.are.equal(hint, renderedText(normal_dlg))
+
+      -- 3. Multi-line text cleared with setInputText("") -> hint, 1 line, scrollbar disabled
+      local ml_dlg = track(InputDialog:new({
+        title = "Multiline",
+        input = "",
+        input_hint = hint,
+        allow_newline = true,
+      }))
+      ml_dlg:setInputText("L1\nL2\nL3\nL4\nL5\nL6\nL7\nL8")
+      ml_dlg:setInputText("")
+      assert.are.equal("", ml_dlg:getInputText())
+      assert.are.equal(hint, renderedText(ml_dlg))
+      assert.are.equal(
+        1,
+        ml_dlg._input_widget.text_widget.text_widget:getAllLineCount()
+      )
+      assert.is_false(ml_dlg._input_widget.text_widget.v_scroll_bar.enable)
+
+      -- 4. Pre-filled password InputDialog cleared with setInputText("") -> hint
+      local prefilled_pw_dlg = track(InputDialog:new({
+        title = "Prefilled Password",
+        input = "secret",
+        input_hint = hint,
+        text_type = "password",
+      }))
+      prefilled_pw_dlg:setInputText("")
+      assert.are.equal("", prefilled_pw_dlg:getInputText())
+      assert.are.equal(hint, renderedText(prefilled_pw_dlg))
+    end
+  )
 end)
