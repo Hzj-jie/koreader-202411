@@ -461,6 +461,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
         }
 
         local mock_ffi_util = {
+          fsyncOpenedFile = ffiUtil.fsyncOpenedFile,
           runInSubProcess = function(fn)
             get_network_mgr_at_fork = get_network_mgr_calls
             scan_seq = scan_seq + 1
@@ -778,6 +779,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
             end,
           },
           ffiUtil = {
+            fsyncOpenedFile = ffiUtil.fsyncOpenedFile,
             runInSubProcess = function()
               return false
             end,
@@ -906,6 +908,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
             end,
           },
           ffiUtil = {
+            fsyncOpenedFile = ffiUtil.fsyncOpenedFile,
             runInSubProcess = function()
               return false
             end,
@@ -1349,7 +1352,9 @@ env.Device:exit()
         )
 
         local sentinel = "return {\n  ['language'] = 'zh_CN',\n}\n"
+        local defaults_sentinel = "return {\n  ['FOO'] = true,\n}\n"
         writeFile(plat_dir .. "/settings.reader.lua", sentinel)
+        writeFile(plat_dir .. "/defaults.custom.lua", defaults_sentinel)
 
         writeFile(
           bad_bin .. "/dirname",
@@ -1368,6 +1373,8 @@ env.Device:exit()
         local stub_vm = string.format(
           '#!/bin/sh\nname=$(basename "$0")\n'
             .. 'seed=0; [ -f "$XDG_CONFIG_HOME/koreader/settings.reader.lua" ] && seed=1\n'
+            .. 'dflt=0; [ -f "$XDG_CONFIG_HOME/koreader/defaults.custom.lua" ] && dflt=1\n'
+            .. 'echo "PERSISTED" >>"$KO_BATTERY_CAL_LOG_FILE"\n'
             .. 'sleep 30 </dev/null >/dev/null 2>&1 & bg_pid="$!"\n'
             .. 'echo "$bg_pid" >"$KO_BATTERY_CAL_PIDFILE"\n'
             .. 'imm_info=""\n'
@@ -1380,7 +1387,7 @@ env.Device:exit()
             .. '  echo "$imm_pid" >>"$KO_BATTERY_CAL_PIDFILE"\n'
             .. '  imm_info=" IMM_PID=$imm_pid"\n'
             .. "fi\n"
-            .. 'echo "VM=$name MULTI=$KO_MULTIUSER XDG=$XDG_CONFIG_HOME CAL_VM=$KO_BATTERY_CAL_VM PIDFILE=$KO_BATTERY_CAL_PIDFILE SEED=$seed BG_PID=$bg_pid$imm_info ARGS=$*" >>%q\n'
+            .. 'echo "VM=$name MULTI=$KO_MULTIUSER XDG=$XDG_CONFIG_HOME CAL_VM=$KO_BATTERY_CAL_VM PIDFILE=$KO_BATTERY_CAL_PIDFILE LOG=$KO_BATTERY_CAL_LOG_FILE SEED=$seed DFLT=$dflt BG_PID=$bg_pid$imm_info ARGS=$*" >>%q\n'
             .. "exit 3\n",
           calls_log
         )
@@ -1403,7 +1410,7 @@ env.Device:exit()
         local run1_pipe = assert(
           io.popen(
             string.format(
-              "cd %q && PATH=%q:$PATH TMPDIR=%q sh -- %q --confirmed >/dev/null 2>&1; printf '%%d' \"$?\"",
+              "cd %q && unset APPIMAGE FLATPAK KO_MULTIUSER XDG_CONFIG_HOME KO_BATTERY_CAL_LOG_FILE; PATH=%q:$PATH TMPDIR=%q sh -- %q --confirmed >/dev/null 2>&1; printf '%%d' \"$?\"",
               sandbox,
               bad_bin,
               tmp_dir,
@@ -1426,6 +1433,13 @@ env.Device:exit()
         )
         assert.truthy(calls:find("CAL_VM=./luajit", 1, true))
         assert.truthy(calls:find("SEED=1 ", 1, true))
+        assert.truthy(calls:find("DFLT=1 ", 1, true))
+        assert.truthy(
+          calls:find("LOG=" .. plat_dir .. "/batterystat.log ", 1, true)
+        )
+        assert.truthy(
+          readFile(plat_dir .. "/batterystat.log"):find("PERSISTED", 1, true)
+        )
         assert.truthy(
           calls:find("ARGS=tools/battery_calibrate.lua --confirmed", 1, true)
         )
@@ -1448,7 +1462,7 @@ env.Device:exit()
         local run2_pipe = assert(
           io.popen(
             string.format(
-              "cd %q && KO_TEST_TERM_IMMUNE=1 PATH=%q:$PATH TMPDIR=%q sh -- %q >/dev/null 2>&1; printf '%%d' \"$?\"",
+              "cd %q && unset APPIMAGE FLATPAK KO_MULTIUSER XDG_CONFIG_HOME KO_BATTERY_CAL_LOG_FILE; KO_TEST_TERM_IMMUNE=1 PATH=%q:$PATH TMPDIR=%q sh -- %q >/dev/null 2>&1; printf '%%d' \"$?\"",
               sandbox,
               bad_bin,
               tmp_dir,
@@ -1484,6 +1498,140 @@ env.Device:exit()
           0,
           os.execute(string.format("kill -0 %d >/dev/null 2>&1", imm_pid))
         )
+
+        -- Multiuser mode copies configs from XDG_CONFIG_HOME/koreader and persists the log there.
+        local xdg_root = sandbox .. "/xdg"
+        local xdg_ko = xdg_root .. "/koreader"
+        assert(lfs.mkdir(xdg_root))
+        assert(lfs.mkdir(xdg_ko))
+        writeFile(xdg_ko .. "/settings.reader.lua", sentinel)
+        writeFile(xdg_ko .. "/defaults.custom.lua", defaults_sentinel)
+        writeFile(calls_log, "")
+        local run3_pipe = assert(
+          io.popen(
+            string.format(
+              "cd %q && unset APPIMAGE FLATPAK KO_BATTERY_CAL_LOG_FILE; KO_MULTIUSER=1 XDG_CONFIG_HOME=%q PATH=%q:$PATH TMPDIR=%q sh -- %q >/dev/null 2>&1; printf '%%d' \"$?\"",
+              sandbox,
+              xdg_root .. "/",
+              bad_bin,
+              tmp_dir,
+              "-plat/tools/run_battery_calibrate.sh"
+            ),
+            "r"
+          )
+        )
+        local rc3 = tonumber(run3_pipe:read("*a"))
+        run3_pipe:close()
+        local mu_calls = readFile(calls_log)
+        local bg_pid3 = tonumber(mu_calls:match("BG_PID=(%d+)"))
+        if bg_pid3 then
+          table.insert(stray_pids, bg_pid3)
+        end
+        assert.are.equal(3, rc3)
+        assert.truthy(mu_calls:find("SEED=1 ", 1, true))
+        assert.truthy(mu_calls:find("DFLT=1 ", 1, true))
+        assert.truthy(
+          mu_calls:find("LOG=" .. xdg_ko .. "/batterystat.log ", 1, true)
+        )
+        assert.truthy(
+          readFile(xdg_ko .. "/batterystat.log"):find("PERSISTED", 1, true)
+        )
+      end
+    )
+
+    it(
+      "uses KO_BATTERY_CAL_LOG_FILE when deps.log_file is nil and fsyncs log appends",
+      function()
+        local ffi = require("ffi")
+        require("ffi/posix_h")
+        local env_log_dir = "/tmp/test_batt_cal_envlog_" .. ffiUtil.getpid()
+        local env_log = env_log_dir .. "/batterystat.log"
+        local prev_env = os.getenv("KO_BATTERY_CAL_LOG_FILE")
+        local fsync_sync_meta = {}
+        finally(function()
+          if prev_env ~= nil then
+            ffi.C.setenv("KO_BATTERY_CAL_LOG_FILE", prev_env, 1)
+          else
+            ffi.C.unsetenv("KO_BATTERY_CAL_LOG_FILE")
+          end
+          os.remove(env_log)
+          os.remove(env_log_dir)
+        end)
+
+        assert(lfs.mkdir(env_log_dir))
+        assert.are.equal(0, ffi.C.setenv("KO_BATTERY_CAL_LOG_FILE", env_log, 1))
+        local session = BatteryCalibrate.createSession({
+          Device = {
+            hasFrontlight = function()
+              return false
+            end,
+            hasNetwork = function()
+              return false
+            end,
+          },
+          UIManager = {
+            scheduleIn = function() end,
+            unschedule = function() end,
+          },
+          powerd = setmetatable({
+            isFrontlightOnHW = function()
+              return false
+            end,
+            isCharging = function()
+              return false
+            end,
+            getCapacityHW = function()
+              return 80
+            end,
+            readBatteryCurrentAvgMaOrNil = function()
+              return -300
+            end,
+            readBatteryVoltageAvgVOrNil = function()
+              return 3.95
+            end,
+            readBatteryVoltageMaxVOrNil = function()
+              return nil
+            end,
+            readBatteryChargeFullMahOrNil = function()
+              return nil
+            end,
+          }, { __index = require("device/generic/powerd") }),
+          ffiUtil = {
+            fsyncOpenedFile = function(f, sync_metadata)
+              table.insert(fsync_sync_meta, sync_metadata == true)
+              return ffiUtil.fsyncOpenedFile(f, sync_metadata)
+            end,
+            runInSubProcess = function()
+              return false
+            end,
+            isSubProcessDone = function()
+              return true
+            end,
+            terminateSubProcess = function() end,
+          },
+          defaults = {
+            isTrue = function()
+              return false
+            end,
+          },
+          gettext = gettext,
+          template = ffiUtil.template,
+          execFn = function() end,
+          readPidsFn = function()
+            return {}
+          end,
+          terminatePidsFn = function() end,
+          removeFn = function() end,
+        })
+        session:start()
+        session:close()
+        local content = readFile(env_log)
+        assert.truthy(content:find("started", 1, true))
+        assert.truthy(content:find("closed", 1, true))
+        assert.is_true(#fsync_sync_meta >= 2)
+        for _, synced in ipairs(fsync_sync_meta) do
+          assert.is_true(synced)
+        end
       end
     )
 

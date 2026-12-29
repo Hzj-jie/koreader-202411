@@ -461,7 +461,12 @@ function BatteryCalibrate.createSession(deps)
 
   local log_file = deps.log_file
   if log_file == nil then
-    log_file = require("datastorage"):getFullDataDir() .. "/batterystat.log"
+    local env_log_file = os.getenv("KO_BATTERY_CAL_LOG_FILE")
+    if env_log_file and env_log_file ~= "" then
+      log_file = env_log_file
+    else
+      log_file = require("datastorage"):getFullDataDir() .. "/batterystat.log"
+    end
   end
   local defaults = deps.defaults or G_defaults
 
@@ -506,7 +511,7 @@ function BatteryCalibrate.createSession(deps)
     local f = io.open(log_file, "a")
     if f then
       f:write(content .. "\n")
-      f:flush()
+      ffi_util.fsyncOpenedFile(f, true)
       f:close()
     end
   end
