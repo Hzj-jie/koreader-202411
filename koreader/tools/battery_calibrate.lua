@@ -461,7 +461,12 @@ function BatteryCalibrate.createSession(deps)
 
   local log_file = deps.log_file
   if log_file == nil then
-    log_file = require("datastorage"):getFullDataDir() .. "/batterystat.log"
+    local env_log_file = os.getenv("KO_BATTERY_CAL_LOG_FILE")
+    if env_log_file and env_log_file ~= "" then
+      log_file = env_log_file
+    else
+      log_file = require("datastorage"):getFullDataDir() .. "/batterystat.log"
+    end
   end
   local defaults = deps.defaults or G_defaults
 
@@ -506,7 +511,7 @@ function BatteryCalibrate.createSession(deps)
     local f = io.open(log_file, "a")
     if f then
       f:write(content .. "\n")
-      f:flush()
+      ffi_util.fsyncOpenedFile(f, true)
       f:close()
     end
   end
@@ -622,7 +627,9 @@ function BatteryCalibrate.createSession(deps)
       end
       if delta_mah > 0 then
         self.total_drained_mah = self.total_drained_mah + delta_mah
-        self.seg_pct_drained_mah = self.seg_pct_drained_mah + delta_mah
+        if self.seg_start_pct ~= nil then
+          self.seg_pct_drained_mah = self.seg_pct_drained_mah + delta_mah
+        end
         if self.seg_start_voltage_soc ~= nil then
           self.seg_voltage_drained_mah = self.seg_voltage_drained_mah
             + delta_mah
@@ -632,15 +639,16 @@ function BatteryCalibrate.createSession(deps)
 
     if
       self.draining
-      and self.seg_start_voltage_soc == nil
-      and cur_v ~= nil
       and self.seg_start_mono ~= nil
-      and time.to_s(now - self.seg_start_mono) >= 15
+      and time.to_s(now - self.seg_start_mono) >= 60
     then
-      self.seg_start_voltage_soc = BatteryCalibrate.voltageToSoc(
-        cur_v,
-        self.voltage_max_v
-      )
+      if self.seg_start_pct == nil and cur_pct ~= nil then
+        self.seg_start_pct = cur_pct
+      end
+      if self.seg_start_voltage_soc == nil and cur_v ~= nil then
+        self.seg_start_voltage_soc =
+          BatteryCalibrate.voltageToSoc(cur_v, self.voltage_max_v)
+      end
     end
 
     self.last_current_ma = cur_ma
@@ -901,13 +909,13 @@ function BatteryCalibrate.createSession(deps)
     self.last_sample_mono = now
     self.last_current_ma = nil
     self.seg_start_mono = now
+    self.seg_start_pct = nil
     self.seg_pct_drained_mah = 0
     self.seg_start_voltage_soc = nil
     self.seg_voltage_drained_mah = 0
     self:startCpuWorkers()
     self:startWifiDrain()
     self:_sample(now)
-    self.seg_start_pct = self.last_capacity
     self:_scheduleSampleTick()
     if self.has_logged_start then
       self:_appendLog(self:_formatTelemetryLine("resumed"))

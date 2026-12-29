@@ -67,12 +67,22 @@ mkdir -p "${CAL_DATA_DIR}/koreader" || {
     cleanup_cal
     exit 1
 }
-if [ -f "./settings.reader.lua" ]; then
-    cp "./settings.reader.lua" "${CAL_DATA_DIR}/koreader/settings.reader.lua" || {
-        cleanup_cal
-        exit 1
-    }
+REAL_DATA_DIR="$(pwd)"
+if [ -n "${APPIMAGE:-}${FLATPAK:-}${KO_MULTIUSER:-}" ]; then
+    if [ -n "${XDG_CONFIG_HOME:-}" ]; then
+        REAL_DATA_DIR="${XDG_CONFIG_HOME%/}/koreader"
+    elif [ -n "${HOME:-}" ]; then
+        REAL_DATA_DIR="${HOME%/}/.config/koreader"
+    fi
 fi
+for _cfg in settings.reader.lua defaults.custom.lua; do
+    if [ -f "${REAL_DATA_DIR}/${_cfg}" ]; then
+        cp "${REAL_DATA_DIR}/${_cfg}" "${CAL_DATA_DIR}/koreader/${_cfg}" || {
+            cleanup_cal
+            exit 1
+        }
+    fi
+done
 
 CAL_BIN=""
 if [ -x "./luajit" ]; then
@@ -91,7 +101,10 @@ KO_MULTIUSER=1
 XDG_CONFIG_HOME="${CAL_DATA_DIR}"
 KO_BATTERY_CAL_VM="${CAL_BIN}"
 KO_BATTERY_CAL_PIDFILE="${CAL_PID_FILE}"
-export KO_MULTIUSER XDG_CONFIG_HOME KO_BATTERY_CAL_VM KO_BATTERY_CAL_PIDFILE
+if [ -z "${KO_BATTERY_CAL_LOG_FILE:-}" ]; then
+    KO_BATTERY_CAL_LOG_FILE="${REAL_DATA_DIR}/batterystat.log"
+fi
+export KO_MULTIUSER XDG_CONFIG_HOME KO_BATTERY_CAL_VM KO_BATTERY_CAL_PIDFILE KO_BATTERY_CAL_LOG_FILE
 
 "${CAL_BIN}" tools/battery_calibrate.lua "$@"
 RETURN_VALUE=$?
