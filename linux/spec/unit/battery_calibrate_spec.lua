@@ -1889,7 +1889,7 @@ env.Device:exit()
     )
 
     it(
-      "integrates mAh with 15s post-load voltage anchor, 5% threshold, charging guard, and pause/close freezing",
+      "integrates mAh with 60s warmup anchors, 5% threshold, charging guard, and pause/close freezing",
       function()
         local BasePowerD = require("device/generic/powerd")
         local lfs = require("libs/libkoreader-lfs")
@@ -2053,7 +2053,7 @@ env.Device:exit()
           }
         end
 
-        -- 1. Trapezoidal integration, 15s post-load voltage anchor, 5% threshold, and logging.
+        -- 1. Trapezoidal integration, 60s warmup anchors, 5% threshold, and logging.
         local r = makeRunner({
           capacity = 80,
           cur_ma = -360,
@@ -2062,7 +2062,7 @@ env.Device:exit()
         })
         r.session:start()
         -- t=0: startDrain() takes an initial sample with dt=0 so UI/log show live V/I immediately,
-        -- while seg_start_voltage_soc still waits for the 15s post-load anchor.
+        -- while both estimate anchors wait for the 60s warmup.
         local st_t0 = r.session:getStatusText()
         assert.truthy(
           st_t0:find(
@@ -2074,19 +2074,26 @@ env.Device:exit()
         assert.truthy(st_t0:find(T(gettext("Drained: %1 mAh"), "0"), 1, true))
         assert.truthy(
           st_t0:find(
+            gettext("Est. capacity (percentage): calculating..."),
+            1,
+            true
+          )
+        )
+        assert.truthy(
+          st_t0:find(
             gettext("Est. capacity (voltage): calculating..."),
             1,
             true
           )
         )
         -- t=15: 0.5 * (360 + 360) * 15 / 3600 = 1.5 mAh.
-        -- Initial IR sag from 4.20 V -> 3.90 V anchors seg_start_voltage_soc at 70%.
+        -- Early IR sag (4.20 V -> 3.90 V) and 5% pct drop (80 -> 75) occur before 60s warmup
+        -- and must count in Drained: without anchoring or feeding either estimate.
         r.set("now", 15)
         r.set("v", 3.90)
-        r.set("cap", 79)
+        r.set("cap", 75)
         assert.is_true(r.fire(15))
         -- t=30: trapezoidal 0.5 * (360 + 720) * 15 / 3600 = 2.25 mAh (total 3.75 mAh).
-        -- Voltage still at 3.90 V (0 drop from anchor), pct drop 1% (< 5%): calculating...
         r.set("now", 30)
         r.set("ma", -720)
         assert.is_true(r.fire(15))
@@ -2114,34 +2121,57 @@ env.Device:exit()
           )
         )
 
-        -- t=60: drop to 75% (5% drop) and 3.80 V (50% SoC, 20% drop from 70% anchor).
-        -- Interval 30..60: 0.5 * (720 + 720) * 30 / 3600 = 6.0 mAh.
-        -- pct_mah = 9.75 -> 9.75 * 100 / 5 = 195 mAh; v_mah = 8.25 -> 8.25 * 100 / 20 = 41 mAh.
+        -- t=60: interval 30..60 adds 6.0 mAh (total 9.75 mAh) and anchors pct=75, V-SoC=70% (3.90 V).
         r.set("now", 60)
-        r.set("cap", 75)
-        r.set("v", 3.80)
         assert.is_true(r.fire(15))
         assert.is_true(r.fire(60))
+        local st_anchor = r.session:getStatusText()
+        assert.truthy(
+          st_anchor:find(T(gettext("Drained: %1 mAh"), "10"), 1, true)
+        )
+        assert.truthy(
+          st_anchor:find(
+            gettext("Est. capacity (percentage): calculating..."),
+            1,
+            true
+          )
+        )
+        assert.truthy(
+          st_anchor:find(
+            gettext("Est. capacity (voltage): calculating..."),
+            1,
+            true
+          )
+        )
+
+        -- t=75: drop to 70% (5% drop from 75% anchor) and 3.80 V (50% SoC, 20% drop from 70% anchor).
+        -- Interval 60..75: 0.5 * (720 + 720) * 15 / 3600 = 3.0 mAh.
+        -- pct_mah = 3.0 -> 3.0 * 100 / 5 = 60 mAh; v_mah = 3.0 -> 3.0 * 100 / 20 = 15 mAh.
+        r.set("now", 75)
+        r.set("cap", 70)
+        r.set("v", 3.80)
+        assert.is_true(r.fire(15))
         local st_est = r.session:getStatusText()
         assert.truthy(
           st_est:find(
-            T(gettext("Est. capacity (percentage): %1 mAh"), "195"),
+            T(gettext("Est. capacity (percentage): %1 mAh"), "60"),
             1,
             true
           )
         )
         assert.truthy(
           st_est:find(
-            T(gettext("Est. capacity (voltage): %1 mAh"), "41"),
+            T(gettext("Est. capacity (voltage): %1 mAh"), "15"),
             1,
             true
           )
         )
 
         -- 2. pauseDrain samples & freezes BEFORE stopCpuWorkers and unschedules 15s tick.
+        -- Interval 75..90 adds 3.0 mAh -> frozen 5% / 6.0 mAh (120 mAh) and 20% / 6.0 mAh (30 mAh).
         r.clearEvents()
-        r.set("now", 75)
-        r.set("cap", 75)
+        r.set("now", 90)
+        r.set("cap", 70)
         r.set("v", 3.80)
         r.session:pauseDrain()
         local evs = r.getEvents()
@@ -2158,28 +2188,52 @@ env.Device:exit()
         assert.is_true(read_idx < stop_idx)
         assert.is_false(r.fire(15))
 
-        -- Resume and run a 0-drop segment long enough to anchor voltage (15s) and integrate
-        -- additional mAh with zero new pct/voltage drop: neither live nor frozen ratios may inflate.
+        -- Pausing before a fresh 60s warmup completes freezes no estimate segment.
         r.set("now", 100)
         r.session:startDrain()
         r.set("now", 115)
-        r.set("cap", 75)
-        r.set("v", 3.80)
+        r.set("cap", 65)
+        r.set("v", 3.70)
         assert.is_true(r.fire(15))
         r.set("now", 130)
+        r.session:pauseDrain()
+        local st_pre_warmup_pause = r.session:getStatusText()
+        assert.truthy(
+          st_pre_warmup_pause:find(
+            T(gettext("Est. capacity (percentage): %1 mAh"), "120"),
+            1,
+            true
+          )
+        )
+        assert.truthy(
+          st_pre_warmup_pause:find(
+            T(gettext("Est. capacity (voltage): %1 mAh"), "30"),
+            1,
+            true
+          )
+        )
+
+        -- Resume and run a fresh 60s warmup to anchor, then integrate additional mAh with zero
+        -- new pct/voltage drop: neither live nor frozen ratios may inflate.
+        r.set("now", 140)
+        r.session:startDrain()
+        r.set("now", 200)
+        r.set("cap", 65)
+        r.set("v", 3.70)
+        assert.is_true(r.fire(15))
+        r.set("now", 215)
         assert.is_true(r.fire(15))
         local st_live_zero = r.session:getStatusText()
-        -- First segment froze 5% / 12.75 mAh (255 mAh) and 20% V-SoC / 11.25 mAh (56 mAh).
         assert.truthy(
           st_live_zero:find(
-            T(gettext("Est. capacity (percentage): %1 mAh"), "255"),
+            T(gettext("Est. capacity (percentage): %1 mAh"), "120"),
             1,
             true
           )
         )
         assert.truthy(
           st_live_zero:find(
-            T(gettext("Est. capacity (voltage): %1 mAh"), "56"),
+            T(gettext("Est. capacity (voltage): %1 mAh"), "30"),
             1,
             true
           )
@@ -2188,23 +2242,23 @@ env.Device:exit()
         local st_after_zero = r.session:getStatusText()
         assert.truthy(
           st_after_zero:find(
-            T(gettext("Est. capacity (percentage): %1 mAh"), "255"),
+            T(gettext("Est. capacity (percentage): %1 mAh"), "120"),
             1,
             true
           )
         )
         assert.truthy(
           st_after_zero:find(
-            T(gettext("Est. capacity (voltage): %1 mAh"), "56"),
+            T(gettext("Est. capacity (voltage): %1 mAh"), "30"),
             1,
             true
           )
         )
 
         -- 3. 15s tick checks isCharging() BEFORE reading/integrating current.
-        r.set("now", 140)
+        r.set("now", 225)
         r.session:startDrain()
-        r.set("now", 155)
+        r.set("now", 240)
         r.set("charging", true)
         local reads_before_chg = r.curReads()
         assert.is_true(r.fire(15))
@@ -2280,9 +2334,9 @@ env.Device:exit()
           log_file = false,
         })
         r_v5.session:start()
-        r_v5.set("now", 15)
+        r_v5.set("now", 60)
         assert.is_true(r_v5.fire(15))
-        r_v5.set("now", 30)
+        r_v5.set("now", 75)
         r_v5.set("v", 3.60)
         assert.is_true(r_v5.fire(15))
         -- 1.5 mAh across 5% V-SoC drop -> 30 mAh.
@@ -2310,9 +2364,9 @@ env.Device:exit()
             true
           )
         )
-        r_hv.set("now", 15)
+        r_hv.set("now", 60)
         assert.is_true(r_hv.fire(15))
-        r_hv.set("now", 30)
+        r_hv.set("now", 75)
         r_hv.set("v", 3.80)
         assert.is_true(r_hv.fire(15))
         -- HV drop 4.20 -> 3.80 V is ~56.71% (vs 50% standard): 15 mAh * 100 / 56.71 = 26 mAh (vs 30).
@@ -2332,7 +2386,7 @@ env.Device:exit()
           )
         )
         r_hv.session:pauseDrain()
-        r_hv.set("now", 60)
+        r_hv.set("now", 120)
         r_hv.set("v", 3.96)
         r_hv.set("charging", true)
         assert.is_true(r_hv.fire(60))

@@ -627,7 +627,9 @@ function BatteryCalibrate.createSession(deps)
       end
       if delta_mah > 0 then
         self.total_drained_mah = self.total_drained_mah + delta_mah
-        self.seg_pct_drained_mah = self.seg_pct_drained_mah + delta_mah
+        if self.seg_start_pct ~= nil then
+          self.seg_pct_drained_mah = self.seg_pct_drained_mah + delta_mah
+        end
         if self.seg_start_voltage_soc ~= nil then
           self.seg_voltage_drained_mah = self.seg_voltage_drained_mah
             + delta_mah
@@ -637,15 +639,16 @@ function BatteryCalibrate.createSession(deps)
 
     if
       self.draining
-      and self.seg_start_voltage_soc == nil
-      and cur_v ~= nil
       and self.seg_start_mono ~= nil
-      and time.to_s(now - self.seg_start_mono) >= 15
+      and time.to_s(now - self.seg_start_mono) >= 60
     then
-      self.seg_start_voltage_soc = BatteryCalibrate.voltageToSoc(
-        cur_v,
-        self.voltage_max_v
-      )
+      if self.seg_start_pct == nil and cur_pct ~= nil then
+        self.seg_start_pct = cur_pct
+      end
+      if self.seg_start_voltage_soc == nil and cur_v ~= nil then
+        self.seg_start_voltage_soc =
+          BatteryCalibrate.voltageToSoc(cur_v, self.voltage_max_v)
+      end
     end
 
     self.last_current_ma = cur_ma
@@ -906,13 +909,13 @@ function BatteryCalibrate.createSession(deps)
     self.last_sample_mono = now
     self.last_current_ma = nil
     self.seg_start_mono = now
+    self.seg_start_pct = nil
     self.seg_pct_drained_mah = 0
     self.seg_start_voltage_soc = nil
     self.seg_voltage_drained_mah = 0
     self:startCpuWorkers()
     self:startWifiDrain()
     self:_sample(now)
-    self.seg_start_pct = self.last_capacity
     self:_scheduleSampleTick()
     if self.has_logged_start then
       self:_appendLog(self:_formatTelemetryLine("resumed"))
