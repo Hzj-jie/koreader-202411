@@ -1761,9 +1761,9 @@ env.Device:exit()
           local capacity = opts.capacity or 80
           local cur_ma = opts.cur_ma or -360
           local cur_v = opts.cur_v or 4.20
-          local v_min = opts.v_min
           local v_max = opts.v_max
           local hw_full = opts.hw_full
+          local avg_nil = opts.avg_nil == true
           local scheduled = {}
           local events = {}
           local cur_reads = 0
@@ -1780,6 +1780,9 @@ env.Device:exit()
               return capacity
             end,
             readBatteryCurrentAvgMaOrNil = function()
+              if avg_nil then
+                return nil
+              end
               cur_reads = cur_reads + 1
               table.insert(events, "read_cur")
               return cur_ma
@@ -1790,13 +1793,13 @@ env.Device:exit()
               return cur_ma
             end,
             readBatteryVoltageAvgVOrNil = function()
+              if avg_nil then
+                return nil
+              end
               return cur_v
             end,
             readBatteryVoltageVOrNil = function()
               return cur_v
-            end,
-            readBatteryVoltageMinVOrNil = function()
-              return v_min
             end,
             readBatteryVoltageMaxVOrNil = function()
               return v_max
@@ -2007,16 +2010,34 @@ env.Device:exit()
         assert.is_true(read_idx < stop_idx)
         assert.is_false(r.fire(15))
 
-        -- Resume and run a 0-drop segment (10s), then pause: ratio must not inflate.
+        -- Resume and run a 0-drop segment long enough to anchor voltage (15s) and integrate
+        -- additional mAh with zero new pct/voltage drop: neither live nor frozen ratios may inflate.
         r.set("now", 100)
         r.session:startDrain()
-        r.set("now", 110)
+        r.set("now", 115)
         r.set("cap", 75)
         r.set("v", 3.80)
+        assert.is_true(r.fire(15))
+        r.set("now", 130)
+        assert.is_true(r.fire(15))
+        local st_live_zero = r.session:getStatusText()
+        -- First segment froze 5% / 12.75 mAh (255 mAh) and 20% V-SoC / 11.25 mAh (56 mAh).
+        assert.truthy(
+          st_live_zero:find(
+            T(gettext("Est. capacity (percentage): %1 mAh"), "255"),
+            1,
+            true
+          )
+        )
+        assert.truthy(
+          st_live_zero:find(
+            T(gettext("Est. capacity (voltage): %1 mAh"), "56"),
+            1,
+            true
+          )
+        )
         r.session:pauseDrain()
         local st_after_zero = r.session:getStatusText()
-        -- First segment froze 5% drop / 12.75 mAh (1.5 + 2.25 + 6.0 + 3.0) -> 255 mAh.
-        -- Second 10s segment (2.0 mAh, 0% drop) must NOT inflate the estimate.
         assert.truthy(
           st_after_zero:find(
             T(gettext("Est. capacity (percentage): %1 mAh"), "255"),
@@ -2024,11 +2045,18 @@ env.Device:exit()
             true
           )
         )
+        assert.truthy(
+          st_after_zero:find(
+            T(gettext("Est. capacity (voltage): %1 mAh"), "56"),
+            1,
+            true
+          )
+        )
 
         -- 3. 15s tick checks isCharging() BEFORE reading/integrating current.
-        r.set("now", 120)
+        r.set("now", 140)
         r.session:startDrain()
-        r.set("now", 135)
+        r.set("now", 155)
         r.set("charging", true)
         local reads_before_chg = r.curReads()
         assert.is_true(r.fire(15))
@@ -2078,7 +2106,9 @@ env.Device:exit()
         assert.are.equal(reads_while_paused, r_chg.curReads())
         local st_paused = r_chg.session:getStatusText()
         assert.truthy(st_paused:find(T(gettext("Battery: %1%"), "45"), 1, true))
-        assert.truthy(st_paused:find(T(gettext("Voltage: %1 V"), "3.92"), 1, true))
+        assert.truthy(
+          st_paused:find(T(gettext("Voltage: %1 V"), "3.92"), 1, true)
+        )
 
         -- Flipping to discharging on the 60s tick logs exactly one "resumed" line (no duplicate state=draining).
         os.remove(log_file)
@@ -2093,6 +2123,105 @@ env.Device:exit()
         assert.are.equal(1, line_count)
         assert.truthy(flip_log:find("resumed", 1, true))
         r_chg.session:close()
+
+        -- 6. Exact 5% voltage SoC drop boundary (3.65 V -> 3.60 V, 15% -> 10%) produces an estimate.
+        local r_v5 = makeRunner({
+          capacity = 90,
+          cur_ma = -360,
+          cur_v = 3.65,
+          log_file = false,
+        })
+        r_v5.session:start()
+        r_v5.set("now", 15)
+        assert.is_true(r_v5.fire(15))
+        r_v5.set("now", 30)
+        r_v5.set("v", 3.60)
+        assert.is_true(r_v5.fire(15))
+        -- 1.5 mAh across 5% V-SoC drop -> 30 mAh.
+        assert.truthy(
+          r_v5.session
+            :getStatusText()
+            :find(T(gettext("Est. capacity (voltage): %1 mAh"), "30"), 1, true)
+        )
+        r_v5.session:close()
+
+        -- 7. HV v_max = 4.35 V cell wiring and *Avg* -> *Now* fallbacks while draining and paused.
+        local r_hv = makeRunner({
+          capacity = 90,
+          cur_ma = -3600,
+          cur_v = 4.20,
+          v_max = 4.35,
+          avg_nil = true,
+          log_file = false,
+        })
+        r_hv.session:start()
+        assert.truthy(
+          r_hv.session:getStatusText():find(
+            T(gettext("Voltage: %1 V  Current: %2 mA"), "4.20", "3600.0"),
+            1,
+            true
+          )
+        )
+        r_hv.set("now", 15)
+        assert.is_true(r_hv.fire(15))
+        r_hv.set("now", 30)
+        r_hv.set("v", 3.80)
+        assert.is_true(r_hv.fire(15))
+        -- HV drop 4.20 -> 3.80 V is ~56.71% (vs 50% standard): 15 mAh * 100 / 56.71 = 26 mAh (vs 30).
+        local st_hv = r_hv.session:getStatusText()
+        assert.truthy(
+          st_hv:find(
+            T(gettext("Voltage: %1 V  Current: %2 mA"), "3.80", "3600.0"),
+            1,
+            true
+          )
+        )
+        assert.truthy(
+          st_hv:find(
+            T(gettext("Est. capacity (voltage): %1 mAh"), "26"),
+            1,
+            true
+          )
+        )
+        r_hv.session:pauseDrain()
+        r_hv.set("now", 60)
+        r_hv.set("v", 3.96)
+        r_hv.set("charging", true)
+        assert.is_true(r_hv.fire(60))
+        assert.truthy(
+          r_hv.session
+            :getStatusText()
+            :find(T(gettext("Voltage: %1 V"), "3.96"), 1, true)
+        )
+        r_hv.session:close()
+
+        -- 8. close() while draining samples when discharging, and skips sampling when charging.
+        os.remove(log_file)
+        local r_close_dis = makeRunner({ capacity = 80, cur_ma = -360 })
+        r_close_dis.session:start()
+        r_close_dis.set("now", 15)
+        assert.is_true(r_close_dis.fire(15))
+        r_close_dis.set("now", 30)
+        r_close_dis.session:close()
+        local close_dis_line = readFile(log_file):match("([^\n]*closed[^\n]*)")
+        assert.truthy(
+          close_dis_line and close_dis_line:find("drained=3mAh", 1, true)
+        )
+
+        os.remove(log_file)
+        local r_close_chg = makeRunner({ capacity = 80, cur_ma = -360 })
+        r_close_chg.session:start()
+        r_close_chg.set("now", 15)
+        assert.is_true(r_close_chg.fire(15))
+        r_close_chg.set("now", 30)
+        r_close_chg.set("charging", true)
+        local reads_before_close = r_close_chg.curReads()
+        r_close_chg.session:close()
+        assert.are.equal(reads_before_close, r_close_chg.curReads())
+        local close_chg_line = readFile(log_file):match("([^\n]*closed[^\n]*)")
+        assert.truthy(
+          close_chg_line and close_chg_line:find("drained=2mAh", 1, true)
+        )
       end
     )
   end)
