@@ -1,6 +1,10 @@
 describe("Linux runner wrapper scripts", function()
+  local workspace
+
   setup(function()
     require("commonrequire")
+    workspace =
+      assert(os.getenv("KO_WORKSPACE_DIR"), "KO_WORKSPACE_DIR must be set")
   end)
 
   it(
@@ -18,14 +22,8 @@ describe("Linux runner wrapper scripts", function()
         os.execute(
           string.format(
             "cp %q %q %s/",
-            assert(
-              os.getenv("KO_WORKSPACE_DIR"),
-              "KO_WORKSPACE_DIR must be set"
-            ) .. "/linux/run.sh",
-            assert(
-              os.getenv("KO_WORKSPACE_DIR"),
-              "KO_WORKSPACE_DIR must be set"
-            ) .. "/linux/run.lua.sh",
+            workspace .. "/linux/run.sh",
+            workspace .. "/linux/run.lua.sh",
             tmp_dir
           )
         )
@@ -73,6 +71,87 @@ describe("Linux runner wrapper scripts", function()
       assert.are.same(
         { "./lua", "my book.epub", "--flag" },
         runWrapper("run.lua.sh")
+      )
+    end
+  )
+
+  it(
+    "switches between luajit and lua on exit code 89 and clears saved args",
+    function()
+      local lfs = require("libs/libkoreader-lfs")
+      local tmp_dir = "tmp_linux_run_switch_spec"
+      assert(lfs.mkdir(tmp_dir))
+      finally(function()
+        os.execute("rm -rf " .. tmp_dir)
+      end)
+      assert(lfs.mkdir(tmp_dir .. "/home"))
+      assert(lfs.mkdir(tmp_dir .. "/home/.config"))
+      assert(lfs.mkdir(tmp_dir .. "/home/.config/koreader"))
+
+      assert.are.equal(
+        0,
+        os.execute(
+          string.format(
+            "cp %q %q",
+            workspace .. "/linux/_run.sh",
+            tmp_dir .. "/_run.sh"
+          )
+        )
+      )
+      for _, vm in ipairs({ "luajit", "lua" }) do
+        local stub_fh = assert(io.open(tmp_dir .. "/" .. vm, "w"))
+        stub_fh:write(
+          string.format(
+            '#!/bin/sh\nshift\nprintf \'%%s ARGS=%%s\\n\' %q "$*" >>"$PWD/calls.log"\n'
+              .. 'if [ -f "$PWD/switch_once" ]; then\n'
+              .. '  rm -f "$PWD/switch_once"\n'
+              .. "  exit 89\n"
+              .. "fi\nexit 0\n",
+            vm
+          )
+        )
+        stub_fh:close()
+      end
+      assert.are.equal(
+        0,
+        os.execute(
+          "chmod +x "
+            .. tmp_dir
+            .. "/_run.sh "
+            .. tmp_dir
+            .. "/luajit "
+            .. tmp_dir
+            .. "/lua"
+        )
+      )
+
+      local function runSwitch(initial_lua)
+        os.remove(tmp_dir .. "/calls.log")
+        local flag_fh = assert(io.open(tmp_dir .. "/switch_once", "w"))
+        flag_fh:close()
+        os.execute(
+          string.format(
+            'cd %q && HOME="$PWD/home" LUA=%s bash ./_run.sh "my book.epub" >/dev/null 2>&1',
+            tmp_dir,
+            initial_lua
+          )
+        )
+        local lines = {}
+        local log_fh = assert(io.open(tmp_dir .. "/calls.log", "r"))
+        for line in log_fh:lines() do
+          table.insert(lines, line)
+        end
+        log_fh:close()
+        return lines
+      end
+
+      assert.are.same(
+        { "luajit ARGS=my book.epub", "lua ARGS=" },
+        runSwitch("./luajit")
+      )
+      assert.are.same(
+        { "lua ARGS=my book.epub", "luajit ARGS=" },
+        runSwitch("./lua")
       )
     end
   )
