@@ -473,4 +473,24 @@ describe("TextBoxWidget widget", function()
       canvas:free()
     end
   )
+
+  it(
+    "updates rendered text when setText omits charlist after init with charlist",
+    function()
+      for _, use_xtext in ipairs({ true, false }) do
+        local tw = TextBoxWidget:new({
+          width = 200,
+          use_xtext = use_xtext,
+          face = Font:getFace("cfont", 20),
+          text = "abc",
+          charlist = { "a", "b", "c" },
+        })
+        tw:setText("xyz")
+        local rendered = use_xtext and tw._xtext:getText(1, #tw._xtext)
+          or table.concat(tw.charlist)
+        assert.are.equal("xyz", rendered)
+        assert.are.equal("xyz", tw.text)
+      end
+    end
+  )
 end)

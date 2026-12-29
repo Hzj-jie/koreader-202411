@@ -207,7 +207,7 @@ function TextBoxWidget:init()
     self.text = table.concat(charlist, "")
   end
 
-  self:_setText()
+  self:_updateText()
   if self.editable then
     self.charpos = self.charpos or 1
     -- Force moving the cursor pos.
@@ -1466,13 +1466,7 @@ function TextBoxWidget:update(scheduled_update)
   self.scheduled_update = nil
 end
 
-function TextBoxWidget:_setText(text, charlist, fgcolor)
-  self.text = text or self.text
-  self.charlist = charlist or self.charlist
-  -- Technically speaking we shouldn't consider fgcolor when _setText, but we
-  -- want to be a little bit optimized to avoid calling update twice when both
-  -- fgcolor and text change.
-  self.fgcolor = fgcolor or self.fgcolor
+function TextBoxWidget:_updateText()
   self:_computeTextDimensions()
   self:update()
 
@@ -1482,7 +1476,13 @@ end
 
 function TextBoxWidget:setText(text, charlist, charpos, fgcolor)
   if (text ~= self.text) or (charlist ~= self.charlist) then
-    self:_setText(text, charlist, fgcolor)
+    self.text = text
+    self.charlist = charlist
+    -- Technically speaking we shouldn't consider fgcolor here, but we
+    -- want to be a little bit optimized to avoid calling update twice when both
+    -- fgcolor and text change.
+    self.fgcolor = fgcolor or self.fgcolor
+    self:_updateText()
     -- Fallback to current pos or 1 if editable, then reset to force update
     charpos = self:_resetCharPos(charpos or self.charpos)
   elseif fgcolor and self.fgcolor ~= fgcolor then
