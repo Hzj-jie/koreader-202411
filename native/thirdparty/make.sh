@@ -251,7 +251,7 @@ prepare_lua_headers() {
     mkdir -p "$inc_dir" "$extract_dir"
     fetch_archive "$LUAJIT_ARCHIVE" "$LUAJIT_URL" "$LUAJIT_SHA256"
     tar -xzf "$SRC_CACHE_DIR/$LUAJIT_ARCHIVE" -C "$extract_dir"
-    cp "$extract_dir"/LuaJIT-a4c064539ea931274d407e1249b4bb575424a0f4/src/{lua.h,lauxlib.h,lualib.h,luaconf.h} \
+    cp "$extract_dir/$LUAJIT_DIR"/src/{lua.h,lauxlib.h,lualib.h,luaconf.h} \
         "$inc_dir/"
     cat > "$inc_dir/lua.hpp" <<'EOF'
 extern "C" {
