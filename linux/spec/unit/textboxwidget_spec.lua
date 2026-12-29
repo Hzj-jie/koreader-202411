@@ -636,12 +636,10 @@ describe("TextBoxWidget widget", function()
         local init_rendered = use_xtext and tw._xtext:getText(1, #tw._xtext)
           or table.concat(tw.charlist)
         assert.are.equal("abc", init_rendered)
-
         tw:setText("xyz")
         local rendered = use_xtext and tw._xtext:getText(1, #tw._xtext)
           or table.concat(tw.charlist)
         assert.are.equal("xyz", rendered)
-
         local updates = 0
         local orig_update = tw.update
         tw.update = function(self, ...)
