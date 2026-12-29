@@ -343,7 +343,7 @@ describe("ReaderMenu integration", function()
     UIManager:forceRepaint()
 
     -- Find up button
-    local up_button = touch_menu.footer[1][1]
+    local up_button = touch_menu.footer[1][1][1]
     assert.is_not_nil(up_button)
 
     -- Simulate tap on up button
