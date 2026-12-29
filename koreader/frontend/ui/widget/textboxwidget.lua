@@ -171,7 +171,7 @@ function TextBoxWidget:init()
 
   -- Check for Poor Text Formatting
   if
-    not self.charlist
+    not self.editable
     and self.text
     and type(self.text) == "string"
     and self.text:sub(1, #TextBoxWidget.PTF_HEADER)
@@ -257,7 +257,7 @@ function TextBoxWidget:_computeTextDimensions()
       end
     end
     -- Show the previous displayed area in case of re-init (focus/unfocus)
-    -- InputText may have re-created us, while providing the previous charlist,
+    -- InputText may have re-created us, while providing the previous text,
     -- charpos and top_line_num.
     -- We need to show the line containing charpos, while trying to
     -- keep the previous top_line_num
@@ -281,15 +281,12 @@ end
 
 -- Split `self.text` into `self.charlist` and evaluate the width of each char in it.
 function TextBoxWidget:_evalCharWidthList()
-  -- if self.charlist is provided, use it directly
-  if self.charlist == nil then
-    if not self.text then
-      self.text = ""
-    elseif type(self.text) ~= "string" then
-      self.text = tostring(self.text)
-    end
-    self.charlist = util.splitToChars(self.text)
+  if not self.text then
+    self.text = ""
+  elseif type(self.text) ~= "string" then
+    self.text = tostring(self.text)
   end
+  self.charlist = util.splitToChars(self.text)
   -- get width of each distinct char
   local char_width = {}
   for _, c in ipairs(self.charlist) do
@@ -310,32 +307,22 @@ end
 
 function TextBoxWidget:_measureWithXText()
   local xtext = require("libs/libkoreader-xtext")
-  if type(self.charlist) == "table" then
-    self._xtext = xtext.new(
-      self.charlist,
-      self.face,
-      self.auto_para_direction,
-      self.para_direction_rtl,
-      self.lang
-    )
-  else
-    if not self.text then
-      self.text = ""
-    elseif type(self.text) ~= "string" then
-      self.text = tostring(self.text)
-    end
-    self._xtext = xtext.new(
-      self.text,
-      self.face,
-      self.auto_para_direction,
-      self.para_direction_rtl,
-      self.lang
-    )
-    self.charlist = self._xtext
-    -- Just to have many common bits of code using #self.charlist work
-    -- as expected (will crash if used as a real table with "table
-    -- expected, got userdata", so we know)
+  if not self.text then
+    self.text = ""
+  elseif type(self.text) ~= "string" then
+    self.text = tostring(self.text)
   end
+  self._xtext = xtext.new(
+    self.text,
+    self.face,
+    self.auto_para_direction,
+    self.para_direction_rtl,
+    self.lang
+  )
+  self.charlist = self._xtext
+  -- Just to have many common bits of code using #self.charlist work
+  -- as expected (will crash if used as a real table with "table
+  -- expected, got userdata", so we know)
   self._xtext:measure()
   if self.tabstop_nb_space_width > 0 and not self._tabstop_width then
     local space_width = RenderText:sizeUtf8Text(0, false, self.face, " ").x
@@ -1472,10 +1459,9 @@ function TextBoxWidget:_updateText()
   self:getSize()
 end
 
-function TextBoxWidget:setText(text, charlist, charpos, fgcolor)
-  if (text ~= self.text) or (charlist ~= self.charlist) then
+function TextBoxWidget:setText(text, charpos, fgcolor)
+  if text ~= self.text then
     self.text = text
-    self.charlist = charlist
     -- Technically speaking we shouldn't consider fgcolor here, but we
     -- want to be a little bit optimized to avoid calling update twice when both
     -- fgcolor and text change.

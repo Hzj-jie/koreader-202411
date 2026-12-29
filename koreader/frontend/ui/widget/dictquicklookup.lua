@@ -891,7 +891,6 @@ function DictQuickLookup:update()
     -- Reuse our ScrollTextWidget (self.stw_widget)
     -- Update properties that may change across results (as done in DictQuickLookup:_instantiateScrollWidget())
     self.text_widget.text_widget.text = self.definition
-    self.text_widget.text_widget.charlist = nil -- (required when use_xtext=false for proper re-init)
     self.text_widget.text_widget.lang = self.lang and self.lang:lower()
       or self.lang_out
     self.text_widget.text_widget.para_direction_rtl = self.rtl_lang
