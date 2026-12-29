@@ -1,21 +1,29 @@
 -- luacheck: ignore 122
 require("commonrequire")
 local CervantesPowerD = require("device/cervantes/powerd")
+local ffiUtil = require("ffi/util")
+local lfs = require("libs/libkoreader-lfs")
 
 describe("CervantesPowerD", function()
   local mock_device
   local mock_fl
   local powerd
-  local status_content = "Discharging"
-  local capacity_content = 80
+  local tmp_bat_dir
   local events_broadcast = {}
   local brightness_set = nil
   local natural_brightness_set = nil
-  local orig_open = io.open
+
+  local function writeFile(path, content)
+    local f = assert(io.open(path, "w"))
+    f:write(content)
+    f:close()
+  end
 
   before_each(function()
-    status_content = "Discharging"
-    capacity_content = 80
+    tmp_bat_dir = "/tmp/test_cervantes_powerd_bat_" .. ffiUtil.getpid()
+    assert(lfs.mkdir(tmp_bat_dir))
+    writeFile(tmp_bat_dir .. "/capacity", "80\n")
+    writeFile(tmp_bat_dir .. "/status", "Discharging\n")
     events_broadcast = {}
     brightness_set = nil
     natural_brightness_set = nil
@@ -48,29 +56,9 @@ describe("CervantesPowerD", function()
       frontlight_settings = {},
     }
 
-    io.open = function(path, mode)
-      if path == "/tmp/mock_cervantes_capacity" then
-        return {
-          read = function(self, fmt)
-            return capacity_content
-          end,
-          close = function(self) end,
-        }
-      elseif path == "/tmp/mock_cervantes_status" then
-        return {
-          read = function(self, fmt)
-            return status_content
-          end,
-          close = function(self) end,
-        }
-      end
-      return orig_open(path, mode)
-    end
-
     powerd = CervantesPowerD:new({
       device = mock_device,
-      capacity_file = "/tmp/mock_cervantes_capacity",
-      status_file = "/tmp/mock_cervantes_status",
+      battery_sysfs = tmp_bat_dir,
     })
     powerd.fl = mock_fl
     powerd:UIManagerReady({
@@ -83,7 +71,12 @@ describe("CervantesPowerD", function()
   end)
 
   after_each(function()
-    io.open = orig_open
+    if tmp_bat_dir then
+      os.remove(tmp_bat_dir .. "/capacity")
+      os.remove(tmp_bat_dir .. "/status")
+      lfs.rmdir(tmp_bat_dir)
+      tmp_bat_dir = nil
+    end
     G_reader_settings:delete("frontlight_intensity")
     G_reader_settings:delete("is_frontlight_on")
     G_reader_settings:delete("frontlight_warmth")
@@ -91,15 +84,15 @@ describe("CervantesPowerD", function()
 
   describe("battery status and capacity", function()
     it("reads battery capacity from sysfs", function()
-      capacity_content = 77
+      writeFile(tmp_bat_dir .. "/capacity", "77\n")
       assert.are.equal(77, powerd:getCapacityHW())
     end)
 
     it("checks charging state from sysfs", function()
-      status_content = "Charging"
+      writeFile(tmp_bat_dir .. "/status", "Charging\n")
       assert.is_true(powerd:isChargingHW())
 
-      status_content = "Discharging"
+      writeFile(tmp_bat_dir .. "/status", "Discharging\n")
       assert.is_false(powerd:isChargingHW())
     end)
   end)
@@ -196,8 +189,7 @@ describe("CervantesPowerD", function()
       assert.has_no.errors(function()
         CervantesPowerD:new({
           device = mock_device,
-          capacity_file = "/tmp/mock_cervantes_capacity",
-          status_file = "/tmp/mock_cervantes_status",
+          battery_sysfs = tmp_bat_dir,
         })
       end)
       assert.stub(warn_stub).was_called_with(
@@ -206,6 +198,15 @@ describe("CervantesPowerD", function()
         " was not a table, override it with the default value ",
         "{}"
       )
+    end)
+
+    it("exposes normalized battery_sysfs path", function()
+      assert.are.equal(
+        "/sys/devices/platform/pmic_battery.1/power_supply/mc13892_bat",
+        CervantesPowerD.battery_sysfs
+      )
+      assert.is_nil(CervantesPowerD.capacity_file)
+      assert.is_nil(CervantesPowerD.status_file)
     end)
   end)
 end)

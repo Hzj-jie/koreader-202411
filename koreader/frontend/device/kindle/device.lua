@@ -16,6 +16,23 @@ require("ffi/linux_input_h")
 require("ffi/posix_h")
 require("ffi/fbink_input_h")
 
+local WARIO_BATTERY_SYSFS_UNITS = {
+  charge_scale = 1,
+  design_charge_scale = false,
+  current_scale = 1,
+  voltage_scale = 1000,
+  temp_unit = "f",
+}
+local OASIS_BATTERY_SYSFS_UNITS = {
+  charge_scale = 1,
+  current_scale = 1,
+  voltage_scale = 1000,
+  time_unit = "m",
+}
+local REX_BATTERY_SYSFS_UNITS = {
+  temp_unit = "c",
+}
+
 -- Try to detect WARIO+ Kindle boards (i.MX6 & i.MX7)
 local function isWarioOrMore()
   -- Parse cpuinfo line by line, until we find the Hardware description
@@ -1254,9 +1271,10 @@ function KindlePaperWhite2:init()
   self.powerd = require("device/kindle/powerd"):new({
     device = self,
     fl_intensity_file = "/sys/class/backlight/max77696-bl/brightness",
+    battery_sysfs = "/sys/class/power_supply/max77696-battery",
+    battery_sysfs_units = WARIO_BATTERY_SYSFS_UNITS,
     batt_capacity_file = "/sys/devices/system/wario_battery/wario_battery0/battery_capacity",
     is_charging_file = "/sys/devices/system/wario_charger/wario_charger0/charging",
-    batt_status_file = "/sys/class/power_supply/max77696-battery/status",
     hall_file = "/sys/devices/system/wario_hall/wario_hall0/hall_enable",
   })
 
@@ -1268,6 +1286,8 @@ function KindleBasic:init()
     require("ffi/framebuffer_mxcfb"):new({ device = self, debug = logger.dbg })
   self.powerd = require("device/kindle/powerd"):new({
     device = self,
+    battery_sysfs = "/sys/class/power_supply/max77696-battery",
+    battery_sysfs_units = WARIO_BATTERY_SYSFS_UNITS,
     batt_capacity_file = "/sys/devices/system/wario_battery/wario_battery0/battery_capacity",
     is_charging_file = "/sys/devices/system/wario_charger/wario_charger0/charging",
     hall_file = "/sys/devices/system/wario_hall/wario_hall0/hall_enable",
@@ -1282,6 +1302,8 @@ function KindleVoyage:init()
   self.powerd = require("device/kindle/powerd"):new({
     device = self,
     fl_intensity_file = "/sys/class/backlight/max77696-bl/brightness",
+    battery_sysfs = "/sys/class/power_supply/max77696-battery",
+    battery_sysfs_units = WARIO_BATTERY_SYSFS_UNITS,
     batt_capacity_file = "/sys/devices/system/wario_battery/wario_battery0/battery_capacity",
     is_charging_file = "/sys/devices/system/wario_charger/wario_charger0/charging",
     hall_file = "/sys/devices/system/wario_hall/wario_hall0/hall_enable",
@@ -1388,6 +1410,8 @@ function KindlePaperWhite3:init()
   self.powerd = require("device/kindle/powerd"):new({
     device = self,
     fl_intensity_file = "/sys/class/backlight/max77696-bl/brightness",
+    battery_sysfs = "/sys/class/power_supply/max77696-battery",
+    battery_sysfs_units = WARIO_BATTERY_SYSFS_UNITS,
     batt_capacity_file = "/sys/devices/system/wario_battery/wario_battery0/battery_capacity",
     is_charging_file = "/sys/devices/system/wario_charger/wario_charger0/charging",
     hall_file = "/sys/devices/system/wario_hall/wario_hall0/hall_enable",
@@ -1452,6 +1476,8 @@ function KindleOasis:init()
     device = self,
     fl_intensity_file = "/sys/class/backlight/max77696-bl/brightness",
     -- NOTE: Points to the embedded battery. The one in the cover is codenamed "soda".
+    battery_sysfs = "/sys/class/power_supply/max77696-battery",
+    battery_sysfs_units = WARIO_BATTERY_SYSFS_UNITS,
     batt_capacity_file = "/sys/devices/system/wario_battery/wario_battery0/battery_capacity",
     is_charging_file = "/sys/devices/system/wario_charger/wario_charger0/charging",
     hall_file = "/sys/devices/system/wario_hall/wario_hall0/hall_enable",
@@ -1529,9 +1555,10 @@ function KindleOasis2:init()
   self.powerd = require("device/kindle/powerd"):new({
     device = self,
     fl_intensity_file = "/sys/class/backlight/max77796-bl/brightness",
-    batt_capacity_file = "/sys/class/power_supply/max77796-battery/capacity",
+    battery_sysfs = "/sys/class/power_supply/max77796-battery",
+    charger_sysfs = "/sys/class/power_supply/max77796-charger",
+    battery_sysfs_units = OASIS_BATTERY_SYSFS_UNITS,
     is_charging_file = "/sys/class/power_supply/max77796-charger/charging",
-    batt_status_file = "/sys/class/power_supply/max77796-charger/status",
   })
 
   self.input = require("device/input"):new({
@@ -1582,9 +1609,10 @@ function KindleOasis3:init()
     device = self,
     fl_intensity_file = "/sys/class/backlight/lm3697-bl1/brightness",
     warmth_intensity_file = "/sys/class/backlight/lm3697-bl0/brightness",
-    batt_capacity_file = "/sys/class/power_supply/max77796-battery/capacity",
+    battery_sysfs = "/sys/class/power_supply/max77796-battery",
+    charger_sysfs = "/sys/class/power_supply/max77796-charger",
+    battery_sysfs_units = OASIS_BATTERY_SYSFS_UNITS,
     is_charging_file = "/sys/class/power_supply/max77796-charger/charging",
-    batt_status_file = "/sys/class/power_supply/max77796-charger/status",
   })
 
   self.input = require("device/input"):new({
@@ -1619,9 +1647,8 @@ function KindleBasic2:init()
     require("ffi/framebuffer_mxcfb"):new({ device = self, debug = logger.dbg })
   self.powerd = require("device/kindle/powerd"):new({
     device = self,
-    batt_capacity_file = "/sys/class/power_supply/bd7181x_bat/capacity",
+    battery_sysfs = "/sys/class/power_supply/bd7181x_bat",
     is_charging_file = "/sys/class/power_supply/bd7181x_bat/charging",
-    batt_status_file = "/sys/class/power_supply/bd7181x_bat/status",
     hall_file = "/sys/devices/system/heisenberg_hall/heisenberg_hall0/hall_enable",
   })
 
@@ -1634,9 +1661,9 @@ function KindlePaperWhite4:init()
   self.powerd = require("device/kindle/powerd"):new({
     device = self,
     fl_intensity_file = "/sys/class/backlight/bl/brightness",
-    batt_capacity_file = "/sys/class/power_supply/bd71827_bat/capacity",
+    battery_sysfs = "/sys/class/power_supply/bd71827_bat",
+    battery_sysfs_units = REX_BATTERY_SYSFS_UNITS,
     is_charging_file = "/sys/class/power_supply/bd71827_bat/charging",
-    batt_status_file = "/sys/class/power_supply/bd71827_bat/status",
     hall_file = "/sys/bus/platform/drivers/hall_sensor/rex_hall/hall_enable",
   })
 
@@ -1649,9 +1676,9 @@ function KindleBasic3:init()
   self.powerd = require("device/kindle/powerd"):new({
     device = self,
     fl_intensity_file = "/sys/class/backlight/bl/brightness",
-    batt_capacity_file = "/sys/class/power_supply/bd71827_bat/capacity",
+    battery_sysfs = "/sys/class/power_supply/bd71827_bat",
+    battery_sysfs_units = REX_BATTERY_SYSFS_UNITS,
     is_charging_file = "/sys/class/power_supply/bd71827_bat/charging",
-    batt_status_file = "/sys/class/power_supply/bd71827_bat/status",
     hall_file = "/sys/bus/platform/drivers/hall_sensor/rex_hall/hall_enable",
   })
 
@@ -1671,9 +1698,8 @@ function KindlePaperWhite5:init()
     device = self,
     fl_intensity_file = "/sys/class/backlight/fp9966-bl1/brightness",
     warmth_intensity_file = "/sys/class/backlight/fp9966-bl0/brightness",
-    batt_capacity_file = "/sys/class/power_supply/bd71827_bat/capacity",
+    battery_sysfs = "/sys/class/power_supply/bd71827_bat",
     is_charging_file = "/sys/class/power_supply/bd71827_bat/charging",
-    batt_status_file = "/sys/class/power_supply/bd71827_bat/status",
     hall_file = "/sys/devices/platform/eink_hall/hall_enable",
   })
 
@@ -1690,9 +1716,8 @@ function KindleBasic4:init()
     device = self,
     fl_intensity_file = "/sys/class/backlight/fp9966-bl1/brightness",
     warmth_intensity_file = "/sys/class/backlight/fp9966-bl0/brightness",
-    batt_capacity_file = "/sys/class/power_supply/bd71827_bat/capacity",
+    battery_sysfs = "/sys/class/power_supply/bd71827_bat",
     is_charging_file = "/sys/class/power_supply/bd71827_bat/charging",
-    batt_status_file = "/sys/class/power_supply/bd71827_bat/status",
   })
 
   -- Enable the so-called "fast" mode, so as to prevent the driver from silently promoting refreshes to REAGL.
@@ -1713,9 +1738,8 @@ function KindleScribe:init()
     device = self,
     fl_intensity_file = "/sys/class/backlight/fp9966-bl1/brightness",
     warmth_intensity_file = "/sys/class/backlight/fp9966-bl0/brightness",
-    batt_capacity_file = "/sys/class/power_supply/bd71827_bat/capacity",
+    battery_sysfs = "/sys/class/power_supply/bd71827_bat",
     is_charging_file = "/sys/class/power_supply/bd71827_bat/charging",
-    batt_status_file = "/sys/class/power_supply/bd71827_bat/status",
     hall_file = "/sys/devices/platform/eink_hall/hall_enable",
   })
 

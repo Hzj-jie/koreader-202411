@@ -572,6 +572,57 @@ function SystemStat:appendSystemInfo()
     "    " .. gettext("Tx since start"),
     util.getFriendlySize(self.net_session.tx_bytes),
   })
+  self:appendBatteryInfo()
+end
+
+function SystemStat:appendBatteryInfo()
+  if not Device:hasBattery() then
+    return
+  end
+
+  local powerd = Device:getPowerDevice()
+  local rows = {}
+  local function addRow(label, value)
+    if value ~= nil then
+      table.insert(rows, { "    " .. label, value })
+    end
+  end
+
+  addRow(gettext("Status"), powerd:readBatteryStatusStrOrNil())
+  addRow(gettext("Charge type"), powerd:readBatteryChargeTypeStrOrNil())
+  addRow(gettext("Level"), powerd:readBatteryCapacityStrOrNil())
+  addRow(
+    gettext("Designed full capacity"),
+    powerd:readBatteryChargeFullDesignStrOrNil()
+  )
+  addRow(
+    gettext("Current full capacity"),
+    powerd:readBatteryChargeFullStrOrNil()
+  )
+  addRow(gettext("Current capacity"), powerd:readBatteryChargeNowStrOrNil())
+  -- @translators Electric current (in milliamperes)
+  addRow(gettext("Current"), powerd:readBatteryCurrentStrOrNil())
+  addRow(gettext("Average current"), powerd:readBatteryCurrentAvgStrOrNil())
+  addRow(gettext("Max current"), powerd:readBatteryCurrentMaxStrOrNil())
+  addRow(gettext("Voltage"), powerd:readBatteryVoltageStrOrNil())
+  addRow(gettext("Average voltage"), powerd:readBatteryVoltageAvgStrOrNil())
+  addRow(gettext("Max voltage"), powerd:readBatteryVoltageMaxStrOrNil())
+  addRow(gettext("Min voltage"), powerd:readBatteryVoltageMinStrOrNil())
+  addRow(gettext("Temperature"), powerd:readBatteryTempStrOrNil())
+  addRow(gettext("Time to empty"), powerd:readBatteryTimeToEmptyStrOrNil())
+  addRow(gettext("Time to full"), powerd:readBatteryTimeToFullStrOrNil())
+  addRow(gettext("Health"), powerd:readBatteryHealthStrOrNil())
+  addRow(gettext("Cycle count"), powerd:readBatteryCycleCountStrOrNil())
+  addRow(gettext("Technology"), powerd:readBatteryTechnologyStrOrNil())
+
+  if #rows == 0 then
+    return
+  end
+
+  self:put({ "  " .. gettext("Battery (kernel; may differ from UI)"), "" })
+  for _, row in ipairs(rows) do
+    self:put(row)
+  end
 end
 
 function SystemStat:appendProcessInfo()

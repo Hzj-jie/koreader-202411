@@ -52,8 +52,7 @@ local Remarkable1 = Remarkable:extend({
   input_wacom = "/dev/input/event0",
   input_ts = "/dev/input/event1",
   input_buttons = "/dev/input/event2",
-  battery_path = "/sys/class/power_supply/bq27441-0/capacity",
-  status_path = "/sys/class/power_supply/bq27441-0/status",
+  battery_sysfs = "/sys/class/power_supply/bq27441-0",
 })
 
 function Remarkable1:adjustTouchEvent(ev, by)
@@ -74,8 +73,8 @@ local Remarkable2 = Remarkable:extend({
   input_wacom = "/dev/input/event1",
   input_ts = "/dev/input/event2",
   input_buttons = "/dev/input/event0",
-  battery_path = "/sys/class/power_supply/max77818_battery/capacity",
-  status_path = "/sys/class/power_supply/max77818-charger/status",
+  battery_sysfs = "/sys/class/power_supply/max77818_battery",
+  charger_sysfs = "/sys/class/power_supply/max77818-charger",
 })
 
 function Remarkable2:adjustTouchEvent(ev, by)
@@ -127,8 +126,8 @@ function Remarkable:init()
     require("ffi/framebuffer_mxcfb"):new({ device = self, debug = logger.dbg })
   self.powerd = require("device/remarkable/powerd"):new({
     device = self,
-    capacity_file = self.battery_path,
-    status_file = self.status_path,
+    battery_sysfs = self.battery_sysfs,
+    charger_sysfs = self.charger_sysfs,
   })
 
   local event_map = require("device/remarkable/event_map")

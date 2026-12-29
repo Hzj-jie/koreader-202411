@@ -97,10 +97,6 @@ function KoboPowerD:_syncKoboLightOnStart()
 end
 
 function KoboPowerD:init()
-  -- Setup the sysfs paths
-  self.batt_capacity_file = self.battery_sysfs .. "/capacity"
-  self.is_charging_file = self.battery_sysfs .. "/status"
-
   if self.device:hasAuxBattery() then
     self.aux_batt_capacity_file = self.aux_battery_sysfs
       .. "/cilix_bat_capacity"
@@ -306,21 +302,17 @@ function KoboPowerD:setWarmthHW(warmth)
   end
 end
 
-function KoboPowerD:getCapacityHW()
-  return self:read_int_file(self.batt_capacity_file)
-end
-
 -- NOTE: Match the behavior of the ntx_io _Is_USB_plugged ioctl!
 --       (Otherwise, a device that is fully charged, but still plugged in will no longer be flagged as charging).
 function KoboPowerD:isChargingHW()
-  return self:read_str_file(self.is_charging_file) ~= "Discharging"
+  return self:readBatteryStatus() ~= "Discharging"
 end
 
 function KoboPowerD:isChargedHW()
   -- On sunxi, the proper "Full" status is reported, while older kernels (even Mk. 9) report "Not charging"
   -- c.f., POWER_SUPPLY_PROP_STATUS in ricoh61x_batt_get_prop @ drivers/power/ricoh619-battery.c
   --       (or drivers/power/supply/ricoh619-battery.c on newer kernels).
-  local status = self:read_str_file(self.is_charging_file)
+  local status = self:readBatteryStatus()
   if status == "Full" then
     return true
   elseif status == "Not charging" and self:getCapacity() == 100 then

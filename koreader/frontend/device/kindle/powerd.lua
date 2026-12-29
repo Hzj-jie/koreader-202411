@@ -125,6 +125,8 @@ function KindlePowerD:getCapacityHW()
   end
   if self.batt_capacity_file then
     return self:read_int_file(self.batt_capacity_file)
+  elseif self.battery_sysfs then
+    return self:readBatteryCapacity()
   end
   local std_out = io.popen("gasgauge-info -c 2>/dev/null", "r")
   if std_out then
@@ -149,8 +151,8 @@ end
 
 function KindlePowerD:isChargedHW()
   -- Older kernels don't necessarily have this...
-  if self.batt_status_file then
-    return self:read_str_file(self.batt_status_file) == "Full"
+  if self.charger_sysfs or self.battery_sysfs then
+    return self:readBatteryStatus() == "Full"
   end
 
   return false
