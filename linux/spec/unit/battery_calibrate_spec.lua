@@ -2121,7 +2121,11 @@ env.Device:exit()
           )
         )
 
-        -- t=60: interval 30..60 adds 6.0 mAh (total 9.75 mAh) and anchors pct=75, V-SoC=70% (3.90 V).
+        -- t=45: interval 30..45 adds 3.0 mAh (total 6.75 mAh); still before the 60s warmup anchor.
+        r.set("now", 45)
+        assert.is_true(r.fire(15))
+
+        -- t=60: interval 45..60 adds 3.0 mAh (total 9.75 mAh) and anchors pct=75, V-SoC=70% (3.90 V).
         r.set("now", 60)
         assert.is_true(r.fire(15))
         assert.is_true(r.fire(60))
