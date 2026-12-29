@@ -103,6 +103,49 @@ function BatteryCalibrate.countOnlineCores(read_file_fn, list_dir_fn)
   return 1
 end
 
+local OCV_CURVE = {
+  { 3.30, 0 },
+  { 3.40, 2 },
+  { 3.50, 5 },
+  { 3.60, 10 },
+  { 3.65, 15 },
+  { 3.70, 25 },
+  { 3.75, 38 },
+  { 3.80, 50 },
+  { 3.85, 60 },
+  { 3.90, 70 },
+  { 4.00, 82 },
+  { 4.10, 92 },
+  { 4.20, 100 },
+}
+
+local function roundInt(n)
+  return math.floor(n + 0.5)
+end
+
+function BatteryCalibrate.voltageToSoc(v, v_max)
+  if type(v) ~= "number" then
+    return nil
+  end
+  if type(v_max) == "number" and v_max > 4.25 and v_max <= 4.50 then
+    v = 3.30 + (v - 3.30) * (4.20 - 3.30) / (v_max - 3.30)
+  end
+  if v <= OCV_CURVE[1][1] then
+    return 0
+  end
+  if v >= OCV_CURVE[#OCV_CURVE][1] then
+    return 100
+  end
+  for i = 1, #OCV_CURVE - 1 do
+    local p0 = OCV_CURVE[i]
+    local p1 = OCV_CURVE[i + 1]
+    if v <= p1[1] then
+      return p0[2] + (v - p0[1]) * (p1[2] - p0[2]) / (p1[1] - p0[1])
+    end
+  end
+  return 100
+end
+
 function BatteryCalibrate.formatElapsed(seconds)
   local secs = math.max(0, math.floor(tonumber(seconds) or 0))
   local total_mins = math.floor(secs / 60)
@@ -116,17 +159,95 @@ function BatteryCalibrate.formatStatusText(state, gettext_fn, template_fn)
       and tostring(math.floor(state.capacity))
     or "?"
   local header = state.charging
-      and gettext_fn("Charger connected - unplug to continue")
+      and gettext_fn("Paused during charging - unplug to continue")
     or gettext_fn("Draining battery...")
-  return table.concat({
+  local lines = {
     header,
     "",
     template_fn(gettext_fn("Battery: %1%"), cap_str),
+  }
+  if state.voltage_v ~= nil and state.current_ma ~= nil then
+    table.insert(
+      lines,
+      template_fn(
+        gettext_fn("Voltage: %1 V  Current: %2 mA"),
+        string.format("%.2f", state.voltage_v),
+        string.format("%.1f", state.current_ma)
+      )
+    )
+  elseif state.voltage_v ~= nil then
+    table.insert(
+      lines,
+      template_fn(
+        gettext_fn("Voltage: %1 V"),
+        string.format("%.2f", state.voltage_v)
+      )
+    )
+  elseif state.current_ma ~= nil then
+    table.insert(
+      lines,
+      template_fn(
+        gettext_fn("Current: %1 mA"),
+        string.format("%.1f", state.current_ma)
+      )
+    )
+  end
+  if state.has_current then
+    table.insert(
+      lines,
+      template_fn(
+        gettext_fn("Drained: %1 mAh"),
+        tostring(roundInt(state.drained_mah or 0))
+      )
+    )
+    if state.est_capacity_pct_mah then
+      table.insert(
+        lines,
+        template_fn(
+          gettext_fn("Est. capacity (percentage): %1 mAh"),
+          tostring(roundInt(state.est_capacity_pct_mah))
+        )
+      )
+    else
+      table.insert(
+        lines,
+        gettext_fn("Est. capacity (percentage): calculating...")
+      )
+    end
+    if state.has_voltage then
+      if state.est_capacity_voltage_mah then
+        table.insert(
+          lines,
+          template_fn(
+            gettext_fn("Est. capacity (voltage): %1 mAh"),
+            tostring(roundInt(state.est_capacity_voltage_mah))
+          )
+        )
+      else
+        table.insert(
+          lines,
+          gettext_fn("Est. capacity (voltage): calculating...")
+        )
+      end
+    end
+  end
+  if state.hw_full_mah ~= nil then
+    table.insert(
+      lines,
+      template_fn(
+        gettext_fn("Hardware gauge full capacity: %1 mAh"),
+        tostring(roundInt(state.hw_full_mah))
+      )
+    )
+  end
+  table.insert(
+    lines,
     template_fn(
       gettext_fn("Elapsed time: %1"),
       BatteryCalibrate.formatElapsed(state.elapsed_s or 0)
-    ),
-  }, "\n")
+    )
+  )
+  return table.concat(lines, "\n")
 end
 
 function BatteryCalibrate.buildWorkerCommand(vm_bin, count, pid_file)
@@ -338,8 +459,15 @@ function BatteryCalibrate.createSession(deps)
     or os.getenv("KO_BATTERY_CAL_VM")
     or "./luajit"
 
+  local log_file = deps.log_file
+  if log_file == nil then
+    log_file = require("datastorage"):getFullDataDir() .. "/batterystat.log"
+  end
+  local defaults = deps.defaults or G_defaults
+
   local session = {
     started = false,
+    has_logged_start = false,
     closed = false,
     draining = false,
     paused_for_charger = false,
@@ -347,11 +475,209 @@ function BatteryCalibrate.createSession(deps)
     wifi_enabled_by_tool = false,
     elapsed_drain_s = 0,
     drain_started_mono = nil,
+    last_sample_mono = nil,
+    last_capacity = nil,
+    last_current_ma = nil,
+    last_voltage_v = nil,
+    has_current_reading = false,
+    has_voltage_reading = false,
+    voltage_bounds_loaded = false,
+    voltage_max_v = nil,
+    total_drained_mah = 0,
+    seg_start_mono = nil,
+    seg_start_pct = nil,
+    seg_pct_drained_mah = 0,
+    accumulated_pct_drop = 0,
+    accumulated_pct_drained_mah = 0,
+    seg_start_voltage_soc = nil,
+    seg_voltage_drained_mah = 0,
+    accumulated_voltage_soc_drop = 0,
+    accumulated_voltage_drained_mah = 0,
     worker_pids = {},
     scan_pid = nil,
     ping_pid = nil,
     on_status_change = deps.onStatusChange,
   }
+
+  function session:_appendLog(content)
+    if not log_file or defaults:isTrue("BATTERY_STAT_DO_NOT_DUMP") then
+      return
+    end
+    local f = io.open(log_file, "a")
+    if f then
+      f:write(content .. "\n")
+      f:flush()
+      f:close()
+    end
+  end
+
+  function session:_ensureVoltageBounds()
+    if not self.voltage_bounds_loaded then
+      self.voltage_bounds_loaded = true
+      self.voltage_max_v = powerd:readBatteryVoltageMaxVOrNil()
+    end
+  end
+
+  function session:_refreshPausedReadings()
+    self.last_capacity = powerd:getCapacityHW()
+    local cur_v = powerd:readBatteryVoltageAvgVOrNil()
+      or powerd:readBatteryVoltageVOrNil()
+    self.last_voltage_v = cur_v
+    if cur_v ~= nil then
+      self.has_voltage_reading = true
+    end
+  end
+
+  function session:_getEstimateState()
+    local cur_seg_pct_drop = (
+      self.draining
+      and self.seg_start_pct ~= nil
+      and self.last_capacity ~= nil
+    )
+        and math.max(0, self.seg_start_pct - self.last_capacity)
+      or 0
+    local pct_drop = self.accumulated_pct_drop + cur_seg_pct_drop
+    local pct_mah = self.accumulated_pct_drained_mah
+      + (cur_seg_pct_drop > 0 and self.seg_pct_drained_mah or 0)
+
+    local cur_v_soc = (self.last_voltage_v ~= nil)
+        and BatteryCalibrate.voltageToSoc(
+          self.last_voltage_v,
+          self.voltage_max_v
+        )
+      or nil
+    local cur_seg_v_drop = (
+      self.draining
+      and self.seg_start_voltage_soc ~= nil
+      and cur_v_soc ~= nil
+    )
+        and math.max(0, self.seg_start_voltage_soc - cur_v_soc)
+      or 0
+    local v_drop = self.accumulated_voltage_soc_drop + cur_seg_v_drop
+    local v_mah = self.accumulated_voltage_drained_mah
+      + (cur_seg_v_drop > 0 and self.seg_voltage_drained_mah or 0)
+
+    return {
+      est_pct = (pct_drop >= 5 and pct_mah > 0) and (pct_mah * 100 / pct_drop)
+        or nil,
+      est_v = (v_drop >= 5 and v_mah > 0) and (v_mah * 100 / v_drop) or nil,
+      pct_drop = pct_drop,
+      v_drop = v_drop,
+    }
+  end
+
+  function session:_formatTelemetryLine(label)
+    local est = self:_getEstimateState()
+    local parts = {
+      "[" .. BatteryCalibrate.formatElapsed(self:getElapsedSeconds()) .. "]",
+      label,
+      "cap=" .. tostring(self.last_capacity or "?") .. "%",
+    }
+    if self.last_voltage_v ~= nil then
+      table.insert(parts, string.format("v=%.2fV", self.last_voltage_v))
+    end
+    if self.last_current_ma ~= nil then
+      table.insert(parts, string.format("i=%.1fmA", self.last_current_ma))
+    end
+    if self.has_current_reading then
+      table.insert(
+        parts,
+        string.format("drained=%dmAh", roundInt(self.total_drained_mah))
+      )
+    end
+    if est.est_pct then
+      table.insert(parts, string.format("est_pct=%dmAh", roundInt(est.est_pct)))
+    end
+    if est.est_v then
+      table.insert(parts, string.format("est_v=%dmAh", roundInt(est.est_v)))
+    end
+    return table.concat(parts, " ")
+  end
+
+  function session:_sample(now)
+    now = now or time.monotonic()
+    self:_ensureVoltageBounds()
+    local raw_ma = powerd:readBatteryCurrentAvgMaOrNil()
+      or powerd:readBatteryCurrentMaOrNil()
+    local cur_ma = raw_ma and math.abs(raw_ma) or nil
+    local cur_v = powerd:readBatteryVoltageAvgVOrNil()
+      or powerd:readBatteryVoltageVOrNil()
+    local cur_pct = powerd:getCapacityHW()
+
+    self.last_capacity = cur_pct
+    if cur_ma ~= nil then
+      self.has_current_reading = true
+    end
+    if cur_v ~= nil then
+      self.has_voltage_reading = true
+    end
+
+    if self.draining and self.last_sample_mono ~= nil and cur_ma ~= nil then
+      local dt = math.max(0, time.to_s(now - self.last_sample_mono))
+      local delta_mah
+      if self.last_current_ma ~= nil then
+        delta_mah = 0.5 * (self.last_current_ma + cur_ma) * dt / 3600
+      else
+        delta_mah = cur_ma * dt / 3600
+      end
+      if delta_mah > 0 then
+        self.total_drained_mah = self.total_drained_mah + delta_mah
+        self.seg_pct_drained_mah = self.seg_pct_drained_mah + delta_mah
+        if self.seg_start_voltage_soc ~= nil then
+          self.seg_voltage_drained_mah = self.seg_voltage_drained_mah
+            + delta_mah
+        end
+      end
+    end
+
+    if
+      self.draining
+      and self.seg_start_voltage_soc == nil
+      and cur_v ~= nil
+      and self.seg_start_mono ~= nil
+      and time.to_s(now - self.seg_start_mono) >= 15
+    then
+      self.seg_start_voltage_soc = BatteryCalibrate.voltageToSoc(
+        cur_v,
+        self.voltage_max_v
+      )
+    end
+
+    self.last_current_ma = cur_ma
+    self.last_voltage_v = cur_v
+    self.last_sample_mono = now
+  end
+
+  function session:_freezeDrainSegment()
+    if self.seg_start_pct ~= nil and self.last_capacity ~= nil then
+      local seg_pct_drop = math.max(0, self.seg_start_pct - self.last_capacity)
+      if seg_pct_drop > 0 then
+        self.accumulated_pct_drop = self.accumulated_pct_drop + seg_pct_drop
+        self.accumulated_pct_drained_mah = self.accumulated_pct_drained_mah
+          + self.seg_pct_drained_mah
+      end
+    end
+    if self.seg_start_voltage_soc ~= nil and self.last_voltage_v ~= nil then
+      local cur_v_soc = BatteryCalibrate.voltageToSoc(
+        self.last_voltage_v,
+        self.voltage_max_v
+      )
+      local seg_v_drop = math.max(0, self.seg_start_voltage_soc - cur_v_soc)
+      if seg_v_drop > 0 then
+        self.accumulated_voltage_soc_drop = self.accumulated_voltage_soc_drop
+          + seg_v_drop
+        self.accumulated_voltage_drained_mah = self.accumulated_voltage_drained_mah
+          + self.seg_voltage_drained_mah
+      end
+    end
+    self.seg_start_mono = nil
+    self.seg_start_pct = nil
+    self.seg_pct_drained_mah = 0
+    self.seg_start_voltage_soc = nil
+    self.seg_voltage_drained_mah = 0
+    self.last_sample_mono = nil
+    self.last_current_ma = nil
+  end
 
   function session:getElapsedSeconds()
     local elapsed = self.elapsed_drain_s
@@ -368,9 +694,18 @@ function BatteryCalibrate.createSession(deps)
   end
 
   function session:getStatusText()
+    local est = self:_getEstimateState()
     return BatteryCalibrate.formatStatusText({
       charging = self.paused_for_charger,
       capacity = powerd:getCapacityHW(),
+      voltage_v = self.last_voltage_v,
+      current_ma = self.last_current_ma,
+      has_current = self.has_current_reading,
+      has_voltage = self.has_voltage_reading,
+      drained_mah = self.total_drained_mah,
+      est_capacity_pct_mah = est.est_pct,
+      est_capacity_voltage_mah = est.est_v,
+      hw_full_mah = powerd:readBatteryChargeFullMahOrNil(),
       elapsed_s = self:getElapsedSeconds(),
     }, deps.gettext, deps.template)
   end
@@ -527,39 +862,97 @@ function BatteryCalibrate.createSession(deps)
     end
   end
 
+  function session:_scheduleSampleTick()
+    if self._sample_tick_fn then
+      return
+    end
+    self._sample_tick_fn = function()
+      self._sample_tick_fn = nil
+      if not self.draining or self.closed then
+        return
+      end
+      if powerd:isCharging() then
+        self:syncChargingState()
+        return
+      end
+      self:_sample()
+      if self.draining and not self.closed then
+        self:_scheduleSampleTick()
+      end
+    end
+    UIManager:scheduleIn(15, self._sample_tick_fn)
+  end
+
+  function session:_unscheduleSampleTick()
+    if self._sample_tick_fn then
+      UIManager:unschedule(self._sample_tick_fn)
+      self._sample_tick_fn = nil
+    end
+  end
+
   function session:startDrain()
     if self.draining or self.closed then
       return
     end
+    local now = time.monotonic()
     self.draining = true
     self.paused_for_charger = false
-    self.drain_started_mono = time.monotonic()
+    self.drain_started_mono = now
+    self.last_sample_mono = now
+    self.last_current_ma = nil
+    self.seg_start_mono = now
+    self.seg_pct_drained_mah = 0
+    self.seg_start_voltage_soc = nil
+    self.seg_voltage_drained_mah = 0
     self:startCpuWorkers()
     self:startWifiDrain()
+    self:_sample(now)
+    self.seg_start_pct = self.last_capacity
+    self:_scheduleSampleTick()
+    if self.has_logged_start then
+      self:_appendLog(self:_formatTelemetryLine("resumed"))
+    end
   end
 
-  function session:pauseDrain()
+  function session:pauseDrain(skip_sample)
+    if self.draining then
+      if not skip_sample then
+        self:_sample()
+      end
+      self:_freezeDrainSegment()
+    end
+    self:_unscheduleSampleTick()
     self:_freezeElapsedSeconds()
     self.draining = false
     self.paused_for_charger = true
     self:stopCpuWorkers()
     self:stopWifiDrain()
+    self:_refreshPausedReadings()
+    if self.has_logged_start then
+      self:_appendLog(self:_formatTelemetryLine("paused"))
+    end
   end
 
   function session:syncChargingState()
     if self.closed then
-      return
+      return false
     end
+    local transitioned = false
     if powerd:isCharging() then
       if self.draining or not self.paused_for_charger then
-        self:pauseDrain()
+        self:pauseDrain(true)
+        transitioned = true
+      else
+        self:_refreshPausedReadings()
       end
     else
       if not self.draining then
         self:startDrain()
+        transitioned = true
       end
     end
     self:_notifyStatusChange()
+    return transitioned
   end
 
   function session:_scheduleRefreshTick()
@@ -571,7 +964,14 @@ function BatteryCalibrate.createSession(deps)
       if self.closed then
         return
       end
-      self:syncChargingState()
+      local transitioned = self:syncChargingState()
+      if not transitioned then
+        self:_appendLog(
+          self:_formatTelemetryLine(
+            self.paused_for_charger and "state=paused" or "state=draining"
+          )
+        )
+      end
       if not self.closed then
         self:_scheduleRefreshTick()
       end
@@ -599,6 +999,19 @@ function BatteryCalibrate.createSession(deps)
       Device:toggleKeepAlive(true)
     end
     self:syncChargingState()
+    local hw_full = powerd:readBatteryChargeFullMahOrNil()
+    local header = "Battery calibration started at "
+      .. os.date("%c")
+      .. " ("
+      .. self:_formatTelemetryLine(
+        self.paused_for_charger and "state=paused" or "state=draining"
+      )
+    if hw_full ~= nil then
+      header = header .. string.format(" hw_full=%dmAh", roundInt(hw_full))
+    end
+    header = header .. ")"
+    self:_appendLog(header)
+    self.has_logged_start = true
     self:_scheduleRefreshTick()
   end
 
@@ -608,11 +1021,19 @@ function BatteryCalibrate.createSession(deps)
     end
     self.closed = true
     self:_unscheduleRefreshTick()
+    if self.draining then
+      if not powerd:isCharging() then
+        self:_sample()
+      end
+      self:_freezeDrainSegment()
+    end
+    self:_unscheduleSampleTick()
     self:_freezeElapsedSeconds()
     self.draining = false
     self:stopCpuWorkers()
     self:stopWifiDrain()
     if self.started then
+      self:_appendLog(self:_formatTelemetryLine("closed") .. "\n-=-=-=-=-=-\n")
       if Device.toggleKeepAlive then
         Device:toggleKeepAlive(false)
       end
@@ -796,7 +1217,7 @@ function BatteryCalibrate.main(cli_args)
     local gettext = require("gettext")
     UIManager:show(ConfirmBox:new({
       text = gettext(
-        "KOReader will close and run a dedicated tool to drain the battery as fast as possible (with the frontlight off) until the device powers itself off. Afterward, charge it uninterrupted to 100% — it may take longer than usual, and this adds a full discharge cycle of battery wear. Continue?"
+        "KOReader will close and run a dedicated tool to drain the battery as fast as possible (with the frontlight off) until the device powers itself off. During calibration, it will also estimate the battery capacity from the current drain, voltage, and battery percentage; this estimate may differ from the value reported by the hardware fuel gauge. Afterward, charge the device uninterrupted to 100% — it may take longer than usual, and this adds a full discharge cycle of battery wear. Continue?"
       ),
       ok_text = gettext("Continue"),
       cancel_text = gettext("Cancel"),

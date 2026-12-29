@@ -135,12 +135,86 @@ describe("battery_calibrate tool and launchers #nocov", function()
       }, gettext, T)
       assert.are.equal(
         table.concat({
-          gettext("Charger connected - unplug to continue"),
+          gettext("Paused during charging - unplug to continue"),
           "",
           T(gettext("Battery: %1%"), "?"),
           T(gettext("Elapsed time: %1"), "00:02"),
         }, "\n"),
         charging_txt
+      )
+
+      local full_txt = BatteryCalibrate.formatStatusText({
+        charging = false,
+        capacity = 74,
+        voltage_v = 3.854,
+        current_ma = 142.34,
+        has_current = true,
+        has_voltage = true,
+        drained_mah = 123.6,
+        est_capacity_pct_mah = 1450.2,
+        est_capacity_voltage_mah = 1410.7,
+        hw_full_mah = 1480.4,
+        elapsed_s = 1800,
+      }, gettext, T)
+      assert.are.equal(
+        table.concat({
+          gettext("Draining battery..."),
+          "",
+          T(gettext("Battery: %1%"), "74"),
+          T(gettext("Voltage: %1 V  Current: %2 mA"), "3.85", "142.3"),
+          T(gettext("Drained: %1 mAh"), "124"),
+          T(gettext("Est. capacity (percentage): %1 mAh"), "1450"),
+          T(gettext("Est. capacity (voltage): %1 mAh"), "1411"),
+          T(gettext("Hardware gauge full capacity: %1 mAh"), "1480"),
+          T(gettext("Elapsed time: %1"), "00:30"),
+        }, "\n"),
+        full_txt
+      )
+
+      local calc_txt = BatteryCalibrate.formatStatusText({
+        charging = false,
+        capacity = 99,
+        voltage_v = 4.12,
+        current_ma = 100.0,
+        has_current = true,
+        has_voltage = true,
+        drained_mah = 15,
+        elapsed_s = 600,
+      }, gettext, T)
+      assert.are.equal(
+        table.concat({
+          gettext("Draining battery..."),
+          "",
+          T(gettext("Battery: %1%"), "99"),
+          T(gettext("Voltage: %1 V  Current: %2 mA"), "4.12", "100.0"),
+          T(gettext("Drained: %1 mAh"), "15"),
+          gettext("Est. capacity (percentage): calculating..."),
+          gettext("Est. capacity (voltage): calculating..."),
+          T(gettext("Elapsed time: %1"), "00:10"),
+        }, "\n"),
+        calc_txt
+      )
+
+      local cur_only_txt = BatteryCalibrate.formatStatusText({
+        charging = false,
+        capacity = 90,
+        current_ma = 120.0,
+        has_current = true,
+        has_voltage = false,
+        drained_mah = 50,
+        elapsed_s = 1500,
+      }, gettext, T)
+      assert.are.equal(
+        table.concat({
+          gettext("Draining battery..."),
+          "",
+          T(gettext("Battery: %1%"), "90"),
+          T(gettext("Current: %1 mA"), "120.0"),
+          T(gettext("Drained: %1 mAh"), "50"),
+          gettext("Est. capacity (percentage): calculating..."),
+          T(gettext("Elapsed time: %1"), "00:25"),
+        }, "\n"),
+        cur_only_txt
       )
     end)
 
@@ -330,7 +404,8 @@ describe("battery_calibrate tool and launchers #nocov", function()
           end,
         }
 
-        local mock_powerd = {
+        local BasePowerD = require("device/generic/powerd")
+        local mock_powerd = setmetatable({
           isFrontlightOnHW = function()
             return fl_was_on
           end,
@@ -349,7 +424,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
           getCapacityHW = function()
             return capacity
           end,
-        }
+        }, { __index = BasePowerD })
 
         local mock_network_mgr = {
           isWifiOn = function()
@@ -426,6 +501,11 @@ describe("battery_calibrate tool and launchers #nocov", function()
           powerd = mock_powerd,
           time = mock_time,
           ffiUtil = mock_ffi_util,
+          defaults = {
+            isTrue = function(_, key)
+              return key == "BATTERY_STAT_DO_NOT_DUMP"
+            end,
+          },
           gettext = gettext,
           template = ffiUtil.template,
           pid_file = "/tmp/fake_cal.pids",
@@ -549,7 +629,11 @@ describe("battery_calibrate tool and launchers #nocov", function()
         assert.is_false(session.wifi_enabled_by_tool)
         assert.is_false(wifi_on)
         assert.truthy(
-          statuses[#statuses]:find(gettext("Charger connected - unplug to continue"), 1, true)
+          statuses[#statuses]:find(
+            gettext("Paused during charging - unplug to continue"),
+            1,
+            true
+          )
         )
 
         -- Time passes while charging: elapsed drain time remains at 60s
@@ -669,7 +753,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
               end
             end,
           },
-          powerd = {
+          powerd = setmetatable({
             isFrontlightOnHW = function()
               return false
             end,
@@ -686,8 +770,13 @@ describe("battery_calibrate tool and launchers #nocov", function()
             getCapacityHW = function()
               return 50
             end,
-          },
+          }, { __index = require("device/generic/powerd") }),
           time = mock_time,
+          defaults = {
+            isTrue = function(_, key)
+              return key == "BATTERY_STAT_DO_NOT_DUMP"
+            end,
+          },
           ffiUtil = {
             runInSubProcess = function()
               return false
@@ -794,7 +883,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
             scheduleIn = function() end,
             unschedule = function() end,
           },
-          powerd = {
+          powerd = setmetatable({
             isFrontlightOnHW = function()
               return true
             end,
@@ -809,6 +898,11 @@ describe("battery_calibrate tool and launchers #nocov", function()
             end,
             getCapacityHW = function()
               return 50
+            end,
+          }, { __index = require("device/generic/powerd") }),
+          defaults = {
+            isTrue = function(_, key)
+              return key == "BATTERY_STAT_DO_NOT_DUMP"
             end,
           },
           ffiUtil = {
@@ -1029,7 +1123,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
         assert.are.equal(0, quit_code)
         assert.are.equal(
           gettext(
-            "KOReader will close and run a dedicated tool to drain the battery as fast as possible (with the frontlight off) until the device powers itself off. Afterward, charge it uninterrupted to 100% — it may take longer than usual, and this adds a full discharge cycle of battery wear. Continue?"
+            "KOReader will close and run a dedicated tool to drain the battery as fast as possible (with the frontlight off) until the device powers itself off. During calibration, it will also estimate the battery capacity from the current drain, voltage, and battery percentage; this estimate may differ from the value reported by the hardware fuel gauge. Afterward, charge the device uninterrupted to 100% — it may take longer than usual, and this adds a full discharge cycle of battery wear. Continue?"
           ),
           shown[1].text
         )
@@ -1614,6 +1708,391 @@ env.Device:exit()
             .. "KOBO_READER_2\n",
           readFile(kobo_log)
         )
+      end
+    )
+
+    it(
+      "converts OCV voltage to SoC with HV-only scaling and bounds validation",
+      function()
+        assert.are.equal(0, BatteryCalibrate.voltageToSoc(3.10))
+        assert.are.equal(0, BatteryCalibrate.voltageToSoc(3.30))
+        assert.are.equal(25, BatteryCalibrate.voltageToSoc(3.70))
+        assert.are.equal(50, BatteryCalibrate.voltageToSoc(3.80))
+        assert.are.equal(100, BatteryCalibrate.voltageToSoc(4.20))
+        assert.are.equal(100, BatteryCalibrate.voltageToSoc(4.40))
+        assert.near(55, BatteryCalibrate.voltageToSoc(3.825), 1e-6)
+
+        -- HV 4.35 V cell maps [3.30, 4.35] onto [3.30, 4.20].
+        assert.are.equal(0, BatteryCalibrate.voltageToSoc(3.30, 4.35))
+        assert.are.equal(100, BatteryCalibrate.voltageToSoc(4.35, 4.35))
+        assert.near(
+          50,
+          BatteryCalibrate.voltageToSoc(3.30 + 0.5 * 1.05 / 0.9, 4.35),
+          1e-6
+        )
+
+        -- Standard 4.20 V and out-of-range v_max values use [3.30, 4.20] directly.
+        assert.are.equal(50, BatteryCalibrate.voltageToSoc(3.80, 4.20))
+        assert.are.equal(50, BatteryCalibrate.voltageToSoc(3.80, 4.25))
+        assert.are.equal(50, BatteryCalibrate.voltageToSoc(3.80, 4.80))
+        assert.are.equal(50, BatteryCalibrate.voltageToSoc(3.80, 3.90))
+        assert.are.equal(50, BatteryCalibrate.voltageToSoc(3.80, nil))
+      end
+    )
+
+    it(
+      "integrates mAh with 15s post-load voltage anchor, 5% threshold, charging guard, and pause/close freezing",
+      function()
+        local BasePowerD = require("device/generic/powerd")
+        local lfs = require("libs/libkoreader-lfs")
+        local T = ffiUtil.template
+        local tmp_dir = os.tmpname()
+        os.remove(tmp_dir)
+        assert(lfs.mkdir(tmp_dir))
+        local log_file = tmp_dir .. "/batterystat.log"
+        finally(function()
+          os.remove(log_file)
+          os.remove(tmp_dir)
+        end)
+
+        local function makeRunner(opts)
+          local now_s = 0
+          local is_charging = false
+          local capacity = opts.capacity or 80
+          local cur_ma = opts.cur_ma or -360
+          local cur_v = opts.cur_v or 4.20
+          local v_min = opts.v_min
+          local v_max = opts.v_max
+          local hw_full = opts.hw_full
+          local scheduled = {}
+          local events = {}
+          local cur_reads = 0
+          local do_not_dump = opts.do_not_dump == true
+
+          local powerd = setmetatable({
+            isFrontlightOnHW = function()
+              return false
+            end,
+            isCharging = function()
+              return is_charging
+            end,
+            getCapacityHW = function()
+              return capacity
+            end,
+            readBatteryCurrentAvgMaOrNil = function()
+              cur_reads = cur_reads + 1
+              table.insert(events, "read_cur")
+              return cur_ma
+            end,
+            readBatteryCurrentMaOrNil = function()
+              cur_reads = cur_reads + 1
+              table.insert(events, "read_cur")
+              return cur_ma
+            end,
+            readBatteryVoltageAvgVOrNil = function()
+              return cur_v
+            end,
+            readBatteryVoltageVOrNil = function()
+              return cur_v
+            end,
+            readBatteryVoltageMinVOrNil = function()
+              return v_min
+            end,
+            readBatteryVoltageMaxVOrNil = function()
+              return v_max
+            end,
+            readBatteryChargeFullMahOrNil = function()
+              return hw_full
+            end,
+          }, { __index = BasePowerD })
+
+          local log_opt = opts.log_file
+          if log_opt == nil then
+            log_opt = log_file
+          end
+          local session = BatteryCalibrate.createSession({
+            Device = {
+              hasFrontlight = function()
+                return false
+              end,
+              hasNetwork = function()
+                return false
+              end,
+            },
+            UIManager = {
+              scheduleIn = function(_, delay, fn)
+                table.insert(scheduled, { delay = delay, fn = fn })
+              end,
+              unschedule = function(_, fn)
+                for i = #scheduled, 1, -1 do
+                  if scheduled[i].fn == fn then
+                    table.remove(scheduled, i)
+                  end
+                end
+              end,
+            },
+            powerd = powerd,
+            time = {
+              monotonic = function()
+                return now_s
+              end,
+              to_s = function(t)
+                return t
+              end,
+            },
+            defaults = {
+              isTrue = function(_, key)
+                return do_not_dump and key == "BATTERY_STAT_DO_NOT_DUMP"
+              end,
+            },
+            log_file = log_opt,
+            gettext = gettext,
+            template = T,
+            execFn = function()
+              table.insert(events, "start_workers")
+            end,
+            readPidsFn = function()
+              return {}
+            end,
+            terminatePidsFn = function()
+              table.insert(events, "stop_workers")
+            end,
+            removeFn = function() end,
+          })
+
+          local function fire(delay)
+            for i, entry in ipairs(scheduled) do
+              if entry.delay == delay then
+                table.remove(scheduled, i)
+                entry.fn()
+                return true
+              end
+            end
+            return false
+          end
+
+          return {
+            session = session,
+            fire = fire,
+            clearEvents = function()
+              events = {}
+            end,
+            getEvents = function()
+              return events
+            end,
+            scheduledCount = function()
+              return #scheduled
+            end,
+            curReads = function()
+              return cur_reads
+            end,
+            set = function(k, v)
+              if k == "now" then
+                now_s = v
+              elseif k == "charging" then
+                is_charging = v
+              elseif k == "cap" then
+                capacity = v
+              elseif k == "ma" then
+                cur_ma = v
+              elseif k == "v" then
+                cur_v = v
+              end
+            end,
+          }
+        end
+
+        -- 1. Trapezoidal integration, 15s post-load voltage anchor, 5% threshold, and logging.
+        local r = makeRunner({
+          capacity = 80,
+          cur_ma = -360,
+          cur_v = 4.20,
+          hw_full = 1400,
+        })
+        r.session:start()
+        -- t=0: startDrain() takes an initial sample with dt=0 so UI/log show live V/I immediately,
+        -- while seg_start_voltage_soc still waits for the 15s post-load anchor.
+        local st_t0 = r.session:getStatusText()
+        assert.truthy(
+          st_t0:find(
+            T(gettext("Voltage: %1 V  Current: %2 mA"), "4.20", "360.0"),
+            1,
+            true
+          )
+        )
+        assert.truthy(st_t0:find(T(gettext("Drained: %1 mAh"), "0"), 1, true))
+        assert.truthy(
+          st_t0:find(
+            gettext("Est. capacity (voltage): calculating..."),
+            1,
+            true
+          )
+        )
+        -- t=15: 0.5 * (360 + 360) * 15 / 3600 = 1.5 mAh.
+        -- Initial IR sag from 4.20 V -> 3.90 V anchors seg_start_voltage_soc at 70%.
+        r.set("now", 15)
+        r.set("v", 3.90)
+        r.set("cap", 79)
+        assert.is_true(r.fire(15))
+        -- t=30: trapezoidal 0.5 * (360 + 720) * 15 / 3600 = 2.25 mAh (total 3.75 mAh).
+        -- Voltage still at 3.90 V (0 drop from anchor), pct drop 1% (< 5%): calculating...
+        r.set("now", 30)
+        r.set("ma", -720)
+        assert.is_true(r.fire(15))
+        local st_early = r.session:getStatusText()
+        assert.truthy(st_early:find(T(gettext("Drained: %1 mAh"), "4"), 1, true))
+        assert.truthy(
+          st_early:find(
+            gettext("Est. capacity (percentage): calculating..."),
+            1,
+            true
+          )
+        )
+        assert.truthy(
+          st_early:find(
+            gettext("Est. capacity (voltage): calculating..."),
+            1,
+            true
+          )
+        )
+        assert.truthy(
+          st_early:find(
+            T(gettext("Hardware gauge full capacity: %1 mAh"), "1400"),
+            1,
+            true
+          )
+        )
+
+        -- t=60: drop to 75% (5% drop) and 3.80 V (50% SoC, 20% drop from 70% anchor).
+        -- Interval 30..60: 0.5 * (720 + 720) * 30 / 3600 = 6.0 mAh.
+        -- pct_mah = 9.75 -> 9.75 * 100 / 5 = 195 mAh; v_mah = 8.25 -> 8.25 * 100 / 20 = 41 mAh.
+        r.set("now", 60)
+        r.set("cap", 75)
+        r.set("v", 3.80)
+        assert.is_true(r.fire(15))
+        assert.is_true(r.fire(60))
+        local st_est = r.session:getStatusText()
+        assert.truthy(
+          st_est:find(
+            T(gettext("Est. capacity (percentage): %1 mAh"), "195"),
+            1,
+            true
+          )
+        )
+        assert.truthy(
+          st_est:find(
+            T(gettext("Est. capacity (voltage): %1 mAh"), "41"),
+            1,
+            true
+          )
+        )
+
+        -- 2. pauseDrain samples & freezes BEFORE stopCpuWorkers and unschedules 15s tick.
+        r.clearEvents()
+        r.set("now", 75)
+        r.set("cap", 75)
+        r.set("v", 3.80)
+        r.session:pauseDrain()
+        local evs = r.getEvents()
+        local read_idx, stop_idx
+        for idx, ev in ipairs(evs) do
+          if ev == "read_cur" and not read_idx then
+            read_idx = idx
+          elseif ev == "stop_workers" and not stop_idx then
+            stop_idx = idx
+          end
+        end
+        assert.is_number(read_idx)
+        assert.is_number(stop_idx)
+        assert.is_true(read_idx < stop_idx)
+        assert.is_false(r.fire(15))
+
+        -- Resume and run a 0-drop segment (10s), then pause: ratio must not inflate.
+        r.set("now", 100)
+        r.session:startDrain()
+        r.set("now", 110)
+        r.set("cap", 75)
+        r.set("v", 3.80)
+        r.session:pauseDrain()
+        local st_after_zero = r.session:getStatusText()
+        -- First segment froze 5% drop / 12.75 mAh (1.5 + 2.25 + 6.0 + 3.0) -> 255 mAh.
+        -- Second 10s segment (2.0 mAh, 0% drop) must NOT inflate the estimate.
+        assert.truthy(
+          st_after_zero:find(
+            T(gettext("Est. capacity (percentage): %1 mAh"), "255"),
+            1,
+            true
+          )
+        )
+
+        -- 3. 15s tick checks isCharging() BEFORE reading/integrating current.
+        r.set("now", 120)
+        r.session:startDrain()
+        r.set("now", 135)
+        r.set("charging", true)
+        local reads_before_chg = r.curReads()
+        assert.is_true(r.fire(15))
+        assert.are.equal(reads_before_chg, r.curReads())
+        assert.is_true(r.session.paused_for_charger)
+
+        r.session:close()
+        assert.are.equal(0, r.scheduledCount())
+        local log_content = readFile(log_file)
+        assert.truthy(log_content:find("Battery calibration started", 1, true))
+        assert.truthy(log_content:find("state=draining", 1, true))
+        assert.truthy(log_content:find("paused", 1, true))
+        assert.truthy(log_content:find("resumed", 1, true))
+        assert.truthy(log_content:find("-=-=-=-=-=-", 1, true))
+
+        -- 4. BATTERY_STAT_DO_NOT_DUMP and explicit log_file = false skip all log writes.
+        os.remove(log_file)
+        local r_nodump = makeRunner({ do_not_dump = true })
+        r_nodump.session:start()
+        r_nodump.set("now", 60)
+        r_nodump.fire(60)
+        r_nodump.session:close()
+        assert.is_nil(lfs.attributes(log_file))
+
+        local r_nolog = makeRunner({ log_file = false })
+        r_nolog.session:start()
+        r_nolog.set("now", 60)
+        r_nolog.fire(60)
+        r_nolog.session:close()
+        assert.is_nil(lfs.attributes(log_file))
+
+        -- 5. Starting plugged in logs real cap/v (no cap=?%), refreshes cap/v while paused without
+        -- reading current, and avoids duplicate log lines on 60s transition ticks.
+        local r_chg = makeRunner({ capacity = 42, cur_v = 3.85, cur_ma = 250 })
+        r_chg.set("charging", true)
+        r_chg.session:start()
+        local chg_log = readFile(log_file)
+        assert.truthy(chg_log:find("cap=42%", 1, true))
+        assert.truthy(chg_log:find("v=3.85V", 1, true))
+        assert.is_nil(chg_log:find("cap=?%", 1, true))
+
+        local reads_while_paused = r_chg.curReads()
+        r_chg.set("now", 60)
+        r_chg.set("cap", 45)
+        r_chg.set("v", 3.92)
+        assert.is_true(r_chg.fire(60))
+        assert.are.equal(reads_while_paused, r_chg.curReads())
+        local st_paused = r_chg.session:getStatusText()
+        assert.truthy(st_paused:find(T(gettext("Battery: %1%"), "45"), 1, true))
+        assert.truthy(st_paused:find(T(gettext("Voltage: %1 V"), "3.92"), 1, true))
+
+        -- Flipping to discharging on the 60s tick logs exactly one "resumed" line (no duplicate state=draining).
+        os.remove(log_file)
+        r_chg.set("now", 120)
+        r_chg.set("charging", false)
+        assert.is_true(r_chg.fire(60))
+        local flip_log = readFile(log_file)
+        local line_count = 0
+        for _ in flip_log:gmatch("[^\n]+") do
+          line_count = line_count + 1
+        end
+        assert.are.equal(1, line_count)
+        assert.truthy(flip_log:find("resumed", 1, true))
+        r_chg.session:close()
       end
     )
   end)

@@ -588,32 +588,84 @@ function SystemStat:appendBatteryInfo()
     end
   end
 
-  addRow(gettext("Status"), powerd:readBatteryStatusStrOrNil())
-  addRow(gettext("Charge type"), powerd:readBatteryChargeTypeStrOrNil())
-  addRow(gettext("Level"), powerd:readBatteryCapacityStrOrNil())
+  local function formatMah(mah)
+    return mah and string.format("%d mAh", Math.round(mah)) or nil
+  end
+  local function formatCurrentMa(ma)
+    return ma and string.format("%.1f mA", math.abs(ma) < 0.05 and 0 or ma)
+      or nil
+  end
+  local function formatVoltageV(v)
+    return v and string.format("%.2f V", v) or nil
+  end
+  local function formatDuration(secs)
+    return secs and datetime.secondsToClockDuration("", secs, false, true)
+      or nil
+  end
+
+  local cap = powerd:readBatteryCapacityOrNil()
+  local design_mah = powerd:readBatteryChargeFullDesignMahOrNil()
+  local full_mah = powerd:readBatteryChargeFullMahOrNil()
+  local full_str = formatMah(full_mah)
+  if full_str and design_mah and design_mah > 0 then
+    full_str = full_str
+      .. " ("
+      .. Math.round((full_mah / design_mah) * 100)
+      .. "%)"
+  end
+  local temp_c = powerd:readBatteryTempCOrNil()
+  local cycles = powerd:readBatteryCycleCountOrNil()
+
+  addRow(gettext("Status"), powerd:readBatteryStatusOrNil())
+  addRow(gettext("Charge type"), powerd:readBatteryChargeTypeOrNil())
+  addRow(gettext("Level"), cap and string.format("%d%%", cap) or nil)
+  addRow(gettext("Designed full capacity"), formatMah(design_mah))
+  addRow(gettext("Current full capacity"), full_str)
   addRow(
-    gettext("Designed full capacity"),
-    powerd:readBatteryChargeFullDesignStrOrNil()
+    gettext("Current capacity"),
+    formatMah(powerd:readBatteryChargeNowMahOrNil())
   )
-  addRow(
-    gettext("Current full capacity"),
-    powerd:readBatteryChargeFullStrOrNil()
-  )
-  addRow(gettext("Current capacity"), powerd:readBatteryChargeNowStrOrNil())
   -- @translators Electric current (in milliamperes)
-  addRow(gettext("Current"), powerd:readBatteryCurrentStrOrNil())
-  addRow(gettext("Average current"), powerd:readBatteryCurrentAvgStrOrNil())
-  addRow(gettext("Max current"), powerd:readBatteryCurrentMaxStrOrNil())
-  addRow(gettext("Voltage"), powerd:readBatteryVoltageStrOrNil())
-  addRow(gettext("Average voltage"), powerd:readBatteryVoltageAvgStrOrNil())
-  addRow(gettext("Max voltage"), powerd:readBatteryVoltageMaxStrOrNil())
-  addRow(gettext("Min voltage"), powerd:readBatteryVoltageMinStrOrNil())
-  addRow(gettext("Temperature"), powerd:readBatteryTempStrOrNil())
-  addRow(gettext("Time to empty"), powerd:readBatteryTimeToEmptyStrOrNil())
-  addRow(gettext("Time to full"), powerd:readBatteryTimeToFullStrOrNil())
-  addRow(gettext("Health"), powerd:readBatteryHealthStrOrNil())
-  addRow(gettext("Cycle count"), powerd:readBatteryCycleCountStrOrNil())
-  addRow(gettext("Technology"), powerd:readBatteryTechnologyStrOrNil())
+  addRow(
+    gettext("Current"),
+    formatCurrentMa(powerd:readBatteryCurrentMaOrNil())
+  )
+  addRow(
+    gettext("Average current"),
+    formatCurrentMa(powerd:readBatteryCurrentAvgMaOrNil())
+  )
+  addRow(
+    gettext("Max current"),
+    formatCurrentMa(powerd:readBatteryCurrentMaxMaOrNil())
+  )
+  addRow(gettext("Voltage"), formatVoltageV(powerd:readBatteryVoltageVOrNil()))
+  addRow(
+    gettext("Average voltage"),
+    formatVoltageV(powerd:readBatteryVoltageAvgVOrNil())
+  )
+  addRow(
+    gettext("Max voltage"),
+    formatVoltageV(powerd:readBatteryVoltageMaxVOrNil())
+  )
+  addRow(
+    gettext("Min voltage"),
+    formatVoltageV(powerd:readBatteryVoltageMinVOrNil())
+  )
+  addRow(
+    gettext("Temperature"),
+    temp_c and string.format("%.1f °C", temp_c) or nil
+  )
+  addRow(
+    gettext("Time to empty"),
+    formatDuration(powerd:readBatteryTimeToEmptySecOrNil())
+  )
+  addRow(
+    gettext("Time to full"),
+    formatDuration(powerd:readBatteryTimeToFullSecOrNil())
+  )
+  addRow(gettext("Health"), powerd:readBatteryHealthOrNil())
+  addRow(gettext("Cycle count"), cycles and tostring(cycles) or nil)
+  addRow(gettext("Technology"), powerd:readBatteryTechnologyOrNil())
 
   if #rows == 0 then
     return
