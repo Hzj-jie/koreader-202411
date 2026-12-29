@@ -17,9 +17,16 @@ fi
 
 RETURN_VALUE=85
 while [ ${RETURN_VALUE} -eq 85 ]; do
-    ${LUA:-./lua} ./reader.lua "${ARGS}"
+    ${LUA} ./reader.lua "${ARGS}"
     RETURN_VALUE=$?
-    if [ ${RETURN_VALUE} -eq 90 ]; then
+    if [ ${RETURN_VALUE} -eq 89 ]; then
+        if [ "${LUA}" = "./lua" ]; then
+            LUA="./luajit"
+        else
+            LUA="./lua"
+        fi
+        RETURN_VALUE=85
+    elif [ ${RETURN_VALUE} -eq 90 ]; then
         sh ./tools/run_benchmark.sh
         RETURN_VALUE=85
     fi

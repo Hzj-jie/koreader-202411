@@ -237,8 +237,8 @@ stage_3p_headers() {
         "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz" \
         "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
 
-    tar -xzf "$SRC_CACHE_DIR/LuaJIT-a4c064539.tar.gz" -C "$extract_dir"
-    cp "$extract_dir"/LuaJIT-a4c064539ea931274d407e1249b4bb575424a0f4/src/{lua.h,lauxlib.h,lualib.h,luaconf.h,lua.hpp} \
+    tar -xzf "$SRC_CACHE_DIR/$LUAJIT_ARCHIVE" -C "$extract_dir"
+    cp "$extract_dir/$LUAJIT_DIR"/src/{lua.h,lauxlib.h,lualib.h,luaconf.h,lua.hpp} \
         "$stage_dir/"
 
     tar -xzf "$SRC_CACHE_DIR/freetype-2.15.0.tar.gz" -C "$extract_dir"
@@ -716,7 +716,7 @@ prepare_luajit_headers() {
 
     fetch_archive "$LUAJIT_ARCHIVE" "$LUAJIT_URL" "$LUAJIT_SHA256"
     tar -xzf "$SRC_CACHE_DIR/$LUAJIT_ARCHIVE" -C "$extract_dir"
-    cp "$extract_dir"/LuaJIT-a4c064539ea931274d407e1249b4bb575424a0f4/src/{lua.h,lauxlib.h,lualib.h,luaconf.h} \
+    cp "$extract_dir/$LUAJIT_DIR"/src/{lua.h,lauxlib.h,lualib.h,luaconf.h} \
         "$inc_dir/"
     rm -rf "$extract_dir"
 }
@@ -1015,7 +1015,7 @@ prepare_lfs_sources() {
     fetch_archive "$LUAFILESYSTEM_ARCHIVE" "$LUAFILESYSTEM_URL" "$LUAFILESYSTEM_SHA256"
 
     tar -xzf "$SRC_CACHE_DIR/$LUAJIT_ARCHIVE" -C "$extract_dir"
-    cp "$extract_dir"/LuaJIT-a4c064539ea931274d407e1249b4bb575424a0f4/src/{lua.h,lauxlib.h,lualib.h,luaconf.h} \
+    cp "$extract_dir/$LUAJIT_DIR"/src/{lua.h,lauxlib.h,lualib.h,luaconf.h} \
         "$lfs_work/inc/"
 
     tar -xzf "$SRC_CACHE_DIR/$LUAFILESYSTEM_ARCHIVE" -C "$extract_dir"

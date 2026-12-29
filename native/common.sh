@@ -7,9 +7,10 @@ readonly SRC_CACHE_DIR="$NATIVE_CACHE_DIR/src"
 readonly JAMMY_ROOTFS_DIR="${JAMMY_ROOTFS_DIR:-$NATIVE_CACHE_DIR/jammy-rootfs}"
 readonly NOBLE_RISCV64_TOOLCHAIN_DIR="${NOBLE_RISCV64_TOOLCHAIN_DIR:-$NATIVE_CACHE_DIR/noble-riscv64-toolchain}"
 
-readonly LUAJIT_ARCHIVE="LuaJIT-a4c064539.tar.gz"
-readonly LUAJIT_URL="https://github.com/LuaJIT/LuaJIT/archive/a4c064539ea931274d407e1249b4bb575424a0f4.tar.gz"
-readonly LUAJIT_SHA256="15625df3ebfbd1f76371005bffae39b84c65e718e57acc9a9c57863c7c101541"
+readonly LUAJIT_ARCHIVE="LuaJIT-2.1-2f6ea3b65.tar.gz"
+readonly LUAJIT_URL="https://github.com/Hzj-jie/LuaJIT-2.1/archive/2f6ea3b654ee701e755d2c3ff5e4f511ed5ffdd6.tar.gz"
+readonly LUAJIT_SHA256="2a317488f81be20ced836e513e65644469a83b842a7e10dcfedfc58352218e9a"
+readonly LUAJIT_DIR="LuaJIT-2.1-2f6ea3b654ee701e755d2c3ff5e4f511ed5ffdd6"
 readonly KOREADER_BASE_ARCHIVE="koreader-base-007ac6a.tar.gz"
 readonly KOREADER_BASE_URL="https://github.com/koreader/koreader-base/archive/007ac6a81e2de4822c8df7ce57b8dbb06aa3b8ea.tar.gz"
 readonly KOREADER_BASE_SHA256="71f38eef719479b9be3b769b84fd5be8584e2dfb42e4b8cb0df616fd98631325"
@@ -235,6 +236,7 @@ verify_needed_libs() {
 require_noble_riscv64_toolchain() {
     if ! command -v bwrap >/dev/null 2>&1 || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-gcc" ] || \
+       [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/gcc" ] || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-g++" ] || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-ar" ] || \
        [ ! -x "$NOBLE_RISCV64_TOOLCHAIN_DIR/usr/bin/riscv64-linux-gnu-ld" ] || \

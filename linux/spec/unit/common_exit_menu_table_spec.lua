@@ -100,15 +100,11 @@ describe("common_exit_menu_table", function()
       local LuaDefaults = require("luadefaults")
 
       local orig_arg = _G.arg
-      local orig_ffi = package.loaded.ffi
 
       finally(function()
-        package.loaded.ffi = orig_ffi
         _G.arg = orig_arg
         package.loaded["ui/elements/common_exit_menu_table"] = nil
       end)
-
-      package.loaded.ffi = { arch = "x64" }
 
       local broadcast_events = {}
       local orig_broadcast = UIManager.broadcastEvent
@@ -168,13 +164,6 @@ describe("common_exit_menu_table", function()
       local exit_do_not_exit = require("ui/elements/common_exit_menu_table")
       assert.is_not_nil(exit_do_not_exit.switch_lua)
       do_not_exit_stub:revert()
-
-      -- 7. Verify switch_lua is nil on riscv64
-      package.loaded.ffi = { arch = "riscv64" }
-      _G.arg = { [-1] = "./lua", [0] = "reader.lua" }
-      package.loaded["ui/elements/common_exit_menu_table"] = nil
-      local exit_no_luajit = require("ui/elements/common_exit_menu_table")
-      assert.is_nil(exit_no_luajit.switch_lua)
 
       -- Clean up
       UIManager.broadcastEvent = orig_broadcast
