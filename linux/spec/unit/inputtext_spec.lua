@@ -78,6 +78,60 @@ describe("InputText widget module", function()
     end)
 
     it(
+      "updates inner TextBoxWidget fgcolor across hint and typed transitions",
+      function()
+        local Blitbuffer = require("ffi/blitbuffer")
+        local InputTextClass = require("ui/widget/inputtext")
+        local hint = "Enter value"
+        local instances = {}
+        local restores = {}
+        finally(function()
+          for _, restore in ipairs(restores) do
+            restore()
+          end
+          for _, inst in ipairs(instances) do
+            inst:onClose()
+            inst:free()
+          end
+        end)
+
+        for _, opts in ipairs({
+          { text = "", hint = hint, width = 200 },
+          { text = "", hint = hint, width = 200, height = 100, scroll = false },
+        }) do
+          local input = InputTextClass:new(opts)
+          table.insert(instances, input)
+          local tbw = input.text_widget.text_widget or input.text_widget
+          assert.are.equal(Blitbuffer.COLOR_DARK_GRAY, tbw.fgcolor)
+
+          input:addChars("a")
+          assert.are.equal(Blitbuffer.COLOR_BLACK, tbw.fgcolor)
+
+          input:delChar()
+          assert.are.equal(Blitbuffer.COLOR_DARK_GRAY, tbw.fgcolor)
+
+          local updates = 0
+          local orig_update = tbw.update
+          table.insert(restores, function()
+            tbw.update = orig_update
+          end)
+          tbw.update = function(self, ...)
+            updates = updates + 1
+            return orig_update(self, ...)
+          end
+
+          input:setText(hint)
+          assert.are.equal(Blitbuffer.COLOR_BLACK, tbw.fgcolor)
+          assert.are.equal(1, updates)
+
+          input:setText("")
+          assert.are.equal(Blitbuffer.COLOR_DARK_GRAY, tbw.fgcolor)
+          assert.are.equal(2, updates)
+        end
+      end
+    )
+
+    it(
       "enables scroll and reserves full gutter for omitted height with scroll=false and long hint",
       function()
         local InputTextClass = require("ui/widget/inputtext")
