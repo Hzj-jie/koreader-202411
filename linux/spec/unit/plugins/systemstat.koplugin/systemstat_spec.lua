@@ -1255,7 +1255,7 @@ describe("systemstat", function()
       return net_idx, batt_idx, rows, row_keys
     end
 
-    it("shows battery stats after Network using BasePowerD readBattery*StrOrNil methods", function()
+    it("shows battery stats after Network using BasePowerD readBattery*OrNil methods", function()
       local BasePowerD = require("device/generic/powerd")
       local Device = require("device")
       local gettext = require("gettext")
@@ -1271,61 +1271,61 @@ describe("systemstat", function()
       end
       Device.getPowerDevice = function()
         return BasePowerD:new({
-          readBatteryStatusStrOrNil = function()
+          readBatteryStatusOrNil = function()
             return "Discharging"
           end,
-          readBatteryChargeTypeStrOrNil = function()
+          readBatteryChargeTypeOrNil = function()
             return "Fast"
           end,
-          readBatteryCapacityStrOrNil = function()
-            return "82%"
+          readBatteryCapacityOrNil = function()
+            return 82
           end,
-          readBatteryChargeFullDesignStrOrNil = function()
-            return "1500 mAh"
+          readBatteryChargeFullDesignMahOrNil = function()
+            return 1500
           end,
-          readBatteryChargeFullStrOrNil = function()
-            return "1350 mAh (90%)"
+          readBatteryChargeFullMahOrNil = function()
+            return 1350
           end,
-          readBatteryChargeNowStrOrNil = function()
-            return "1107 mAh"
+          readBatteryChargeNowMahOrNil = function()
+            return 1107
           end,
-          readBatteryCurrentStrOrNil = function()
-            return "-125.0 mA"
+          readBatteryCurrentMaOrNil = function()
+            return -125
           end,
-          readBatteryCurrentAvgStrOrNil = function()
-            return "-118.4 mA"
+          readBatteryCurrentAvgMaOrNil = function()
+            return -118.4
           end,
-          readBatteryCurrentMaxStrOrNil = function()
-            return "500.0 mA"
+          readBatteryCurrentMaxMaOrNil = function()
+            return 500
           end,
-          readBatteryVoltageStrOrNil = function()
-            return "3.95 V"
+          readBatteryVoltageVOrNil = function()
+            return 3.95
           end,
-          readBatteryVoltageAvgStrOrNil = function()
-            return "3.92 V"
+          readBatteryVoltageAvgVOrNil = function()
+            return 3.924
           end,
-          readBatteryVoltageMaxStrOrNil = function()
-            return "4.35 V"
+          readBatteryVoltageMaxVOrNil = function()
+            return 4.35
           end,
-          readBatteryVoltageMinStrOrNil = function()
-            return "3.20 V"
+          readBatteryVoltageMinVOrNil = function()
+            return 3.2
           end,
-          readBatteryTempStrOrNil = function()
-            return "28.5 °C"
+          readBatteryTempCOrNil = function()
+            return 28.5
           end,
-          readBatteryTimeToEmptyStrOrNil = function()
-            return "01:01:01"
+          readBatteryTimeToEmptySecOrNil = function()
+            return 3661
           end,
-          readBatteryTimeToFullStrOrNil = function()
-            return "1d01:01:01"
+          readBatteryTimeToFullSecOrNil = function()
+            return 90061
           end,
-          readBatteryHealthStrOrNil = function()
+          readBatteryHealthOrNil = function()
             return "Good"
           end,
-          readBatteryCycleCountStrOrNil = function()
-            return "19"
+          readBatteryCycleCountOrNil = function()
+            return 19
           end,
-          readBatteryTechnologyStrOrNil = function()
+          readBatteryTechnologyOrNil = function()
             return "Li-poly"
           end,
         })
@@ -1383,6 +1383,58 @@ describe("systemstat", function()
       assert.are.equal("Li-poly", rows["    " .. gettext("Technology")])
     end)
 
+    it("guards -0.0 mA and formats fractional mAh and health percentages", function()
+      local BasePowerD = require("device/generic/powerd")
+      local Device = require("device")
+      local gettext = require("gettext")
+      local saved_get_pd = Device.getPowerDevice
+      local saved_has_batt = Device.hasBattery
+      finally(function()
+        Device.getPowerDevice = saved_get_pd
+        Device.hasBattery = saved_has_batt
+      end)
+
+      Device.hasBattery = function()
+        return true
+      end
+      local design_mah = 1500
+      local cur_ma = -0.049
+      Device.getPowerDevice = function()
+        return BasePowerD:new({
+          readBatteryChargeFullDesignMahOrNil = function()
+            return design_mah
+          end,
+          readBatteryChargeFullMahOrNil = function()
+            return 1344.6
+          end,
+          readBatteryCurrentMaOrNil = function()
+            return cur_ma
+          end,
+        })
+      end
+
+      local widget = SystemStatWidget:new({
+        ui = { menu = { registerToMainMenu = function() end } },
+      })
+      widget:onShowSysStatistics()
+      local _, batt_idx, rows = extractBatteryRows(
+        spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2].kv_pairs
+      )
+      assert.is_number(batt_idx)
+      assert.are.equal("0.0 mA", rows["    " .. gettext("Current")])
+      assert.are.equal("1345 mAh (90%)", rows["    " .. gettext("Current full capacity")])
+
+      design_mah = 0
+      cur_ma = -0.1
+      widget:onShowSysStatistics()
+      _, batt_idx, rows = extractBatteryRows(
+        spy_uimanager_show.calls[#spy_uimanager_show.calls].refs[2].kv_pairs
+      )
+      assert.is_number(batt_idx)
+      assert.are.equal("-0.1 mA", rows["    " .. gettext("Current")])
+      assert.are.equal("1345 mAh", rows["    " .. gettext("Current full capacity")])
+    end)
+
     it("omits nil battery metrics while rendering present fields from BasePowerD mock", function()
       local BasePowerD = require("device/generic/powerd")
       local Device = require("device")
@@ -1399,16 +1451,16 @@ describe("systemstat", function()
       end
       Device.getPowerDevice = function()
         return BasePowerD:new({
-          readBatteryStatusStrOrNil = function()
+          readBatteryStatusOrNil = function()
             return "Charging"
           end,
-          readBatteryCurrentStrOrNil = function()
-            return "0.0 mA"
+          readBatteryCurrentMaOrNil = function()
+            return 0
           end,
-          readBatteryVoltageMaxStrOrNil = function()
-            return "4.35 V"
+          readBatteryVoltageMaxVOrNil = function()
+            return 4.35
           end,
-          readBatteryTechnologyStrOrNil = function()
+          readBatteryTechnologyOrNil = function()
             return "Li-ion"
           end,
         })
@@ -1445,7 +1497,7 @@ describe("systemstat", function()
 
       local has_batt = false
       local mock_pd = BasePowerD:new({
-        readBatteryStatusStrOrNil = function()
+        readBatteryStatusOrNil = function()
           return "Charging"
         end,
       })
