@@ -13,5 +13,6 @@ for TARGET in "$@"; do
     esac
 done
 
+"$SCRIPT_DIR/luajit/make.sh" "$@"
 "$SCRIPT_DIR/lua/make.sh" "$@"
 "$SCRIPT_DIR/base/make.sh" "$@"
