@@ -1398,6 +1398,141 @@ describe("device/generic/powerd", function()
         bad_chg_p:readBatteryStatus()
       end, "battery sysfs file does not exist")
     end)
+
+    it(
+      "returns scaled numeric readings across standard, Wario, Oasis, Rex, and unset battery_sysfs",
+      function()
+        local _, makeDir, writeAttr, cleanup = createTempTree()
+        finally(cleanup)
+
+        -- Unset battery_sysfs returns nil for all numeric getters.
+        local unset_p = BasePowerD:new({
+          fl_min = 0,
+          fl_max = 10,
+          device = mock_device,
+        })
+        assert.is_nil(unset_p:readBatteryCurrentMaOrNil())
+        assert.is_nil(unset_p:readBatteryCurrentAvgMaOrNil())
+        assert.is_nil(unset_p:readBatteryVoltageVOrNil())
+        assert.is_nil(unset_p:readBatteryVoltageAvgVOrNil())
+        assert.is_nil(unset_p:readBatteryVoltageMaxVOrNil())
+        assert.is_nil(unset_p:readBatteryVoltageMinVOrNil())
+        assert.is_nil(unset_p:readBatteryChargeFullMahOrNil())
+        assert.is_nil(unset_p:readBatteryChargeFullDesignMahOrNil())
+
+        -- Standard Linux ABI (uA / uV / uAh) with *_design fallbacks.
+        local std_dir = makeDir("std_bat")
+        writeAttr(std_dir, "current_now", "-125500\n")
+        writeAttr(std_dir, "current_avg", "-110000\n")
+        writeAttr(std_dir, "voltage_now", "3850000\n")
+        writeAttr(std_dir, "voltage_avg", "3825000\n")
+        writeAttr(std_dir, "voltage_max_design", "4350000\n")
+        writeAttr(std_dir, "voltage_min_design", "3200000\n")
+        writeAttr(std_dir, "charge_full", "1425000\n")
+        writeAttr(std_dir, "charge_full_design", "1500000\n")
+        local std_p = BasePowerD:new({
+          fl_min = 0,
+          fl_max = 10,
+          device = mock_device,
+          battery_sysfs = std_dir,
+        })
+        assert.are.equal(-125.5, std_p:readBatteryCurrentMaOrNil())
+        assert.are.equal(-110, std_p:readBatteryCurrentAvgMaOrNil())
+        assert.are.equal(3.85, std_p:readBatteryVoltageVOrNil())
+        assert.are.equal(3.825, std_p:readBatteryVoltageAvgVOrNil())
+        assert.are.equal(4.35, std_p:readBatteryVoltageMaxVOrNil())
+        assert.are.equal(3.2, std_p:readBatteryVoltageMinVOrNil())
+        assert.are.equal(1425, std_p:readBatteryChargeFullMahOrNil())
+        assert.are.equal(1500, std_p:readBatteryChargeFullDesignMahOrNil())
+
+        -- Prefer voltage_max / voltage_min over *_design when present.
+        writeAttr(std_dir, "voltage_max", "4200000\n")
+        writeAttr(std_dir, "voltage_min", "3300000\n")
+        assert.are.equal(4.2, std_p:readBatteryVoltageMaxVOrNil())
+        assert.are.equal(3.3, std_p:readBatteryVoltageMinVOrNil())
+
+        -- Wario: mA / mV / mAh with design_charge_scale = false.
+        local wario_dir = makeDir("wario_num")
+        writeAttr(wario_dir, "current_now", "-115\n")
+        writeAttr(wario_dir, "current_avg", "-110\n")
+        writeAttr(wario_dir, "voltage_now", "3758\n")
+        writeAttr(wario_dir, "voltage_avg", "3742\n")
+        writeAttr(wario_dir, "voltage_max_design", "4200\n")
+        writeAttr(wario_dir, "voltage_min", "3100\n")
+        writeAttr(wario_dir, "charge_full", "1293\n")
+        writeAttr(wario_dir, "charge_full_design", "790000\n")
+        local wario_p = BasePowerD:new({
+          fl_min = 0,
+          fl_max = 10,
+          device = mock_device,
+          battery_sysfs = wario_dir,
+          battery_sysfs_units = {
+            charge_scale = 1,
+            design_charge_scale = false,
+            current_scale = 1,
+            voltage_scale = 1000,
+            temp_unit = "f",
+          },
+        })
+        assert.are.equal(-115, wario_p:readBatteryCurrentMaOrNil())
+        assert.are.equal(-110, wario_p:readBatteryCurrentAvgMaOrNil())
+        assert.are.equal(3.758, wario_p:readBatteryVoltageVOrNil())
+        assert.are.equal(3.742, wario_p:readBatteryVoltageAvgVOrNil())
+        assert.are.equal(4.2, wario_p:readBatteryVoltageMaxVOrNil())
+        assert.are.equal(3.1, wario_p:readBatteryVoltageMinVOrNil())
+        assert.are.equal(1293, wario_p:readBatteryChargeFullMahOrNil())
+        assert.is_nil(wario_p:readBatteryChargeFullDesignMahOrNil())
+
+        -- Oasis: charge_scale = 1, current_scale = 1, voltage_scale = 1000.
+        local oasis_dir = makeDir("oasis_num")
+        writeAttr(oasis_dir, "current_now", "-140\n")
+        writeAttr(oasis_dir, "current_avg", "-135\n")
+        writeAttr(oasis_dir, "voltage_now", "4018\n")
+        writeAttr(oasis_dir, "voltage_max", "4350\n")
+        writeAttr(oasis_dir, "charge_full", "1136\n")
+        writeAttr(oasis_dir, "charge_full_design", "1136000\n")
+        local oasis_p = BasePowerD:new({
+          fl_min = 0,
+          fl_max = 10,
+          device = mock_device,
+          battery_sysfs = oasis_dir,
+          battery_sysfs_units = {
+            charge_scale = 1,
+            current_scale = 1,
+            voltage_scale = 1000,
+            time_unit = "m",
+          },
+        })
+        assert.are.equal(-140, oasis_p:readBatteryCurrentMaOrNil())
+        assert.are.equal(-135, oasis_p:readBatteryCurrentAvgMaOrNil())
+        assert.are.equal(4.018, oasis_p:readBatteryVoltageVOrNil())
+        assert.is_nil(oasis_p:readBatteryVoltageAvgVOrNil())
+        assert.are.equal(4.35, oasis_p:readBatteryVoltageMaxVOrNil())
+        assert.is_nil(oasis_p:readBatteryVoltageMinVOrNil())
+        assert.are.equal(1136, oasis_p:readBatteryChargeFullMahOrNil())
+        assert.are.equal(1136, oasis_p:readBatteryChargeFullDesignMahOrNil())
+
+        -- Rex (PW4/Basic3): temp_unit = "c" with default uA/uV/uAh scales.
+        local rex_dir = makeDir("rex_num")
+        writeAttr(rex_dir, "current_now", "-88578\n")
+        writeAttr(rex_dir, "voltage_now", "4101500\n")
+        writeAttr(rex_dir, "charge_full", "1425000\n")
+        writeAttr(rex_dir, "charge_full_design", "1500000\n")
+        local rex_p = BasePowerD:new({
+          fl_min = 0,
+          fl_max = 10,
+          device = mock_device,
+          battery_sysfs = rex_dir,
+          battery_sysfs_units = {
+            temp_unit = "c",
+          },
+        })
+        assert.are.equal(-88.578, rex_p:readBatteryCurrentMaOrNil())
+        assert.are.equal(4.1015, rex_p:readBatteryVoltageVOrNil())
+        assert.are.equal(1425, rex_p:readBatteryChargeFullMahOrNil())
+        assert.are.equal(1500, rex_p:readBatteryChargeFullDesignMahOrNil())
+      end
+    )
   end)
 end)
 -- luacheck: pop

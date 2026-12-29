@@ -372,13 +372,21 @@ function BasePowerD:_formatMah(mah)
   return string.format("%d mAh", Math.round(mah))
 end
 
-function BasePowerD:_formatCurrent(raw)
-  local ma = raw / self:_battSysfsUnit("current_scale")
+function BasePowerD:_formatCurrentMa(ma)
   return string.format("%.1f mA", math.abs(ma) < 0.05 and 0 or ma)
 end
 
-function BasePowerD:_formatVoltage(raw)
-  return string.format("%.2f V", raw / self:_battSysfsUnit("voltage_scale"))
+function BasePowerD:_formatVoltageV(v)
+  return string.format("%.2f V", v)
+end
+
+function BasePowerD:_readBattSysfsScaledOrNil(attr, scale_key)
+  local scale = self:_battSysfsUnit(scale_key)
+  if not scale then
+    return nil
+  end
+  local v = self:_readBattSysfsIntOrNil(attr)
+  return v and (v / scale) or nil
 end
 
 function BasePowerD:_readBattSysfsDurationStrOrNil(attr)
@@ -402,6 +410,53 @@ function BasePowerD:_readBattSysfsDurationStrOrNil(attr)
   return datetime.secondsToClockDuration("", seconds, false, true)
 end
 
+--- Read numeric battery `charge_full_design` in mAh, or nil if unset/absent/suppressed.
+function BasePowerD:readBatteryChargeFullDesignMahOrNil()
+  return self:_readBattSysfsScaledOrNil(
+    "charge_full_design",
+    "design_charge_scale"
+  )
+end
+
+--- Read numeric battery `charge_full` in mAh, or nil if unset/absent.
+function BasePowerD:readBatteryChargeFullMahOrNil()
+  return self:_readBattSysfsScaledOrNil("charge_full", "charge_scale")
+end
+
+--- Read numeric battery `current_now` in mA, or nil if unset/absent.
+function BasePowerD:readBatteryCurrentMaOrNil()
+  return self:_readBattSysfsScaledOrNil("current_now", "current_scale")
+end
+
+--- Read numeric battery `current_avg` in mA, or nil if unset/absent.
+function BasePowerD:readBatteryCurrentAvgMaOrNil()
+  return self:_readBattSysfsScaledOrNil("current_avg", "current_scale")
+end
+
+--- Read numeric battery `voltage_now` in V, or nil if unset/absent.
+function BasePowerD:readBatteryVoltageVOrNil()
+  return self:_readBattSysfsScaledOrNil("voltage_now", "voltage_scale")
+end
+
+--- Read numeric battery `voltage_avg` in V, or nil if unset/absent.
+function BasePowerD:readBatteryVoltageAvgVOrNil()
+  return self:_readBattSysfsScaledOrNil("voltage_avg", "voltage_scale")
+end
+
+--- Read numeric battery `voltage_max` or `voltage_max_design` in V, or nil if unset/absent.
+function BasePowerD:readBatteryVoltageMaxVOrNil()
+  local v = self:_readBattSysfsIntOrNil("voltage_max")
+    or self:_readBattSysfsIntOrNil("voltage_max_design")
+  return v and (v / self:_battSysfsUnit("voltage_scale")) or nil
+end
+
+--- Read numeric battery `voltage_min` or `voltage_min_design` in V, or nil if unset/absent.
+function BasePowerD:readBatteryVoltageMinVOrNil()
+  local v = self:_readBattSysfsIntOrNil("voltage_min")
+    or self:_readBattSysfsIntOrNil("voltage_min_design")
+  return v and (v / self:_battSysfsUnit("voltage_scale")) or nil
+end
+
 --- Read formatted battery or charger sysfs `status`, or nil if unset/absent.
 function BasePowerD:readBatteryStatusStrOrNil()
   return self:_readBattSysfsStrOrNil("status")
@@ -420,82 +475,70 @@ end
 
 --- Read formatted battery `charge_full_design` in mAh, or nil if unset/absent/suppressed.
 function BasePowerD:readBatteryChargeFullDesignStrOrNil()
-  local scale = self:_battSysfsUnit("design_charge_scale")
-  if not scale then
-    return nil
-  end
-  local v = self:_readBattSysfsIntOrNil("charge_full_design")
-  return v and self:_formatMah(v / scale) or nil
+  local mah = self:readBatteryChargeFullDesignMahOrNil()
+  return mah and self:_formatMah(mah) or nil
 end
 
 --- Read formatted battery `charge_full` in mAh with health percentage, or nil if unset/absent.
 function BasePowerD:readBatteryChargeFullStrOrNil()
-  local full = self:_readBattSysfsIntOrNil("charge_full")
-  if not full then
+  local full_mah = self:readBatteryChargeFullMahOrNil()
+  if not full_mah then
     return nil
   end
-  local full_mah = full / self:_battSysfsUnit("charge_scale")
   local str = self:_formatMah(full_mah)
-  local design_scale = self:_battSysfsUnit("design_charge_scale")
-  local design = design_scale
-    and self:_readBattSysfsIntOrNil("charge_full_design")
-  if design and design > 0 then
-    return str
-      .. " ("
-      .. Math.round((full_mah / (design / design_scale)) * 100)
-      .. "%)"
+  local design_mah = self:readBatteryChargeFullDesignMahOrNil()
+  if design_mah and design_mah > 0 then
+    return str .. " (" .. Math.round((full_mah / design_mah) * 100) .. "%)"
   end
   return str
 end
 
 --- Read formatted battery `charge_now` in mAh, or nil if unset/absent.
 function BasePowerD:readBatteryChargeNowStrOrNil()
-  local v = self:_readBattSysfsIntOrNil("charge_now")
-  return v and self:_formatMah(v / self:_battSysfsUnit("charge_scale")) or nil
+  local mah = self:_readBattSysfsScaledOrNil("charge_now", "charge_scale")
+  return mah and self:_formatMah(mah) or nil
 end
 
 --- Read formatted battery `current_now` in mA, guarding tiny sub-threshold negatives from `-0.0 mA`.
 function BasePowerD:readBatteryCurrentStrOrNil()
-  local v = self:_readBattSysfsIntOrNil("current_now")
-  return v and self:_formatCurrent(v) or nil
+  local ma = self:readBatteryCurrentMaOrNil()
+  return ma and self:_formatCurrentMa(ma) or nil
 end
 
 --- Read formatted battery `current_avg` in mA, or nil if unset/absent.
 function BasePowerD:readBatteryCurrentAvgStrOrNil()
-  local v = self:_readBattSysfsIntOrNil("current_avg")
-  return v and self:_formatCurrent(v) or nil
+  local ma = self:readBatteryCurrentAvgMaOrNil()
+  return ma and self:_formatCurrentMa(ma) or nil
 end
 
 --- Read formatted battery `current_max` in mA, or nil if unset/absent.
 function BasePowerD:readBatteryCurrentMaxStrOrNil()
-  local v = self:_readBattSysfsIntOrNil("current_max")
-  return v and self:_formatCurrent(v) or nil
+  local ma = self:_readBattSysfsScaledOrNil("current_max", "current_scale")
+  return ma and self:_formatCurrentMa(ma) or nil
 end
 
 --- Read formatted battery `voltage_now` in V, or nil if unset/absent.
 function BasePowerD:readBatteryVoltageStrOrNil()
-  local v = self:_readBattSysfsIntOrNil("voltage_now")
-  return v and self:_formatVoltage(v) or nil
+  local v = self:readBatteryVoltageVOrNil()
+  return v and self:_formatVoltageV(v) or nil
 end
 
 --- Read formatted battery `voltage_avg` in V, or nil if unset/absent.
 function BasePowerD:readBatteryVoltageAvgStrOrNil()
-  local v = self:_readBattSysfsIntOrNil("voltage_avg")
-  return v and self:_formatVoltage(v) or nil
+  local v = self:readBatteryVoltageAvgVOrNil()
+  return v and self:_formatVoltageV(v) or nil
 end
 
 --- Read formatted battery `voltage_max` or `voltage_max_design` in V, or nil if unset/absent.
 function BasePowerD:readBatteryVoltageMaxStrOrNil()
-  local v = self:_readBattSysfsIntOrNil("voltage_max")
-    or self:_readBattSysfsIntOrNil("voltage_max_design")
-  return v and self:_formatVoltage(v) or nil
+  local v = self:readBatteryVoltageMaxVOrNil()
+  return v and self:_formatVoltageV(v) or nil
 end
 
 --- Read formatted battery `voltage_min` or `voltage_min_design` in V, or nil if unset/absent.
 function BasePowerD:readBatteryVoltageMinStrOrNil()
-  local v = self:_readBattSysfsIntOrNil("voltage_min")
-    or self:_readBattSysfsIntOrNil("voltage_min_design")
-  return v and self:_formatVoltage(v) or nil
+  local v = self:readBatteryVoltageMinVOrNil()
+  return v and self:_formatVoltageV(v) or nil
 end
 
 --- Read formatted battery `temp` in degrees Celsius, or nil if unset/absent.
