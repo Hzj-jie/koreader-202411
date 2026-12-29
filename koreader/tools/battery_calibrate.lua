@@ -123,21 +123,12 @@ local function roundInt(n)
   return math.floor(n + 0.5)
 end
 
-function BatteryCalibrate.voltageToSoc(v, v_min, v_max)
+function BatteryCalibrate.voltageToSoc(v, v_max)
   if type(v) ~= "number" then
     return nil
   end
-  local eff_min = (type(v_min) == "number" and v_min >= 2.80 and v_min <= 3.60)
-      and v_min
-    or 3.30
-  local eff_max = (type(v_max) == "number" and v_max >= 4.00 and v_max <= 4.50)
-      and v_max
-    or 4.20
-  if eff_min >= eff_max then
-    eff_min, eff_max = 3.30, 4.20
-  end
-  if eff_max > 4.25 or eff_min ~= 3.30 or eff_max ~= 4.20 then
-    v = 3.30 + (v - eff_min) * (4.20 - 3.30) / (eff_max - eff_min)
+  if type(v_max) == "number" and v_max > 4.25 and v_max <= 4.50 then
+    v = 3.30 + (v - 3.30) * (4.20 - 3.30) / (v_max - 3.30)
   end
   if v <= OCV_CURVE[1][1] then
     return 0
@@ -469,7 +460,9 @@ function BatteryCalibrate.createSession(deps)
     or "./luajit"
 
   local log_file = deps.log_file
-    or (require("datastorage"):getFullDataDir() .. "/batterystat.log")
+  if log_file == nil then
+    log_file = require("datastorage"):getFullDataDir() .. "/batterystat.log"
+  end
   local defaults = deps.defaults or G_defaults
 
   local session = {
@@ -489,7 +482,6 @@ function BatteryCalibrate.createSession(deps)
     has_current_reading = false,
     has_voltage_reading = false,
     voltage_bounds_loaded = false,
-    voltage_min_v = nil,
     voltage_max_v = nil,
     total_drained_mah = 0,
     seg_start_mono = nil,
@@ -508,7 +500,7 @@ function BatteryCalibrate.createSession(deps)
   }
 
   function session:_appendLog(content)
-    if defaults:isTrue("BATTERY_STAT_DO_NOT_DUMP") then
+    if not log_file or defaults:isTrue("BATTERY_STAT_DO_NOT_DUMP") then
       return
     end
     local f = io.open(log_file, "a")
@@ -522,8 +514,17 @@ function BatteryCalibrate.createSession(deps)
   function session:_ensureVoltageBounds()
     if not self.voltage_bounds_loaded then
       self.voltage_bounds_loaded = true
-      self.voltage_min_v = powerd:readBatteryVoltageMinVOrNil()
       self.voltage_max_v = powerd:readBatteryVoltageMaxVOrNil()
+    end
+  end
+
+  function session:_refreshPausedReadings()
+    self.last_capacity = powerd:getCapacityHW()
+    local cur_v = powerd:readBatteryVoltageAvgVOrNil()
+      or powerd:readBatteryVoltageVOrNil()
+    self.last_voltage_v = cur_v
+    if cur_v ~= nil then
+      self.has_voltage_reading = true
     end
   end
 
@@ -542,7 +543,6 @@ function BatteryCalibrate.createSession(deps)
     local cur_v_soc = (self.last_voltage_v ~= nil)
         and BatteryCalibrate.voltageToSoc(
           self.last_voltage_v,
-          self.voltage_min_v,
           self.voltage_max_v
         )
       or nil
@@ -639,7 +639,6 @@ function BatteryCalibrate.createSession(deps)
     then
       self.seg_start_voltage_soc = BatteryCalibrate.voltageToSoc(
         cur_v,
-        self.voltage_min_v,
         self.voltage_max_v
       )
     end
@@ -661,7 +660,6 @@ function BatteryCalibrate.createSession(deps)
     if self.seg_start_voltage_soc ~= nil and self.last_voltage_v ~= nil then
       local cur_v_soc = BatteryCalibrate.voltageToSoc(
         self.last_voltage_v,
-        self.voltage_min_v,
         self.voltage_max_v
       )
       local seg_v_drop = math.max(0, self.seg_start_voltage_soc - cur_v_soc)
@@ -903,13 +901,13 @@ function BatteryCalibrate.createSession(deps)
     self.last_sample_mono = now
     self.last_current_ma = nil
     self.seg_start_mono = now
-    self.seg_start_pct = powerd:getCapacityHW()
-    self.last_capacity = self.seg_start_pct
     self.seg_pct_drained_mah = 0
     self.seg_start_voltage_soc = nil
     self.seg_voltage_drained_mah = 0
     self:startCpuWorkers()
     self:startWifiDrain()
+    self:_sample(now)
+    self.seg_start_pct = self.last_capacity
     self:_scheduleSampleTick()
     if self.has_logged_start then
       self:_appendLog(self:_formatTelemetryLine("resumed"))
@@ -929,6 +927,7 @@ function BatteryCalibrate.createSession(deps)
     self.paused_for_charger = true
     self:stopCpuWorkers()
     self:stopWifiDrain()
+    self:_refreshPausedReadings()
     if self.has_logged_start then
       self:_appendLog(self:_formatTelemetryLine("paused"))
     end
@@ -936,18 +935,24 @@ function BatteryCalibrate.createSession(deps)
 
   function session:syncChargingState()
     if self.closed then
-      return
+      return false
     end
+    local transitioned = false
     if powerd:isCharging() then
       if self.draining or not self.paused_for_charger then
         self:pauseDrain(true)
+        transitioned = true
+      else
+        self:_refreshPausedReadings()
       end
     else
       if not self.draining then
         self:startDrain()
+        transitioned = true
       end
     end
     self:_notifyStatusChange()
+    return transitioned
   end
 
   function session:_scheduleRefreshTick()
@@ -959,12 +964,14 @@ function BatteryCalibrate.createSession(deps)
       if self.closed then
         return
       end
-      self:syncChargingState()
-      self:_appendLog(
-        self:_formatTelemetryLine(
-          self.paused_for_charger and "state=paused" or "state=draining"
+      local transitioned = self:syncChargingState()
+      if not transitioned then
+        self:_appendLog(
+          self:_formatTelemetryLine(
+            self.paused_for_charger and "state=paused" or "state=draining"
+          )
         )
-      )
+      end
       if not self.closed then
         self:_scheduleRefreshTick()
       end

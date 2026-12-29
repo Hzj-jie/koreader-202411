@@ -204,15 +204,17 @@ describe("battery_calibrate tool and launchers #nocov", function()
         drained_mah = 50,
         elapsed_s = 1500,
       }, gettext, T)
-      assert.is_nil(cur_only_txt:find("Voltage:", 1, true))
-      assert.is_nil(cur_only_txt:find("Est. capacity (voltage):", 1, true))
-      assert.is_nil(cur_only_txt:find("Hardware gauge full capacity:", 1, true))
-      assert.is_not_nil(
-        cur_only_txt:find(
+      assert.are.equal(
+        table.concat({
+          gettext("Draining battery..."),
+          "",
+          T(gettext("Battery: %1%"), "90"),
+          T(gettext("Current: %1 mA"), "120.0"),
+          T(gettext("Drained: %1 mAh"), "50"),
           gettext("Est. capacity (percentage): calculating..."),
-          1,
-          true
-        )
+          T(gettext("Elapsed time: %1"), "00:25"),
+        }, "\n"),
+        cur_only_txt
       )
     end)
 
@@ -1710,7 +1712,7 @@ env.Device:exit()
     )
 
     it(
-      "converts OCV voltage to SoC with range validation and HV mapping",
+      "converts OCV voltage to SoC with HV-only scaling and bounds validation",
       function()
         assert.are.equal(0, BatteryCalibrate.voltageToSoc(3.10))
         assert.are.equal(0, BatteryCalibrate.voltageToSoc(3.30))
@@ -1721,31 +1723,20 @@ env.Device:exit()
         assert.near(55, BatteryCalibrate.voltageToSoc(3.825), 1e-6)
 
         -- HV 4.35 V cell maps [3.30, 4.35] onto [3.30, 4.20].
-        assert.are.equal(0, BatteryCalibrate.voltageToSoc(3.30, 3.30, 4.35))
-        assert.are.equal(100, BatteryCalibrate.voltageToSoc(4.35, 3.30, 4.35))
+        assert.are.equal(0, BatteryCalibrate.voltageToSoc(3.30, 4.35))
+        assert.are.equal(100, BatteryCalibrate.voltageToSoc(4.35, 4.35))
         assert.near(
           50,
-          BatteryCalibrate.voltageToSoc(3.30 + 0.5 * 1.05 / 0.9, 3.30, 4.35),
+          BatteryCalibrate.voltageToSoc(3.30 + 0.5 * 1.05 / 0.9, 4.35),
           1e-6
         )
 
-        -- Custom valid range [3.20, 4.20].
-        assert.are.equal(0, BatteryCalibrate.voltageToSoc(3.20, 3.20, 4.20))
-        assert.are.equal(100, BatteryCalibrate.voltageToSoc(4.20, 3.20, 4.20))
-        assert.near(
-          25,
-          BatteryCalibrate.voltageToSoc(
-            3.20 + (3.70 - 3.30) / 0.9,
-            3.20,
-            4.20
-          ),
-          1e-6
-        )
-
-        -- Invalid bounds fall back to [3.30, 4.20].
-        assert.are.equal(50, BatteryCalibrate.voltageToSoc(3.80, 2.50, 4.80))
-        assert.are.equal(50, BatteryCalibrate.voltageToSoc(3.80, 3.90, 3.80))
-        assert.are.equal(50, BatteryCalibrate.voltageToSoc(3.80, 3.70, 3.90))
+        -- Standard 4.20 V and out-of-range v_max values use [3.30, 4.20] directly.
+        assert.are.equal(50, BatteryCalibrate.voltageToSoc(3.80, 4.20))
+        assert.are.equal(50, BatteryCalibrate.voltageToSoc(3.80, 4.25))
+        assert.are.equal(50, BatteryCalibrate.voltageToSoc(3.80, 4.80))
+        assert.are.equal(50, BatteryCalibrate.voltageToSoc(3.80, 3.90))
+        assert.are.equal(50, BatteryCalibrate.voltageToSoc(3.80, nil))
       end
     )
 
@@ -1815,6 +1806,10 @@ env.Device:exit()
             end,
           }, { __index = BasePowerD })
 
+          local log_opt = opts.log_file
+          if log_opt == nil then
+            log_opt = log_file
+          end
           local session = BatteryCalibrate.createSession({
             Device = {
               hasFrontlight = function()
@@ -1850,7 +1845,7 @@ env.Device:exit()
                 return do_not_dump and key == "BATTERY_STAT_DO_NOT_DUMP"
               end,
             },
-            log_file = log_file,
+            log_file = log_opt,
             gettext = gettext,
             template = T,
             execFn = function()
@@ -1915,7 +1910,25 @@ env.Device:exit()
           hw_full = 1400,
         })
         r.session:start()
-        -- t=15: first interval uses cur_ma * dt / 3600 = 360 * 15 / 3600 = 1.5 mAh.
+        -- t=0: startDrain() takes an initial sample with dt=0 so UI/log show live V/I immediately,
+        -- while seg_start_voltage_soc still waits for the 15s post-load anchor.
+        local st_t0 = r.session:getStatusText()
+        assert.truthy(
+          st_t0:find(
+            T(gettext("Voltage: %1 V  Current: %2 mA"), "4.20", "360.0"),
+            1,
+            true
+          )
+        )
+        assert.truthy(st_t0:find(T(gettext("Drained: %1 mAh"), "0"), 1, true))
+        assert.truthy(
+          st_t0:find(
+            gettext("Est. capacity (voltage): calculating..."),
+            1,
+            true
+          )
+        )
+        -- t=15: 0.5 * (360 + 360) * 15 / 3600 = 1.5 mAh.
         -- Initial IR sag from 4.20 V -> 3.90 V anchors seg_start_voltage_soc at 70%.
         r.set("now", 15)
         r.set("v", 3.90)
@@ -2031,7 +2044,7 @@ env.Device:exit()
         assert.truthy(log_content:find("resumed", 1, true))
         assert.truthy(log_content:find("-=-=-=-=-=-", 1, true))
 
-        -- 4. BATTERY_STAT_DO_NOT_DUMP skips all log writes.
+        -- 4. BATTERY_STAT_DO_NOT_DUMP and explicit log_file = false skip all log writes.
         os.remove(log_file)
         local r_nodump = makeRunner({ do_not_dump = true })
         r_nodump.session:start()
@@ -2039,6 +2052,47 @@ env.Device:exit()
         r_nodump.fire(60)
         r_nodump.session:close()
         assert.is_nil(lfs.attributes(log_file))
+
+        local r_nolog = makeRunner({ log_file = false })
+        r_nolog.session:start()
+        r_nolog.set("now", 60)
+        r_nolog.fire(60)
+        r_nolog.session:close()
+        assert.is_nil(lfs.attributes(log_file))
+
+        -- 5. Starting plugged in logs real cap/v (no cap=?%), refreshes cap/v while paused without
+        -- reading current, and avoids duplicate log lines on 60s transition ticks.
+        local r_chg = makeRunner({ capacity = 42, cur_v = 3.85, cur_ma = 250 })
+        r_chg.set("charging", true)
+        r_chg.session:start()
+        local chg_log = readFile(log_file)
+        assert.truthy(chg_log:find("cap=42%", 1, true))
+        assert.truthy(chg_log:find("v=3.85V", 1, true))
+        assert.is_nil(chg_log:find("cap=?%", 1, true))
+
+        local reads_while_paused = r_chg.curReads()
+        r_chg.set("now", 60)
+        r_chg.set("cap", 45)
+        r_chg.set("v", 3.92)
+        assert.is_true(r_chg.fire(60))
+        assert.are.equal(reads_while_paused, r_chg.curReads())
+        local st_paused = r_chg.session:getStatusText()
+        assert.truthy(st_paused:find(T(gettext("Battery: %1%"), "45"), 1, true))
+        assert.truthy(st_paused:find(T(gettext("Voltage: %1 V"), "3.92"), 1, true))
+
+        -- Flipping to discharging on the 60s tick logs exactly one "resumed" line (no duplicate state=draining).
+        os.remove(log_file)
+        r_chg.set("now", 120)
+        r_chg.set("charging", false)
+        assert.is_true(r_chg.fire(60))
+        local flip_log = readFile(log_file)
+        local line_count = 0
+        for _ in flip_log:gmatch("[^\n]+") do
+          line_count = line_count + 1
+        end
+        assert.are.equal(1, line_count)
+        assert.truthy(flip_log:find("resumed", 1, true))
+        r_chg.session:close()
       end
     )
   end)
