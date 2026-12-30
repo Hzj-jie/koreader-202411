@@ -75,6 +75,7 @@ local Blitbuffer = require("ffi/blitbuffer")
 local leptonica = ffi.loadlib("leptonica", "6")
 local k2pdfopt = ffi.loadlib("k2pdfopt", "2")
 local cached_pthread
+local bg_threads = {}
 
 local KOPTContext = {
   k2pdfopt = k2pdfopt, -- offer the libraries' functions to other users
@@ -292,27 +293,50 @@ local function get_pthread()
   end
 end
 
+local function contextKey(self)
+  return ffi.string(
+    ffi.new("void *[1]", ffi.cast("void *", self)),
+    ffi.sizeof("void *")
+  )
+end
+
 function KOPTContext_mt.__index:setPreCache()
   self.precache = 1
 end
 
 function KOPTContext_mt.__index:reflow()
   if self.precache ~= 0 then
+    local key = contextKey(self)
+    assert(not bg_threads[key], "background reflow already running")
     local pthread = get_pthread()
     local rf_thread = ffi.new("pthread_t[1]")
-    local attr = ffi.new("pthread_attr_t[1]")
-    pthread.pthread_attr_init(attr)
-    pthread.pthread_attr_setdetachstate(attr, pthread.PTHREAD_CREATE_DETACHED)
-    pthread.pthread_create(
-      rf_thread,
-      attr,
-      k2pdfopt.k2pdfopt_reflow_bmp,
-      ffi.cast("void*", self)
+    assert(
+      pthread.pthread_create(
+        rf_thread,
+        nil,
+        k2pdfopt.k2pdfopt_reflow_bmp,
+        ffi.cast("void*", self)
+      ) == 0,
+      "pthread_create failed"
     )
-    pthread.pthread_attr_destroy(attr)
+    bg_threads[key] = rf_thread
   else
     k2pdfopt.k2pdfopt_reflow_bmp(self)
   end
+end
+
+function KOPTContext_mt.__index:waitForPreCache()
+  local key = contextKey(self)
+  local rf_thread = bg_threads[key]
+  if not rf_thread then
+    return false
+  end
+  bg_threads[key] = nil
+  assert(
+    get_pthread().pthread_join(rf_thread[0], nil) == 0,
+    "pthread_join failed"
+  )
+  return true
 end
 
 function KOPTContext_mt.__index:getTrim()
@@ -325,7 +349,7 @@ function KOPTContext_mt.__index:getWrap()
   return self.wrap
 end
 function KOPTContext_mt.__index:isPreCache()
-  return self.precache
+  return bg_threads[contextKey(self)] ~= nil and 1 or self.precache
 end
 function KOPTContext_mt.__index:getLanguage()
   return ffi.string(self.language)
@@ -781,6 +805,7 @@ function KOPTContext_mt.__index:optimizePage()
 end
 
 function KOPTContext_mt.__index:free()
+  self:waitForPreCache()
   -- NOTE: Jump through a large amount of shitty hoops to avoid double-frees,
   --       now that __gc may actually call us on collection long after an earlier explicit free...
   --- @fixme: Invest in a saner KOPTContext struct, possibly with a private bool to store the free state,
