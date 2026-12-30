@@ -76,21 +76,22 @@ if is_luajit and jit.status and jit.status() and jit.arch == "riscv64" then
 
   jit.flush()
   jit.opt.start("hotloop=10", "hotexit=5")
-  local function gc_loop(n, flip)
+  local keep = {}
+  local function gc_loop(flag)
     local acc = 0
-    local t
-    for i = 1, n do
-      t = { i }
-      if i > flip then
-        acc = acc + 1
-      else
+    for i = 1, 100 do
+      if flag then
+        local t = { i }
+        keep[(i % 16) + 1] = t
         acc = acc + t[1]
+      else
+        acc = acc + 2
       end
     end
     return acc
   end
 
-  assert(gc_loop(200, 1000) == 20100)
+  assert(gc_loop(true) == 5050)
   local gc_jals = {}
   local before_traces = 0
   for tr = 1, 30 do
@@ -106,9 +107,14 @@ if is_luajit and jit.status and jit.status() and jit.arch == "riscv64" then
       end
     end
   end
-  assert(#gc_jals >= 1, "expected at least one GC-check exit in compiled traces")
+  assert(
+    #gc_jals >= 1,
+    "expected at least one GC-check exit in compiled traces"
+  )
 
-  assert(gc_loop(200, 50) == 1425)
+  for _ = 1, 30 do
+    assert(gc_loop(false) == 200)
+  end
   local after_traces = 0
   for tr = 1, 30 do
     if jutil.tracemc(tr) then
