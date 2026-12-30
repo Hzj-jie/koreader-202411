@@ -686,6 +686,15 @@ function FileManager:tapPlus()
     buttons = {
       {
         {
+          text = gettext("Refresh"),
+          callback = function()
+            UIManager:close(self.file_dialog)
+            self:onRefresh()
+          end,
+        },
+      },
+      {
+        {
           text = gettext("Select files"),
           callback = function()
             UIManager:close(self.file_dialog)
@@ -761,7 +770,7 @@ function FileManager:tapPlus()
     }
 
     if Device:hasExternalSD() then
-      table.insert(buttons, 4, { -- after "Paste" or "Import files here" button
+      table.insert(buttons, 5, { -- after "Paste" or "Import files here" button
         {
           text_func = function()
             return Device:isValidPath(self.file_chooser.path)
@@ -784,7 +793,7 @@ function FileManager:tapPlus()
     end
 
     if Device:canImportFiles() then
-      table.insert(buttons, 4, { -- always after "Paste" button
+      table.insert(buttons, 5, { -- always after "Paste" button
         {
           text = gettext("Import files here"),
           enabled = Device:isValidPath(self.file_chooser.path),
