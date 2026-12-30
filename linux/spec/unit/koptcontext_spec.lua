@@ -85,7 +85,6 @@ describe("ffi/koptcontext module", function()
   it(
     "reflows source bitmap synchronously and asynchronously with precache",
     function()
-      local ffiUtil = require("ffi/util")
       local k2pdfopt = KOPTContext.k2pdfopt
       local buf = ffi.new("uint8_t[?]", 100 * 100 * 2)
       ffi.fill(buf, 100 * 100 * 2, 0xFF)
@@ -102,16 +101,16 @@ describe("ffi/koptcontext module", function()
         return kc
       end
 
-      local sync_kc, bg_kc
+      local sync_kc, bg_kc, free_kc
       finally(function()
         if sync_kc then
           sync_kc:free()
         end
         if bg_kc then
-          while bg_kc:isPreCache() ~= 0 do
-            ffiUtil.usleep(1000)
-          end
           bg_kc:free()
+        end
+        if free_kc then
+          free_kc:free()
         end
       end)
 
@@ -130,9 +129,17 @@ describe("ffi/koptcontext module", function()
       bg_kc = initContext()
       bg_kc:setPreCache()
       bg_kc:reflow()
-      while bg_kc:isPreCache() ~= 0 do
-        ffiUtil.usleep(1000)
+      local usleep = require("ffi/util").usleep
+      for _ = 1, 5000 do
+        if bg_kc.precache == 0 then
+          break
+        end
+        usleep(1000)
       end
+      assert.are.equal(0, bg_kc.precache)
+      assert.are.equal(1, bg_kc:isPreCache())
+      assert.is_true(bg_kc:waitForPreCache())
+      assert.is_false(bg_kc:waitForPreCache())
       assert.is_true(bg_kc.dst.width > 0)
       assert.is_true(bg_kc.dst.height > 0)
       assert.is_true(bg_kc.dst.data ~= nil)
@@ -143,6 +150,13 @@ describe("ffi/koptcontext module", function()
       assert.are.equal(0, bg_kc:isPreCache())
       assert.is_true(bw > 0)
       assert.is_true(bh > 0)
+
+      free_kc = initContext()
+      free_kc:setPreCache()
+      free_kc:reflow()
+      free_kc:free()
+      assert.are.equal(0, free_kc:isPreCache())
+      assert.is_false(free_kc:waitForPreCache())
     end
   )
 end)
