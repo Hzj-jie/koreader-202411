@@ -1586,10 +1586,10 @@ env.Device:exit()
             getCapacityHW = function()
               return 80
             end,
-            readBatteryCurrentAvgMaOrNil = function()
+            readBatteryCurrentMaOrNil = function()
               return -300
             end,
-            readBatteryVoltageAvgVOrNil = function()
+            readBatteryVoltageVOrNil = function()
               return 3.95
             end,
             readBatteryVoltageMaxVOrNil = function()
@@ -1914,7 +1914,7 @@ env.Device:exit()
           local cur_v = opts.cur_v or 4.20
           local v_max = opts.v_max
           local hw_full = opts.hw_full
-          local avg_nil = opts.avg_nil == true
+          local now_nil = opts.now_nil == true
           local scheduled = {}
           local events = {}
           local cur_reads = 0
@@ -1930,27 +1930,27 @@ env.Device:exit()
             getCapacityHW = function()
               return capacity
             end,
-            readBatteryCurrentAvgMaOrNil = function()
-              if avg_nil then
-                return nil
-              end
-              cur_reads = cur_reads + 1
-              table.insert(events, "read_cur")
-              return cur_ma
-            end,
             readBatteryCurrentMaOrNil = function()
+              if now_nil then
+                return nil
+              end
               cur_reads = cur_reads + 1
               table.insert(events, "read_cur")
               return cur_ma
             end,
-            readBatteryVoltageAvgVOrNil = function()
-              if avg_nil then
-                return nil
-              end
-              return cur_v
+            readBatteryCurrentAvgMaOrNil = function()
+              cur_reads = cur_reads + 1
+              table.insert(events, "read_cur")
+              return now_nil and cur_ma or (cur_ma ~= nil and -9999 or nil)
             end,
             readBatteryVoltageVOrNil = function()
+              if now_nil then
+                return nil
+              end
               return cur_v
+            end,
+            readBatteryVoltageAvgVOrNil = function()
+              return now_nil and cur_v or (cur_v ~= nil and 3.00 or nil)
             end,
             readBatteryVoltageMaxVOrNil = function()
               return v_max
@@ -2346,13 +2346,13 @@ env.Device:exit()
         )
         r_v5.session:close()
 
-        -- 7. HV v_max = 4.35 V cell wiring and *Avg* -> *Now* fallbacks while draining and paused.
+        -- 7. HV v_max = 4.35 V cell wiring and *Now* -> *Avg* fallbacks while draining and paused.
         local r_hv = makeRunner({
           capacity = 90,
           cur_ma = -3600,
           cur_v = 4.20,
           v_max = 4.35,
-          avg_nil = true,
+          now_nil = true,
           log_file = false,
         })
         r_hv.session:start()
