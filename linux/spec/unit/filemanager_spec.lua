@@ -32,19 +32,29 @@ describe("FileManager module", function()
     UIManager:run()
   end)
   it("should show error on non-existent file", function()
+    local BD = require("ui/bidi")
+    local gettext = require("gettext")
     local filemanager = FileManager:new({
       dimen = Screen:getSize(),
       root_path = "spec/unit/data",
     })
     local old_show = UIManager.show
+    local shown_widget
+    finally(function()
+      UIManager.show = old_show
+      filemanager:onExit()
+    end)
     local tmp_fn = "/abc/123/test/foo.bar.baz.tmp.epub.pdf"
     UIManager.show = function(self, w)
-      assert.Equals(w.text, "File not found:\n" .. tmp_fn)
+      shown_widget = w
     end
     assert.is_nil(lfs.attributes(tmp_fn))
     filemanager:showDeleteFileDialog(tmp_fn)
-    UIManager.show = old_show
-    filemanager:onExit()
+    assert.is_not_nil(shown_widget)
+    assert.are.equal(
+      util.template(gettext("File not found:\n%1"), BD.filepath(tmp_fn)),
+      shown_widget.text
+    )
   end)
   it("should not delete not empty sidecar folder", function()
     local filemanager = FileManager:new({
@@ -56,19 +66,27 @@ describe("FileManager module", function()
       .. "/2col.test.tmp."
       .. tostring(ffi.C.getpid())
       .. ".foo"
-    util.copyFile("spec/unit/data/2col.pdf", tmp_fn)
-
     local tmp_sidecar = docsettings:open(tmp_fn).candidates[1].dir
-    require("util").makePath(tmp_sidecar)
     local tmp_sidecar_file = tmp_sidecar
       .. "/"
       .. docsettings.getSidecarFilename(tmp_fn)
     local tmp_sidecar_file_foo = tmp_sidecar_file .. ".foo" -- non-docsettings file
+    local show_spy = spy.on(UIManager, "show")
+    finally(function()
+      show_spy:revert()
+      filemanager:onExit()
+      os.remove(tmp_sidecar_file)
+      os.remove(tmp_sidecar_file_foo)
+      os.remove(tmp_sidecar)
+      os.remove(tmp_fn)
+    end)
+
+    util.copyFile("spec/unit/data/2col.pdf", tmp_fn)
+    require("util").makePath(tmp_sidecar)
     local tmpsf = io.open(tmp_sidecar_file, "w")
     tmpsf:write("{}")
     tmpsf:close()
     util.copyFile(tmp_sidecar_file, tmp_sidecar_file_foo)
-    local old_show = UIManager.show
 
     -- make sure file exists
     assert.is_not_nil(lfs.attributes(tmp_fn))
@@ -76,20 +94,12 @@ describe("FileManager module", function()
     assert.is_not_nil(lfs.attributes(tmp_sidecar_file))
     assert.is_not_nil(lfs.attributes(tmp_sidecar_file_foo))
 
-    UIManager.show = function(self, w)
-      assert.Equals(w.text, "Deleted file:\n" .. tmp_fn)
-    end
-    filemanager:deleteFile(tmp_fn, true)
-    UIManager.show = old_show
-    filemanager:onExit()
+    assert.is_true(filemanager:deleteFile(tmp_fn, true))
+    assert.spy(show_spy).was_not_called()
 
     -- make sure sdr folder exists
     assert.is_nil(lfs.attributes(tmp_fn))
     assert.is_not_nil(lfs.attributes(tmp_sidecar))
-    os.remove(tmp_sidecar_file)
-    os.remove(tmp_sidecar_file_foo)
-    os.remove(tmp_sidecar)
-    os.remove(tmp_fn)
   end)
   it("should delete document with its settings", function()
     local filemanager = FileManager:new({
@@ -101,34 +111,38 @@ describe("FileManager module", function()
       .. "/2col.test.tmp."
       .. tostring(ffi.C.getpid())
       .. ".pdf"
-    util.copyFile("spec/unit/data/2col.pdf", tmp_fn)
-
     local tmp_sidecar = docsettings:open(tmp_fn).candidates[1].dir
-    require("util").makePath(tmp_sidecar)
     local tmp_sidecar_file = tmp_sidecar
       .. "/"
       .. docsettings.getSidecarFilename(tmp_fn)
+    local tmp_history = docsettings:getHistoryPath(tmp_fn)
+    local show_spy = spy.on(UIManager, "show")
+    finally(function()
+      show_spy:revert()
+      filemanager:onExit()
+      os.remove(tmp_sidecar_file)
+      os.remove(tmp_sidecar)
+      os.remove(tmp_history)
+      os.remove(tmp_fn)
+    end)
+
+    util.copyFile("spec/unit/data/2col.pdf", tmp_fn)
+    require("util").makePath(tmp_sidecar)
     local tmpsf = io.open(tmp_sidecar_file, "w")
     tmpsf:write("{}")
     tmpsf:close()
     lfs.mkdir(require("datastorage"):getHistoryDir())
-    local tmp_history = docsettings:getHistoryPath(tmp_fn)
     local tmpfp = io.open(tmp_history, "w")
     tmpfp:write("{}")
     tmpfp:close()
-    local old_show = UIManager.show
 
     -- make sure file exists
     assert.is_not_nil(lfs.attributes(tmp_fn))
     assert.is_not_nil(lfs.attributes(tmp_sidecar))
     assert.is_not_nil(lfs.attributes(tmp_history))
 
-    UIManager.show = function(self, w)
-      assert.Equals(w.text, "Deleted file:\n" .. tmp_fn)
-    end
-    filemanager:deleteFile(tmp_fn, true)
-    UIManager.show = old_show
-    filemanager:onExit()
+    assert.is_true(filemanager:deleteFile(tmp_fn, true))
+    assert.spy(show_spy).was_not_called()
 
     assert.is_nil(lfs.attributes(tmp_fn))
     assert.is_nil(lfs.attributes(tmp_sidecar))
@@ -1100,7 +1114,11 @@ describe("FileManager module", function()
         assert.is_nil(filemanager.selected_files[f1])
         assert.is_true(filemanager.selected_files[f2])
         assert.is_not_nil(shown_msg)
-        assert.is_true(shown_msg.text:find("1 file was not copied") ~= nil)
+        local gettext = require("gettext")
+        assert.are.equal(
+          gettext.T_N("1 file was not copied", "%1 files were not copied", 1),
+          shown_msg.text
+        )
 
         -- 2. Move (cutfile = true) with overwrite = true and self-paste
         local self_paste_file = dst_dir .. "/f1.txt"
@@ -1145,7 +1163,9 @@ describe("FileManager module", function()
 
           local hist_spy = spy.on(ReadHistory, "removeItems")
           local coll_spy = spy.on(ReadCollection, "removeItems")
+          local old_show = UIManager.show
           finally(function()
+            UIManager.show = old_show
             hist_spy:revert()
             coll_spy:revert()
             filemanager:onExit()
@@ -1172,7 +1192,6 @@ describe("FileManager module", function()
           local missing = base_tmp .. "/missing.txt"
 
           local shown_msg
-          local old_show = UIManager.show
           UIManager.show = function(self, w)
             shown_msg = w
           end
@@ -1182,12 +1201,19 @@ describe("FileManager module", function()
             [missing] = true,
           }
           filemanager:deleteSelectedFiles()
-          UIManager.show = old_show
 
           assert.is_nil(lfs.attributes(d3))
           assert.is_true(filemanager.selected_files[missing])
           assert.is_not_nil(shown_msg)
-          assert.is_true(shown_msg.text:find("Failed to delete 1 file.") ~= nil)
+          local gettext = require("gettext")
+          assert.are.equal(
+            gettext.T_N(
+              "Failed to delete 1 file.",
+              "Failed to delete %1 files.",
+              1
+            ),
+            shown_msg.text
+          )
         end
       )
 
@@ -1198,12 +1224,15 @@ describe("FileManager module", function()
         })
         filemanager.file_chooser.path = base_tmp
 
+        local common_util = require("util")
+        local old_makePath = common_util.makePath
         local shown_dialog
         local old_show = UIManager.show
         UIManager.show = function(self, w)
           shown_dialog = w
         end
         finally(function()
+          common_util.makePath = old_makePath
           UIManager.show = old_show
           filemanager:onExit()
         end)
@@ -1262,8 +1291,6 @@ describe("FileManager module", function()
         change_spy:revert()
 
         -- 4. Failure when makePath returns false
-        local common_util = require("util")
-        local old_makePath = common_util.makePath
         common_util.makePath = function()
           return false
         end
@@ -1271,11 +1298,16 @@ describe("FileManager module", function()
         shown_dialog:setInputText("bad_sub")
         create_btn = shown_dialog.buttons[1][2]
         create_btn.callback()
-        common_util.makePath = old_makePath
 
         assert.is_not_nil(shown_dialog)
-        assert.is_true(
-          shown_dialog.text:find("Failed to create folder:") ~= nil
+        local BD = require("ui/bidi")
+        local gettext = require("gettext")
+        assert.are.equal(
+          util.template(
+            gettext("Failed to create folder:\n%1"),
+            BD.directory("bad_sub")
+          ),
+          shown_dialog.text
         )
       end)
 
@@ -1312,7 +1344,15 @@ describe("FileManager module", function()
         local fail_ret = filemanager:deleteFile(missing_file, true)
         assert.is_nil(fail_ret)
         assert.is_not_nil(shown_msg)
-        assert.is_true(shown_msg.text:find("Failed to delete:") ~= nil)
+        local BD = require("ui/bidi")
+        local gettext = require("gettext")
+        assert.are.equal(
+          util.template(
+            gettext("Failed to delete:\n%1"),
+            BD.filepath(missing_file)
+          ),
+          shown_msg.text
+        )
       end)
     end
   )
