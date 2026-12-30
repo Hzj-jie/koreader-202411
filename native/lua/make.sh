@@ -9,7 +9,7 @@ readonly NOBLE_RISCV64_TOOLCHAIN_DIR="${NOBLE_RISCV64_TOOLCHAIN_DIR:-$HOME/.cach
 readonly NOBLE_RISCV64_SYSROOT_DIR="${NOBLE_RISCV64_SYSROOT_DIR:-$HOME/.cache/koreader-native/noble-riscv64-sysroot}"
 cd "$SCRIPT_DIR"
 
-readonly FFI_SMOKE_LUA="local ffi = require('ffi'); ffi.cdef('int getpid(void); int snprintf(char *s, size_t n, const char *fmt, ...);'); assert(ffi.C.getpid() > 0); local buf = ffi.new('char[32]'); ffi.C.snprintf(buf, 32, 'pid: %d', ffi.C.getpid()); assert(ffi.string(buf):find('^pid: ')); local cb = ffi.cast('int (*)(int, int)', function(a, b) return a + b end); assert(cb(10, 20) == 30); cb:free(); assert(ffi.cast('void (*)()', 0) == nil); assert(ffi.cast('void (*)()', 0) == ffi.nullptr)"
+readonly RUN_TESTS_LUA="$SCRIPT_DIR/../tests/lua/run_tests.lua"
 
 verify_common_elf() {
     local bin="$1"
@@ -129,7 +129,7 @@ for TARGET in "${TARGETS[@]}"; do
 
         LUA_BIN="$(realpath "$SCRIPT_DIR/../../linux/lua")"
         verify_common_elf "$LUA_BIN" 1
-        "$LUA_BIN" -e "$FFI_SMOKE_LUA"
+        "$LUA_BIN" "$RUN_TESTS_LUA"
         echo "Target linux lua built and verified successfully."
         continue
     fi
@@ -173,7 +173,8 @@ for TARGET in "${TARGETS[@]}"; do
 
         qemu-riscv64 -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUA_BIN" -v
         qemu-riscv64 -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUA_BIN" \
-            -e "local ffi = require('ffi'); assert(ffi.os == 'Linux'); assert(ffi.arch == 'riscv64'); assert(jit.arch == 'riscv64'); $FFI_SMOKE_LUA"
+            -e "local ffi = require('ffi'); assert(ffi.os == 'Linux'); assert(ffi.arch == 'riscv64'); assert(jit.arch == 'riscv64')"
+        qemu-riscv64 -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUA_BIN" "$RUN_TESTS_LUA"
 
         LUAC_TMP_DIR="$(mktemp -d)"
         (
@@ -268,7 +269,7 @@ EOF
 
     # 8. QEMU smoke test
     qemu-arm -L "$SYSROOT" "$LUA_BIN" -v
-    qemu-arm -L "$SYSROOT" "$LUA_BIN" -e "$FFI_SMOKE_LUA"
+    qemu-arm -L "$SYSROOT" "$LUA_BIN" "$RUN_TESTS_LUA"
     echo "Target $TARGET lua built and verified successfully."
 done
 
