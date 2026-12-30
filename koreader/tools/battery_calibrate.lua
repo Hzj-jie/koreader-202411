@@ -528,8 +528,8 @@ function BatteryCalibrate.createSession(deps)
 
   function session:_refreshPausedReadings()
     self.last_capacity = powerd:getCapacityHW()
-    local cur_v = powerd:readBatteryVoltageAvgVOrNil()
-      or powerd:readBatteryVoltageVOrNil()
+    local cur_v = powerd:readBatteryVoltageVOrNil()
+      or powerd:readBatteryVoltageAvgVOrNil()
     self.last_voltage_v = cur_v
     if cur_v ~= nil then
       self.has_voltage_reading = true
@@ -605,11 +605,11 @@ function BatteryCalibrate.createSession(deps)
   function session:_sample(now)
     now = now or time.monotonic()
     self:_ensureVoltageBounds()
-    local raw_ma = powerd:readBatteryCurrentAvgMaOrNil()
-      or powerd:readBatteryCurrentMaOrNil()
+    local raw_ma = powerd:readBatteryCurrentMaOrNil()
+      or powerd:readBatteryCurrentAvgMaOrNil()
     local cur_ma = raw_ma and math.abs(raw_ma) or nil
-    local cur_v = powerd:readBatteryVoltageAvgVOrNil()
-      or powerd:readBatteryVoltageVOrNil()
+    local cur_v = powerd:readBatteryVoltageVOrNil()
+      or powerd:readBatteryVoltageAvgVOrNil()
     local cur_pct = powerd:getCapacityHW()
 
     self.last_capacity = cur_pct
