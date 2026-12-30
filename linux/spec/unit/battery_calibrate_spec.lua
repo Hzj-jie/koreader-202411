@@ -188,8 +188,8 @@ describe("battery_calibrate tool and launchers #nocov", function()
           T(gettext("Battery: %1%"), "99"),
           T(gettext("Voltage: %1 V  Current: %2 mA"), "4.12", "100.0"),
           T(gettext("Drained: %1 mAh"), "15"),
-          gettext("Est. capacity (percentage): calculating..."),
-          gettext("Est. capacity (voltage): calculating..."),
+          gettext("Est. capacity (percentage): waiting for 5% drop..."),
+          gettext("Est. capacity (voltage): waiting for 5% drop..."),
           T(gettext("Elapsed time: %1"), "00:10"),
         }, "\n"),
         calc_txt
@@ -211,7 +211,7 @@ describe("battery_calibrate tool and launchers #nocov", function()
           T(gettext("Battery: %1%"), "90"),
           T(gettext("Current: %1 mA"), "120.0"),
           T(gettext("Drained: %1 mAh"), "50"),
-          gettext("Est. capacity (percentage): calculating..."),
+          gettext("Est. capacity (percentage): waiting for 5% drop..."),
           T(gettext("Elapsed time: %1"), "00:25"),
         }, "\n"),
         cur_only_txt
@@ -2074,14 +2074,14 @@ env.Device:exit()
         assert.truthy(st_t0:find(T(gettext("Drained: %1 mAh"), "0"), 1, true))
         assert.truthy(
           st_t0:find(
-            gettext("Est. capacity (percentage): calculating..."),
+            gettext("Est. capacity (percentage): waiting for 5% drop..."),
             1,
             true
           )
         )
         assert.truthy(
           st_t0:find(
-            gettext("Est. capacity (voltage): calculating..."),
+            gettext("Est. capacity (voltage): waiting for 5% drop..."),
             1,
             true
           )
@@ -2101,14 +2101,14 @@ env.Device:exit()
         assert.truthy(st_early:find(T(gettext("Drained: %1 mAh"), "4"), 1, true))
         assert.truthy(
           st_early:find(
-            gettext("Est. capacity (percentage): calculating..."),
+            gettext("Est. capacity (percentage): waiting for 5% drop..."),
             1,
             true
           )
         )
         assert.truthy(
           st_early:find(
-            gettext("Est. capacity (voltage): calculating..."),
+            gettext("Est. capacity (voltage): waiting for 5% drop..."),
             1,
             true
           )
@@ -2135,14 +2135,14 @@ env.Device:exit()
         )
         assert.truthy(
           st_anchor:find(
-            gettext("Est. capacity (percentage): calculating..."),
+            gettext("Est. capacity (percentage): waiting for 5% drop..."),
             1,
             true
           )
         )
         assert.truthy(
           st_anchor:find(
-            gettext("Est. capacity (voltage): calculating..."),
+            gettext("Est. capacity (voltage): waiting for 5% drop..."),
             1,
             true
           )
