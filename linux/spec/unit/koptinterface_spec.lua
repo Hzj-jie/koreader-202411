@@ -78,6 +78,38 @@ describe("Koptinterface module", function()
     assert.truthy(kc)
   end)
 
+  it(
+    "should join background reflow before freeing or reusing context",
+    function()
+      doc.configurable.text_wrap = 1
+      local usleep = require("ffi/util").usleep
+      for i = 1, 10 do
+        Koptinterface:hintReflowedPage(doc, 1, 1.0, 0, 1.0, 0)
+        if i == 1 then
+          local hash_list = { "kctx" }
+          Koptinterface:getContextHash(doc, 1, doc:getPageBBox(1), hash_list)
+          local pending = DocCache:check(table.concat(hash_list, "|")).kctx
+          for _ = 1, 5000 do
+            if pending.precache == 0 then
+              break
+            end
+            usleep(1000)
+          end
+          assert.are.equal(0, pending.precache)
+          assert.are.equal(1, pending:isPreCache())
+        end
+        local kc = Koptinterface:getCachedContext(doc, 1)
+        assert.are.equal(0, kc:isPreCache())
+        assert.is_true(kc.rboxa ~= nil)
+        assert.is_true(kc.nboxa ~= nil)
+        assert.is_true(kc.rectmaps.n > 0)
+        assert.is_true(kc.src.data == nil)
+        DocCache:clear()
+        collectgarbage()
+      end
+    end
+  )
+
   it("should get native text boxes", function()
     Koptinterface:getCachedContext(doc, 1)
     local boxes = Koptinterface:getNativeTextBoxes(doc, 1)
