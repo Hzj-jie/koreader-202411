@@ -163,8 +163,9 @@ describe("battery_calibrate tool and launchers #nocov", function()
           T(gettext("Battery: %1%"), "74"),
           T(gettext("Voltage: %1 V  Current: %2 mA"), "3.85", "142.3"),
           T(gettext("Drained: %1 mAh"), "124"),
-          T(gettext("Est. capacity (percentage): %1 mAh"), "1450"),
-          T(gettext("Est. capacity (voltage): %1 mAh"), "1411"),
+          gettext("Estimated capacity based on:"),
+          "  " .. T(gettext("Percentage: %1 mAh"), "1450"),
+          "  " .. T(gettext("Voltage: %1 mAh"), "1411"),
           T(gettext("Hardware gauge full capacity: %1 mAh"), "1480"),
           T(gettext("Elapsed time: %1"), "00:30"),
         }, "\n"),
@@ -188,8 +189,9 @@ describe("battery_calibrate tool and launchers #nocov", function()
           T(gettext("Battery: %1%"), "99"),
           T(gettext("Voltage: %1 V  Current: %2 mA"), "4.12", "100.0"),
           T(gettext("Drained: %1 mAh"), "15"),
-          gettext("Est. capacity (percentage): waiting for 5% drop..."),
-          gettext("Est. capacity (voltage): waiting for 5% drop..."),
+          gettext("Estimated capacity based on:"),
+          "  " .. gettext("Percentage: waiting for 5% drop..."),
+          "  " .. gettext("Voltage: waiting for 5% drop..."),
           T(gettext("Elapsed time: %1"), "00:10"),
         }, "\n"),
         calc_txt
@@ -211,7 +213,8 @@ describe("battery_calibrate tool and launchers #nocov", function()
           T(gettext("Battery: %1%"), "90"),
           T(gettext("Current: %1 mA"), "120.0"),
           T(gettext("Drained: %1 mAh"), "50"),
-          gettext("Est. capacity (percentage): waiting for 5% drop..."),
+          gettext("Estimated capacity based on:"),
+          "  " .. gettext("Percentage: waiting for 5% drop..."),
           T(gettext("Elapsed time: %1"), "00:25"),
         }, "\n"),
         cur_only_txt
@@ -2074,14 +2077,14 @@ env.Device:exit()
         assert.truthy(st_t0:find(T(gettext("Drained: %1 mAh"), "0"), 1, true))
         assert.truthy(
           st_t0:find(
-            gettext("Est. capacity (percentage): waiting for 5% drop..."),
+            "  " .. gettext("Percentage: waiting for 5% drop..."),
             1,
             true
           )
         )
         assert.truthy(
           st_t0:find(
-            gettext("Est. capacity (voltage): waiting for 5% drop..."),
+            "  " .. gettext("Voltage: waiting for 5% drop..."),
             1,
             true
           )
@@ -2101,14 +2104,14 @@ env.Device:exit()
         assert.truthy(st_early:find(T(gettext("Drained: %1 mAh"), "4"), 1, true))
         assert.truthy(
           st_early:find(
-            gettext("Est. capacity (percentage): waiting for 5% drop..."),
+            "  " .. gettext("Percentage: waiting for 5% drop..."),
             1,
             true
           )
         )
         assert.truthy(
           st_early:find(
-            gettext("Est. capacity (voltage): waiting for 5% drop..."),
+            "  " .. gettext("Voltage: waiting for 5% drop..."),
             1,
             true
           )
@@ -2135,14 +2138,14 @@ env.Device:exit()
         )
         assert.truthy(
           st_anchor:find(
-            gettext("Est. capacity (percentage): waiting for 5% drop..."),
+            "  " .. gettext("Percentage: waiting for 5% drop..."),
             1,
             true
           )
         )
         assert.truthy(
           st_anchor:find(
-            gettext("Est. capacity (voltage): waiting for 5% drop..."),
+            "  " .. gettext("Voltage: waiting for 5% drop..."),
             1,
             true
           )
@@ -2157,18 +2160,10 @@ env.Device:exit()
         assert.is_true(r.fire(15))
         local st_est = r.session:getStatusText()
         assert.truthy(
-          st_est:find(
-            T(gettext("Est. capacity (percentage): %1 mAh"), "60"),
-            1,
-            true
-          )
+          st_est:find("  " .. T(gettext("Percentage: %1 mAh"), "60"), 1, true)
         )
         assert.truthy(
-          st_est:find(
-            T(gettext("Est. capacity (voltage): %1 mAh"), "15"),
-            1,
-            true
-          )
+          st_est:find("  " .. T(gettext("Voltage: %1 mAh"), "15"), 1, true)
         )
 
         -- 2. pauseDrain samples & freezes BEFORE stopCpuWorkers and unschedules 15s tick.
@@ -2204,14 +2199,14 @@ env.Device:exit()
         local st_pre_warmup_pause = r.session:getStatusText()
         assert.truthy(
           st_pre_warmup_pause:find(
-            T(gettext("Est. capacity (percentage): %1 mAh"), "120"),
+            "  " .. T(gettext("Percentage: %1 mAh"), "120"),
             1,
             true
           )
         )
         assert.truthy(
           st_pre_warmup_pause:find(
-            T(gettext("Est. capacity (voltage): %1 mAh"), "30"),
+            "  " .. T(gettext("Voltage: %1 mAh"), "30"),
             1,
             true
           )
@@ -2230,14 +2225,14 @@ env.Device:exit()
         local st_live_zero = r.session:getStatusText()
         assert.truthy(
           st_live_zero:find(
-            T(gettext("Est. capacity (percentage): %1 mAh"), "120"),
+            "  " .. T(gettext("Percentage: %1 mAh"), "120"),
             1,
             true
           )
         )
         assert.truthy(
           st_live_zero:find(
-            T(gettext("Est. capacity (voltage): %1 mAh"), "30"),
+            "  " .. T(gettext("Voltage: %1 mAh"), "30"),
             1,
             true
           )
@@ -2246,14 +2241,14 @@ env.Device:exit()
         local st_after_zero = r.session:getStatusText()
         assert.truthy(
           st_after_zero:find(
-            T(gettext("Est. capacity (percentage): %1 mAh"), "120"),
+            "  " .. T(gettext("Percentage: %1 mAh"), "120"),
             1,
             true
           )
         )
         assert.truthy(
           st_after_zero:find(
-            T(gettext("Est. capacity (voltage): %1 mAh"), "30"),
+            "  " .. T(gettext("Voltage: %1 mAh"), "30"),
             1,
             true
           )
@@ -2347,7 +2342,7 @@ env.Device:exit()
         assert.truthy(
           r_v5.session
             :getStatusText()
-            :find(T(gettext("Est. capacity (voltage): %1 mAh"), "30"), 1, true)
+            :find("  " .. T(gettext("Voltage: %1 mAh"), "30"), 1, true)
         )
         r_v5.session:close()
 
@@ -2383,11 +2378,7 @@ env.Device:exit()
           )
         )
         assert.truthy(
-          st_hv:find(
-            T(gettext("Est. capacity (voltage): %1 mAh"), "26"),
-            1,
-            true
-          )
+          st_hv:find("  " .. T(gettext("Voltage: %1 mAh"), "26"), 1, true)
         )
         r_hv.session:pauseDrain()
         r_hv.set("now", 120)
