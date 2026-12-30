@@ -211,7 +211,7 @@ function BatteryCalibrate.formatStatusText(state, gettext_fn, template_fn)
     else
       table.insert(
         lines,
-        gettext_fn("Est. capacity (percentage): calculating...")
+        gettext_fn("Est. capacity (percentage): waiting for 5% drop...")
       )
     end
     if state.has_voltage then
@@ -226,7 +226,7 @@ function BatteryCalibrate.formatStatusText(state, gettext_fn, template_fn)
       else
         table.insert(
           lines,
-          gettext_fn("Est. capacity (voltage): calculating...")
+          gettext_fn("Est. capacity (voltage): waiting for 5% drop...")
         )
       end
     end
