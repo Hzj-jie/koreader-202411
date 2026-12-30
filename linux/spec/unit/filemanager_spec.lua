@@ -711,6 +711,82 @@ describe("FileManager module", function()
     filemanager:onExit()
   end)
 
+  it("should refresh directory from plus menu and keep button order", function()
+    local Device = require("device")
+    local gettext = require("gettext")
+    local tmp_dir = "spec/unit/data/plus_menu_refresh_test"
+    util.purgeDir(tmp_dir)
+    lfs.mkdir(tmp_dir)
+    local real_dir = util.realpath(tmp_dir)
+    local new_file = real_dir .. "/added.pdf"
+
+    local old_show = UIManager.show
+    local old_close = UIManager.close
+    local old_has_sd = Device.hasExternalSD
+    local old_can_import = Device.canImportFiles
+    local old_is_valid = Device.isValidPath
+    local filemanager
+    local closed_widgets = {}
+
+    finally(function()
+      UIManager.show = old_show
+      UIManager.close = old_close
+      Device.hasExternalSD = old_has_sd
+      Device.canImportFiles = old_can_import
+      Device.isValidPath = old_is_valid
+      if filemanager then
+        filemanager:onExit()
+      end
+      util.purgeDir(tmp_dir)
+    end)
+
+    UIManager.show = function() end
+    UIManager.close = function(self, w)
+      closed_widgets[w] = true
+    end
+    Device.hasExternalSD = function()
+      return true, real_dir
+    end
+    Device.canImportFiles = function()
+      return true
+    end
+    Device.isValidPath = function()
+      return true
+    end
+
+    filemanager = FileManager:new({
+      dimen = Screen:getSize(),
+      root_path = real_dir,
+    })
+    filemanager:onShowPlusMenu()
+
+    local buttons = filemanager.file_dialog.buttons
+    local function labelAt(row)
+      local btn = buttons[row][1]
+      return btn.text or (btn.text_func and btn.text_func())
+    end
+    assert.are.equal(gettext("Refresh"), labelAt(1))
+    assert.are.equal(gettext("Paste"), labelAt(4))
+    assert.are.equal(gettext("Import files here"), labelAt(5))
+    assert.are.equal(gettext("Switch to SDCard"), labelAt(6))
+
+    local f = assert(io.open(new_file, "w"))
+    f:write("test")
+    f:close()
+    local expected_dialog = filemanager.file_dialog
+    buttons[1][1].callback()
+    assert.is_true(closed_widgets[expected_dialog])
+
+    local found = false
+    for _, item in ipairs(filemanager.file_chooser.item_table) do
+      if item.path == new_file then
+        found = true
+        break
+      end
+    end
+    assert.is_true(found)
+  end)
+
   it("should handle onSetDisplayMode and onSetSortBy", function()
     local filemanager = FileManager:new({
       dimen = Screen:getSize(),
