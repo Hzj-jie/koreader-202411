@@ -117,6 +117,51 @@ describe("Koptinterface module", function()
     end
   )
 
+  it("should track DjVu background reflow and join on direct free", function()
+    local djvu_doc =
+      DocumentRegistry:openDocument("spec/front/unit/data/djvu3spec.djvu")
+    finally(function()
+      DocCache:clear()
+      if djvu_doc then
+        djvu_doc:close()
+      end
+    end)
+
+    djvu_doc.configurable.text_wrap = 1
+    local hash_list = { "kctx" }
+    Koptinterface:getContextHash(
+      djvu_doc,
+      1,
+      djvu_doc:getPageBBox(1),
+      hash_list
+    )
+    local hash = table.concat(hash_list, "|")
+    local usleep = require("ffi/util").usleep
+
+    Koptinterface:hintReflowedPage(djvu_doc, 1, 1.0, 0, 1.0, 0)
+    local pending = DocCache:check(hash).kctx
+    for _ = 1, 5000 do
+      if pending.precache == 0 then
+        break
+      end
+      usleep(1000)
+    end
+    assert.are.equal(0, pending.precache)
+    assert.are.equal(1, pending:isPreCache())
+    local kc = Koptinterface:getCachedContext(djvu_doc, 1)
+    assert.are.equal(0, kc:isPreCache())
+    assert.is_false(kc:waitForPreCache())
+    DocCache:clear()
+
+    Koptinterface:hintReflowedPage(djvu_doc, 1, 1.0, 0, 1.0, 0)
+    local unjoined = DocCache:check(hash).kctx
+    unjoined:free()
+    assert.are.equal(0, unjoined:isPreCache())
+    assert.is_false(unjoined:waitForPreCache())
+    DocCache:clear()
+    collectgarbage()
+  end)
+
   it("should get native text boxes", function()
     Koptinterface:getCachedContext(doc, 1)
     local boxes = Koptinterface:getNativeTextBoxes(doc, 1)
