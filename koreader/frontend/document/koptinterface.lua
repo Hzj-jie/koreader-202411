@@ -120,10 +120,9 @@ end
 function KoptInterface:waitForContext(kc)
   -- If our koptcontext is busy in a background thread, isPreCache will return 1.
   local waited = false
-  while kc and kc:isPreCache() == 1 do
-    waited = true
+  if kc and kc:isPreCache() == 1 then
     logger.dbg("waiting for background rendering")
-    FFIUtil.usleep(100000)
+    waited = kc:waitForPreCache()
   end
 
   if waited or self.bg_thread then

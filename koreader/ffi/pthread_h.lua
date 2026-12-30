@@ -64,6 +64,7 @@ ffi.cdef(string.format(
     int pthread_attr_setdetachstate(pthread_attr_t *, int);
     int pthread_attr_destroy(pthread_attr_t *);
     int pthread_create(pthread_t *restrict, const pthread_attr_t *restrict, void *(*)(void *), void *restrict);
+    int pthread_join(pthread_t, void **);
     ]],
   sizeof_pthread_attr_t,
   valueof_PTHREAD_CREATE_DETACHED
