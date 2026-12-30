@@ -8,7 +8,7 @@ readonly NOBLE_RISCV64_SYSROOT_DIR="${NOBLE_RISCV64_SYSROOT_DIR:-$HOME/.cache/ko
 source "$SCRIPT_DIR/../common.sh"
 
 readonly LUAJIT_FORK_URL="${LUAJIT_FORK_URL:-https://github.com/Hzj-jie/LuaJIT-2.1/archive/v2.1.zip}"
-readonly SMOKE_LUA="local ffi = require('ffi'); assert(ffi.libc == 'GNU'); local p = table.pack(1, nil, 3, nil); assert(p.n == 4 and p[1] == 1 and p[2] == nil and p[3] == 3 and p[4] == nil); local a, b, c, d = table.unpack(p, 1, p.n); assert(a == 1 and b == nil and c == 3 and d == nil); ffi.cdef('int getpid(void); int snprintf(char *s, size_t n, const char *fmt, ...);'); assert(ffi.C.getpid() > 0); local buf = ffi.new('char[32]'); ffi.C.snprintf(buf, 32, 'pid: %d', ffi.C.getpid()); assert(ffi.string(buf):find('^pid: ')); local cb = ffi.cast('int (*)(int, int)', function(x, y) return x + y end); assert(cb(10, 20) == 30); cb:free(); assert(ffi.cast('void (*)()', 0) == nil); local s = 0; for i = 1, 10000 do s = s + i end; assert(s == 50005000)"
+readonly RUN_TESTS_LUA="$SCRIPT_DIR/../tests/lua/run_tests.lua"
 
 TARGETS=("$@")
 if [ ${#TARGETS[@]} -eq 0 ]; then
@@ -91,8 +91,8 @@ for TARGET in "${TARGETS[@]}"; do
         verify_needed_libs "linux" "$LUAJIT_BIN" libm.so.6 libgcc_s.so.1 libc.so.6
         verify_exported_lua_api "$LUAJIT_BIN"
         "$LUAJIT_BIN" -v
-        "$LUAJIT_BIN" -e "$SMOKE_LUA"
-        "$LUAJIT_BIN" -joff -e "$SMOKE_LUA"
+        LUA_PATH="$BUILD_DIR/src/?.lua;;" "$LUAJIT_BIN" "$RUN_TESTS_LUA"
+        LUA_PATH="$BUILD_DIR/src/?.lua;;" "$LUAJIT_BIN" -joff "$RUN_TESTS_LUA"
         sync_or_verify_jit_lua "$BUILD_DIR/src/jit"
         echo "Target linux luajit built and verified successfully."
         continue
@@ -142,15 +142,17 @@ for TARGET in "${TARGETS[@]}"; do
         fi
 
         qemu-riscv64 -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" -v
-        qemu-riscv64 -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" -e "local ffi = require('ffi'); assert(ffi.os == 'Linux' and ffi.arch == 'riscv64' and jit.arch == 'riscv64'); $SMOKE_LUA"
-        qemu-riscv64 -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" -joff -e "local ffi = require('ffi'); assert(ffi.os == 'Linux' and ffi.arch == 'riscv64' and jit.arch == 'riscv64'); $SMOKE_LUA"
-        RVA20_STATUS="$(qemu-riscv64 -cpu rv64,zba=false,zbb=false,zbs=false,zicond=false,zfa=false -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" -e "local ffi = require('ffi'); assert(ffi.os == 'Linux' and ffi.arch == 'riscv64' and jit.arch == 'riscv64'); $SMOKE_LUA; local st = {jit.status()}; print(table.concat(st, ',', 2))")"
+        qemu-riscv64 -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" -e "local ffi = require('ffi'); assert(ffi.os == 'Linux' and ffi.arch == 'riscv64' and jit.arch == 'riscv64')"
+        LUA_PATH="$BUILD_DIR/src/?.lua;;" qemu-riscv64 -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" "$RUN_TESTS_LUA"
+        LUA_PATH="$BUILD_DIR/src/?.lua;;" qemu-riscv64 -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" -joff "$RUN_TESTS_LUA"
+        RVA20_STATUS="$(qemu-riscv64 -cpu rv64,zba=false,zbb=false,zbs=false,zicond=false,zfa=false -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" -e "local ffi = require('ffi'); assert(ffi.os == 'Linux' and ffi.arch == 'riscv64' and jit.arch == 'riscv64'); local st = {jit.status()}; print(table.concat(st, ',', 2))")"
         echo "Strict RVA20 jit features: $RVA20_STATUS"
         if grep -qiE '\b(zba|zbb|zicond|zfa)\b' <<< "$RVA20_STATUS"; then
             echo "Error: Strict RVA20 run reported forbidden extension: $RVA20_STATUS" >&2
             exit 1
         fi
-        qemu-riscv64 -cpu rv64,zba=false,zbb=false,zbs=false,zicond=false,zfa=false -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" -joff -e "local ffi = require('ffi'); assert(ffi.os == 'Linux' and ffi.arch == 'riscv64' and jit.arch == 'riscv64'); $SMOKE_LUA"
+        LUA_PATH="$BUILD_DIR/src/?.lua;;" qemu-riscv64 -cpu rv64,zba=false,zbb=false,zbs=false,zicond=false,zfa=false -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" "$RUN_TESTS_LUA"
+        LUA_PATH="$BUILD_DIR/src/?.lua;;" qemu-riscv64 -cpu rv64,zba=false,zbb=false,zbs=false,zicond=false,zfa=false -L "$NOBLE_RISCV64_SYSROOT_DIR" "$LUAJIT_BIN" -joff "$RUN_TESTS_LUA"
         sync_or_verify_jit_lua "$BUILD_DIR/src/jit"
         echo "Target linux.riscv luajit built and verified successfully."
         continue
@@ -216,8 +218,8 @@ for TARGET in "${TARGETS[@]}"; do
     verify_needed_libs "$TARGET" "$LUAJIT_BIN" libm.so.6 libdl.so.2 libgcc_s.so.1 libc.so.6
     verify_exported_lua_api "$LUAJIT_BIN"
     qemu-arm -L "$SYSROOT" "$LUAJIT_BIN" -v
-    qemu-arm -L "$SYSROOT" "$LUAJIT_BIN" -e "$SMOKE_LUA"
-    qemu-arm -L "$SYSROOT" "$LUAJIT_BIN" -joff -e "$SMOKE_LUA"
+    LUA_PATH="$BUILD_DIR/src/?.lua;;" qemu-arm -L "$SYSROOT" "$LUAJIT_BIN" "$RUN_TESTS_LUA"
+    LUA_PATH="$BUILD_DIR/src/?.lua;;" qemu-arm -L "$SYSROOT" "$LUAJIT_BIN" -joff "$RUN_TESTS_LUA"
     sync_or_verify_jit_lua "$BUILD_DIR/src/jit"
     echo "Target $TARGET luajit built and verified successfully."
 done
