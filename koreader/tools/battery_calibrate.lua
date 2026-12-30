@@ -200,33 +200,36 @@ function BatteryCalibrate.formatStatusText(state, gettext_fn, template_fn)
         tostring(roundInt(state.drained_mah or 0))
       )
     )
+    table.insert(lines, gettext_fn("Estimated capacity based on:"))
     if state.est_capacity_pct_mah then
       table.insert(
         lines,
-        template_fn(
-          gettext_fn("Est. capacity (percentage): %1 mAh"),
-          tostring(roundInt(state.est_capacity_pct_mah))
-        )
+        "  "
+          .. template_fn(
+            gettext_fn("Percentage: %1 mAh"),
+            tostring(roundInt(state.est_capacity_pct_mah))
+          )
       )
     else
       table.insert(
         lines,
-        gettext_fn("Est. capacity (percentage): waiting for 5% drop...")
+        "  " .. gettext_fn("Percentage: waiting for 5% drop...")
       )
     end
     if state.has_voltage then
       if state.est_capacity_voltage_mah then
         table.insert(
           lines,
-          template_fn(
-            gettext_fn("Est. capacity (voltage): %1 mAh"),
-            tostring(roundInt(state.est_capacity_voltage_mah))
-          )
+          "  "
+            .. template_fn(
+              gettext_fn("Voltage: %1 mAh"),
+              tostring(roundInt(state.est_capacity_voltage_mah))
+            )
         )
       else
         table.insert(
           lines,
-          gettext_fn("Est. capacity (voltage): waiting for 5% drop...")
+          "  " .. gettext_fn("Voltage: waiting for 5% drop...")
         )
       end
     end
