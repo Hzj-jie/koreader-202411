@@ -127,11 +127,33 @@ local function getCandidates(doc_path, preferred_location)
   local hash_cand
   if preferred_location == "hash" or DocSettings.isHashLocationEnabled() then
     hash_cand = CachedTable:new(function()
-      local hsh = doc_hash_cache:get(doc_path)
-      if not hsh then
+      local attr = lfs.attributes(doc_path)
+      local cached = doc_hash_cache:get(doc_path)
+      local hsh
+      -- When attr is nil (e.g., updateLocation() called after os.rename/os.remove),
+      -- keep the last cached hash so hash-based sidecars can still be located.
+      if
+        cached
+        and (
+          not attr
+          or (cached.size == attr.size and cached.mtime == attr.modification)
+        )
+      then
+        hsh = cached.hash
+        logger.dbg(
+          "DocSettings: Using cached partial MD5 hash for",
+          doc_path,
+          "as",
+          hsh
+        )
+      else
         hsh = util.partialMD5(doc_path)
-        if hsh then
-          doc_hash_cache:set(doc_path, hsh)
+        if hsh and attr then
+          doc_hash_cache:set(doc_path, {
+            hash = hsh,
+            size = attr.size,
+            mtime = attr.modification,
+          })
           logger.dbg(
             "DocSettings: Caching new partial MD5 hash for",
             doc_path,
@@ -139,13 +161,6 @@ local function getCandidates(doc_path, preferred_location)
             hsh
           )
         end
-      else
-        logger.dbg(
-          "DocSettings: Using cached partial MD5 hash for",
-          doc_path,
-          "as",
-          hsh
-        )
       end
       if hsh then
         -- converts b3fb8f4f8448160365087d6ca05c7fa2 to b3/ to avoid too many files in one dir
