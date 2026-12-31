@@ -529,12 +529,6 @@ function ReaderUI:init()
   -- And have an extended and customized copy in memory for quick access.
   self.doc_props = FileManagerBookInfo.extendProps(props, self.document.file)
 
-  local md5 = self.doc_settings:readStr("partial_md5_checksum")
-  if md5 == nil then
-    md5 = util.partialMD5(self.document.file)
-    self.doc_settings:save("partial_md5_checksum", md5)
-  end
-
   local summary = self.doc_settings:readTableRef("summary")
   if summary.status == nil then
     summary.status = "reading"
@@ -965,7 +959,7 @@ function ReaderUI:getCurrentPage()
 end
 
 function ReaderUI:ready()
-  return ReaderUI.instance ~= nil
+  return ReaderUI.instance == self
 end
 
 return ReaderUI

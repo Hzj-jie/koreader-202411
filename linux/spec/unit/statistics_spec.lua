@@ -5,6 +5,9 @@ describe("Statistics plugin", function()
     opts = opts or {}
     return {
       ui = {
+        ready = opts.ready or function()
+          return true
+        end,
         menu = {
           registerToMainMenu = function() end,
         },
@@ -15,7 +18,6 @@ describe("Statistics plugin", function()
           or require("luasettings"):extend({
             data = {
               summary = opts.summary or { status = "complete" },
-              partial_md5_checksum = opts.doc_md5 or "dummy_md5",
             },
           }),
         doc_props = opts.doc_props or {
@@ -33,7 +35,7 @@ describe("Statistics plugin", function()
         },
       },
       document = opts.document or {
-        file = "/books/test.epub",
+        file = opts.file or "spec/front/unit/data/leaves.epub",
         getPageCount = function()
           return opts.page_count or 200
         end,
@@ -585,6 +587,9 @@ describe("Statistics plugin", function()
 
       local opts = helper_create_stats_opts()
       opts.ui.doc_props = nil
+      opts.ui.ready = function()
+        return false
+      end
       opts.migrateToDB = function()
         return 1
       end
@@ -1482,6 +1487,82 @@ describe("Statistics plugin", function()
         end
         progress_item.callback()
         assert.are.equal(1, delegated)
+      end
+    )
+
+    it(
+      "computes partialMD5 directly for doc_md5 and onBookMetadataChanged",
+      function()
+        local DocSettings = require("docsettings")
+        local util = require("util")
+        local tmp_book = "/tmp/stats_live_md5_"
+          .. require("ffi/util").getpid()
+          .. ".epub"
+        local f = assert(io.open(tmp_book, "wb"))
+        f:write("statistics book v1")
+        f:close()
+        local expected_md5 = util.partialMD5(tmp_book)
+        finally(function()
+          DocSettings:open(tmp_book):purge()
+          os.remove(tmp_book)
+          cleanup_db()
+        end)
+
+        -- Stale partial_md5_checksum in doc_settings must be ignored.
+        local ds = DocSettings:open(tmp_book)
+        ds:save("partial_md5_checksum", "stale_legacy_md5")
+        ds:flush()
+
+        local stats = ReaderStatistics:new(helper_create_stats_opts({
+          file = tmp_book,
+          doc_settings = ds,
+          ready = function()
+            return false
+          end,
+        }))
+        assert.is_falsy(stats.data_initialized)
+        stats:onPostReaderReady()
+        assert.is_true(stats.data_initialized)
+        assert.are.equal(expected_md5, stats.doc_md5)
+
+        -- Seed a fresh DB row matching the live hash, then update its title via onBookMetadataChanged.
+        cleanup_db()
+        local other_stats = ReaderStatistics:new(helper_create_stats_opts({
+          file = "spec/front/unit/data/leaves.epub",
+        }))
+        local conn = SQ3.open(db_location)
+        local stmt = conn:prepare(
+          "INSERT INTO book VALUES(NULL, ?, ?, 0, 0, 0, 100, '', 'en', ?, 0, 0);"
+        )
+        stmt:reset():bind("Old Title", "Author", expected_md5):step()
+        stmt:close()
+        conn:close()
+
+        other_stats:onBookMetadataChanged({
+          filepath = tmp_book,
+          metadata_key_updated = "title",
+          metadata_value_old = "Old Title",
+          metadata_value_new = "New Title",
+          doc_props = { display_title = "New Title", authors = "Author" },
+        })
+        conn = SQ3.open(db_location)
+        local title_row = conn:rowexec(
+          "SELECT title FROM book WHERE md5 = '" .. expected_md5 .. "';"
+        )
+        conn:close()
+        assert.are.equal("New Title", title_row)
+
+        -- Missing file must return cleanly without crashing.
+        os.remove(tmp_book)
+        assert.has_no.errors(function()
+          other_stats:onBookMetadataChanged({
+            filepath = tmp_book,
+            metadata_key_updated = "title",
+            metadata_value_old = "New Title",
+            metadata_value_new = "Missing Title",
+            doc_props = { display_title = "Missing Title", authors = "Author" },
+          })
+        end)
       end
     )
   end)

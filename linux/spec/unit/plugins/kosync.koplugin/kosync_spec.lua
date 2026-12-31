@@ -1,16 +1,22 @@
 describe("KOSync plugin tests", function()
   local KOSyncClass, KOSyncClient, kosync, mock_ui, mock_client
   local Device, UIManager, NetworkMgr, Dispatcher, G_reader_settings, MultiInputDialog, BackgroundJobs, ReaderUI, gettext
-  local match
+  local match, test_file, test_file_md5
 
   setup(function()
     require("commonrequire")
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
     match = require("luassert.match")
+    test_file = "/tmp/kosync_spec_" .. require("ffi/util").getpid() .. ".epub"
+    local f = assert(io.open(test_file, "wb"))
+    f:write("kosync fixture content")
+    f:close()
+    test_file_md5 = require("util").partialMD5(test_file)
   end)
 
   teardown(function()
+    os.remove(test_file)
     package.unloadAll()
     require("document/canvascontext"):init(require("device"))
   end)
@@ -55,7 +61,7 @@ describe("KOSync plugin tests", function()
         registerToMainMenu = spy.new(function() end),
       },
       document = {
-        file = "/path/to/test.epub",
+        file = test_file,
         info = {
           has_pages = true,
         },
@@ -77,11 +83,11 @@ describe("KOSync plugin tests", function()
         end,
       },
       doc_settings = require("luasettings"):extend({
-        data = { partial_md5_checksum = "dummy_md5_checksum" },
+        data = {},
       }),
       view = {
         document = {
-          file = "/path/to/test.epub",
+          file = test_file,
         },
       },
     }
@@ -247,18 +253,39 @@ describe("KOSync plugin tests", function()
       end
     )
 
-    it("initializes document state when partial_md5_checksum exists", function()
-      kosync.data_initialized = nil
-      kosync.settings = { auto_sync = true }
-      stub(kosync, "_getProgress")
+    it(
+      "initializes document state during init only when ui:ready() returns true",
+      function()
+        local get_stub = stub(kosync, "_getProgress")
+        finally(function()
+          get_stub:revert()
+        end)
 
-      kosync:initDocumentState()
+        kosync.data_initialized = nil
+        G_reader_settings:save("kosync", { auto_sync = true })
+        G_reader_settings:save("wifi_enable_action", "turn_on")
+        mock_ui.doc_settings:save("partial_md5_checksum", "legacy_md5")
+        mock_ui.doc_props = { title = "Book" }
+        mock_ui.ready = nil
+        kosync:init()
+        assert.is_falsy(kosync.data_initialized)
+        assert.stub(get_stub).was_not_called()
 
-      assert.is_true(kosync.data_initialized)
-      assert.stub(kosync._getProgress).was_called()
+        mock_ui.ready = function()
+          return false
+        end
+        kosync:init()
+        assert.is_falsy(kosync.data_initialized)
+        assert.stub(get_stub).was_not_called()
 
-      kosync._getProgress:revert()
-    end)
+        mock_ui.ready = function()
+          return true
+        end
+        kosync:init()
+        assert.is_true(kosync.data_initialized)
+        assert.stub(get_stub).was_called(1)
+      end
+    )
 
     it(
       "does not re-initialize document state if already initialized",
@@ -773,11 +800,58 @@ describe("KOSync plugin tests", function()
     it("calculates document digest based on checksum method", function()
       kosync:init()
 
-      -- BINARY checksum method
+      -- BINARY checksum method computes live partialMD5 (ignores legacy doc_settings key)
       kosync.settings.checksum_method = 0
-      assert.are.equal("dummy_md5_checksum", kosync:_getDocumentDigest())
+      mock_ui.doc_settings:save("partial_md5_checksum", "stale_legacy_md5")
+      assert.are.equal(test_file_md5, kosync:_getDocumentDigest())
+
+      -- Modifying a file on disk updates BINARY digest without changing FILENAME digest
+      local tmp_book = "/tmp/kosync_live_md5_"
+        .. require("ffi/util").getpid()
+        .. ".epub"
+      finally(function()
+        os.remove(tmp_book)
+        mock_ui.document = {
+          file = test_file,
+          info = { has_pages = true },
+        }
+      end)
+      local f = assert(io.open(tmp_book, "wb"))
+      f:write("version 1")
+      f:close()
+      mock_ui.document.file = tmp_book
+      kosync.settings.checksum_method = 0
+      local digest_v1 = kosync:_getDocumentDigest()
+      kosync.settings.checksum_method = 1
+      local filename_v1 = kosync:_getDocumentDigest()
+      f = assert(io.open(tmp_book, "wb"))
+      f:write("version 2 updated")
+      f:close()
+      kosync.settings.checksum_method = 0
+      local digest_v2 = kosync:_getDocumentDigest()
+      kosync.settings.checksum_method = 1
+      assert.are_not.equal(digest_v1, digest_v2)
+      assert.are.equal(filename_v1, kosync:_getDocumentDigest())
+
+      -- Deleted/missing file returns nil digest and skips sync without advancing debounce timestamps
+      os.remove(tmp_book)
+      kosync.settings.checksum_method = 0
+      assert.is_nil(kosync:_getDocumentDigest())
+      kosync.settings.username = "u"
+      kosync.settings.userkey = "k"
+      kosync.push_timestamp = 0
+      kosync.pull_timestamp = 0
+      kosync:_updateProgress(true)
+      kosync:_getProgress(true)
+      assert.are.equal(0, kosync.push_timestamp)
+      assert.are.equal(0, kosync.pull_timestamp)
+      assert.are.equal(
+        gettext("Failed to compute document checksum for progress sync."),
+        lastShownText()
+      )
 
       -- FILENAME checksum method
+      mock_ui.document.file = test_file
       kosync.settings.checksum_method = 1
       assert.is_string(kosync:_getDocumentDigest())
 
@@ -786,41 +860,37 @@ describe("KOSync plugin tests", function()
       assert.has_error(function()
         kosync:_getDocumentDigest()
       end)
-      mock_ui.document.file = "/path/to/test.epub"
+      mock_ui.document.file = test_file
 
       -- When self.ui.document is nil
       mock_ui.document = nil
       assert.has_error(function()
         kosync:_getDocumentDigest()
       end)
-      mock_ui.document = {
-        file = "/path/to/test.epub",
-        info = { has_pages = true },
-      }
     end)
 
     it("checks if current document matches", function()
       kosync:init()
       kosync.settings.checksum_method = 0
 
-      assert.is_true(kosync:_isCurrentDocument("dummy_md5_checksum"))
+      assert.is_true(kosync:_isCurrentDocument(test_file_md5))
       assert.is_false(kosync:_isCurrentDocument("other_checksum"))
 
       -- UI instance mismatch
       ReaderUI.instance = {}
-      assert.is_false(kosync:_isCurrentDocument("dummy_md5_checksum"))
+      assert.is_false(kosync:_isCurrentDocument(test_file_md5))
       ReaderUI.instance = mock_ui
 
       -- self.ui is nil
       local original_ui = kosync.ui
       kosync.ui = nil
-      assert.is_false(kosync:_isCurrentDocument("dummy_md5_checksum"))
+      assert.is_false(kosync:_isCurrentDocument(test_file_md5))
       kosync.ui = original_ui
 
       -- self.ui.document is nil
       local original_doc = mock_ui.document
       mock_ui.document = nil
-      assert.is_false(kosync:_isCurrentDocument("dummy_md5_checksum"))
+      assert.is_false(kosync:_isCurrentDocument(test_file_md5))
       mock_ui.document = original_doc
 
       -- doc_digest is nil
@@ -1027,7 +1097,7 @@ describe("KOSync plugin tests", function()
         -- Restore
         ReaderUI.instance = mock_ui
         mock_ui.document = {
-          file = "/path/to/test.epub",
+          file = test_file,
           info = { has_pages = true },
         }
         BackgroundJobs.insertKeyed:revert()

@@ -117,9 +117,7 @@ function CoverImage:init()
 
   self.ui.menu:registerToMainMenu(self)
 
-  if
-    self.ui.doc_settings and self.ui.doc_settings:readStr("partial_md5_checksum")
-  then
+  if self.ui.ready and self.ui:ready() then
     self:createCoverImage(self.ui.doc_settings)
   end
 end

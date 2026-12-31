@@ -40,16 +40,13 @@ describe("CoverImage plugin tests", function()
 
   local function createMockUI(opts)
     opts = opts or {}
-    local doc_settings_data = opts.doc_settings_data or {}
-    if opts.md5 ~= nil then
-      doc_settings_data.partial_md5_checksum = opts.md5
-    end
     local doc_settings = require("luasettings"):extend({
-      data = doc_settings_data,
+      data = opts.doc_settings_data or {},
     })
     return {
       document = opts.document or { file = test_dir .. "/test_book.epub" },
       doc_settings = doc_settings,
+      ready = opts.ready,
       menu = {
         registerToMainMenu = spy.new(function() end),
       },
@@ -203,17 +200,36 @@ describe("CoverImage plugin tests", function()
   end)
 
   it(
-    "should trigger createCoverImage during init if partial_md5_checksum present",
+    "triggers createCoverImage during init only when ui:ready() returns true",
     function()
-      local mock_ui = createMockUI({ md5 = "123456" })
-      stub(CoverImage, "createCoverImage")
+      local create_stub = stub(CoverImage, "createCoverImage")
+      finally(function()
+        create_stub:revert()
+      end)
 
-      local instance = CoverImage:new({ ui = mock_ui })
-      assert
-        .stub(CoverImage.createCoverImage)
-        .was_called_with(instance, mock_ui.doc_settings)
+      local no_ready_ui = createMockUI({
+        doc_settings_data = { partial_md5_checksum = "legacy_md5" },
+      })
+      no_ready_ui.doc_props = { title = "Book" }
+      CoverImage:new({ ui = no_ready_ui })
+      assert.stub(create_stub).was_not_called()
 
-      CoverImage.createCoverImage:revert()
+      local not_ready_ui = createMockUI({
+        ready = function()
+          return false
+        end,
+      })
+      not_ready_ui.doc_props = { title = "Book" }
+      CoverImage:new({ ui = not_ready_ui })
+      assert.stub(create_stub).was_not_called()
+
+      local ready_ui = createMockUI({
+        ready = function()
+          return true
+        end,
+      })
+      local instance = CoverImage:new({ ui = ready_ui })
+      assert.stub(create_stub).was_called_with(instance, ready_ui.doc_settings)
     end
   )
 
