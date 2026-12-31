@@ -249,6 +249,172 @@ describe("Readerui module", function()
   )
 
   it(
+    "keeps ReaderUI open on switchDocument to missing or unsupported file",
+    function()
+      local BD = require("ui/bidi")
+      local ffiUtil = require("ffi/util")
+      local filemanagerutil = require("apps/filemanager/filemanagerutil")
+      local gettext = require("gettext")
+      local unsupported_file = "spec/front/unit/data/readerui_unsupported.xyz"
+      local f = assert(io.open(unsupported_file, "w"))
+      f:write("not a supported ebook")
+      f:close()
+      local real_unsupported = ffiUtil.realpath(unsupported_file)
+      assert.is_false(DocumentRegistry:hasProvider(real_unsupported))
+
+      local orig_show = UIManager.show
+      local orig_show_fm = ReaderUI.showFileManager
+      local shown
+      local fm_called = false
+      local ui
+      finally(function()
+        UIManager.show = orig_show
+        ReaderUI.showFileManager = orig_show_fm
+        os.remove(unsupported_file)
+        if ReaderUI.instance then
+          ReaderUI.instance:onExit()
+          if ReaderUI.instance then
+            ReaderUI.instance:onClose()
+          end
+        end
+      end)
+
+      ReaderUI:_doShowReader(sample_epub)
+      ui = assert(ReaderUI.instance)
+
+      UIManager.show = function(self, widget)
+        shown = widget
+        if widget.name == "ReaderUI" then
+          return orig_show(self, widget)
+        end
+      end
+      ReaderUI.showFileManager = function()
+        fm_called = true
+      end
+
+      local missing = "/nonexistent_switch_readerui_test.epub"
+      ui:switchDocument(missing)
+      assert.are.equal(ui, ReaderUI.instance)
+      assert.is_not_nil(ui.document)
+      assert.is_not_nil(shown)
+      assert.are.equal(
+        ffiUtil.template(
+          gettext("File '%1' does not exist."),
+          BD.filepath(filemanagerutil.abbreviate(missing))
+        ),
+        shown.text
+      )
+      if shown.dismiss_callback then
+        shown.dismiss_callback()
+      end
+      assert.is_false(fm_called)
+
+      shown = nil
+      ui:switchDocument(unsupported_file)
+      assert.are.equal(ui, ReaderUI.instance)
+      assert.is_not_nil(ui.document)
+      assert.is_not_nil(shown)
+      assert.are.equal(
+        ffiUtil.template(
+          gettext("File '%1' is not supported."),
+          BD.filepath(filemanagerutil.abbreviate(real_unsupported))
+        ),
+        shown.text
+      )
+      if shown.dismiss_callback then
+        shown.dismiss_callback()
+      end
+      assert.is_false(fm_called)
+    end
+  )
+
+  it(
+    "preserves session and forwards seamless only when reloadDocument succeeds",
+    function()
+      local ffiUtil = require("ffi/util")
+      local tmp_epub = "spec/front/unit/data/readerui_reload_leaves.epub"
+      ffiUtil.copyFile("spec/front/unit/data/leaves.epub", tmp_epub)
+
+      local orig_show = UIManager.show
+      local orig_broadcast = UIManager.broadcastEvent
+      local orig_show_fm = ReaderUI.showFileManager
+      local orig_on_exit = ReaderUI.onExit
+      local events = {}
+      local exit_seamless
+      local shown
+      local fm_called = false
+      local ui
+      finally(function()
+        UIManager.show = orig_show
+        UIManager.broadcastEvent = orig_broadcast
+        ReaderUI.showFileManager = orig_show_fm
+        ReaderUI.onExit = orig_on_exit
+        if ReaderUI.instance then
+          ReaderUI.instance:onExit()
+          if ReaderUI.instance then
+            ReaderUI.instance:onClose()
+          end
+        end
+        DocSettings:open(tmp_epub):purge()
+        os.remove(tmp_epub)
+      end)
+
+      ReaderUI:_doShowReader(tmp_epub)
+      ui = assert(ReaderUI.instance)
+
+      UIManager.show = function(self, widget)
+        shown = widget
+        if widget.name == "ReaderUI" then
+          return orig_show(self, widget)
+        end
+      end
+      UIManager.broadcastEvent = function(self, event)
+        table.insert(events, { handler = event.handler, args = event.args })
+        return orig_broadcast(self, event)
+      end
+      ReaderUI.showFileManager = function()
+        fm_called = true
+      end
+      ReaderUI.onExit = function(self, seamless)
+        exit_seamless = seamless
+        return orig_on_exit(self, seamless)
+      end
+
+      os.remove(tmp_epub)
+      ui:reloadDocument(true)
+      assert.are.equal(ui, ReaderUI.instance)
+      assert.is_not_nil(ui.document)
+      assert.is_not_nil(shown)
+      for _, ev in ipairs(events) do
+        assert.are_not.equal("onPreserveCurrentSession", ev.handler)
+      end
+      if shown.dismiss_callback then
+        shown.dismiss_callback()
+      end
+      assert.is_false(fm_called)
+
+      events = {}
+      exit_seamless = nil
+      ffiUtil.copyFile("spec/front/unit/data/leaves.epub", tmp_epub)
+      ui:reloadDocument(true)
+      assert.are.equal(true, exit_seamless)
+      local preserve_idx, showing_idx, showing_arg
+      for i, ev in ipairs(events) do
+        if ev.handler == "onPreserveCurrentSession" then
+          preserve_idx = i
+        elseif ev.handler == "onShowingReader" then
+          showing_idx = i
+          showing_arg = ev.args[1]
+        end
+      end
+      assert.is_not_nil(preserve_idx)
+      assert.is_not_nil(showing_idx)
+      assert.is_true(preserve_idx < showing_idx)
+      assert.are.equal(true, showing_arg)
+    end
+  )
+
+  it(
     "shows missing-file error via class-level ReaderUI:showReader without asserting",
     function()
       local UIManager = require("ui/uimanager")
@@ -385,6 +551,41 @@ describe("Readerui module", function()
       assert.is_true(InputContainer:setIgnoreTouchInput(false))
       assert.is_true(ui:handleEvent(tap_ev))
       assert.are.equal(2, ui_zone_calls)
+    end
+  )
+
+  it(
+    "opens FileManager on dismiss when ReaderUI:showReader misses with no active instance",
+    function()
+      local FileManager = require("apps/filemanager/filemanager")
+      assert.is_nil(ReaderUI.instance)
+      assert.is_nil(FileManager.instance)
+
+      local orig_show = UIManager.show
+      local orig_show_fm = ReaderUI.showFileManager
+      local shown
+      local fm_file
+      finally(function()
+        UIManager.show = orig_show
+        ReaderUI.showFileManager = orig_show_fm
+      end)
+
+      UIManager.show = function(self, widget)
+        shown = widget
+        if widget.name == "ReaderUI" then
+          return orig_show(self, widget)
+        end
+      end
+      ReaderUI.showFileManager = function(_, file)
+        fm_file = file
+      end
+
+      local missing = "/nonexistent_empty_stack_test.epub"
+      ReaderUI:showReader(missing)
+      assert.is_not_nil(shown)
+      assert.is_function(shown.dismiss_callback)
+      shown.dismiss_callback()
+      assert.are.equal(missing, fm_file)
     end
   )
 end)

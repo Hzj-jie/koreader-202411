@@ -176,12 +176,21 @@ function LibLipcs:_check(v)
   return nil
 end
 
+local inherited_handles = {}
+
 -- Clears cached LIPC handles in forked child subprocesses. LIPC connection sockets
 -- cannot be safely shared across processes after fork(); resetting them ensures the
--- child acquires its own fresh, independent handle.
+-- child acquires its own fresh, independent handle. Keep inherited handles pinned
+-- so GC cannot close the parent's socket fd inside the child.
 function LibLipcs:resetLipcs()
-  self._ins = nil
-  self._no_name = nil
+  if self._ins then
+    table.insert(inherited_handles, self._ins)
+    self._ins = nil
+  end
+  if self._no_name then
+    table.insert(inherited_handles, self._no_name)
+    self._no_name = nil
+  end
 end
 
 function LibLipcs:accessor()
