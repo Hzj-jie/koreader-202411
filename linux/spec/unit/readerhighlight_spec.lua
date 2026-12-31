@@ -1047,6 +1047,7 @@ describe("Readerhighlight module", function()
         local orig_export = highlight.document.exportHighlights
         local orig_show = highlight.showWidget
         local orig_run_with = UIManager.runWith
+        local orig_iter = highlight._iterPdfExportHighlights
         local orig_is_dir_rw = util.isDirRW
 
         local tmp_dir = "/tmp/test_rh_export_" .. ffiUtil.getpid()
@@ -1062,6 +1063,7 @@ describe("Readerhighlight module", function()
           util.isDirRW = orig_is_dir_rw
           UIManager.runWith = orig_run_with
           highlight.showWidget = orig_show
+          highlight._iterPdfExportHighlights = orig_iter
           highlight.document.exportHighlights = orig_export
           highlight.document.is_pdf = orig_is_pdf
           highlight.document.file = orig_file
@@ -1091,6 +1093,10 @@ describe("Readerhighlight module", function()
           table.insert(events, "runWith_start")
           fn()
           table.insert(events, "runWith_end")
+        end
+        highlight._iterPdfExportHighlights = function(self_h)
+          table.insert(events, "iter")
+          return orig_iter(self_h)
         end
         highlight.document.exportHighlights = function(_, target, entries)
           table.insert(events, "export")
@@ -1130,7 +1136,7 @@ describe("Readerhighlight module", function()
         shown_widgets[1].ok_callback()
         assert.are.equal(out1, exported_calls[1].target)
         assert.are.same(
-          { "runWith_start", "export", "runWith_end", "showWidget" },
+          { "runWith_start", "iter", "export", "runWith_end", "showWidget" },
           events
         )
         assert.are.equal(
@@ -1171,7 +1177,13 @@ describe("Readerhighlight module", function()
         events = {}
         shown_widgets[1].ok_callback()
         assert.are.same(
-          { "runWith_start", "export_fail", "runWith_end", "showWidget" },
+          {
+            "runWith_start",
+            "iter",
+            "export_fail",
+            "runWith_end",
+            "showWidget",
+          },
           events
         )
         assert.are.equal(

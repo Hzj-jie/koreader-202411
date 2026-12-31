@@ -2400,11 +2400,11 @@ function ReaderHighlight:_exportHighlightsToPdf()
     icon = "texture-box",
     ok_callback = function()
       local entries = {}
-      for entry in self:_iterPdfExportHighlights() do
-        table.insert(entries, entry)
-      end
       local ok, err
       UIManager:runWith(function()
+        for entry in self:_iterPdfExportHighlights() do
+          table.insert(entries, entry)
+        end
         ok, err = self.document:exportHighlights(target_path, entries)
       end, gettext("Exporting may take several seconds…"))
       if ok then
