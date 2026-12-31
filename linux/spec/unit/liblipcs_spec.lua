@@ -213,5 +213,58 @@ describe("LibLipcs module", function()
         )
       end
     )
+
+    it(
+      "pins inherited handles across resetLipcs so GC does not finalize them",
+      function()
+        local gc_smt = require("ffi/__gc")
+        local lipc_mod = package.loaded["liblipclua"]
+        local openlipc_mod = package.loaded["libopenlipclua"]
+        local orig_init = lipc_mod.init
+        local orig_open = openlipc_mod.open_no_name
+        local gc_calls = 0
+        local init_calls = 0
+        local open_calls = 0
+        finally(function()
+          lipc_mod.init = orig_init
+          openlipc_mod.open_no_name = orig_open
+        end)
+
+        lipc_mod.init = function()
+          init_calls = init_calls + 1
+          return gc_smt({}, {
+            __gc = function()
+              gc_calls = gc_calls + 1
+            end,
+          })
+        end
+        openlipc_mod.open_no_name = function()
+          open_calls = open_calls + 1
+          return gc_smt({}, {
+            __gc = function()
+              gc_calls = gc_calls + 1
+            end,
+          })
+        end
+
+        LibLipcs:accessor()
+        LibLipcs:hash_accessor()
+        assert.are.equal(1, init_calls)
+        assert.are.equal(1, open_calls)
+
+        LibLipcs:resetLipcs()
+        assert.is_nil(LibLipcs._ins)
+        assert.is_nil(LibLipcs._no_name)
+
+        collectgarbage()
+        collectgarbage()
+        assert.are.equal(0, gc_calls)
+
+        LibLipcs:accessor()
+        LibLipcs:hash_accessor()
+        assert.are.equal(2, init_calls)
+        assert.are.equal(2, open_calls)
+      end
+    )
   end)
 end)
