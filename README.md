@@ -58,6 +58,8 @@ Compared to stock KOReader 2024.11, this fork focuses on noticeable day-to-day i
 
 For a project-by-project technical breakdown of how these improvements were built and the specific issues they solved, see [IMPROVEMENTS.md](IMPROVEMENTS.md).
 
+For the Lua runtime contract required to run this repository, see [REQUIREMENTS.md](REQUIREMENTS.md).
+
 ---
 
 ## 🔧 Companion Repositories
