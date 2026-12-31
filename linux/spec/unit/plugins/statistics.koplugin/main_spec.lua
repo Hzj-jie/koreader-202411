@@ -81,7 +81,6 @@ describe("ReaderStatistics plugin main spec", function()
       },
       doc_settings = require("luasettings"):extend({
         data = {
-          partial_md5_checksum = "12345678901234567890123456789012",
           stats = { performance_in_pages = {} },
           summary = { status = "reading" },
         },
@@ -1183,7 +1182,6 @@ describe("ReaderStatistics plugin main spec", function()
       local stats_path = DataStorage:getSettingsDir() .. "/stats_schema_test.lua"
       os.remove(stats_path)
       local doc_settings = LuaSettings:open(stats_path)
-      doc_settings:save("partial_md5_checksum", "12345678901234567890123456789012")
       finally(function()
         os.remove(stats_path)
       end)

@@ -112,9 +112,7 @@ function KOSync:init()
 
   self.ui.menu:registerToMainMenu(self)
 
-  if
-    self.ui.doc_settings and self.ui.doc_settings:readStr("partial_md5_checksum")
-  then
+  if self.ui.doc_props then
     self:initDocumentState()
   end
 end
@@ -629,18 +627,14 @@ end
 
 function KOSync:_getDocumentDigest()
   assert(self.ui and self.ui.document, "KOSync: no document open")
-  local digest
+  local file = self.ui.document.file
+  assert(file, "KOSync: missing document file")
   if self.settings.checksum_method ~= CHECKSUM_METHOD.FILENAME then
-    assert(self.ui.doc_settings, "KOSync: missing doc_settings")
-    digest = self.ui.doc_settings:readStr("partial_md5_checksum")
+    return util.partialMD5(file)
   else
-    local file = self.ui.document.file
-    assert(file, "KOSync: missing document file")
     local _, file_name = util.splitFilePathName(file)
-    digest = md5(file_name)
+    return md5(file_name)
   end
-  assert(digest ~= nil, "KOSync: document digest is nil")
-  return digest
 end
 
 function KOSync:_isCurrentDocument(doc_digest)
@@ -823,10 +817,25 @@ function KOSync:_updateProgress(interactive)
     logger.dbg("KOSync: We've already pushed progress less than 25s ago!")
     return
   end
+  local doc_digest = self:_getDocumentDigest()
+  if not doc_digest then
+    logger.warn(
+      "KOSync: failed to compute document digest for",
+      self.ui.document.file
+    )
+    if interactive then
+      UIManager:show(InfoMessage:new({
+        text = gettext(
+          "Failed to compute document checksum for progress sync."
+        ),
+        timeout = 3,
+      }))
+    end
+    return
+  end
   self.push_timestamp = now
 
   local client = getClient(self.path, self.settings.custom_server)
-  local doc_digest = self:_getDocumentDigest()
   local progress = self:_getLastProgress()
   local percentage = self:_getLastPercent()
   local username = self.settings.username
@@ -898,10 +907,25 @@ function KOSync:_getProgress(interactive)
     logger.dbg("KOSync: We've already pulled progress less than 25s ago!")
     return
   end
+  local doc_digest = self:_getDocumentDigest()
+  if not doc_digest then
+    logger.warn(
+      "KOSync: failed to compute document digest for",
+      self.ui.document.file
+    )
+    if interactive then
+      UIManager:show(InfoMessage:new({
+        text = gettext(
+          "Failed to compute document checksum for progress sync."
+        ),
+        timeout = 3,
+      }))
+    end
+    return
+  end
   self.pull_timestamp = now
 
   local client = getClient(self.path, self.settings.custom_server)
-  local doc_digest = self:_getDocumentDigest()
   local username = self.settings.username
   local userkey = self.settings.userkey
 

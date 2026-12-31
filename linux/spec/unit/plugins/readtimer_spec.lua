@@ -277,5 +277,28 @@ describe("ReadTimer plugin main module", function()
       assert.are.equal(0, shown_widget.hour)
       assert.are.equal(0, shown_widget.min)
     end)
+
+    it(
+      "triggers onPostReaderReady during init only when doc_props is present",
+      function()
+        local ready_stub = stub(ReadTimer, "onPostReaderReady")
+        finally(function()
+          ready_stub:revert()
+        end)
+
+        local mock_ui = {
+          menu = { registerToMainMenu = function() end },
+          doc_settings = require("luasettings"):extend({
+            data = { partial_md5_checksum = "legacy_md5" },
+          }),
+        }
+        ReadTimer:new({ ui = mock_ui })
+        assert.stub(ready_stub).was_not_called()
+
+        mock_ui.doc_props = { title = "Book" }
+        ReadTimer:new({ ui = mock_ui })
+        assert.stub(ready_stub).was_called(1)
+      end
+    )
   end)
 end)

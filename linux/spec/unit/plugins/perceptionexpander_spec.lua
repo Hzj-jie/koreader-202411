@@ -46,7 +46,7 @@ describe("PerceptionExpander plugin module", function()
         end,
       },
       doc_settings = LuaSettings:extend({
-        data = { partial_md5_checksum = "12345" },
+        data = { partial_md5_checksum = "legacy_md5" },
       }),
     }
 
@@ -55,6 +55,11 @@ describe("PerceptionExpander plugin module", function()
 
     assert.is_table(inst)
     assert.are.equal("perceptionexpander", inst.name)
+    assert.is_false(registered_menu)
+    assert.is_false(registered_view)
+
+    mock_ui.doc_props = { title = "Book" }
+    inst:init()
     assert.is_true(registered_menu)
     assert.is_true(registered_view)
   end)

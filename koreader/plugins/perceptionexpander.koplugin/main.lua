@@ -34,9 +34,7 @@ function PerceptionExpander:init()
 
   self.is_enabled = self.settings:isTrue("is_enabled")
 
-  if
-    self.ui.doc_settings and self.ui.doc_settings:readStr("partial_md5_checksum")
-  then
+  if self.ui.doc_props then
     self:onReaderReady()
   end
 

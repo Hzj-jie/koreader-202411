@@ -90,9 +90,7 @@ function ReadTimer:init()
 
   self.ui.menu:registerToMainMenu(self)
 
-  if
-    self.ui.doc_settings and self.ui.doc_settings:readStr("partial_md5_checksum")
-  then
+  if self.ui.doc_props then
     self:onPostReaderReady()
   end
 end

@@ -32,6 +32,7 @@ describe("Readerui module", function()
     assert.are.same(doc_settings.data, { doc_path = sample_epub })
     readerui:saveSettings()
     assert.are_not.same(readerui.doc_settings.data, { doc_path = sample_epub })
+    assert.is_nil(readerui.doc_settings:readStr("partial_md5_checksum"))
     doc_settings = DocSettings:open(sample_epub)
     assert.truthy(doc_settings.data.last_xpointer)
     assert.are.same(
