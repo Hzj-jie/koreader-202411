@@ -207,7 +207,8 @@ function ReaderStatistics:_initDocState(config)
   if self.document.is_pic then
     return
   end
-  assert(self.ui.doc_props and config)
+  assert(self.ui.doc_props)
+  assert(config)
   if self.data_initialized then
     return
   end
