@@ -197,22 +197,17 @@ function ReaderStatistics:init()
   -- If the document is already fully loaded (e.g. during late loading
   -- when a user dynamically enables the plugin from settings), we can
   -- initialize document state immediately. Otherwise (during standard startup),
-  -- we must defer initialization until onPostReaderReady is broadcasted
-  -- because metadata (self.ui.doc_props) is not yet populated in init().
-  if self:_isDocReady() then
+  -- we must defer initialization until onPostReaderReady is broadcasted.
+  if self.ui.ready and self.ui:ready() then
     self:_initDocState(self.ui.doc_settings)
   end
-end
-
-function ReaderStatistics:_isDocReady()
-  return self.ui.doc_props ~= nil and self.ui.doc_settings ~= nil
 end
 
 function ReaderStatistics:_initDocState(config)
   if self.document.is_pic then
     return
   end
-  assert(self:_isDocReady())
+  assert(self.ui.doc_props and config)
   if self.data_initialized then
     return
   end

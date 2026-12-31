@@ -254,7 +254,7 @@ describe("KOSync plugin tests", function()
     )
 
     it(
-      "initializes document state during init only when doc_props is present",
+      "initializes document state during init only when ui:ready() returns true",
       function()
         local get_stub = stub(kosync, "_getProgress")
         finally(function()
@@ -265,12 +265,22 @@ describe("KOSync plugin tests", function()
         G_reader_settings:save("kosync", { auto_sync = true })
         G_reader_settings:save("wifi_enable_action", "turn_on")
         mock_ui.doc_settings:save("partial_md5_checksum", "legacy_md5")
-        mock_ui.doc_props = nil
+        mock_ui.doc_props = { title = "Book" }
+        mock_ui.ready = nil
         kosync:init()
         assert.is_falsy(kosync.data_initialized)
         assert.stub(get_stub).was_not_called()
 
-        mock_ui.doc_props = { title = "Book" }
+        mock_ui.ready = function()
+          return false
+        end
+        kosync:init()
+        assert.is_falsy(kosync.data_initialized)
+        assert.stub(get_stub).was_not_called()
+
+        mock_ui.ready = function()
+          return true
+        end
         kosync:init()
         assert.is_true(kosync.data_initialized)
         assert.stub(get_stub).was_called(1)

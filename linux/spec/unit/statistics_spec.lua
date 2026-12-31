@@ -5,6 +5,9 @@ describe("Statistics plugin", function()
     opts = opts or {}
     return {
       ui = {
+        ready = opts.ready or function()
+          return true
+        end,
         menu = {
           registerToMainMenu = function() end,
         },
@@ -584,6 +587,9 @@ describe("Statistics plugin", function()
 
       local opts = helper_create_stats_opts()
       opts.ui.doc_props = nil
+      opts.ui.ready = function()
+        return false
+      end
       opts.migrateToDB = function()
         return 1
       end
@@ -1510,8 +1516,13 @@ describe("Statistics plugin", function()
         local stats = ReaderStatistics:new(helper_create_stats_opts({
           file = tmp_book,
           doc_settings = ds,
+          ready = function()
+            return false
+          end,
         }))
-        stats:_initDocState(ds)
+        assert.is_falsy(stats.data_initialized)
+        stats:onPostReaderReady()
+        assert.is_true(stats.data_initialized)
         assert.are.equal(expected_md5, stats.doc_md5)
 
         -- Seed a fresh DB row matching the live hash, then update its title via onBookMetadataChanged.

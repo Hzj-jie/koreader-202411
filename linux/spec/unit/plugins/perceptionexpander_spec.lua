@@ -60,6 +60,20 @@ describe("PerceptionExpander plugin module", function()
 
     mock_ui.doc_props = { title = "Book" }
     inst:init()
+    assert.is_false(registered_menu)
+    assert.is_false(registered_view)
+
+    mock_ui.ready = function()
+      return false
+    end
+    inst:init()
+    assert.is_false(registered_menu)
+    assert.is_false(registered_view)
+
+    mock_ui.ready = function()
+      return true
+    end
+    inst:init()
     assert.is_true(registered_menu)
     assert.is_true(registered_view)
   end)

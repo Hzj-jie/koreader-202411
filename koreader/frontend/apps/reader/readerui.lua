@@ -949,7 +949,7 @@ function ReaderUI:getCurrentPage()
 end
 
 function ReaderUI:ready()
-  return ReaderUI.instance ~= nil
+  return ReaderUI.instance == self
 end
 
 return ReaderUI

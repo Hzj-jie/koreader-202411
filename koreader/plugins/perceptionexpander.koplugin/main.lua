@@ -34,7 +34,7 @@ function PerceptionExpander:init()
 
   self.is_enabled = self.settings:isTrue("is_enabled")
 
-  if self.ui.doc_props then
+  if self.ui.ready and self.ui:ready() then
     self:onReaderReady()
   end
 

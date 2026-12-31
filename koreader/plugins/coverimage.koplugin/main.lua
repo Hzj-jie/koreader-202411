@@ -117,7 +117,7 @@ function CoverImage:init()
 
   self.ui.menu:registerToMainMenu(self)
 
-  if self.ui.doc_props and self.ui.doc_settings then
+  if self.ui.ready and self.ui:ready() then
     self:createCoverImage(self.ui.doc_settings)
   end
 end

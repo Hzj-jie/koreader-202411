@@ -69,6 +69,9 @@ describe("ReaderStatistics plugin main spec", function()
     local doc = createMockDoc()
     return {
       document = doc,
+      ready = function()
+        return true
+      end,
       menu = {
         registerToMainMenu = spy.new(function() end),
       },
@@ -1112,10 +1115,13 @@ describe("ReaderStatistics plugin main spec", function()
       end)
       assert.spy(pic_init_spy).was_not_called()
 
-      -- Standard Reader startup before onPostReaderReady (doc_props is nil)
+      -- Standard Reader startup before onPostReaderReady (ready() is false)
       createCorruptDB()
       local ui = createMockUI()
       ui.doc_props = nil
+      ui.ready = function()
+        return false
+      end
       local pre_ready_stats = ReaderStatistics:new({
         ui = ui,
         document = ui.document,
