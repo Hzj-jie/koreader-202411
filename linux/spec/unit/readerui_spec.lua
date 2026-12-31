@@ -435,7 +435,7 @@ describe("Readerui module", function()
   )
 
   it(
-    "opens FileManager on dismiss when ReaderUI:showReader misses with no active instance",
+    "opens FileManager on dismiss only when ReaderUI:showReader misses with no active instance",
     function()
       local FileManager = require("apps/filemanager/filemanager")
       assert.is_nil(ReaderUI.instance)
@@ -445,17 +445,19 @@ describe("Readerui module", function()
       local orig_show_fm = ReaderUI.showFileManager
       local shown
       local fm_file
+      local fm
+      local function captureShow(_, widget)
+        shown = widget
+      end
       finally(function()
         UIManager.show = orig_show
         ReaderUI.showFileManager = orig_show_fm
+        if fm and FileManager.instance == fm then
+          fm:onExit()
+        end
       end)
 
-      UIManager.show = function(self, widget)
-        shown = widget
-        if widget.name == "ReaderUI" then
-          return orig_show(self, widget)
-        end
-      end
+      UIManager.show = captureShow
       ReaderUI.showFileManager = function(_, file)
         fm_file = file
       end
@@ -466,6 +468,22 @@ describe("Readerui module", function()
       assert.is_function(shown.dismiss_callback)
       shown.dismiss_callback()
       assert.are.equal(missing, fm_file)
+
+      UIManager.show = orig_show
+      fm = FileManager:new({
+        dimen = Screen:getSize(),
+        root_path = "spec/unit/data",
+      })
+      assert.are.equal(fm, FileManager.instance)
+
+      shown = nil
+      fm_file = nil
+      UIManager.show = captureShow
+      ReaderUI:showReader(missing)
+      assert.is_not_nil(shown)
+      assert.is_function(shown.dismiss_callback)
+      shown.dismiss_callback()
+      assert.is_nil(fm_file)
     end
   )
 end)
