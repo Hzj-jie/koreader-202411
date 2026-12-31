@@ -649,7 +649,6 @@ describe("Cache unit behavior", function()
       size = 1000,
       pageno = 1,
       excerpt = { x = 0, y = 0, w = 10, h = 10 },
-      created_ts = os.time(),
       persistent = true,
       doc_path = "/dummy/path.pdf",
       bb = bb,

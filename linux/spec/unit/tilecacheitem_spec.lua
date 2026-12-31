@@ -18,7 +18,6 @@ describe("TileCacheItem", function()
         size = 256,
         pageno = 42,
         excerpt = "Chapter Title",
-        created_ts = 1700000000,
         persistent = true,
         doc_path = "/books/test.epub",
         bb = bb,
@@ -29,7 +28,6 @@ describe("TileCacheItem", function()
       assert.are.equal(256, t.size)
       assert.are.equal(42, t.pageno)
       assert.are.equal("Chapter Title", t.excerpt)
-      assert.are.equal(1700000000, t.created_ts)
       assert.is_true(t.persistent)
       assert.are.equal("/books/test.epub", t.doc_path)
       assert.is_table(t.bb)
@@ -45,7 +43,6 @@ describe("TileCacheItem", function()
       assert.are.equal(256, restored.size)
       assert.are.equal(42, restored.pageno)
       assert.are.equal("Chapter Title", restored.excerpt)
-      assert.are.equal(1700000000, restored.created_ts)
       assert.is_true(restored.persistent)
       assert.are.equal("/books/test.epub", restored.doc_path)
       assert.is_truthy(restored.bb)
@@ -69,7 +66,6 @@ describe("TileCacheItem", function()
         size = 1024,
         pageno = 7,
         excerpt = "Page 7 excerpt",
-        created_ts = 1700000500,
         persistent = false,
         doc_path = "/books/sample.pdf",
         bb = bb,
@@ -87,7 +83,6 @@ describe("TileCacheItem", function()
       assert.are.equal(1024, loaded_item.size)
       assert.are.equal(7, loaded_item.pageno)
       assert.are.equal("Page 7 excerpt", loaded_item.excerpt)
-      assert.are.equal(1700000500, loaded_item.created_ts)
       assert.is_false(loaded_item.persistent)
       assert.are.equal("/books/sample.pdf", loaded_item.doc_path)
       assert.is_truthy(loaded_item.bb)

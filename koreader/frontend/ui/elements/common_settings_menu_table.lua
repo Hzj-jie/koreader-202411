@@ -472,7 +472,7 @@ local metadata_folder_help_table = {
   ),
   T(
     gettext(
-      " - all inside %1 as hashes: sdr folders are identified not by filepath/filename but by partial MD5 hash, allowing you to rename, move, and copy documents outside of KOReader without sdr folder clutter while keeping them linked to their metadata. However, any file modifications such as writing highlights into PDFs or downloading from calibre may change the hash, and thus lose their linked metadata. Calculating file hashes may also slow down file browser navigation. This option may suit users with multiple copies of documents across different devices and directories."
+      " - all inside %1 as hashes: sdr folders are identified not by filepath/filename but by partial MD5 hash, allowing you to rename, move, and copy documents outside of KOReader without sdr folder clutter while keeping them linked to their metadata. However, any file modifications such as downloading from calibre may change the hash, and thus lose their linked metadata. Calculating file hashes may also slow down file browser navigation. This option may suit users with multiple copies of documents across different devices and directories."
     ),
     metadata_folder_str.hash
   ),
@@ -481,7 +481,7 @@ local metadata_folder_help_text = table.concat(metadata_folder_help_table, "\n")
 
 local hash_filemod_warn = T(
   gettext(
-    "%1 requires calculating partial file hashes of documents which may slow down file browser navigation. Any file modifications (such as embedding annotations into PDF files or downloading from calibre) may change the partial hash, thereby losing track of any highlights, bookmarks, and progress data. Embedding PDF annotations can be set at menu Typeset → Highlights → Write highlights into PDF."
+    "%1 requires calculating partial file hashes of documents which may slow down file browser navigation. Any file modifications (such as downloading from calibre) may change the partial hash, thereby losing track of any highlights, bookmarks, and progress data."
   ),
   metadata_folder_str.hash
 )

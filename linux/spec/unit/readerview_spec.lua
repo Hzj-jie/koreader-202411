@@ -546,7 +546,6 @@ describe("Readerview module", function()
       local conf = require("luasettings"):extend({
         data = {
           gamma = 1.5,
-          tile_cache_validity_ts = 123456,
           render_mode = 2,
           kopt_full_screen = 0,
           kopt_page_scroll = 1,

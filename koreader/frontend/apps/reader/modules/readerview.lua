@@ -1021,7 +1021,6 @@ end
 
 function ReaderView:onReadSettings(config)
   if self.ui.paging then
-    self.document:setTileCacheValidity(config:readInt("tile_cache_validity_ts"))
     self.render_mode = config:readInt("render_mode")
       or G_defaults:readInt("DRENDER_MODE")
     self.document.render_mode = self.render_mode
@@ -1248,16 +1247,6 @@ end
 
 function ReaderView:onSaveSettings()
   if self.ui.paging then
-    if
-      self.document:isEdited()
-      and not self.ui.highlight.highlight_write_into_pdf
-    then
-      self.document:resetTileCacheValidity()
-    end
-    self.ui.doc_settings:save(
-      "tile_cache_validity_ts",
-      self.document:getTileCacheValidity()
-    )
     if self.document.is_djvu then
       self.ui.doc_settings:save("render_mode", self.render_mode)
     end

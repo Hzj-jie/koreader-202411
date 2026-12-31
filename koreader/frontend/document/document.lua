@@ -33,9 +33,6 @@ local Document = {
   -- flag to show that the document needs to be unlocked by a password
   is_locked = false,
 
-  -- flag to show that the document is edited and needs to write back to disk
-  is_edited = false,
-
   -- whether this document can be rendered in color
   is_color_capable = true,
   -- bb type needed by engine for color rendering
@@ -141,17 +138,6 @@ function Document:close()
     logger.warn("Tried to close an already closed document:", self.file)
     return nil
   end
-end
-
--- check if document is edited and needs to write to disk
-function Document:isEdited()
-  return self.is_edited
-end
-
--- discard change will set is_edited flag to false and implematation of Document
--- should check the is_edited flag before writing document
-function Document:discardChange()
-  self.is_edited = false
 end
 
 -- this might be overridden by a document implementation
@@ -412,18 +398,6 @@ function Document:updateColorRendering()
   end
 end
 
-function Document:getTileCacheValidity()
-  return self.tile_cache_validity_ts
-end
-
-function Document:setTileCacheValidity(ts)
-  self.tile_cache_validity_ts = ts
-end
-
-function Document:resetTileCacheValidity()
-  self.tile_cache_validity_ts = os.time()
-end
-
 function Document:getFullPageHash(pageno, zoom, rotation, gamma)
   return "renderpg|"
     .. self.file
@@ -487,14 +461,7 @@ function Document:renderPage(pageno, rect, zoom, rotation, gamma, hinting)
     end
   end
   if tile then
-    if self.tile_cache_validity_ts then
-      if tile.created_ts and tile.created_ts >= self.tile_cache_validity_ts then
-        return tile
-      end
-      logger.dbg("discarding stale cached tile")
-    else
-      return tile
-    end
+    return tile
   end
 
   if hinting then
@@ -540,7 +507,6 @@ function Document:renderPage(pageno, rect, zoom, rotation, gamma, hinting)
   tile = TileCacheItem:new({
     persistent = not is_prescaled, -- we don't want to dump page fragments to disk (unnecessary, and it would confuse DocCache's heuristics)
     doc_path = self.file,
-    created_ts = os.time(),
     excerpt = size,
     pageno = pageno,
     bb = Blitbuffer.new(
@@ -662,18 +628,6 @@ function Document:getPageText(pageno)
   local text = page:getPageText()
   page:close()
   return text
-end
-
-function Document:saveHighlight(_pageno, _item)
-  return nil
-end
-
-function Document:deleteHighlight(_pageno, _item)
-  return nil
-end
-
-function Document:updateHighlightContents(_pageno, _item, _contents)
-  return nil
 end
 
 --[[

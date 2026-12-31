@@ -17,7 +17,6 @@ function TileCacheItem:totable()
     size = self.size,
     pageno = self.pageno,
     excerpt = self.excerpt,
-    created_ts = self.created_ts,
     persistent = self.persistent,
     doc_path = self.doc_path,
     bb = {
@@ -55,7 +54,6 @@ function TileCacheItem:fromtable(t)
   self.size = t.size
   self.pageno = t.pageno
   self.excerpt = t.excerpt
-  self.created_ts = t.created_ts
   self.persistent = t.persistent
   self.doc_path = t.doc_path
   self.bb = Blitbuffer.fromstring(

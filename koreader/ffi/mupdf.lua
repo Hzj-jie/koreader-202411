@@ -764,7 +764,13 @@ mupdf.HIGHLIGHT_COLOR = { 1.0, 1.0, 0.0 }
 mupdf.UNDERLINE_COLOR = { 0.0, 0.0, 1.0 }
 mupdf.STRIKE_OUT_COLOR = { 1.0, 0.0, 0.0 }
 
-function page_mt.__index:addMarkupAnnotation(points, n, type, bb_color)
+function page_mt.__index:addMarkupAnnotation(
+  points,
+  n,
+  type,
+  bb_color,
+  contents
+)
   local color = ffi.new("float[3]")
   local alpha = 1.0
   if type == M.PDF_ANNOT_HIGHLIGHT then
@@ -823,63 +829,16 @@ function page_mt.__index:addMarkupAnnotation(points, n, type, bb_color)
     merror("could not set annotation opacity")
   end
 
+  if contents ~= nil and contents ~= "" then
+    ok = W.mupdf_pdf_set_annot_contents(context(), annot, contents)
+    if not ok then
+      merror("could not set annotation contents")
+    end
+  end
+
   ok = W.mupdf_pdf_update_annot(context(), annot)
   if not ok then
     merror("could not update markup annotation")
-  end
-
-  -- Fetch back MuPDF's stored coordinates of all quadpoints, as they may have been modified/rounded
-  -- (we need the exact ones that were saved if we want to be able to find them for deletion/update)
-  for i = 0, n - 1 do
-    W.mupdf_pdf_annot_quad_point(context(), annot, i, points + i)
-  end
-end
-
-function page_mt.__index:deleteMarkupAnnotation(annot)
-  local ok =
-    W.mupdf_pdf_delete_annot(context(), ffi.cast("pdf_page*", self.page), annot)
-  if not ok then
-    merror("could not delete markup annotation")
-  end
-end
-
-function page_mt.__index:getMarkupAnnotation(points, n)
-  local annot =
-    W.mupdf_pdf_first_annot(context(), ffi.cast("pdf_page*", self.page))
-  while annot ~= nil do
-    local n2 = W.mupdf_pdf_annot_quad_point_count(context(), annot)
-    if n == n2 then
-      local quadpoint = ffi.new("fz_quad[1]")
-      local match = true
-      for i = 0, n - 1 do
-        W.mupdf_pdf_annot_quad_point(context(), annot, i, quadpoint)
-        if
-          points[i].ul.x ~= quadpoint[0].ul.x
-          or points[i].ul.y ~= quadpoint[0].ul.y
-          or points[i].ur.x ~= quadpoint[0].ur.x
-          or points[i].ur.y ~= quadpoint[0].ur.y
-          or points[i].ll.x ~= quadpoint[0].ll.x
-          or points[i].ll.y ~= quadpoint[0].ll.y
-          or points[i].lr.x ~= quadpoint[0].lr.x
-          or points[i].lr.y ~= quadpoint[0].lr.y
-        then
-          match = false
-          break
-        end
-      end
-      if match then
-        return annot
-      end
-    end
-    annot = W.mupdf_pdf_next_annot(context(), annot)
-  end
-  return nil
-end
-
-function page_mt.__index:updateMarkupAnnotation(annot, contents)
-  local ok = W.mupdf_pdf_set_annot_contents(context(), annot, contents)
-  if not ok then
-    merror("could not update markup annot contents")
   end
 end
 

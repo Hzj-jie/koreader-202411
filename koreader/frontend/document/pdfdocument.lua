@@ -6,8 +6,6 @@ local DocSettings = require("docsettings")
 local Document = require("document/document")
 local DrawContext = require("ffi/drawcontext")
 local ffi = require("ffi")
-local logger = require("logger")
-local util = require("util")
 local C = ffi.C
 local pdf = nil
 
@@ -92,6 +90,7 @@ function PdfDocument:unlock(password)
   if not self._document:authenticatePassword(password) then
     return false
   end
+  self._password = password
   self.is_locked = false
   self:_readMetadata()
   return true
@@ -223,22 +222,6 @@ function PdfDocument:getPageLinks(pageno)
   return links
 end
 
--- returns nil if file is not a pdf, true if document is a writable pdf, false else
-function PdfDocument:_checkIfWritable()
-  local suffix = util.getFileNameSuffix(self.file)
-  if string.lower(suffix) ~= "pdf" then
-    return nil
-  end
-  if self.is_writable == nil then
-    local handle = io.open(self.file, "r+b")
-    self.is_writable = handle ~= nil
-    if handle then
-      handle:close()
-    end
-  end
-  return self.is_writable
-end
-
 local function _quadpointsFromPboxes(pboxes)
   -- will also need mupdf_h.lua to be evaluated once
   -- but this is guaranteed at this point
@@ -259,99 +242,72 @@ local function _quadpointsFromPboxes(pboxes)
   return quadpoints, n
 end
 
-local function _quadpointsToPboxes(quadpoints, n)
-  -- reverse of previous function
-  local pboxes = {}
-  for i = 1, n do
-    table.insert(pboxes, {
-      x = quadpoints[i - 1].ul.x,
-      y = quadpoints[i - 1].ul.y,
-      w = quadpoints[i - 1].lr.x - quadpoints[i - 1].ul.x + 1,
-      h = quadpoints[i - 1].lr.y - quadpoints[i - 1].ul.y + 1,
-    })
+function PdfDocument:exportHighlights(target_path, entries)
+  assert(
+    target_path and target_path ~= self.file,
+    "Refusing to overwrite source PDF"
+  )
+  local tmp_path = target_path .. ".tmp"
+  local tmp_doc, page
+  local wrote_tmp = false
+  local ok, err = pcall(function()
+    tmp_doc = pdf.openDocument(self.file)
+    if tmp_doc:needsPassword() then
+      if
+        not self._password or not tmp_doc:authenticatePassword(self._password)
+      then
+        error("could not authenticate password-protected PDF")
+      end
+    end
+    for _, entry in ipairs(entries) do
+      local quadpoints, n = _quadpointsFromPboxes(entry.pboxes)
+      local annot_type = C.PDF_ANNOT_HIGHLIGHT
+      if entry.drawer == "underscore" then
+        annot_type = C.PDF_ANNOT_UNDERLINE
+      elseif entry.drawer == "strikeout" then
+        annot_type = C.PDF_ANNOT_STRIKE_OUT
+      end
+      page = tmp_doc:openPage(entry.page)
+      page:addMarkupAnnotation(
+        quadpoints,
+        n,
+        annot_type,
+        entry.color and BlitBuffer.colorFromName(entry.color),
+        entry.note
+      )
+      page:close()
+      page = nil
+    end
+    wrote_tmp = true
+    tmp_doc:writeDocument(tmp_path)
+    tmp_doc:close()
+    tmp_doc = nil
+    local renamed, rename_err = os.rename(tmp_path, target_path)
+    if not renamed then
+      error(rename_err or "could not rename temporary PDF file")
+    end
+  end)
+  if page then
+    page:close()
   end
-  return pboxes
-end
-
-function PdfDocument:saveHighlight(pageno, item)
-  local can_write = self:_checkIfWritable()
-  if can_write ~= true then
-    return can_write
+  if tmp_doc then
+    tmp_doc:close()
   end
-
-  self.is_edited = true
-  local quadpoints, n = _quadpointsFromPboxes(item.pboxes)
-  local page = self._document:openPage(pageno)
-  local annot_type = C.PDF_ANNOT_HIGHLIGHT
-  local annot_color = item.color and BlitBuffer.colorFromName(item.color)
-  if item.drawer == "lighten" then
-    annot_type = C.PDF_ANNOT_HIGHLIGHT
-  elseif item.drawer == "underscore" then
-    annot_type = C.PDF_ANNOT_UNDERLINE
-  elseif item.drawer == "strikeout" then
-    annot_type = C.PDF_ANNOT_STRIKE_OUT
+  if not ok then
+    if wrote_tmp then
+      os.remove(tmp_path)
+    end
+    return nil, err
   end
-  -- NOTE: For highlights, display style may differ compared to ReaderView:drawHighlightRect...
-  --       (e.g., we do a MUL blend, MuPDF currently appears to do an OVER blend).
-  page:addMarkupAnnotation(quadpoints, n, annot_type, annot_color) -- may update/adjust quadpoints
-  -- Update pboxes with the possibly adjusted coordinates (this will have it updated
-  -- in self.view.highlight.saved[page])
-  item.pboxes = _quadpointsToPboxes(quadpoints, n)
-  page:close()
-  self:resetTileCacheValidity()
-end
-
-function PdfDocument:deleteHighlight(pageno, item)
-  local can_write = self:_checkIfWritable()
-  if can_write ~= true then
-    return can_write
-  end
-
-  self.is_edited = true
-  local quadpoints, n = _quadpointsFromPboxes(item.pboxes)
-  local page = self._document:openPage(pageno)
-  local annot = page:getMarkupAnnotation(quadpoints, n)
-  if annot ~= nil then
-    page:deleteMarkupAnnotation(annot)
-    self:resetTileCacheValidity()
-  end
-  page:close()
-end
-
-function PdfDocument:updateHighlightContents(pageno, item, contents)
-  local can_write = self:_checkIfWritable()
-  if can_write ~= true then
-    return can_write
-  end
-
-  self.is_edited = true
-  local quadpoints, n = _quadpointsFromPboxes(item.pboxes)
-  local page = self._document:openPage(pageno)
-  local annot = page:getMarkupAnnotation(quadpoints, n)
-  if annot ~= nil then
-    page:updateMarkupAnnotation(annot, contents)
-    self:resetTileCacheValidity()
-  end
-  page:close()
-end
-
-function PdfDocument:writeDocument()
-  logger.info("writing document to", self.file)
-  self._document:writeDocument(self.file)
+  return true
 end
 
 function PdfDocument:close()
-  -- NOTE: We can't just rely on Document:close's return code for that, as we need self._document
-  --       in :writeDocument, and it would have been destroyed.
-  local DocumentRegistry = require("document/documentregistry")
-  if DocumentRegistry:getReferenceCount(self.file) == 1 then
-    -- We're the final reference to this Document instance.
-    if self.is_edited then
-      self:writeDocument()
-    end
+  local closed = Document.close(self)
+  if closed then
+    self._password = nil
   end
-
-  Document.close(self)
+  return closed
 end
 
 function PdfDocument:getLinkFromPosition(pageno, pos)
