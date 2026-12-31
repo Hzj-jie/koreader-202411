@@ -412,17 +412,6 @@ end
 
 function ReaderHighlight:onReaderReady()
   self:setupTouchZones()
-  if
-    self.ui.paging
-    and G_reader_settings:isTrue("highlight_write_into_pdf_notify")
-  then
-    self:showWidget(Notification:new({
-      text = T(
-        gettext("Write highlights into PDF: %1"),
-        self.highlight_write_into_pdf and gettext("on") or gettext("off")
-      ),
-    }))
-  end
 end
 
 local highlight_style = {
@@ -612,6 +601,8 @@ function ReaderHighlight:addToMainMenu(menu_items)
     end,
     separator = true,
   })
+  local is_pdf_file = self.document.is_pdf
+    and string.lower(util.getFileNameSuffix(self.document.file)) == "pdf"
   table.insert(hl_sub_item_table, {
     text = gettext("Apply current style and color to all highlights"),
     callback = function()
@@ -652,156 +643,17 @@ function ReaderHighlight:addToMainMenu(menu_items)
         end,
       }))
     end,
-    separator = self.ui.paging and true,
+    separator = is_pdf_file,
   })
-  if self.document.is_pdf then
+  if is_pdf_file then
     table.insert(hl_sub_item_table, {
-      text_func = function()
-        local text = self.highlight_write_into_pdf and gettext("on")
-          or gettext("off")
-        if
-          self.highlight_write_into_pdf
-          ~= G_reader_settings:nilOrFalse("highlight_write_into_pdf")
-        then
-          text = text .. star
-        end
-        return T(gettext("Write highlights into PDF: %1"), text)
+      text = gettext("Write highlights into PDF"),
+      enabled_func = function()
+        return #self:_collectPdfExportHighlights() > 0
       end,
-      sub_item_table = {
-        {
-          text_func = function()
-            local text = gettext("On")
-            return G_reader_settings:isTrue("highlight_write_into_pdf")
-                and text .. star
-              or text
-          end,
-          checked_func = function()
-            return self.highlight_write_into_pdf
-          end,
-          radio = true,
-          callback = function()
-            if self.document:_checkIfWritable() then
-              self.highlight_write_into_pdf = true
-              if G_named_settings.document_metadata_folder() == "hash" then
-                self:showWidget(InfoMessage:new({
-                  text = gettext(
-                    "Warning: Book metadata location is set to hash-based storage. Writing highlights into a PDF modifies the file which may change the partial hash, resulting in its metadata (e.g., highlights and progress) being unlinked and lost."
-                  ),
-                  icon = "notice-warning",
-                }))
-              end
-            else
-              self:showWidget(InfoMessage:new({
-                text = gettext(
-                  [[
-Highlights in this document will be saved in the settings file, but they won't be written in the document itself because the file is in a read-only location.
-
-If you wish your highlights to be saved in the document, just move it to a writable directory first.]]
-                ),
-              }))
-            end
-          end,
-          hold_callback = function(menu)
-            G_reader_settings:makeTrue("highlight_write_into_pdf")
-            menu:updateItems()
-          end,
-        },
-        {
-          text_func = function()
-            local text = gettext("Off")
-            return G_reader_settings:hasNot("highlight_write_into_pdf")
-                and text .. star
-              or text
-          end,
-          checked_func = function()
-            return not self.highlight_write_into_pdf
-          end,
-          radio = true,
-          callback = function()
-            self.highlight_write_into_pdf = false
-          end,
-          hold_callback = function(menu)
-            G_reader_settings:delete("highlight_write_into_pdf")
-            menu:updateItems()
-          end,
-        },
-        {
-          text = gettext("Show reminder on book opening"),
-          checked_func = function()
-            return G_reader_settings:isTrue("highlight_write_into_pdf_notify")
-          end,
-          callback = function()
-            G_reader_settings:flipNilOrFalse("highlight_write_into_pdf_notify")
-          end,
-          separator = true,
-        },
-        {
-          text = gettext("Write all highlights into PDF file"),
-          enabled_func = function()
-            return self.highlight_write_into_pdf
-              and self.ui.annotation:getNumberOfHighlightsAndNotes() > 0
-          end,
-          callback = function()
-            self:showWidget(ConfirmBox:new({
-              text = gettext(
-                "Are you sure you want to write all KOReader highlights into PDF file?"
-              ),
-              icon = "texture-box",
-              ok_callback = function()
-                local count = 0
-                for _, item in ipairs(self.ui.annotation.annotations) do
-                  if item.drawer then
-                    count = count + 1
-                    self:writePdfAnnotation("delete", item)
-                    self:writePdfAnnotation("save", item)
-                    if item.note then
-                      self:writePdfAnnotation("content", item, item.note)
-                    end
-                  end
-                end
-                self:showWidget(Notification:new({
-                  text = T_N(
-                    "1 highlight written into PDF file",
-                    "%1 highlights written into PDF file",
-                    count
-                  ),
-                }))
-              end,
-            }))
-          end,
-        },
-        {
-          text = gettext("Delete all highlights from PDF file"),
-          enabled_func = function()
-            return self.highlight_write_into_pdf
-              and self.ui.annotation:getNumberOfHighlightsAndNotes() > 0
-          end,
-          callback = function()
-            self:showWidget(ConfirmBox:new({
-              text = gettext(
-                "Are you sure you want to delete all KOReader highlights from PDF file?"
-              ),
-              icon = "texture-box",
-              ok_callback = function()
-                local count = 0
-                for _, item in ipairs(self.ui.annotation.annotations) do
-                  if item.drawer then
-                    count = count + 1
-                    self:writePdfAnnotation("delete", item)
-                  end
-                end
-                self:showWidget(Notification:new({
-                  text = T_N(
-                    "1 highlight deleted from PDF file",
-                    "%1 highlights deleted from PDF file",
-                    count
-                  ),
-                }))
-              end,
-            }))
-          end,
-        },
-      },
+      callback = function()
+        self:_exportHighlightsToPdf()
+      end,
     })
   end
 
@@ -2462,7 +2314,6 @@ function ReaderHighlight:saveHighlight(extend_to_sentence)
     if self.ui.paging then
       item.pboxes = self.selected_text.pboxes
       item.ext = self.selected_text.ext
-      self:writePdfAnnotation("save", item)
     end
     local index = self.ui.annotation:addItem(item)
     UIManager:broadcastEvent(
@@ -2472,31 +2323,111 @@ function ReaderHighlight:saveHighlight(extend_to_sentence)
   end
 end
 
-function ReaderHighlight:writePdfAnnotation(action, item, content)
-  if self.ui.rolling or not self.highlight_write_into_pdf then
-    return
-  end
-  logger.dbg("write to pdf document", action, item)
-  local function doAction(action_, page_, item_, content_)
-    if action_ == "save" then
-      self.document:saveHighlight(page_, item_)
-    elseif action_ == "delete" then
-      self.document:deleteHighlight(page_, item_)
-    elseif action_ == "content" then
-      self.document:updateHighlightContents(page_, item_, content_)
-    end
-  end
-  if item.pos0.page == item.pos1.page then -- single-page highlight
-    doAction(action, item.pos0.page, item, content)
-  else -- multi-page highlight
-    for hl_page = item.pos0.page, item.pos1.page do
-      local hl_part = self:getSavedExtendedHighlightPage(item, hl_page)
-      doAction(action, hl_page, hl_part, content)
-      if action == "save" then -- update pboxes from quadpoints
-        item.ext[hl_page].pboxes = hl_part.pboxes
+function ReaderHighlight:_collectPdfExportHighlights()
+  local entries = {}
+  local highlight_count = 0
+  for _, item in ipairs(self.ui.annotation.annotations) do
+    if item.drawer then
+      local added = false
+      if item.ext then
+        for hl_page = item.pos0.page, item.pos1.page do
+          local part = item.ext[hl_page]
+          if part and part.pboxes and #part.pboxes > 0 then
+            table.insert(entries, {
+              page = hl_page,
+              pboxes = part.pboxes,
+              drawer = item.drawer,
+              color = item.color,
+              note = item.note,
+            })
+            added = true
+          end
+        end
+      elseif item.pboxes and #item.pboxes > 0 then
+        table.insert(entries, {
+          page = item.pos0.page,
+          pboxes = item.pboxes,
+          drawer = item.drawer,
+          color = item.color,
+          note = item.note,
+        })
+        added = true
+      end
+      if added then
+        highlight_count = highlight_count + 1
       end
     end
   end
+  return entries, highlight_count
+end
+
+function ReaderHighlight:_exportHighlightsToPdf()
+  local file = self.document.file
+  local dir = util.splitFilePathName(file)
+  if not util.isDirRW(dir ~= "" and dir or ".") then
+    self:showWidget(InfoMessage:new({
+      text = gettext(
+        "Highlights cannot be exported to PDF because this directory is not writable.\n\nMove the document to a writable directory first."
+      ),
+      icon = "notice-warning",
+    }))
+    return
+  end
+
+  local stem = util.splitFileNameSuffix(file)
+  local default_path = stem .. ".highlighted.pdf"
+  local target_path = default_path
+  local n = 2
+  while util.pathExists(target_path) do
+    target_path = stem .. ".highlighted." .. n .. ".pdf"
+    n = n + 1
+  end
+  local _, target_name = util.splitFilePathName(target_path)
+  local confirm_text
+  if target_path == default_path then
+    confirm_text = T(
+      gettext(
+        "Are you sure you want to write all KOReader highlights into a new PDF file?\n\nOutput file: %1"
+      ),
+      BD.filename(target_name)
+    )
+  else
+    local _, default_name = util.splitFilePathName(default_path)
+    confirm_text = T(
+      gettext(
+        "%1 already exists.\n\nAre you sure you want to write all KOReader highlights into a new PDF file?\n\nOutput file: %2"
+      ),
+      BD.filename(default_name),
+      BD.filename(target_name)
+    )
+  end
+
+  self:showWidget(ConfirmBox:new({
+    text = confirm_text,
+    icon = "texture-box",
+    ok_callback = function()
+      local entries, count = self:_collectPdfExportHighlights()
+      local ok, err = self.document:exportHighlights(target_path, entries)
+      if ok then
+        self:showWidget(Notification:new({
+          text = T_N(
+            "1 highlight written into %2",
+            "%1 highlights written into %2",
+            count,
+            BD.filename(target_name)
+          ),
+        }))
+      else
+        self:showWidget(InfoMessage:new({
+          text = T(
+            gettext("Could not write highlights into PDF file:\n%1"),
+            tostring(err)
+          ),
+          icon = "notice-warning",
+        }))
+      end
+    end,
+  }))
 end
 
 function ReaderHighlight:lookupWikipedia()
@@ -2551,8 +2482,6 @@ end
 
 function ReaderHighlight:deleteHighlight(index)
   logger.dbg("delete highlight", index)
-  local item = self.ui.annotation.annotations[index]
-  self:writePdfAnnotation("delete", item)
   self.ui.bookmark:removeItemByIndex(index)
   UIManager:setDirty(self.ui, "ui")
 end
@@ -2583,15 +2512,8 @@ function ReaderHighlight:editHighlightStyle(index)
   local item = self.ui.annotation.annotations[index]
   local apply_drawer = function(drawer)
     if item.drawer ~= drawer then
-      self:writePdfAnnotation("delete", item)
       item.drawer = drawer
       ReaderAnnotation.markUpdated(item)
-      if self.ui.paging then
-        self:writePdfAnnotation("save", item)
-        if item.note then
-          self:writePdfAnnotation("content", item, item.note)
-        end
-      end
       UIManager:setDirty(self.ui, "ui")
       UIManager:broadcastEvent(Event:new("AnnotationsModified", { item }))
     end
@@ -2603,15 +2525,8 @@ function ReaderHighlight:editHighlightColor(index)
   local item = self.ui.annotation.annotations[index]
   local apply_color = function(color)
     if item.color ~= color then
-      self:writePdfAnnotation("delete", item)
       item.color = color
       ReaderAnnotation.markUpdated(item)
-      if self.ui.paging then
-        self:writePdfAnnotation("save", item)
-        if item.note then
-          self:writePdfAnnotation("content", item, item.note)
-        end
-      end
       UIManager:setDirty(self.ui, "ui")
       UIManager:broadcastEvent(Event:new("AnnotationsModified", { item }))
     end
@@ -2882,16 +2797,6 @@ function ReaderHighlight:onReadSettings(config)
 
   -- panel zoom settings isn't supported in EPUB
   if self.ui.paging then
-    if self.document.is_pdf and self.document:_checkIfWritable() then
-      if config:has("highlight_write_into_pdf") then
-        self.highlight_write_into_pdf =
-          config:isTrue("highlight_write_into_pdf") -- true or false
-      else
-        self.highlight_write_into_pdf = G_reader_settings:isTrue(
-          "highlight_write_into_pdf"
-        ) or nil -- true or nil
-      end
-    end
     local ext = util.getFileNameSuffix(self.ui.document.file)
     if G_reader_settings:hasNot("panel_zoom_enabled") then
       G_reader_settings:save("panel_zoom_enabled", { cbz = true, cbt = true })
@@ -2932,10 +2837,6 @@ function ReaderHighlight:onSaveSettings()
   self.ui.doc_settings:save(
     "highlight_color",
     self.ui.view.highlight.saved_color
-  )
-  self.ui.doc_settings:save(
-    "highlight_write_into_pdf",
-    self.highlight_write_into_pdf
   )
   self.ui.doc_settings:save("panel_zoom_enabled", self.panel_zoom_enabled)
 end

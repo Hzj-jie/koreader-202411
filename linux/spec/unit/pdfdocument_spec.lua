@@ -183,86 +183,313 @@ describe("PdfDocument", function()
     end)
   end)
 
-  describe("Writable Check and Highlights", function()
-    it("should check if file is writable and cache status", function()
-      local doc = PdfDocument:new({ file = sample_pdf })
-      doc.file = "test.epub"
-      doc.is_writable = nil
-      assert.is_nil(doc:_checkIfWritable())
+  describe("Export Highlights", function()
+    local function readFile(path)
+      local f = assert(io.open(path, "rb"))
+      local data = f:read("*all")
+      f:close()
+      return data
+    end
 
-      local tmp_pdf = "/tmp/test_writable_" .. ffiUtil.getpid() .. ".pdf"
-      local src = assert(io.open(sample_pdf, "rb"))
-      local content = src:read("*all")
-      src:close()
-      local dst = assert(io.open(tmp_pdf, "wb"))
-      dst:write(content)
-      dst:close()
+    local function readPdfAnnots(path, password)
+      local ffi = require("ffi")
+      local mupdf = require("ffi/mupdf")
+      local W = ffi.loadlib("wrap-mupdf")
+      local ctx =
+        W.fz_new_context_imp(nil, nil, mupdf.cache_size, mupdf.version)
+      assert.is_truthy(ctx ~= nil)
+      W.fz_register_document_handlers(ctx)
+      local doc = W.mupdf_open_document(ctx, path)
+      assert.is_truthy(doc ~= nil)
+      if password then
+        assert.is_true(W.fz_authenticate_password(ctx, doc, password) ~= 0)
+      end
+      local page = W.mupdf_load_page(ctx, doc, 0)
+      assert.is_truthy(page ~= nil)
+      local annots = {}
+      local annot = W.mupdf_pdf_first_annot(ctx, ffi.cast("pdf_page*", page))
+      while annot ~= nil do
+        local contents_ptr = W.mupdf_pdf_annot_contents(ctx, annot)
+        table.insert(annots, {
+          type = W.mupdf_pdf_annot_type(ctx, annot),
+          contents = contents_ptr ~= nil and ffi.string(contents_ptr) or "",
+          quads = W.mupdf_pdf_annot_quad_point_count(ctx, annot),
+        })
+        annot = W.mupdf_pdf_next_annot(ctx, annot)
+      end
+      W.fz_drop_page(ctx, page)
+      W.fz_drop_document(ctx, doc)
+      W.fz_drop_context(ctx)
+      return annots
+    end
 
-      doc.file = tmp_pdf
-      doc.is_writable = nil
-      assert.is_true(doc:_checkIfWritable())
-      -- Check cached value
-      assert.is_true(doc.is_writable)
-      assert.is_true(doc:_checkIfWritable())
-
-      os.remove(tmp_pdf)
-    end)
+    local function writeEncryptedPdf(src_path, dst_path, password)
+      local ffi = require("ffi")
+      local mupdf = require("ffi/mupdf")
+      local W = ffi.loadlib("wrap-mupdf")
+      local ctx =
+        W.fz_new_context_imp(nil, nil, mupdf.cache_size, mupdf.version)
+      assert.is_truthy(ctx ~= nil)
+      W.fz_register_document_handlers(ctx)
+      local doc = W.mupdf_open_document(ctx, src_path)
+      assert.is_truthy(doc ~= nil)
+      local opts = ffi.new("pdf_write_options[1]")
+      opts[0].do_encrypt = 4 -- AES-256
+      opts[0].permissions = -1
+      ffi.copy(opts[0].upwd_utf8, password)
+      ffi.copy(opts[0].opwd_utf8, password .. "_owner")
+      local ok = W.mupdf_pdf_save_document(
+        ctx,
+        ffi.cast("pdf_document*", doc),
+        dst_path,
+        opts
+      )
+      W.fz_drop_document(ctx, doc)
+      W.fz_drop_context(ctx)
+      assert.is_true(ok)
+    end
 
     it(
-      "should save, update, and delete highlights on writable PDF and write on close",
+      "exports highlights to a new PDF without modifying source file or live document",
       function()
-        local tmp_pdf = "/tmp/test_hl_" .. ffiUtil.getpid() .. ".pdf"
-        local src = assert(io.open(sample_pdf, "rb"))
-        local content = src:read("*all")
-        src:close()
-        local dst = assert(io.open(tmp_pdf, "wb"))
-        dst:write(content)
-        dst:close()
+        local ffi = require("ffi")
+        local lfs = require("libs/libkoreader-lfs")
+        local util = require("util")
+        local tmp_dir = "/tmp/test_pdf_export_" .. ffiUtil.getpid()
+        local src_pdf = tmp_dir .. "/book.pdf"
+        local out_pdf = tmp_dir .. "/book.highlighted.pdf"
+        lfs.mkdir(tmp_dir)
+        local doc
+        local live_dump = tmp_dir .. "/live_check.pdf"
+        finally(function()
+          if doc and doc.is_open then
+            doc:close()
+          end
+          os.execute("chmod -R u+w " .. util.shell_escape({ tmp_dir }))
+          os.remove(live_dump)
+          os.remove(out_pdf)
+          os.remove(out_pdf .. ".tmp")
+          os.remove(src_pdf)
+          lfs.rmdir(tmp_dir)
+        end)
 
-        local doc = DocumentRegistry:openDocument(tmp_pdf, PdfDocument)
+        ffiUtil.copyFile(sample_pdf, src_pdf)
+        -- Read-only source file inside a writable directory must still export.
+        os.execute("chmod 444 " .. util.shell_escape({ src_pdf }))
+        local src_bytes_before = readFile(src_pdf)
+        local src_md5_before = util.partialMD5(src_pdf)
+        local src_mtime_before = lfs.attributes(src_pdf, "modification")
+
+        doc = DocumentRegistry:openDocument(src_pdf, PdfDocument)
         assert.is_not_nil(doc)
-        assert.are.equal(1, DocumentRegistry:getReferenceCount(tmp_pdf))
+        local initial_annots = readPdfAnnots(src_pdf)
 
-        -- saveHighlight with lighten drawer
-        local item_lighten = {
-          pboxes = { { x = 72, y = 100, w = 200, h = 12 } },
-          drawer = "lighten",
-          color = "yellow",
+        local entries = {
+          {
+            page = 1,
+            pboxes = { { x = 72, y = 100, w = 200, h = 12 } },
+            drawer = "lighten",
+            color = "yellow",
+            note = "Note café 日本語",
+          },
+          {
+            page = 1,
+            pboxes = { { x = 72, y = 150, w = 150, h = 12 } },
+            drawer = "underscore",
+            color = "blue",
+          },
+          {
+            page = 1,
+            pboxes = { { x = 72, y = 200, w = 180, h = 12 } },
+            drawer = "strikeout",
+            color = "red",
+            note = "",
+          },
+          {
+            page = 1,
+            pboxes = {
+              { x = 72, y = 250, w = 100, h = 12 },
+              { x = 72, y = 266, w = 80, h = 12 },
+            },
+            drawer = "invert",
+          },
         }
-        doc:saveHighlight(1, item_lighten)
-        assert.is_true(doc.is_edited)
-        assert.is_table(item_lighten.pboxes)
+        local orig_pbox_x = entries[1].pboxes[1].x
 
-        -- saveHighlight with underscore drawer
-        local item_underline = {
-          pboxes = { { x = 72, y = 150, w = 150, h = 12 } },
-          drawer = "underscore",
-        }
-        doc:saveHighlight(1, item_underline)
-        assert.is_true(doc.is_edited)
+        local ok, err = doc:exportHighlights(out_pdf, entries)
+        assert.is_true(ok, err)
+        assert.is_false(util.pathExists(out_pdf .. ".tmp"))
 
-        -- saveHighlight with strikeout drawer
-        local item_strikeout = {
-          pboxes = { { x = 72, y = 200, w = 180, h = 12 } },
-          drawer = "strikeout",
-        }
-        doc:saveHighlight(1, item_strikeout)
-        assert.is_true(doc.is_edited)
+        -- Caller entry coordinates must not be mutated.
+        assert.are.equal(orig_pbox_x, entries[1].pboxes[1].x)
 
-        -- updateHighlightContents
-        doc:updateHighlightContents(1, item_lighten, "Updated note text")
-        assert.is_true(doc.is_edited)
+        -- Source PDF bytes, hash, and mtime remain untouched.
+        assert.are.equal(src_bytes_before, readFile(src_pdf))
+        assert.are.equal(src_md5_before, util.partialMD5(src_pdf))
+        assert.are.equal(
+          src_mtime_before,
+          lfs.attributes(src_pdf, "modification")
+        )
 
-        -- deleteHighlight
-        doc:deleteHighlight(1, item_strikeout)
-        assert.is_true(doc.is_edited)
+        -- Live PdfDocument._document remains unpolluted; exported PDF has all 4 annotations.
+        doc._document:writeDocument(live_dump)
+        assert.are.equal(#initial_annots, #readPdfAnnots(live_dump))
 
-        -- close writes document when refcount == 1
-        assert.are.equal(1, DocumentRegistry:getReferenceCount(tmp_pdf))
-        doc:close()
-        assert.is_nil(DocumentRegistry:getReferenceCount(tmp_pdf))
+        local exported_annots = readPdfAnnots(out_pdf)
+        assert.are.equal(#initial_annots + 4, #exported_annots)
+        assert.are.equal(
+          ffi.C.PDF_ANNOT_HIGHLIGHT,
+          exported_annots[#initial_annots + 1].type
+        )
+        assert.are.equal(
+          "Note café 日本語",
+          exported_annots[#initial_annots + 1].contents
+        )
+        assert.are.equal(1, exported_annots[#initial_annots + 1].quads)
+        assert.are.equal(
+          ffi.C.PDF_ANNOT_UNDERLINE,
+          exported_annots[#initial_annots + 2].type
+        )
+        assert.are.equal("", exported_annots[#initial_annots + 2].contents)
+        assert.are.equal(
+          ffi.C.PDF_ANNOT_STRIKE_OUT,
+          exported_annots[#initial_annots + 3].type
+        )
+        assert.are.equal("", exported_annots[#initial_annots + 3].contents)
+        assert.are.equal(
+          ffi.C.PDF_ANNOT_HIGHLIGHT,
+          exported_annots[#initial_annots + 4].type
+        )
+        assert.are.equal(2, exported_annots[#initial_annots + 4].quads)
 
-        os.remove(tmp_pdf)
+        -- Color entries match BlitBuffer.HIGHLIGHT_COLORS ("blue" = #0066FF, "red" = #FF3300).
+        local raw_out = readFile(out_pdf)
+        assert.is_truthy(raw_out:find("/Subtype/Underline/C%[0 %.4 1%]"))
+        assert.is_truthy(raw_out:find("/Subtype/StrikeOut/C%[1 %.2 0%]"))
+
+        assert.has_error(function()
+          doc:exportHighlights(src_pdf, entries)
+        end)
+      end
+    )
+
+    it(
+      "cleans up temporary file on rename failure and refuses overwriting source",
+      function()
+        local lfs = require("libs/libkoreader-lfs")
+        local util = require("util")
+        local tmp_dir = "/tmp/test_pdf_export_fail_" .. ffiUtil.getpid()
+        local src_pdf = tmp_dir .. "/book.pdf"
+        local out_pdf = tmp_dir .. "/book.highlighted.pdf"
+        lfs.mkdir(tmp_dir)
+        local rename_stub
+        local doc
+        finally(function()
+          if rename_stub then
+            rename_stub:revert()
+          end
+          if doc and doc.is_open then
+            doc:close()
+          end
+          os.remove(out_pdf)
+          os.remove(out_pdf .. ".tmp")
+          os.remove(src_pdf)
+          lfs.rmdir(tmp_dir)
+        end)
+
+        ffiUtil.copyFile(sample_pdf, src_pdf)
+        doc = DocumentRegistry:openDocument(src_pdf, PdfDocument)
+
+        rename_stub = stub(os, "rename", function()
+          return nil, "simulated rename failure"
+        end)
+        local ok, err = doc:exportHighlights(out_pdf, {
+          {
+            page = 1,
+            pboxes = { { x = 72, y = 100, w = 100, h = 12 } },
+            drawer = "lighten",
+          },
+        })
+        assert.is_nil(ok)
+        assert.is_truthy(
+          tostring(err):find("simulated rename failure", 1, true)
+        )
+        assert.is_false(util.pathExists(out_pdf))
+        assert.is_false(util.pathExists(out_pdf .. ".tmp"))
+      end
+    )
+
+    it(
+      "retains unlock password only until final close and exports encrypted PDFs",
+      function()
+        local ffi = require("ffi")
+        local lfs = require("libs/libkoreader-lfs")
+        local util = require("util")
+        local tmp_dir = "/tmp/test_pdf_export_enc_" .. ffiUtil.getpid()
+        local enc_pdf = tmp_dir .. "/secret.pdf"
+        local out_pdf = tmp_dir .. "/secret.highlighted.pdf"
+        lfs.mkdir(tmp_dir)
+        local doc1, doc2
+        finally(function()
+          if doc2 and doc2.is_open then
+            doc2:close()
+          end
+          if doc1 and doc1.is_open then
+            doc1:close()
+          end
+          os.remove(out_pdf)
+          os.remove(out_pdf .. ".tmp")
+          os.remove(enc_pdf)
+          lfs.rmdir(tmp_dir)
+        end)
+
+        writeEncryptedPdf(sample_pdf, enc_pdf, "secret")
+        doc1 = DocumentRegistry:openDocument(enc_pdf, PdfDocument)
+        assert.is_true(doc1.is_locked)
+
+        -- Without password, export fails cleanly with no leftover temp file.
+        local ok_locked, err_locked = doc1:exportHighlights(out_pdf, {
+          {
+            page = 1,
+            pboxes = { { x = 72, y = 100, w = 120, h = 12 } },
+            drawer = "lighten",
+            note = "Encrypted note",
+          },
+        })
+        assert.is_nil(ok_locked)
+        assert.is_truthy(err_locked)
+        assert.is_false(util.pathExists(out_pdf .. ".tmp"))
+
+        assert.is_false(doc1:unlock("wrong"))
+        assert.is_nil(doc1._password)
+        assert.is_true(doc1:unlock("secret"))
+        assert.are.equal("secret", doc1._password)
+
+        -- Extra registry reference must keep _password alive on first close().
+        doc2 = DocumentRegistry:openDocument(enc_pdf, PdfDocument)
+        assert.are.equal(doc1, doc2)
+        assert.is_false(doc1:close())
+        assert.are.equal("secret", doc1._password)
+
+        local ok, err = doc1:exportHighlights(out_pdf, {
+          {
+            page = 1,
+            pboxes = { { x = 72, y = 100, w = 120, h = 12 } },
+            drawer = "lighten",
+            note = "Encrypted note",
+          },
+        })
+        assert.is_true(ok, err)
+        assert.is_false(util.pathExists(out_pdf .. ".tmp"))
+
+        local exported_annots = readPdfAnnots(out_pdf, "secret")
+        assert.are.equal(1, #exported_annots)
+        assert.are.equal(ffi.C.PDF_ANNOT_HIGHLIGHT, exported_annots[1].type)
+        assert.are.equal("Encrypted note", exported_annots[1].contents)
+
+        -- Final close clears _password.
+        assert.is_true(doc2:close())
+        assert.is_nil(doc1._password)
       end
     )
   end)

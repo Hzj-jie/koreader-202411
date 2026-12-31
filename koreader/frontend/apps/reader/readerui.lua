@@ -854,11 +854,6 @@ function ReaderUI:onExit(seamless)
       DocCache:serialize(self.document.file)
       logger.dbg("closing document")
       UIManager:broadcastEvent(Event:new("CloseDocument"))
-      if
-        self.document:isEdited() and not self.highlight.highlight_write_into_pdf
-      then
-        self.document:discardChange()
-      end
       self.document:close()
       self.document = nil
     end

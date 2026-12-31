@@ -1358,7 +1358,6 @@ function ReaderBookmark:saveBookmarkNote(index, value, item)
   local type_before = item and item.type or self.getBookmarkType(annotation)
   annotation.note = value
   ReaderAnnotation.markUpdated(annotation)
-  self.ui.highlight:writePdfAnnotation("content", annotation, value)
   local type_after = self.getBookmarkType(annotation)
   if type_before ~= type_after then
     if type_before == "highlight" then

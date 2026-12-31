@@ -1697,7 +1697,6 @@ describe("ReaderBookmark module", function()
       function()
         local bookmark_mod = readerui.bookmark
         local orig_annotations = bookmark_mod.ui.annotation.annotations
-        local orig_write_pdf = readerui.highlight.writePdfAnnotation
         local orig_broadcast = UIManager.broadcastEvent
 
         local ann = {
@@ -1714,19 +1713,6 @@ describe("ReaderBookmark module", function()
           datetime = ann.datetime,
         }
         bookmark_mod.ui.annotation.annotations = { ann }
-
-        local pdf_calls = {}
-        readerui.highlight.writePdfAnnotation = function(
-          _,
-          action,
-          target,
-          content
-        )
-          table.insert(
-            pdf_calls,
-            { action = action, target = target, content = content }
-          )
-        end
 
         local mod_events = {}
         UIManager.broadcastEvent = function(self_u, ev)
@@ -1748,9 +1734,6 @@ describe("ReaderBookmark module", function()
           assert.are.equal("First note", item.note)
           assert.are.equal("note", item.type)
           assert.are.equal(ann.datetime_updated, item.datetime_updated)
-          assert.are.equal(1, #pdf_calls)
-          assert.are.equal("content", pdf_calls[1].action)
-          assert.are.equal("First note", pdf_calls[1].content)
           assert.are.equal(1, #mod_events)
           assert.are.equal(-1, mod_events[1].nb_highlights_added)
           assert.are.equal(1, mod_events[1].nb_notes_added)
@@ -1791,7 +1774,6 @@ describe("ReaderBookmark module", function()
         end)
 
         UIManager.broadcastEvent = orig_broadcast
-        readerui.highlight.writePdfAnnotation = orig_write_pdf
         bookmark_mod.ui.annotation.annotations = orig_annotations
         assert.is_true(ok, err)
       end

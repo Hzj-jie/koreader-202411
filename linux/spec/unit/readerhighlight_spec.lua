@@ -875,37 +875,265 @@ describe("Readerhighlight module", function()
       end
     )
 
-    it("should handle PDF annotation writing actions", function()
-      local highlight = readerui.highlight
-      local saved_rolling = highlight.ui.rolling
-      highlight.ui.rolling = nil
-      highlight.document.is_pdf = true
-      highlight.highlight_write_into_pdf = true
+    it(
+      "gates PDF highlight export menu and separator on .pdf suffix and exportable highlights",
+      function()
+        local gettext = require("gettext")
+        local highlight = readerui.highlight
+        local orig_is_pdf = highlight.document.is_pdf
+        local orig_file = highlight.document.file
+        local orig_annotations = highlight.ui.annotation.annotations
+        finally(function()
+          highlight.document.is_pdf = orig_is_pdf
+          highlight.document.file = orig_file
+          highlight.ui.annotation.annotations = orig_annotations
+        end)
 
-      local item = {
-        pos0 = { page = 1 },
-        pos1 = { page = 1 },
-        text = "PDF Test",
-        drawer = "lighten",
-      }
+        local function getHighlightMenu()
+          local menu_items = {}
+          highlight:addToMainMenu(menu_items)
+          return menu_items.highlight_options.sub_item_table
+        end
 
-      local save_spy = spy.on(highlight.document, "saveHighlight")
-      highlight:writePdfAnnotation("save", item)
-      assert.spy(save_spy).was_called()
-      highlight.document.saveHighlight:revert()
+        local function findItem(items, label)
+          for _, entry in ipairs(items) do
+            if entry.text == label then
+              return entry
+            end
+          end
+        end
 
-      local del_spy = spy.on(highlight.document, "deleteHighlight")
-      highlight:writePdfAnnotation("delete", item)
-      assert.spy(del_spy).was_called()
-      highlight.document.deleteHighlight:revert()
+        -- Non-PDF MuPDF document (is_pdf = true, .cbz suffix) hides item and separator.
+        highlight.document.is_pdf = true
+        highlight.document.file = "/tmp/comic.cbz"
+        local cbz_items = getHighlightMenu()
+        assert.is_nil(findItem(cbz_items, gettext("Write highlights into PDF")))
+        assert.is_falsy(cbz_items[#cbz_items].separator)
 
-      local content_spy = spy.on(highlight.document, "updateHighlightContents")
-      highlight:writePdfAnnotation("content", item, "PDF note")
-      assert.spy(content_spy).was_called()
-      highlight.document.updateHighlightContents:revert()
+        -- Uppercase .PDF shows item and preceding separator.
+        highlight.document.file = "/tmp/book.PDF"
+        local pdf_items = getHighlightMenu()
+        local export_item =
+          findItem(pdf_items, gettext("Write highlights into PDF"))
+        assert.is_not_nil(export_item)
+        assert.is_true(pdf_items[#pdf_items - 1].separator)
 
-      highlight.ui.rolling = saved_rolling
-    end)
+        -- Non-exportable items leave export disabled.
+        highlight.ui.annotation.annotations = {
+          { pos0 = { page = 1 }, pos1 = { page = 1 }, text = "bookmark" },
+          {
+            pos0 = { page = 1 },
+            pos1 = { page = 1 },
+            drawer = "lighten",
+            pboxes = {},
+          },
+          {
+            pos0 = { page = 1 },
+            pos1 = { page = 2 },
+            drawer = "lighten",
+            ext = nil,
+          },
+        }
+        assert.is_false(export_item.enabled_func())
+
+        -- Single highlight that has a note attached must enable export.
+        highlight.ui.annotation.annotations = {
+          {
+            pos0 = { page = 1 },
+            pos1 = { page = 1 },
+            drawer = "lighten",
+            note = "attached note",
+            pboxes = { { x = 1, y = 2, w = 10, h = 10 } },
+          },
+        }
+        assert.is_true(export_item.enabled_func())
+      end
+    )
+
+    it(
+      "collects single-page and multi-page highlights without mutating annotations",
+      function()
+        local highlight = readerui.highlight
+        local orig_annotations = highlight.ui.annotation.annotations
+        finally(function()
+          highlight.ui.annotation.annotations = orig_annotations
+        end)
+
+        local ext_pos0 = { page = 1 }
+        local ext_pos1 = { page = 1 }
+        local single_pboxes = { { x = 10, y = 20, w = 30, h = 40 } }
+        highlight.ui.annotation.annotations = {
+          { pos0 = { page = 1 }, pos1 = { page = 1 }, text = "dogear" },
+          {
+            pos0 = { page = 1 },
+            pos1 = { page = 1 },
+            drawer = "lighten",
+            color = "yellow",
+            note = "single note",
+            pboxes = single_pboxes,
+          },
+          {
+            pos0 = { page = 1 },
+            pos1 = { page = 2 },
+            drawer = "underscore",
+            note = "multi note",
+            ext = {
+              [1] = {
+                pos0 = ext_pos0,
+                pos1 = ext_pos1,
+                pboxes = { { x = 1, y = 2, w = 3, h = 4 } },
+              },
+              [2] = { pboxes = {} },
+            },
+          },
+          {
+            pos0 = { page = 2 },
+            pos1 = { page = 3 },
+            drawer = "strikeout",
+            ext = nil,
+          },
+        }
+
+        local entries, count = highlight:_collectPdfExportHighlights()
+        assert.are.equal(2, count)
+        assert.are.equal(2, #entries)
+        assert.are.equal(1, entries[1].page)
+        assert.are.equal("lighten", entries[1].drawer)
+        assert.are.equal("single note", entries[1].note)
+        assert.are.equal(1, entries[2].page)
+        assert.are.equal("underscore", entries[2].drawer)
+        assert.are.equal("multi note", entries[2].note)
+        assert.is_nil(ext_pos0.zoom)
+        assert.is_nil(ext_pos1.rotation)
+      end
+    )
+
+    it(
+      "exports to numbered .highlighted PDF fallback paths and handles directory/write errors",
+      function()
+        local BD = require("ui/bidi")
+        local ffiUtil = require("ffi/util")
+        local gettext = require("gettext")
+        local lfs = require("libs/libkoreader-lfs")
+        local util = require("util")
+        local T = ffiUtil.template
+        local T_N = gettext.T_N
+
+        local highlight = readerui.highlight
+        local orig_is_pdf = highlight.document.is_pdf
+        local orig_file = highlight.document.file
+        local orig_annotations = highlight.ui.annotation.annotations
+        local orig_export = highlight.document.exportHighlights
+        local orig_show = highlight.showWidget
+        local orig_is_dir_rw = util.isDirRW
+
+        local tmp_dir = "/tmp/test_rh_export_" .. ffiUtil.getpid()
+        local src_pdf = tmp_dir .. "/my.book.pdf"
+        local out1 = tmp_dir .. "/my.book.highlighted.pdf"
+        local out2 = tmp_dir .. "/my.book.highlighted.2.pdf"
+        lfs.mkdir(tmp_dir)
+        local shown_widgets = {}
+        local exported_calls = {}
+        finally(function()
+          util.isDirRW = orig_is_dir_rw
+          highlight.showWidget = orig_show
+          highlight.document.exportHighlights = orig_export
+          highlight.document.is_pdf = orig_is_pdf
+          highlight.document.file = orig_file
+          highlight.ui.annotation.annotations = orig_annotations
+          os.remove(out2)
+          os.remove(out1)
+          os.remove(src_pdf)
+          lfs.rmdir(tmp_dir)
+        end)
+
+        highlight.document.is_pdf = true
+        highlight.document.file = src_pdf
+        highlight.ui.annotation.annotations = {
+          {
+            pos0 = { page = 1 },
+            pos1 = { page = 1 },
+            drawer = "lighten",
+            pboxes = { { x = 1, y = 2, w = 10, h = 10 } },
+          },
+        }
+        highlight.showWidget = function(_, widget)
+          table.insert(shown_widgets, widget)
+        end
+        highlight.document.exportHighlights = function(_, target, entries)
+          table.insert(exported_calls, { target = target, entries = entries })
+          return true
+        end
+
+        -- Read-only directory shows error InfoMessage without ConfirmBox.
+        util.isDirRW = function()
+          return false
+        end
+        highlight:_exportHighlightsToPdf()
+        assert.are.equal(1, #shown_widgets)
+        assert.are.equal(
+          gettext(
+            "Highlights cannot be exported to PDF because this directory is not writable.\n\nMove the document to a writable directory first."
+          ),
+          shown_widgets[1].text
+        )
+        assert.are.equal(0, #exported_calls)
+
+        -- First export uses <stem>.highlighted.pdf.
+        util.isDirRW = orig_is_dir_rw
+        shown_widgets = {}
+        highlight:_exportHighlightsToPdf()
+        assert.are.equal(
+          T(
+            gettext(
+              "Are you sure you want to write all KOReader highlights into a new PDF file?\n\nOutput file: %1"
+            ),
+            BD.filename("my.book.highlighted.pdf")
+          ),
+          shown_widgets[1].text
+        )
+        shown_widgets[1].ok_callback()
+        assert.are.equal(out1, exported_calls[1].target)
+        assert.are.equal(
+          T_N(
+            "1 highlight written into %2",
+            "%1 highlights written into %2",
+            1,
+            BD.filename("my.book.highlighted.pdf")
+          ),
+          shown_widgets[2].text
+        )
+
+        -- When .highlighted.pdf and .highlighted.2.pdf exist, fall back to .3.pdf with explanation.
+        assert(io.open(out1, "wb")):close()
+        assert(io.open(out2, "wb")):close()
+        shown_widgets = {}
+        highlight:_exportHighlightsToPdf()
+        assert.are.equal(
+          T(
+            gettext(
+              "%1 already exists.\n\nAre you sure you want to write all KOReader highlights into a new PDF file?\n\nOutput file: %2"
+            ),
+            BD.filename("my.book.highlighted.pdf"),
+            BD.filename("my.book.highlighted.3.pdf")
+          ),
+          shown_widgets[1].text
+        )
+
+        -- Export failure surfaces error InfoMessage.
+        highlight.document.exportHighlights = function()
+          return nil, "disk full"
+        end
+        shown_widgets[1].ok_callback()
+        assert.are.equal(
+          T(
+            gettext("Could not write highlights into PDF file:\n%1"),
+            "disk full"
+          ),
+          shown_widgets[2].text
+        )
+      end
+    )
 
     it(
       "should layer Wikipedia lookup window above modal highlight_dialog",
