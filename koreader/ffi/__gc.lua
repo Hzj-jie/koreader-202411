@@ -1,4 +1,8 @@
 -- This is https://github.com/katlogic/__gc/raw/master/__gc.lua
+if _VERSION ~= "Lua 5.1" then
+  return setmetatable
+end
+
 local rg = assert(rawget)
 local proxy_key = "__gc_proxy"
 local rs = assert(rawset)
