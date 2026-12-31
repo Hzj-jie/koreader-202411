@@ -649,7 +649,7 @@ function ReaderHighlight:addToMainMenu(menu_items)
     table.insert(hl_sub_item_table, {
       text = gettext("Write highlights into PDF"),
       enabled_func = function()
-        return #self:_collectPdfExportHighlights() > 0
+        return self:_iterPdfExportHighlights()() ~= nil
       end,
       callback = function()
         self:_exportHighlightsToPdf()
@@ -2323,42 +2323,35 @@ function ReaderHighlight:saveHighlight(extend_to_sentence)
   end
 end
 
-function ReaderHighlight:_collectPdfExportHighlights()
-  local entries = {}
-  local highlight_count = 0
-  for _, item in ipairs(self.ui.annotation.annotations) do
-    if item.drawer then
-      local added = false
-      if item.ext then
-        for hl_page = item.pos0.page, item.pos1.page do
-          local part = item.ext[hl_page]
-          if part and part.pboxes and #part.pboxes > 0 then
-            table.insert(entries, {
-              page = hl_page,
-              pboxes = part.pboxes,
-              drawer = item.drawer,
-              color = item.color,
-              note = item.note,
-            })
-            added = true
+function ReaderHighlight:_iterPdfExportHighlights()
+  return coroutine.wrap(function()
+    for _, item in ipairs(self.ui.annotation.annotations) do
+      if item.drawer then
+        if item.ext then
+          for hl_page = item.pos0.page, item.pos1.page do
+            local part = item.ext[hl_page]
+            if part and part.pboxes and #part.pboxes > 0 then
+              coroutine.yield({
+                page = hl_page,
+                pboxes = part.pboxes,
+                drawer = item.drawer,
+                color = item.color,
+                note = item.note,
+              })
+            end
           end
+        elseif item.pboxes and #item.pboxes > 0 then
+          coroutine.yield({
+            page = item.pos0.page,
+            pboxes = item.pboxes,
+            drawer = item.drawer,
+            color = item.color,
+            note = item.note,
+          })
         end
-      elseif item.pboxes and #item.pboxes > 0 then
-        table.insert(entries, {
-          page = item.pos0.page,
-          pboxes = item.pboxes,
-          drawer = item.drawer,
-          color = item.color,
-          note = item.note,
-        })
-        added = true
-      end
-      if added then
-        highlight_count = highlight_count + 1
       end
     end
-  end
-  return entries, highlight_count
+  end)
 end
 
 function ReaderHighlight:_exportHighlightsToPdf()
@@ -2406,7 +2399,10 @@ function ReaderHighlight:_exportHighlightsToPdf()
     text = confirm_text,
     icon = "texture-box",
     ok_callback = function()
-      local entries, count = self:_collectPdfExportHighlights()
+      local entries = {}
+      for entry in self:_iterPdfExportHighlights() do
+        table.insert(entries, entry)
+      end
       local ok, err
       UIManager:runWith(function()
         ok, err = self.document:exportHighlights(target_path, entries)
@@ -2416,7 +2412,7 @@ function ReaderHighlight:_exportHighlightsToPdf()
           text = T_N(
             "1 highlight written into %2",
             "%1 highlights written into %2",
-            count,
+            #entries,
             BD.filename(target_name)
           ),
         }))

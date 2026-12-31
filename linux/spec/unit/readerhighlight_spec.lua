@@ -994,8 +994,10 @@ describe("Readerhighlight module", function()
           },
         }
 
-        local entries, count = highlight:_collectPdfExportHighlights()
-        assert.are.equal(2, count)
+        local entries = {}
+        for entry in highlight:_iterPdfExportHighlights() do
+          table.insert(entries, entry)
+        end
         assert.are.equal(2, #entries)
         assert.are.equal(1, entries[1].page)
         assert.are.equal("lighten", entries[1].drawer)
@@ -1005,6 +1007,25 @@ describe("Readerhighlight module", function()
         assert.are.equal("multi note", entries[2].note)
         assert.is_nil(ext_pos0.zoom)
         assert.is_nil(ext_pos1.rotation)
+
+        -- Pulling only the first entry short-circuits without inspecting later entries.
+        local accessed_second = false
+        highlight.ui.annotation.annotations = {
+          {
+            pos0 = { page = 1 },
+            pos1 = { page = 1 },
+            drawer = "lighten",
+            pboxes = single_pboxes,
+          },
+          setmetatable({}, {
+            __index = function()
+              accessed_second = true
+              return nil
+            end,
+          }),
+        }
+        assert.is_not_nil(highlight:_iterPdfExportHighlights()())
+        assert.is_false(accessed_second)
       end
     )
 
