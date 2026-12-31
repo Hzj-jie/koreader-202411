@@ -706,9 +706,9 @@ function ReaderUI:onSetupShowReader()
   self.dithered = nil
 end
 
-local function showFileError(self, text, file)
+function ReaderUI:_showFileError(msg_template, file)
   UIManager:show(InfoMessage:new({
-    text = text,
+    text = T(msg_template, BD.filepath(filemanagerutil.abbreviate(file))),
     dismiss_callback = function()
       if
         not ReaderUI.instance
@@ -729,26 +729,12 @@ function ReaderUI:showReader(file, provider, seamless, preserve_session)
   local origin_file = file
   file = ffiUtil.realpath(file)
   if file == nil or lfs.attributes(file, "mode") ~= "file" then
-    showFileError(
-      self,
-      T(
-        gettext("File '%1' does not exist."),
-        BD.filepath(filemanagerutil.abbreviate(origin_file))
-      ),
-      origin_file
-    )
+    self:_showFileError(gettext("File '%1' does not exist."), origin_file)
     return
   end
 
   if not DocumentRegistry:hasProvider(file) and provider == nil then
-    showFileError(
-      self,
-      T(
-        gettext("File '%1' is not supported."),
-        BD.filepath(filemanagerutil.abbreviate(file))
-      ),
-      file
-    )
+    self:_showFileError(gettext("File '%1' is not supported."), file)
     return
   end
 
