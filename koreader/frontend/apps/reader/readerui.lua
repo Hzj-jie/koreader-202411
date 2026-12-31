@@ -618,12 +618,12 @@ function ReaderUI:showFileManager(file, selected_files)
   end
 end
 
-function ReaderUI:onShowingReader()
+function ReaderUI:onShowingReader(seamless)
   -- Allows us to optimize out a few useless refreshes in various CloseWidgets handlers...
   self.tearing_down = true
   self.dithered = nil
 
-  self:onExit()
+  self:onExit(seamless)
 end
 
 -- Same as above, except we don't close it yet. Useful for plugins that need to close custom Menus before calling showReader.
@@ -632,39 +632,57 @@ function ReaderUI:onSetupShowReader()
   self.dithered = nil
 end
 
+local function showFileError(self, text, file)
+  UIManager:show(InfoMessage:new({
+    text = text,
+    dismiss_callback = function()
+      if
+        not ReaderUI.instance
+        and not require("apps/filemanager/filemanager").instance
+      then
+        self:showFileManager(file)
+      end
+    end,
+  }))
+end
+
 --- @note: Will sanely close existing FileManager/ReaderUI instance for you!
 ---    This is the *only* safe way to instantiate a new ReaderUI instance!
 ---    (i.e., don't look at the testsuite, which resorts to all kinds of nasty hacks).
-function ReaderUI:showReader(file, provider, seamless)
+function ReaderUI:showReader(file, provider, seamless, preserve_session)
   logger.dbg("show reader ui")
 
   local origin_file = file
   file = ffiUtil.realpath(file)
   if file == nil or lfs.attributes(file, "mode") ~= "file" then
-    UIManager:show(InfoMessage:new({
-      text = T(
+    showFileError(
+      self,
+      T(
         gettext("File '%1' does not exist."),
         BD.filepath(filemanagerutil.abbreviate(origin_file))
       ),
-    }))
+      origin_file
+    )
     return
   end
 
   if not DocumentRegistry:hasProvider(file) and provider == nil then
-    UIManager:show(InfoMessage:new({
-      text = T(
+    showFileError(
+      self,
+      T(
         gettext("File '%1' is not supported."),
         BD.filepath(filemanagerutil.abbreviate(file))
       ),
-      dismiss_callback = function()
-        self:showFileManager(file)
-      end,
-    }))
+      file
+    )
     return
   end
 
   -- We can now signal the existing ReaderUI/FileManager instances that it's time to go bye-bye...
-  UIManager:broadcastEvent(Event:new("ShowingReader"))
+  if preserve_session then
+    UIManager:broadcastEvent(Event:new("PreserveCurrentSession")) -- don't reset statistics' start_current_period
+  end
+  UIManager:broadcastEvent(Event:new("ShowingReader", seamless))
   provider = provider or DocumentRegistry:getProvider(file)
   if provider.provider then
     self:_showReaderCoroutine(file, provider, seamless)
@@ -930,26 +948,15 @@ function ReaderUI:onReload()
   self:reloadDocument()
 end
 
-function ReaderUI:_loadDocument(file, seamless)
-  -- Mimic onShowingReader's refresh optimizations
-  self.tearing_down = true
-  self.dithered = nil
-
-  self:onExit(seamless)
-
-  self:showReader(file, nil, seamless)
-end
-
 function ReaderUI:reloadDocument(seamless)
-  UIManager:broadcastEvent(Event:new("PreserveCurrentSession")) -- don't reset statistics' start_current_period
-  self:_loadDocument(self.document.file, seamless)
+  self:showReader(self.document.file, nil, seamless, true)
 end
 
 function ReaderUI:switchDocument(new_file)
   if not new_file or new_file == self.document.file then
     return
   end
-  self:_loadDocument(new_file)
+  self:showReader(new_file)
 end
 
 function ReaderUI:onOpenLastDoc()
