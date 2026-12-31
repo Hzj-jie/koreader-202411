@@ -273,6 +273,100 @@ describe("docsettings module", function()
       assert.are.equal("Ada", valid_loaded:readTableRef("custom_props").authors)
     end
   )
+
+  it(
+    "invalidates doc_hash_cache on size or mtime change and preserves it after removal",
+    function()
+      local util = require("util")
+      local tmp = os.tmpname()
+      os.remove(tmp)
+      local tmp_dir = tmp .. "_docsettings"
+      util.makePath(tmp_dir)
+      local book_path = tmp_dir .. "/cached_book.epub"
+      local orig_attr = lfs.attributes
+      local orig_partial = util.partialMD5
+      local attr_state = { size = 9, modification = 1000 }
+      local hash_calls = 0
+      local f = assert(io.open(book_path, "wb"))
+      f:write("version 1")
+      f:close()
+
+      finally(function()
+        lfs.attributes = orig_attr
+        util.partialMD5 = orig_partial
+        os.remove(book_path)
+        ffiutil.purgeDir(tmp_dir)
+      end)
+
+      lfs.attributes = function(path, req)
+        if path == book_path then
+          if attr_state == nil then
+            return nil
+          end
+          if req then
+            return attr_state[req]
+          end
+          return {
+            mode = "file",
+            size = attr_state.size,
+            modification = attr_state.modification,
+          }
+        end
+        return orig_attr(path, req)
+      end
+      util.partialMD5 = function(path)
+        if path == book_path then
+          hash_calls = hash_calls + 1
+        end
+        return orig_partial(path)
+      end
+
+      local h1 = orig_partial(book_path)
+      assert.is_truthy(
+        docsettings:getSidecarDir(book_path, "hash"):find(h1, 1, true)
+      )
+      assert.are.equal(1, hash_calls)
+
+      -- Unchanged size + mtime hits cache.
+      assert.is_truthy(
+        docsettings:getSidecarDir(book_path, "hash"):find(h1, 1, true)
+      )
+      assert.are.equal(1, hash_calls)
+
+      -- Changing mtime with same size invalidates cache.
+      attr_state = { size = 9, modification = 1001 }
+      assert.is_truthy(
+        docsettings:getSidecarDir(book_path, "hash"):find(h1, 1, true)
+      )
+      assert.are.equal(2, hash_calls)
+
+      -- Changing file content/size invalidates cache and yields new hash dir.
+      f = assert(io.open(book_path, "wb"))
+      f:write("version 2 updated content")
+      f:close()
+      local h2 = orig_partial(book_path)
+      assert.are_not.equal(h1, h2)
+      attr_state = { size = 25, modification = 1001 }
+      assert.is_truthy(
+        docsettings:getSidecarDir(book_path, "hash"):find(h2, 1, true)
+      )
+      assert.are.equal(3, hash_calls)
+
+      -- Missing previously-cached file keeps last cached hash for updateLocation() after rename/remove.
+      os.remove(book_path)
+      attr_state = nil
+      assert.is_truthy(
+        docsettings:getSidecarDir(book_path, "hash"):find(h2, 1, true)
+      )
+      assert.are.equal(3, hash_calls)
+
+      -- Never-cached missing file falls back to "doc" .sdr path.
+      assert.are.equal(
+        tmp_dir .. "/never_existed.sdr",
+        docsettings:getSidecarDir(tmp_dir .. "/never_existed.epub", "hash")
+      )
+    end
+  )
 end)
 
 

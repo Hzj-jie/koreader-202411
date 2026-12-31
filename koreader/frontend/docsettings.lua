@@ -107,26 +107,43 @@ function DocSettings:getSidecarDir(doc_path, force_location)
   if location == "dir" then
     path = DOCSETTINGS_DIR .. path
   elseif location == "hash" then
-    local hsh = doc_hash_cache[doc_path]
-    if not hsh then
-      hsh = util.partialMD5(doc_path)
-      if not hsh then -- fallback to "doc"
-        return path .. ".sdr"
-      end
-      doc_hash_cache[doc_path] = hsh
-      logger.dbg(
-        "DocSettings: Caching new partial MD5 hash for",
-        doc_path,
-        "as",
-        hsh
+    local attr = lfs.attributes(doc_path)
+    local cached = doc_hash_cache[doc_path]
+    local hsh
+    -- When attr is nil (e.g., updateLocation() called after os.rename/os.remove),
+    -- keep the last cached hash so hash-based sidecars can still be located.
+    if
+      cached
+      and (
+        not attr
+        or (cached.size == attr.size and cached.mtime == attr.modification)
       )
-    else
+    then
+      hsh = cached.hash
       logger.dbg(
         "DocSettings: Using cached partial MD5 hash for",
         doc_path,
         "as",
         hsh
       )
+    else
+      hsh = util.partialMD5(doc_path)
+      if not hsh then -- fallback to "doc"
+        return path .. ".sdr"
+      end
+      if attr then
+        doc_hash_cache[doc_path] = {
+          hash = hsh,
+          size = attr.size,
+          mtime = attr.modification,
+        }
+        logger.dbg(
+          "DocSettings: Caching new partial MD5 hash for",
+          doc_path,
+          "as",
+          hsh
+        )
+      end
     end
     -- converts b3fb8f4f8448160365087d6ca05c7fa2 to b3/ to avoid too many files in one dir
     local subpath = string.format("/%s/", hsh:sub(1, 2))
