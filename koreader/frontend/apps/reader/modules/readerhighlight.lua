@@ -2387,7 +2387,7 @@ function ReaderHighlight:_exportHighlightsToPdf()
   if target_path == default_path then
     confirm_text = T(
       gettext(
-        "Are you sure you want to write all KOReader highlights into a new PDF file?\n\nOutput file: %1"
+        "Do you want to write all KOReader highlights to the new PDF file %1?"
       ),
       BD.filename(target_name)
     )
@@ -2395,7 +2395,7 @@ function ReaderHighlight:_exportHighlightsToPdf()
     local _, default_name = util.splitFilePathName(default_path)
     confirm_text = T(
       gettext(
-        "%1 already exists.\n\nAre you sure you want to write all KOReader highlights into a new PDF file?\n\nOutput file: %2"
+        "%1 already exists.\n\nDo you want to write all KOReader highlights to the new PDF file %2?"
       ),
       BD.filename(default_name),
       BD.filename(target_name)
@@ -2407,7 +2407,10 @@ function ReaderHighlight:_exportHighlightsToPdf()
     icon = "texture-box",
     ok_callback = function()
       local entries, count = self:_collectPdfExportHighlights()
-      local ok, err = self.document:exportHighlights(target_path, entries)
+      local ok, err
+      UIManager:runWith(function()
+        ok, err = self.document:exportHighlights(target_path, entries)
+      end, gettext("Exporting may take several seconds…"))
       if ok then
         self:showWidget(Notification:new({
           text = T_N(

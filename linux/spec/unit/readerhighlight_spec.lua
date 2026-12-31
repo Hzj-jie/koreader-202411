@@ -1025,6 +1025,7 @@ describe("Readerhighlight module", function()
         local orig_annotations = highlight.ui.annotation.annotations
         local orig_export = highlight.document.exportHighlights
         local orig_show = highlight.showWidget
+        local orig_run_with = UIManager.runWith
         local orig_is_dir_rw = util.isDirRW
 
         local tmp_dir = "/tmp/test_rh_export_" .. ffiUtil.getpid()
@@ -1034,8 +1035,11 @@ describe("Readerhighlight module", function()
         lfs.mkdir(tmp_dir)
         local shown_widgets = {}
         local exported_calls = {}
+        local run_with_msgs = {}
+        local events = {}
         finally(function()
           util.isDirRW = orig_is_dir_rw
+          UIManager.runWith = orig_run_with
           highlight.showWidget = orig_show
           highlight.document.exportHighlights = orig_export
           highlight.document.is_pdf = orig_is_pdf
@@ -1058,9 +1062,17 @@ describe("Readerhighlight module", function()
           },
         }
         highlight.showWidget = function(_, widget)
+          table.insert(events, "showWidget")
           table.insert(shown_widgets, widget)
         end
+        UIManager.runWith = function(_, fn, msg)
+          table.insert(run_with_msgs, msg)
+          table.insert(events, "runWith_start")
+          fn()
+          table.insert(events, "runWith_end")
+        end
         highlight.document.exportHighlights = function(_, target, entries)
+          table.insert(events, "export")
           table.insert(exported_calls, { target = target, entries = entries })
           return true
         end
@@ -1082,18 +1094,28 @@ describe("Readerhighlight module", function()
         -- First export uses <stem>.highlighted.pdf.
         util.isDirRW = orig_is_dir_rw
         shown_widgets = {}
+        events = {}
         highlight:_exportHighlightsToPdf()
         assert.are.equal(
           T(
             gettext(
-              "Are you sure you want to write all KOReader highlights into a new PDF file?\n\nOutput file: %1"
+              "Do you want to write all KOReader highlights to the new PDF file %1?"
             ),
             BD.filename("my.book.highlighted.pdf")
           ),
           shown_widgets[1].text
         )
+        events = {}
         shown_widgets[1].ok_callback()
         assert.are.equal(out1, exported_calls[1].target)
+        assert.are.same(
+          { "runWith_start", "export", "runWith_end", "showWidget" },
+          events
+        )
+        assert.are.equal(
+          gettext("Exporting may take several seconds…"),
+          run_with_msgs[1]
+        )
         assert.are.equal(
           T_N(
             "1 highlight written into %2",
@@ -1112,7 +1134,7 @@ describe("Readerhighlight module", function()
         assert.are.equal(
           T(
             gettext(
-              "%1 already exists.\n\nAre you sure you want to write all KOReader highlights into a new PDF file?\n\nOutput file: %2"
+              "%1 already exists.\n\nDo you want to write all KOReader highlights to the new PDF file %2?"
             ),
             BD.filename("my.book.highlighted.pdf"),
             BD.filename("my.book.highlighted.3.pdf")
@@ -1120,11 +1142,21 @@ describe("Readerhighlight module", function()
           shown_widgets[1].text
         )
 
-        -- Export failure surfaces error InfoMessage.
+        -- Export failure surfaces error InfoMessage after runWith finishes.
         highlight.document.exportHighlights = function()
+          table.insert(events, "export_fail")
           return nil, "disk full"
         end
+        events = {}
         shown_widgets[1].ok_callback()
+        assert.are.same(
+          { "runWith_start", "export_fail", "runWith_end", "showWidget" },
+          events
+        )
+        assert.are.equal(
+          gettext("Exporting may take several seconds…"),
+          run_with_msgs[2]
+        )
         assert.are.equal(
           T(
             gettext("Could not write highlights into PDF file:\n%1"),
