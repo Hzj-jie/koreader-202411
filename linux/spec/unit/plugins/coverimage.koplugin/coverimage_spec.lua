@@ -1,5 +1,5 @@
 describe("CoverImage plugin tests", function()
-  local CoverImage, Device, UIManager, DataStorage, lfs, ffiutil, util, Screen
+  local CoverImage, Device, UIManager, DataStorage, lfs, ffiutil, util, Screen, gettext
   local FileManagerBookInfo, RenderImage, Blitbuffer, ConfirmBox, InputDialog, PathChooser, SpinWidget, InfoMessage
   local test_dir, test_cover_file, test_fallback_file, test_cache_dir
 
@@ -58,6 +58,7 @@ describe("CoverImage plugin tests", function()
     require("commonrequire")
     package.unloadAll()
     DataStorage = require("datastorage")
+    gettext = require("gettext")
     test_dir = DataStorage:getDataDir() .. "/coverimage_test_dir"
     test_cover_file = test_dir .. "/cover.png"
     test_fallback_file = test_dir .. "/fallback.png"
@@ -77,6 +78,7 @@ describe("CoverImage plugin tests", function()
     Device = require("device")
     UIManager = require("ui/uimanager")
     DataStorage = require("datastorage")
+    gettext = require("gettext")
     lfs = require("libs/libkoreader-lfs")
     ffiutil = require("ffi/util")
     util = require("util")
@@ -546,7 +548,7 @@ describe("CoverImage plugin tests", function()
 
     local main_item = menu_items.coverimage
     assert.is_table(main_item)
-    assert.are.equal("Cover image", main_item.text)
+    assert.are.equal(gettext("Cover image"), main_item.text)
     assert.is_true(main_item.checked_func())
 
     local sub_items = main_item.sub_item_table
@@ -725,7 +727,7 @@ describe("CoverImage plugin tests", function()
     assert.is_table(input_dialog_widget)
 
     local save_btn = input_dialog_widget.buttons[1][2]
-    assert.are.equal("Save", save_btn.text)
+    assert.are.equal(gettext("Save"), save_btn.text)
 
     input_dialog_widget.getInputText = function()
       return test_dir .. "/new_cover.png"

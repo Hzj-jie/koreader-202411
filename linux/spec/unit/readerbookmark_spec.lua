@@ -272,6 +272,7 @@ describe("ReaderBookmark module", function()
     end)
 
     it("should check if bookmark text is auto generated", function()
+      local gettext = require("gettext")
       local bookmark_mod = readerui.bookmark
       local xp5 = readerui.document:getPageXPointer(5)
 
@@ -293,7 +294,7 @@ describe("ReaderBookmark module", function()
 
       local page_str = bookmark_mod:getBookmarkPageString(xp5)
       local auto_text = Util.template(
-        "Page %1 %2 @ %3",
+        gettext("Page %1 %2 @ %3"),
         page_str,
         "my note",
         "2026-01-01 00:00:00"
@@ -1052,6 +1053,7 @@ describe("ReaderBookmark module", function()
     it(
       "should stamp datetime_updated on note, text edits and broadcast AnnotationsModified",
       function()
+        local gettext = require("gettext")
         local annotation = {
           datetime = "2026-09-29 10:00:00",
           notes = "Sample text",
@@ -1080,7 +1082,7 @@ describe("ReaderBookmark module", function()
 
         -- 1. setBookmarkNote: edit existing note text
         UIManager.show = function(self, w, ...)
-          if type(w) == "table" and w.title == "Edit note" then
+          if type(w) == "table" and w.title == gettext("Edit note") then
             dlg = w
           end
           return orig_show(self, w, ...)
@@ -1096,7 +1098,7 @@ describe("ReaderBookmark module", function()
         end
         for _, row in ipairs(dlg.buttons) do
           for _, b in ipairs(row) do
-            if b.text == "Save" then
+            if b.text == gettext("Save") then
               b.callback()
             end
           end
@@ -1122,7 +1124,7 @@ describe("ReaderBookmark module", function()
         end
         for _, row in ipairs(dlg.buttons) do
           for _, b in ipairs(row) do
-            if b.text == "Save" then
+            if b.text == gettext("Save") then
               b.callback()
             end
           end
@@ -1273,29 +1275,44 @@ describe("ReaderBookmark module", function()
 
         bm_menu:onLeftButtonTap()
 
+        local gettext = require("gettext")
         local bm_dialog = captured_widgets[#captured_widgets]
         assert.is_not_nil(bm_dialog)
-        assert.are.equal("Filter by bookmark type", bm_dialog.title)
+        assert.are.equal(gettext("Filter by bookmark type"), bm_dialog.title)
 
         local found_hl, found_bm, found_note
         local btn_filter_style, btn_curr_page, btn_latest_bm, btn_select_bms
         for _, row in ipairs(bm_dialog.buttons) do
           for _, btn in ipairs(row) do
-            if btn.text and btn.text:lower():find("highlights %(2%)") then
+            if
+              btn.text
+              == bookmark_mod.display_prefix.highlight
+                .. Util.template(gettext("%1 (%2)"), gettext("highlights"), 2)
+            then
               found_hl = true
             elseif
-              btn.text and btn.text:lower():find("page bookmarks %(1%)")
+              btn.text
+              == bookmark_mod.display_prefix.bookmark
+                .. Util.template(
+                  gettext("%1 (%2)"),
+                  gettext("page bookmarks"),
+                  1
+                )
             then
               found_bm = true
-            elseif btn.text and btn.text:lower():find("notes %(1%)") then
+            elseif
+              btn.text
+              == bookmark_mod.display_prefix.note
+                .. Util.template(gettext("%1 (%2)"), gettext("notes"), 1)
+            then
               found_note = true
-            elseif btn.text == "Filter by highlight style" then
+            elseif btn.text == gettext("Filter by highlight style") then
               btn_filter_style = btn
-            elseif btn.text == "Current page" then
+            elseif btn.text == gettext("Current page") then
               btn_curr_page = btn
-            elseif btn.text == "Latest bookmark" then
+            elseif btn.text == gettext("Latest bookmark") then
               btn_latest_bm = btn
-            elseif btn.text == "Select bookmarks" then
+            elseif btn.text == gettext("Select bookmarks") then
               btn_select_bms = btn
             end
           end
@@ -1318,7 +1335,7 @@ describe("ReaderBookmark module", function()
         for _, w in ipairs(captured_widgets) do
           if
             w.text_type == "bookmark"
-            or (w.title and w.title:find("Bookmark details"))
+            or w.title == Util.template(gettext("Bookmark details (%1/%2)"), 4, 4)
           then
             textviewer_found = true
             UIManager:close(w)
@@ -1344,11 +1361,10 @@ describe("ReaderBookmark module", function()
         local bm_subtitle = bm_menu.title_bar.subtitle_widget
             and bm_menu.title_bar.subtitle_widget.text
           or bm_menu.subtitle
-        assert.is_true(
-          bm_subtitle == "Highlight style: underscore"
-            or bm_subtitle == "Highlight style: underline"
+        assert.are.equal(
+          gettext("Highlight style:") .. " " .. gettext("Underline"):lower(),
+          bm_subtitle
         )
-        assert.are.equal("Highlight style: underline", bm_subtitle)
       end
     )
 
@@ -1418,6 +1434,7 @@ describe("ReaderBookmark module", function()
           return orig_showWidget(self, w, ...)
         end
 
+        local gettext = require("gettext")
         -- Case A: when bookmark_mod.bookmark_menu is open
         bookmark_mod:onShowBookmark()
         assert.is_not_nil(bookmark_mod.bookmark_menu)
@@ -1429,7 +1446,7 @@ describe("ReaderBookmark module", function()
         local check_button_case
         for _, wrap in ipairs(input_dialog._added_widgets or {}) do
           local w = wrap[1] or wrap
-          if w.text and w.text:find("Case sensitive") then
+          if w.text == " " .. gettext("Case sensitive") then
             check_button_case = w
             break
           end
@@ -1444,7 +1461,7 @@ describe("ReaderBookmark module", function()
         local search_btn
         for _, row in ipairs(input_dialog.buttons) do
           for _, b in ipairs(row) do
-            if b.text == "Search" then
+            if b.text == gettext("Search") then
               search_btn = b
               break
             end
@@ -1457,7 +1474,7 @@ describe("ReaderBookmark module", function()
         local bm_subtitle = bookmark_mod.bookmark_menu[1].title_bar.subtitle_widget
             and bookmark_mod.bookmark_menu[1].title_bar.subtitle_widget.text
           or bookmark_mod.bookmark_menu[1].subtitle
-        assert.are.equal("Query: note", bm_subtitle)
+        assert.are.equal(Util.template(gettext("Query: %1"), "note"), bm_subtitle)
         assert.are.equal(1, #bookmark_mod.bookmark_menu[1].item_table)
         assert.are.equal(
           "note",
@@ -1480,7 +1497,7 @@ describe("ReaderBookmark module", function()
         local check_button_case_b
         for _, wrap in ipairs(input_dialog_b._added_widgets or {}) do
           local w = wrap[1] or wrap
-          if w.text and w.text:find("Case sensitive") then
+          if w.text == " " .. gettext("Case sensitive") then
             check_button_case_b = w
             break
           end
@@ -1495,7 +1512,7 @@ describe("ReaderBookmark module", function()
         local search_btn_b
         for _, row in ipairs(input_dialog_b.buttons) do
           for _, b in ipairs(row) do
-            if b.text == "Search" then
+            if b.text == gettext("Search") then
               search_btn_b = b
               break
             end
@@ -1510,7 +1527,10 @@ describe("ReaderBookmark module", function()
         local bm_subtitle_b = bookmark_mod.bookmark_menu[1].title_bar.subtitle_widget
             and bookmark_mod.bookmark_menu[1].title_bar.subtitle_widget.text
           or bookmark_mod.bookmark_menu[1].subtitle
-        assert.are.equal("Query: Note", bm_subtitle_b)
+        assert.are.equal(
+          Util.template(gettext("Query: %1"), "Note"),
+          bm_subtitle_b
+        )
       end
     )
 
@@ -1573,6 +1593,7 @@ describe("ReaderBookmark module", function()
         local item = bookmark_mod.bookmark_menu[1].item_table[1]
         assert.are.equal("highlight", item.type)
 
+        local gettext = require("gettext")
         -- 1. setBookmarkNote saving "Added note"
         broadcast_events = {}
         local cb_called = false
@@ -1586,7 +1607,7 @@ describe("ReaderBookmark module", function()
         local save_btn
         for _, row in ipairs(last_dialog.buttons) do
           for _, b in ipairs(row) do
-            if b.text == "Save" then
+            if b.text == gettext("Save") then
               save_btn = b
               break
             end
@@ -1631,7 +1652,7 @@ describe("ReaderBookmark module", function()
         save_btn = nil
         for _, row in ipairs(last_dialog.buttons) do
           for _, b in ipairs(row) do
-            if b.text == "Save" then
+            if b.text == gettext("Save") then
               save_btn = b
               break
             end

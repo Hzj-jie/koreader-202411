@@ -574,13 +574,17 @@ describe("Readerhighlight module", function()
     end)
 
     it("should get highlight styles and cycle style drawers", function()
+      local gettext = require("gettext")
       local highlight = readerui.highlight
       local styles = highlight.getHighlightStyles()
       assert.truthy(#styles > 0)
 
-      assert.are.equal("Lighten", highlight:getHighlightStyleString("lighten"))
       assert.are.equal(
-        "Underline",
+        gettext("Lighten"),
+        highlight:getHighlightStyleString("lighten")
+      )
+      assert.are.equal(
+        gettext("Underline"),
         highlight:getHighlightStyleString("underscore")
       )
       assert.is_nil(highlight:getHighlightStyleString("nonexistent_style"))
@@ -2092,9 +2096,13 @@ describe("Readerhighlight module", function()
         readerui.view.highlight.saved_color = "yellow"
         readerui.annotation.annotations[1].datetime_updated = nil
 
+        local gettext = require("gettext")
         local batch_item = nil
         for _, item in ipairs(fake_menu.highlight_options.sub_item_table) do
-          if item.text and item.text:find("Apply current style and color") then
+          if
+            item.text
+            == gettext("Apply current style and color to all highlights")
+          then
             batch_item = item
             break
           end
@@ -2144,9 +2152,13 @@ describe("Readerhighlight module", function()
         )
         assert.is_not_nil(widget_shown)
         assert.is_not_nil(widget_shown.text)
-        assert.is_true(
-          widget_shown.text:find("Applied style and color to 1 highlight")
-            ~= nil
+        assert.are.equal(
+          gettext.T_N(
+            "Applied style and color to 1 highlight",
+            "Applied style and color to %1 highlights",
+            1
+          ),
+          widget_shown.text
         )
       end
     )

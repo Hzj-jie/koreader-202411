@@ -356,12 +356,13 @@ describe("ReaderStatistics plugin main spec", function()
   it(
     "should populate main menu items correctly and trigger callbacks",
     function()
+      local gettext = require("gettext")
       local stats = createInstance()
       local menu_items = {}
       stats:addToMainMenu(menu_items)
 
       assert.is_table(menu_items.statistics)
-      assert.are.equal("Reading statistics", menu_items.statistics.text)
+      assert.are.equal(gettext("Reading statistics"), menu_items.statistics.text)
       local sub = menu_items.statistics.sub_item_table
       assert.is_table(sub)
       assert.is_true(#sub > 0)
