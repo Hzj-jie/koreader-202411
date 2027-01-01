@@ -1727,5 +1727,44 @@ describe("UIManager spec", function()
         assert.are.same({}, warn_msgs)
       end
     )
+
+    it(
+      "discard removes a widget and clears dirty entries without broadcasting FlushSettings or Close",
+      function()
+        local Widget = require("ui/widget/widget")
+        local Geom = require("ui/geometry")
+        local bottom = Widget:new({
+          dimen = Geom:new({ x = 0, y = 0, w = 100, h = 100 }),
+        })
+        local top = Widget:new({
+          dimen = Geom:new({ x = 0, y = 0, w = 100, h = 100 }),
+        })
+        local child = Widget:new({
+          dimen = Geom:new({ x = 0, y = 0, w = 10, h = 10 }),
+        })
+        top[1] = child
+        local events = {}
+        local cleaned_up = false
+        top.broadcastEvent = function(_, ev)
+          table.insert(events, ev.name)
+        end
+        top.uimanagedCleanUp = function()
+          cleaned_up = true
+        end
+
+        UIManager:show(bottom)
+        UIManager:show(top)
+        UIManager:scheduleWidgetRepaint(child)
+        assert.is_true(UIManager._dirty[child])
+
+        UIManager:discard(top)
+        assert.is_false(UIManager:isWindowWidget(top))
+        assert.is_nil(UIManager._dirty[top])
+        assert.is_nil(UIManager._dirty[child])
+        assert.is_true(UIManager._dirty[bottom])
+        assert.is_true(cleaned_up)
+        assert.are.same({}, events)
+      end
+    )
   end)
 end)
