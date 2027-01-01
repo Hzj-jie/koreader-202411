@@ -903,6 +903,15 @@ describe("Readerhighlight module", function()
           end
         end
 
+        -- Non-PDF document with .pdf suffix hides item and separator.
+        highlight.document.is_pdf = false
+        highlight.document.file = "/tmp/book.pdf"
+        local non_pdf_items = getHighlightMenu()
+        assert.is_nil(
+          findItem(non_pdf_items, gettext("Write highlights into PDF"))
+        )
+        assert.is_falsy(non_pdf_items[#non_pdf_items].separator)
+
         -- Non-PDF MuPDF document (is_pdf = true, .cbz suffix) hides item and separator.
         highlight.document.is_pdf = true
         highlight.document.file = "/tmp/comic.cbz"
@@ -962,6 +971,8 @@ describe("Readerhighlight module", function()
         local ext_pos0 = { page = 1 }
         local ext_pos1 = { page = 1 }
         local single_pboxes = { { x = 10, y = 20, w = 30, h = 40 } }
+        local multi_pboxes_1 = { { x = 1, y = 2, w = 3, h = 4 } }
+        local multi_pboxes_2 = { { x = 5, y = 6, w = 7, h = 8 } }
         highlight.ui.annotation.annotations = {
           { pos0 = { page = 1 }, pos1 = { page = 1 }, text = "dogear" },
           {
@@ -974,16 +985,18 @@ describe("Readerhighlight module", function()
           },
           {
             pos0 = { page = 1 },
-            pos1 = { page = 2 },
+            pos1 = { page = 3 },
             drawer = "underscore",
+            color = "blue",
             note = "multi note",
             ext = {
               [1] = {
                 pos0 = ext_pos0,
                 pos1 = ext_pos1,
-                pboxes = { { x = 1, y = 2, w = 3, h = 4 } },
+                pboxes = multi_pboxes_1,
               },
-              [2] = { pboxes = {} },
+              [2] = { pboxes = multi_pboxes_2 },
+              [3] = { pboxes = {} },
             },
           },
           {
@@ -998,13 +1011,22 @@ describe("Readerhighlight module", function()
         for entry in highlight:_iterPdfExportHighlights() do
           table.insert(entries, entry)
         end
-        assert.are.equal(2, #entries)
+        assert.are.equal(3, #entries)
         assert.are.equal(1, entries[1].page)
+        assert.are.same(single_pboxes, entries[1].pboxes)
         assert.are.equal("lighten", entries[1].drawer)
+        assert.are.equal("yellow", entries[1].color)
         assert.are.equal("single note", entries[1].note)
         assert.are.equal(1, entries[2].page)
+        assert.are.same(multi_pboxes_1, entries[2].pboxes)
         assert.are.equal("underscore", entries[2].drawer)
+        assert.are.equal("blue", entries[2].color)
         assert.are.equal("multi note", entries[2].note)
+        assert.are.equal(2, entries[3].page)
+        assert.are.same(multi_pboxes_2, entries[3].pboxes)
+        assert.are.equal("underscore", entries[3].drawer)
+        assert.are.equal("blue", entries[3].color)
+        assert.are.equal("multi note", entries[3].note)
         assert.is_nil(ext_pos0.zoom)
         assert.is_nil(ext_pos1.rotation)
 
@@ -1076,12 +1098,37 @@ describe("Readerhighlight module", function()
 
         highlight.document.is_pdf = true
         highlight.document.file = src_pdf
+        local expected_entries = {
+          {
+            page = 1,
+            pboxes = { { x = 1, y = 2, w = 10, h = 10 } },
+            drawer = "lighten",
+            color = "yellow",
+            note = "first note",
+          },
+          {
+            page = 2,
+            pboxes = { { x = 3, y = 4, w = 12, h = 14 } },
+            drawer = "underscore",
+            color = "blue",
+            note = nil,
+          },
+        }
         highlight.ui.annotation.annotations = {
           {
             pos0 = { page = 1 },
             pos1 = { page = 1 },
             drawer = "lighten",
-            pboxes = { { x = 1, y = 2, w = 10, h = 10 } },
+            color = "yellow",
+            note = "first note",
+            pboxes = expected_entries[1].pboxes,
+          },
+          {
+            pos0 = { page = 2 },
+            pos1 = { page = 2 },
+            drawer = "underscore",
+            color = "blue",
+            pboxes = expected_entries[2].pboxes,
           },
         }
         highlight.showWidget = function(_, widget)
@@ -1134,7 +1181,9 @@ describe("Readerhighlight module", function()
         )
         events = {}
         shown_widgets[1].ok_callback()
+        assert.are.equal(1, #exported_calls)
         assert.are.equal(out1, exported_calls[1].target)
+        assert.are.same(expected_entries, exported_calls[1].entries)
         assert.are.same(
           { "runWith_start", "iter", "export", "runWith_end", "showWidget" },
           events
@@ -1147,14 +1196,50 @@ describe("Readerhighlight module", function()
           T_N(
             "1 highlight written into %2",
             "%1 highlights written into %2",
-            1,
+            2,
             BD.filename("my.book.highlighted.pdf")
           ),
           shown_widgets[2].text
         )
 
-        -- When .highlighted.pdf and .highlighted.2.pdf exist, fall back to .3.pdf with explanation.
+        -- When only .highlighted.pdf exists, fall back to .2.pdf with explanation.
         assert(io.open(out1, "wb")):close()
+        shown_widgets = {}
+        highlight:_exportHighlightsToPdf()
+        assert.are.equal(
+          T(
+            gettext(
+              "%1 already exists.\n\nDo you want to write all KOReader highlights to the new PDF file %2?"
+            ),
+            BD.filename("my.book.highlighted.pdf"),
+            BD.filename("my.book.highlighted.2.pdf")
+          ),
+          shown_widgets[1].text
+        )
+        events = {}
+        shown_widgets[1].ok_callback()
+        assert.are.equal(2, #exported_calls)
+        assert.are.equal(out2, exported_calls[2].target)
+        assert.are.same(expected_entries, exported_calls[2].entries)
+        assert.are.same(
+          { "runWith_start", "iter", "export", "runWith_end", "showWidget" },
+          events
+        )
+        assert.are.equal(
+          gettext("Exporting may take several seconds…"),
+          run_with_msgs[2]
+        )
+        assert.are.equal(
+          T_N(
+            "1 highlight written into %2",
+            "%1 highlights written into %2",
+            2,
+            BD.filename("my.book.highlighted.2.pdf")
+          ),
+          shown_widgets[2].text
+        )
+
+        -- When .highlighted.pdf and .highlighted.2.pdf exist, fall back to .3.pdf with explanation.
         assert(io.open(out2, "wb")):close()
         shown_widgets = {}
         highlight:_exportHighlightsToPdf()
@@ -1170,12 +1255,19 @@ describe("Readerhighlight module", function()
         )
 
         -- Export failure surfaces error InfoMessage after runWith finishes.
-        highlight.document.exportHighlights = function()
+        highlight.document.exportHighlights = function(_, target, entries)
           table.insert(events, "export_fail")
+          table.insert(exported_calls, { target = target, entries = entries })
           return nil, "disk full"
         end
         events = {}
         shown_widgets[1].ok_callback()
+        assert.are.equal(3, #exported_calls)
+        assert.are.equal(
+          tmp_dir .. "/my.book.highlighted.3.pdf",
+          exported_calls[3].target
+        )
+        assert.are.same(expected_entries, exported_calls[3].entries)
         assert.are.same(
           {
             "runWith_start",
@@ -1188,7 +1280,7 @@ describe("Readerhighlight module", function()
         )
         assert.are.equal(
           gettext("Exporting may take several seconds…"),
-          run_with_msgs[2]
+          run_with_msgs[3]
         )
         assert.are.equal(
           T(
