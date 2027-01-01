@@ -99,16 +99,18 @@ Plugins can be enabled dynamically at runtime without restarting KOReader. In th
 
 2. **Handle Late Loading (Recommended)**:
    - If the plugin is instantiated when a document is already active, detect this in `init()` and trigger the initialization immediately.
-   - Use `self.ui.doc_settings:read("partial_md5_checksum")` to check if document metadata is already available (indicating a late load).
+   - Use `self.ui.ready and self.ui:ready()` to check if the document is already loaded (indicating a late load), and compute checksums live with `util.partialMD5(self.ui.document.file)` rather than the removed `partial_md5_checksum` doc setting.
    - Implement an idempotent initialization method guarded by a flag (e.g., `self.data_initialized`) to prevent double-initialization when the startup events *do* run.
 
    **Example Pattern**:
    ```lua
+   local util = require("util")
+
    function MyPlugin:init()
      self.ui.menu:registerToMainMenu(self)
 
      -- If document is already loaded, initialize immediately
-     if self.ui.doc_settings and self.ui.doc_settings:read("partial_md5_checksum") then
+     if self.ui.ready and self.ui:ready() then
        self:initDocumentState(self.ui.doc_settings)
      end
    end
@@ -117,11 +119,15 @@ Plugins can be enabled dynamically at runtime without restarting KOReader. In th
      if self.data_initialized then
        return
      end
+     local doc_md5 = util.partialMD5(self.ui.document.file)
+     if not doc_md5 then
+       return
+     end
      self.data_initialized = true
 
      -- Perform actual initialization (read tables, init DBs, etc.)
      self.data = config:readTableRef("stats", {})
-     self.doc_md5 = config:read("partial_md5_checksum")
+     self.doc_md5 = doc_md5
      self:setupInternalState()
    end
 
