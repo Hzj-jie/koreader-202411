@@ -1113,7 +1113,8 @@ describe("ReaderStatistics plugin main spec", function()
       end)
       assert.spy(pic_init_spy).was_not_called()
 
-      -- Standard Reader startup before onPostReaderReady (doc_props is nil)
+      -- Standard Reader startup before onPostReaderReady (doc_props is nil):
+      -- _checkInitDatabase() is deferred out of init().
       createCorruptDB()
       local ui = createMockUI()
       ui.doc_props = nil
@@ -1121,12 +1122,105 @@ describe("ReaderStatistics plugin main spec", function()
         ui = ui,
         document = ui.document,
       })
-      assert.are.equal(2, #captured_boxes)
-      local pre_ready_spy = spy.on(pre_ready_stats, "_initData")
-      assert.has_no_errors(function()
-        captured_boxes[2].ok_callback()
+      assert.are.equal(1, #captured_boxes)
+      local pre_ready_check_spy = spy.on(pre_ready_stats, "_checkInitDatabase")
+      local pre_ready_doc_stub = stub(pre_ready_stats, "_initDocState")
+      finally(function()
+        pre_ready_check_spy:revert()
+        pre_ready_doc_stub:revert()
       end)
-      assert.spy(pre_ready_spy).was_not_called()
+      pre_ready_stats:onPostReaderReady()
+      assert.spy(pre_ready_check_spy).was_called(1)
+      assert.are.equal(2, #captured_boxes)
+
+      -- FileManager (document is nil): initializes immediately in init(), and
+      -- ok_callback() must not call _initData() without doc state.
+      createCorruptDB()
+      local fm_stats = ReaderStatistics:new({
+        ui = createMockUI(),
+        document = nil,
+      })
+      assert.are.equal(3, #captured_boxes)
+      local fm_init_spy = spy.on(fm_stats, "_initData")
+      assert.has_no_errors(function()
+        captured_boxes[3].ok_callback()
+      end)
+      assert.spy(fm_init_spy).was_not_called()
+    end
+  )
+
+  it(
+    "defers _checkInitDatabase until onPostReaderReady during Reader startup while keeping FileManager eager",
+    function()
+      local ReadHistory = require("readhistory")
+      local orig_hist = ReadHistory.hist
+      local repaint_stub = stub(UIManager, "forceRepaint")
+      finally(function()
+        ReadHistory.hist = orig_hist
+        repaint_stub:revert()
+      end)
+
+      local function removeDB()
+        os.remove(db_location)
+      end
+
+      -- Non-empty ReadHistory triggers the migrateToDB() forceRepaint() path.
+      ReadHistory.hist = { { file = "/tmp/non_quickstart.epub", time = 1000 } }
+
+      -- Standard Reader startup (document set, not ready): no DB creation or
+      -- forceRepaint during init(); onPostReaderReady() triggers it.
+      removeDB()
+      local ui = createMockUI()
+      ui.doc_props = nil
+      ui.ready = function()
+        return false
+      end
+      local reader_stats = ReaderStatistics:new({
+        ui = ui,
+        document = ui.document,
+      })
+      assert.is_nil(io.open(db_location, "r"))
+      assert.stub(repaint_stub).was_not_called()
+
+      ui.doc_props = {}
+      ui.ready = function()
+        return true
+      end
+      reader_stats:onPostReaderReady()
+      local f = io.open(db_location, "r")
+      assert.is_not_nil(f)
+      f:close()
+      assert.stub(repaint_stub).was_called()
+
+      -- Picture document before ready: also defers until onPostReaderReady().
+      removeDB()
+      repaint_stub:clear()
+      local pic_ui = createMockUI()
+      pic_ui.doc_props = nil
+      pic_ui.ready = function()
+        return false
+      end
+      local pic_stats = ReaderStatistics:new({
+        ui = pic_ui,
+        document = { is_pic = true },
+      })
+      assert.is_nil(io.open(db_location, "r"))
+      assert.stub(repaint_stub).was_not_called()
+      pic_stats:onPostReaderReady()
+      f = io.open(db_location, "r")
+      assert.is_not_nil(f)
+      f:close()
+      assert.stub(repaint_stub).was_called()
+
+      -- FileManager startup (document is nil): initializes eagerly in init().
+      removeDB()
+      ReaderStatistics:new({
+        ui = createMockUI(),
+        document = nil,
+      })
+      f = io.open(db_location, "r")
+      assert.is_not_nil(f)
+      f:close()
     end
   )
 
