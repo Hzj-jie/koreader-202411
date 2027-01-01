@@ -36,6 +36,11 @@ local function buildEntry(input_time, input_file)
   }
 end
 
+function ReadHistory:findByFile(file)
+  local index = self:getIndexByFile(realpath(file) or file)
+  return index and self.hist[index] or nil
+end
+
 function ReadHistory:getIndexByFile(item_file)
   for i, v in ipairs(self.hist) do
     if item_file == v.file then
@@ -224,9 +229,8 @@ end
 
 --- Updates the history list after renaming/moving a file.
 function ReadHistory:updateItem(file, new_filepath)
-  local index = self:getIndexByFile(file)
-  if index then
-    local item = self.hist[index]
+  local item = self:findByFile(file)
+  if item then
     item.file = new_filepath
     item.text = new_filepath:gsub(".*/", "")
     self:flush()
@@ -236,9 +240,8 @@ end
 function ReadHistory:updateItems(files, new_path) -- files = { filepath = true, }
   local history_updated
   for file in pairs(files) do
-    local index = self:getIndexByFile(file)
-    if index then
-      local item = self.hist[index]
+    local item = self:findByFile(file)
+    if item then
       item.file = new_path .. "/" .. item.text
       history_updated = true
     end
