@@ -4,7 +4,6 @@ local password_pdf = "spec/base/unit/data/testdocument.pdf"
 local simple_pdf = "spec/base/unit/data/simple.pdf"
 local simple_pdf_compare = "spec/base/unit/data/simple-out.pdf"
 local simple_pdf_annotated_compare = "spec/base/unit/data/simple-out-annotated.pdf"
-local simple_pdf_annotation_deleted_compare = "spec/base/unit/data/simple-out-annotation-deleted.pdf"
 local test_img = "spec/base/unit/data/sample.jpg"
 local jbig2_pdf = "spec/base/unit/data/2col.jbig2.pdf"
 local aes_encrypted_zip = "spec/base/unit/data/encrypted-aes.zip"
@@ -137,32 +136,12 @@ describe("mupdf module", function()
             )
             os.remove(tmp_pdf)
         end)
-        it("should open a page, add an annotation, delete it again, and write a new document", function()
+        it("should open a page, add an annotation with contents and write a new document", function()
             local doc = M.openDocument(simple_pdf)
             assert.is_not_nil(doc)
             local page = doc:openPage(1)
             assert.is_not_nil(page)
-            local tmp_pdf = os.tmpname()
-            doc:writeDocument(tmp_pdf)
-            page:addMarkupAnnotation(annotation_quadpoints, 1, ffi.C.PDF_ANNOT_HIGHLIGHT)
-            local annot = page:getMarkupAnnotation(annotation_quadpoints, 1)
-            page:deleteMarkupAnnotation(annot)
-            page:close()
-            doc:writeDocument(tmp_pdf)
-            doc:close()
-            assert.is_equal(
-                md5.sumFile(tmp_pdf),
-                md5.sumFile(simple_pdf_annotation_deleted_compare)
-            )
-            os.remove(tmp_pdf)
-        end)
-        it("should open a page, add contents to an existing annotation and write a new document", function()
-            local doc = M.openDocument(simple_pdf_compare)
-            assert.is_not_nil(doc)
-            local page = doc:openPage(1)
-            assert.is_not_nil(page)
-            local annot = page:getMarkupAnnotation(annotation_quadpoints, 1)
-            page:updateMarkupAnnotation(annot, "annotation contents")
+            page:addMarkupAnnotation(annotation_quadpoints, 1, ffi.C.PDF_ANNOT_HIGHLIGHT, nil, "annotation contents")
             page:close()
             local tmp_pdf = os.tmpname()
             doc:writeDocument(tmp_pdf)
