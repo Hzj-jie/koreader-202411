@@ -374,6 +374,19 @@ function DocSettings:open(doc_path)
   end
   if ok and next(stored) then
     new.data = stored
+    -- Prune removed document settings in memory; persists on the next flush.
+    for _, key in ipairs({
+      "bookmarks_sorted_20220106",
+      "bookmarks_version",
+      "copt_page_margins",
+      "copt_space_condensing",
+      "docsettings_reset_done",
+      "highlight_write_into_pdf",
+      "partial_md5_checksum",
+      "tile_cache_validity_ts",
+    }) do
+      new:delete(key)
+    end
     new.file = source_cand.file
     new.source_cand = source_cand
   else

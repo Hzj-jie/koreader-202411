@@ -79,8 +79,6 @@ function filemanagerutil.resetDocumentSettings(file)
     bookmarks = true,
     bookmarks_paging = true,
     bookmarks_rolling = true,
-    bookmarks_sorted_20220106 = true,
-    bookmarks_version = true,
     cre_dom_version = true,
     highlight = true,
     highlight_paging = true,

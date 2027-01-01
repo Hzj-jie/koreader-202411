@@ -7,8 +7,6 @@ return {
     ["use_filename"] = false,
   },
   ["auto_suspend_timeout_seconds"] = 900,
-  ["autoturn_distance"] = 1,
-  ["autoturn_timeout_seconds"] = 0,
   ["autowarmth_fl_off_during_day_offset_s"] = 0,
   ["autowarmth_timezone"] = 0,
   ["bookmarks_items_per_page"] = 14,

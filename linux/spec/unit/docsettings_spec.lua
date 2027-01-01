@@ -3945,4 +3945,118 @@ describe("docsettings module", function()
       assert.is_nil(d6.candidates[1].dir)
     end
   )
+
+  it(
+    "prunes dead document settings in memory on open without rewriting disk until flush",
+    function()
+      local LuaSettings = require("luasettings")
+      local tmp_dir = makeTempDir()
+      local orig_loc = G_reader_settings:readStr("document_metadata_folder")
+
+      finally(function()
+        if orig_loc == nil then
+          G_reader_settings:delete("document_metadata_folder")
+        else
+          G_reader_settings:save("document_metadata_folder", orig_loc)
+        end
+        ffiutil.purgeDir(tmp_dir)
+      end)
+
+      G_reader_settings:save("document_metadata_folder", "doc")
+      local dead_keys = {
+        "bookmarks_sorted_20220106",
+        "bookmarks_version",
+        "copt_page_margins",
+        "copt_space_condensing",
+        "docsettings_reset_done",
+        "highlight_write_into_pdf",
+        "partial_md5_checksum",
+        "tile_cache_validity_ts",
+      }
+
+      -- Mixed sidecar: dead keys, active keys, and still-migrated keys.
+      local book_path = tmp_dir .. "/mixed.epub"
+      local sdr_dir = tmp_dir .. "/mixed.sdr"
+      local f = assert(io.open(book_path, "wb"))
+      f:write("book")
+      f:close()
+      assert.is_true(lfs.mkdir(sdr_dir))
+      local sidecar = sdr_dir
+        .. "/"
+        .. docsettings.getSidecarFilename(book_path)
+      local initial = {
+        bookmarks_sorted_20220106 = true,
+        bookmarks_version = 2,
+        copt_page_margins = { 10, 20, 30, 40 },
+        copt_space_condensing = 50,
+        docsettings_reset_done = true,
+        highlight_write_into_pdf = true,
+        partial_md5_checksum = "deadbeef",
+        tile_cache_validity_ts = 123456,
+        last_percent = 0.5,
+        gamma = 1.25,
+        zoom_factor = 1.5,
+        zoom_mode = "page",
+        copt_h_page_margins = { 12, 12 },
+        annotations = { { text = "note" } },
+      }
+      local writer = LuaSettings:open(sidecar)
+      writer:reset(initial)
+      writer:flush()
+
+      local opened = docsettings:open(book_path)
+      assert.are.equal(sidecar, opened.file)
+      for _, key in ipairs(dead_keys) do
+        assert.is_nil(opened.data[key])
+      end
+      assert.are.equal(0.5, opened.data.last_percent)
+      assert.are.equal(1.25, opened.data.gamma)
+      assert.are.equal(1.5, opened.data.zoom_factor)
+      assert.are.equal("page", opened.data.zoom_mode)
+      assert.are.same({ 12, 12 }, opened.data.copt_h_page_margins)
+      assert.are.same({ { text = "note" } }, opened.data.annotations)
+
+      -- On-disk file must remain untouched until flush().
+      local on_disk_before = LuaSettings:load(sidecar)
+      for _, key in ipairs(dead_keys) do
+        assert.is_not_nil(on_disk_before[key])
+      end
+
+      opened:flush()
+      local on_disk_after = LuaSettings:load(sidecar)
+      for _, key in ipairs(dead_keys) do
+        assert.is_nil(on_disk_after[key])
+      end
+      assert.are.equal(0.5, on_disk_after.last_percent)
+      assert.are.equal(1.25, on_disk_after.gamma)
+      assert.are.equal(1.5, on_disk_after.zoom_factor)
+      assert.are.equal("page", on_disk_after.zoom_mode)
+      assert.are.same({ 12, 12 }, on_disk_after.copt_h_page_margins)
+      assert.are.same({ { text = "note" } }, on_disk_after.annotations)
+
+      -- Dead-keys-only sidecar must not be treated as corrupt or removed on open.
+      local dead_book = tmp_dir .. "/dead_only.epub"
+      local dead_sdr = tmp_dir .. "/dead_only.sdr"
+      f = assert(io.open(dead_book, "wb"))
+      f:write("book")
+      f:close()
+      assert.is_true(lfs.mkdir(dead_sdr))
+      local dead_sidecar = dead_sdr
+        .. "/"
+        .. docsettings.getSidecarFilename(dead_book)
+      local dead_writer = LuaSettings:open(dead_sidecar)
+      dead_writer:reset({
+        partial_md5_checksum = "abc",
+        highlight_write_into_pdf = true,
+      })
+      dead_writer:flush()
+
+      local dead_opened = docsettings:open(dead_book)
+      assert.are.equal(dead_sidecar, dead_opened.file)
+      assert.is_true(util.fileExists(dead_sidecar))
+      assert.is_nil(dead_opened.data.partial_md5_checksum)
+      assert.is_nil(dead_opened.data.highlight_write_into_pdf)
+      assert.are.equal(dead_book, dead_opened.data.doc_path)
+    end
+  )
 end)
