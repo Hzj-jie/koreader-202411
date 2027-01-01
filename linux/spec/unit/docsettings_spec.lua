@@ -58,6 +58,9 @@ describe("docsettings module", function()
     "should generate sidecar folder path in tmp folder via DataStorage:getTmpDir",
     function()
       local orig_getTmpDir = DataStorage.getTmpDir
+      finally(function()
+        DataStorage.getTmpDir = orig_getTmpDir
+      end)
       DataStorage.getTmpDir = function()
         return "/custom/datastorage/tmp"
       end
@@ -69,7 +72,6 @@ describe("docsettings module", function()
           break
         end
       end
-      DataStorage.getTmpDir = orig_getTmpDir
       assert.is_not_nil(tmp_cand)
       assert.are.equal(
         "/custom/datastorage/tmp/docsettings/foo/bar.sdr",
@@ -426,6 +428,10 @@ describe("docsettings module", function()
       local orig_removeEmptyTree = util.removeEmptyTree
       local warn_called = false
       local orig_warn = logger.warn
+      finally(function()
+        util.removeEmptyTree = orig_removeEmptyTree
+        logger.warn = orig_warn
+      end)
       logger.warn = function(...)
         warn_called = true
       end
@@ -435,9 +441,6 @@ describe("docsettings module", function()
 
       docsettings.cleanHashLocationIfEmpty()
       assert.is_true(warn_called)
-
-      util.removeEmptyTree = orig_removeEmptyTree
-      logger.warn = orig_warn
     end)
   end)
 
@@ -524,7 +527,12 @@ describe("docsettings module", function()
     "preserves original custom cover and metadata when move copyFile fails",
     function()
       local test_dir = makeTempDir()
+      local UIManager = require("ui/uimanager")
+      local orig_copyFile = ffiutil.copyFile
+      local orig_show = UIManager.show
       finally(function()
+        ffiutil.copyFile = orig_copyFile
+        UIManager.show = orig_show
         ffiutil.purgeDir(test_dir)
       end)
       local orig_dir = test_dir .. "/orig"
@@ -551,7 +559,6 @@ describe("docsettings module", function()
 
       local new_book = new_dir .. "/book.epub"
 
-      local orig_copyFile = ffiutil.copyFile
       ffiutil.copyFile = function(src, dst)
         if src == cover_file or src == meta_file then
           return "copy failed: disk full"
@@ -560,8 +567,6 @@ describe("docsettings module", function()
       end
 
       local notified = {}
-      local UIManager = require("ui/uimanager")
-      local orig_show = UIManager.show
       UIManager.show = function(_, widget)
         table.insert(notified, widget)
       end
@@ -571,10 +576,6 @@ describe("docsettings module", function()
       assert.is_true(util.fileExists(cover_file))
       assert.is_true(util.fileExists(meta_file))
       assert.is_true(#notified >= 2)
-
-      ffiutil.copyFile = orig_copyFile
-      UIManager.show = orig_show
-      util.removePath(test_dir)
     end
   )
 
@@ -642,8 +643,11 @@ describe("docsettings module", function()
         local saved_dir = d:flush()
         assert.are.equal(cands.dir, saved_dir)
         assert.are.equal(1, #shown_notifications)
-        assert.is_truthy(
-          shown_notifications[1].text:find("alternate storage location")
+        assert.are.equal(
+          gettext(
+            "The selected storage for book settings is read-only. Settings for this book will be saved to an alternate storage location instead."
+          ),
+          shown_notifications[1].text
         )
 
         -- Second flush should not re-notify
@@ -679,8 +683,11 @@ describe("docsettings module", function()
         local saved_dir = d:flush()
         assert.are.equal(cands.hash, saved_dir)
         assert.are.equal(1, #shown_notifications)
-        assert.is_truthy(
-          shown_notifications[1].text:find("alternate storage location")
+        assert.are.equal(
+          gettext(
+            "The selected storage for book settings is read-only. Settings for this book will be saved to an alternate storage location instead."
+          ),
+          shown_notifications[1].text
         )
 
         d:close()
@@ -713,7 +720,12 @@ describe("docsettings module", function()
         local saved_dir = d:flush()
         assert.are.equal(cands.tmp, saved_dir)
         assert.are.equal(1, #shown_notifications)
-        assert.is_truthy(shown_notifications[1].text:find("temporary storage"))
+        assert.are.equal(
+          gettext(
+            "Storage is read-only. Reading progress for this book will be saved to temporary storage and may be lost."
+          ),
+          shown_notifications[1].text
+        )
 
         d:close()
         d:purge()
@@ -743,7 +755,12 @@ describe("docsettings module", function()
         local saved_dir = d:flush()
         assert.are.equal(cands.tmp, saved_dir)
         assert.are.equal(1, #shown_notifications)
-        assert.is_truthy(shown_notifications[1].text:find("temporary storage"))
+        assert.are.equal(
+          gettext(
+            "Storage is read-only. Reading progress for this book will be saved to temporary storage and may be lost."
+          ),
+          shown_notifications[1].text
+        )
 
         d:close()
         d:purge()
@@ -766,8 +783,11 @@ describe("docsettings module", function()
         local saved_dir = d:flush()
         assert.is_nil(saved_dir)
         assert.are.equal(1, #shown_notifications)
-        assert.is_truthy(
-          shown_notifications[1].text:find("completely read%-only")
+        assert.are.equal(
+          gettext(
+            "Storage is completely read-only. Reading progress for this book cannot be saved to disk."
+          ),
+          shown_notifications[1].text
         )
 
         d:save("page", 301)
@@ -878,8 +898,11 @@ describe("docsettings module", function()
         local saved_dir = d:flush()
         assert.are.equal(cands.hash, saved_dir)
         assert.are.equal(1, #shown_notifications)
-        assert.is_truthy(
-          shown_notifications[1].text:find("alternate storage location")
+        assert.are.equal(
+          gettext(
+            "The selected storage for book settings is read-only. Settings for this book will be saved to an alternate storage location instead."
+          ),
+          shown_notifications[1].text
         )
 
         d:close()
@@ -911,8 +934,11 @@ describe("docsettings module", function()
         local saved_dir = d:flush()
         assert.are.equal(cands.doc, saved_dir)
         assert.are.equal(1, #shown_notifications)
-        assert.is_truthy(
-          shown_notifications[1].text:find("alternate storage location")
+        assert.are.equal(
+          gettext(
+            "The selected storage for book settings is read-only. Settings for this book will be saved to an alternate storage location instead."
+          ),
+          shown_notifications[1].text
         )
 
         d:close()
@@ -941,8 +967,11 @@ describe("docsettings module", function()
         local saved_dir = d:flush()
         assert.are.equal(cands.dir, saved_dir)
         assert.are.equal(1, #shown_notifications)
-        assert.is_truthy(
-          shown_notifications[1].text:find("alternate storage location")
+        assert.are.equal(
+          gettext(
+            "The selected storage for book settings is read-only. Settings for this book will be saved to an alternate storage location instead."
+          ),
+          shown_notifications[1].text
         )
 
         d:close()
@@ -971,8 +1000,11 @@ describe("docsettings module", function()
         local saved_dir = d:flush()
         assert.are.equal(cands.doc, saved_dir)
         assert.are.equal(1, #shown_notifications)
-        assert.is_truthy(
-          shown_notifications[1].text:find("alternate storage location")
+        assert.are.equal(
+          gettext(
+            "The selected storage for book settings is read-only. Settings for this book will be saved to an alternate storage location instead."
+          ),
+          shown_notifications[1].text
         )
 
         d:close()
@@ -1007,14 +1039,20 @@ describe("docsettings module", function()
 
         assert.is_nil(d:flushCustomCover(file, tmp_cover))
         assert.are.equal(1, #shown_messages)
-        assert.is_truthy(
-          shown_messages[1]:match("Storage is completely read%-only")
+        assert.are.equal(
+          gettext(
+            "Storage is completely read-only. Custom cover cannot be saved to disk."
+          ),
+          shown_messages[1]
         )
 
         assert.is_nil(d:flushCustomMetadata(file))
         assert.are.equal(2, #shown_messages)
-        assert.is_truthy(
-          shown_messages[2]:match("Storage is completely read%-only")
+        assert.are.equal(
+          gettext(
+            "Storage is completely read-only. Custom metadata cannot be saved to disk."
+          ),
+          shown_messages[2]
         )
 
         UIManager.show = orig_show
@@ -1040,37 +1078,44 @@ describe("docsettings module", function()
         local UIManager = require("ui/uimanager")
         local shown_messages = {}
         local orig_show = UIManager.show
+        local orig_copyFile = ffiutil.copyFile
+        local orig_writeToFile = util.writeToFile
+        finally(function()
+          ffiutil.copyFile = orig_copyFile
+          util.writeToFile = orig_writeToFile
+          UIManager.show = orig_show
+          d:close()
+          os.remove(tmp_cover)
+          os.remove(file)
+        end)
+
         UIManager.show = function(_, widget)
           table.insert(shown_messages, widget.text)
         end
 
-        local orig_copyFile = ffiutil.copyFile
         ffiutil.copyFile = function()
           return "simulated copy failure"
         end
 
         assert.is_nil(d:flushCustomCover(file, tmp_cover))
         assert.are.equal(1, #shown_messages)
-        assert.is_truthy(shown_messages[1]:match("Failed to save custom cover"))
+        assert.are.equal(
+          gettext("Failed to save custom cover to disk."),
+          shown_messages[1]
+        )
 
         ffiutil.copyFile = orig_copyFile
 
-        local orig_writeToFile = util.writeToFile
         util.writeToFile = function()
           return false
         end
 
         assert.is_nil(d:flushCustomMetadata(file))
         assert.are.equal(2, #shown_messages)
-        assert.is_truthy(
-          shown_messages[2]:match("Failed to save custom metadata")
+        assert.are.equal(
+          gettext("Failed to save custom metadata to disk."),
+          shown_messages[2]
         )
-
-        util.writeToFile = orig_writeToFile
-        UIManager.show = orig_show
-        d:close()
-        os.remove(tmp_cover)
-        os.remove(file)
       end
     )
 
@@ -1106,14 +1151,20 @@ describe("docsettings module", function()
 
         assert.is_true(d:flushCustomCover(file, tmp_cover))
         assert.are.equal(1, #shown_notifications)
-        assert.is_truthy(
-          shown_notifications[1]:match("alternate storage location")
+        assert.are.equal(
+          gettext(
+            "The selected storage for book settings is read-only. Custom cover was saved to an alternate storage location instead."
+          ),
+          shown_notifications[1]
         )
 
         assert.is_true(d:flushCustomMetadata(file))
         assert.are.equal(2, #shown_notifications)
-        assert.is_truthy(
-          shown_notifications[2]:match("alternate storage location")
+        assert.are.equal(
+          gettext(
+            "The selected storage for book settings is read-only. Custom metadata was saved to an alternate storage location instead."
+          ),
+          shown_notifications[2]
         )
 
         util.isDirRW = orig_isDirRW
@@ -1163,14 +1214,20 @@ describe("docsettings module", function()
 
         assert.is_true(d:flushCustomCover(file, tmp_cover))
         assert.are.equal(1, #shown_messages)
-        assert.is_truthy(
-          shown_messages[1]:match("saved to temporary storage and may be lost")
+        assert.are.equal(
+          gettext(
+            "Storage is read-only. Custom cover was saved to temporary storage and may be lost."
+          ),
+          shown_messages[1]
         )
 
         assert.is_true(d:flushCustomMetadata(file))
         assert.are.equal(2, #shown_messages)
-        assert.is_truthy(
-          shown_messages[2]:match("saved to temporary storage and may be lost")
+        assert.are.equal(
+          gettext(
+            "Storage is read-only. Custom metadata was saved to temporary storage and may be lost."
+          ),
+          shown_messages[2]
         )
 
         util.isDirRW = orig_isDirRW
@@ -1322,6 +1379,9 @@ describe("docsettings module", function()
 
     it("omits tmp candidate when getTmpDir() equals getDataDir()", function()
       local orig_getTmp = DataStorage.getTmpDir
+      finally(function()
+        DataStorage.getTmpDir = orig_getTmp
+      end)
       DataStorage.getTmpDir = function(self)
         return self:getDataDir()
       end
@@ -1329,7 +1389,6 @@ describe("docsettings module", function()
       for _, cand in ipairs(d.candidates) do
         assert.are_not.equal("tmp", cand.location)
       end
-      DataStorage.getTmpDir = orig_getTmp
     end)
 
     it(
@@ -1833,6 +1892,9 @@ describe("docsettings module", function()
 
         local existing_sdr = getSidecarDir(test_doc)
         local orig_isDirRW = util.isDirRW
+        finally(function()
+          util.isDirRW = orig_isDirRW
+        end)
         util.isDirRW = function(dir, create)
           if dir == existing_sdr then
             return false
@@ -1841,7 +1903,6 @@ describe("docsettings module", function()
         end
 
         local cand = docsettings:getCustomLocationCandidate(test_doc)
-        util.isDirRW = orig_isDirRW
 
         assert.is_table(cand)
         assert.are_not.equal(existing_sdr, cand.dir)
@@ -1942,10 +2003,11 @@ describe("docsettings module", function()
 
         -- Check warning was shown
         assert.is_not_nil(shown_warning)
-        assert.is_truthy(
-          shown_warning.text:find(
-            "Failed to save book settings to the new location"
-          )
+        assert.are.equal(
+          gettext(
+            "Failed to save book settings to the new location. Original settings have been preserved."
+          ),
+          shown_warning.text
         )
 
         -- Original sidecar and custom cover must still exist (not purged)
@@ -2025,8 +2087,10 @@ describe("docsettings module", function()
         local UIManager = require("ui/uimanager")
         local tmp_dir = makeTempDir()
         local file = tmp_dir .. "/test_flush_dyn.epub"
+        local orig_show = UIManager.show
         local d
         finally(function()
+          UIManager.show = orig_show
           if d then
             d:close()
             d:purge()
@@ -2053,15 +2117,12 @@ describe("docsettings module", function()
         G_reader_settings:save("document_metadata_folder", "dir")
 
         local shown_notifications = {}
-        local orig_show = UIManager.show
         UIManager.show = function(_, widget)
           table.insert(shown_notifications, widget)
         end
 
         d:save("page", 2)
         local new_dir = d:flush()
-
-        UIManager.show = orig_show
 
         -- Wrote to internal storage because flush refreshed candidates
         assert.are.equal(
