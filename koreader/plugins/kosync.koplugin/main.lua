@@ -12,17 +12,18 @@ local Math = require("optmath")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
 local NetworkMgr = require("ui/network/manager")
 local Notification = require("ui/widget/notification")
+local ReadHistory = require("readhistory")
 local ReaderUI = require("apps/reader/readerui")
 local Schema = require("schema")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
+local gettext = require("gettext")
 local logger = require("logger")
 local md5 = require("ffi/sha2").md5
 local random = require("random")
 local time = require("ui/time")
 local util = require("util")
 local T = require("ffi/util").template
-local gettext = require("gettext")
 
 if G_reader_settings:hasNot("device_id") then
   G_reader_settings:save("device_id", random.uuid())
@@ -49,6 +50,7 @@ local KOSync = WidgetContainer:extend({
 
   push_timestamp = nil,
   pull_timestamp = nil,
+  initial_last_read_timestamp = nil,
   last_page_turn_timestamp = nil,
 
   settings = nil,
@@ -73,7 +75,9 @@ end
 function KOSync:init()
   self.push_timestamp = 0
   self.pull_timestamp = 0
-  self.last_page_turn_timestamp = 0
+  local item = ReadHistory:findByFile(self.ui.document.file)
+  self.initial_last_read_timestamp = item and item.time or 0
+  self.last_page_turn_timestamp = self.initial_last_read_timestamp
 
   self.settings = G_reader_settings:readTableRefAndCheck("kosync", {
     -- Do *not* default to auto-sync, as wifi may not be on at all times, and the nagging enabling this may cause requires careful consideration.
@@ -119,7 +123,7 @@ function KOSync:initDocumentState()
 
   if self.settings.auto_sync then
     UIManager:scheduleIn(0.1, function()
-      self.last_page_turn_timestamp = 0
+      self.last_page_turn_timestamp = self.initial_last_read_timestamp
       self:_getProgress(false)
     end)
   end
