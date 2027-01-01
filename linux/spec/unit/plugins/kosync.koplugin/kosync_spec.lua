@@ -2613,8 +2613,11 @@ describe("KOSync plugin tests", function()
           end,
         },
         doc_settings = require("luasettings"):extend({
-          data = { partial_md5_checksum = "dummy_md5_checksum" },
+          data = {},
         }),
+        ready = function()
+          return true
+        end,
         view = {
           document = {
             file = file_path,
