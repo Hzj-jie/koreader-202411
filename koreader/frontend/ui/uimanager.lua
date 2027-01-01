@@ -295,14 +295,11 @@ If refreshtype is omitted, no extra refresh will be enqueued at this time, leavi
 
 @param widget a @{ui.widget.widget|widget} object
 ]]
-function UIManager:_close(widget)
+--- Removes a widget from the window stack without broadcasting FlushSettings or Close.
+function UIManager:discard(widget)
   assert(self:isWindowWidget(widget))
 
-  logger.dbg("close widget:", _widgetDebugStr(widget))
-  -- First notify the closed widget to save its settings...
-  widget:broadcastEvent(Event:new("FlushSettings"))
-  -- ...and notify it that it ought to be gone now.
-  widget:broadcastEvent(Event:new("Close"))
+  logger.dbg("discard widget:", _widgetDebugStr(widget))
   -- Make sure it's disabled by default and check if there are any widgets that want it disabled or enabled.
   Input.disable_double_tap = true
   local requested_disable_double_tap = nil
@@ -356,6 +353,17 @@ function UIManager:_close(widget)
     self:setIgnoreTouchInput(true)
   end
   widget:uimanagedCleanUp()
+end
+
+function UIManager:_close(widget)
+  assert(self:isWindowWidget(widget))
+
+  logger.dbg("close widget:", _widgetDebugStr(widget))
+  -- First notify the closed widget to save its settings...
+  widget:broadcastEvent(Event:new("FlushSettings"))
+  -- ...and notify it that it ought to be gone now.
+  widget:broadcastEvent(Event:new("Close"))
+  self:discard(widget)
 end
 
 -- The three close functions functional wise are identical but log different
