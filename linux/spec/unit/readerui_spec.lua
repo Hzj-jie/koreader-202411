@@ -610,4 +610,74 @@ describe("Readerui module", function()
       assert.is_nil(fm_file)
     end
   )
+
+  it(
+    "discards half-initialized ReaderUI and closes document when init errors in a plugin",
+    function()
+      local Device = require("device")
+      local PluginLoader = require("pluginloader")
+      assert.is_nil(ReaderUI.instance)
+
+      local orig_load_plugins = PluginLoader.loadPlugins
+      local orig_open_doc = DocumentRegistry.openDocument
+      local ignore_input_spy = spy.on(Device, "setIgnoreInput")
+      local reader_ref
+      local broadcast_spy
+      local doc_close_called = false
+
+      finally(function()
+        PluginLoader.loadPlugins = orig_load_plugins
+        DocumentRegistry.openDocument = orig_open_doc
+        ignore_input_spy:revert()
+        if broadcast_spy then
+          broadcast_spy:revert()
+        end
+        if ReaderUI.instance and ReaderUI.instance.document then
+          ReaderUI.instance:onExit()
+          ReaderUI.instance:onClose()
+        end
+      end)
+
+      DocumentRegistry.openDocument = function(self_arg, file, provider)
+        local doc = orig_open_doc(self_arg, file, provider)
+        assert.is_not_nil(doc)
+        local orig_close = doc.close
+        doc.close = function(d, ...)
+          doc_close_called = true
+          return orig_close(d, ...)
+        end
+        return doc
+      end
+
+      PluginLoader.loadPlugins = function()
+        return {
+          {
+            name = "failing_probe",
+            path = "plugins/failing_probe.koplugin",
+            new = function(_, opts)
+              reader_ref = opts.ui
+              assert.is_true(UIManager:isWindowWidget(reader_ref))
+              assert.is_not_nil(reader_ref.view)
+              broadcast_spy = spy.on(reader_ref, "broadcastEvent")
+              error("boom during plugin init")
+            end,
+          },
+        }
+      end
+
+      assert.error_matches(function()
+        ReaderUI:_doShowReader(sample_epub)
+      end, "boom during plugin init")
+
+      assert.is_not_nil(reader_ref)
+      assert.is_false(UIManager:isWindowWidget(reader_ref))
+      assert.is_nil(ReaderUI.instance)
+      assert.spy(broadcast_spy).was_not_called()
+      assert.is_true(doc_close_called)
+      assert.spy(ignore_input_spy).was_called_with(Device, false)
+      assert.has_no_errors(function()
+        UIManager:forceRepaint()
+      end)
+    end
+  )
 end)

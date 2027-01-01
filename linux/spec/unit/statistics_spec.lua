@@ -593,7 +593,9 @@ describe("Statistics plugin", function()
       opts.migrateToDB = function()
         return 1
       end
-      ReaderStatistics:new(opts)
+      local stats = ReaderStatistics:new(opts)
+      assert.are.equal(0, #shown_texts)
+      stats:_checkInitDatabase()
 
       assert.is_true(#shown_texts >= 2)
       assert.are.equal(

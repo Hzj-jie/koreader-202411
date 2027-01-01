@@ -114,6 +114,17 @@ function ReaderUI:init()
   -- in the following calls can be received by ReaderUI modules.
   UIManager:show(self)
 
+  local ok, err = xpcall(self._initReader, debug.traceback, self)
+  if not ok then
+    if UIManager:isWindowWidget(self) then
+      UIManager:discard(self)
+    end
+    Device:setIgnoreInput(false)
+    error(err, 0)
+  end
+end
+
+function ReaderUI:_initReader()
   -- cap screen refresh on pan to 2 refreshes per second
   local pan_rate = G_named_settings.low_pan_rate_or_full(2.0)
 
@@ -744,10 +755,14 @@ function ReaderUI:_doShowReader(file, provider)
       end
     end
   end
-  local reader = ReaderUI:new({
+  local ok, reader = pcall(ReaderUI.new, ReaderUI, {
     dimen = Screen:getSize(),
     document = document,
   })
+  if not ok then
+    document:close()
+    error(reader, 0)
+  end
 
   Screen:setWindowTitle(reader.doc_props.display_title)
   Device:notifyBookState(reader.doc_props.display_title, document)
