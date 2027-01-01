@@ -1,5 +1,5 @@
 describe("UIManager spec", function()
-  local time, UIManager, Widget, MockTime
+  local time, UIManager, Widget, MockTime, gettext
   local now, wait_until
   local noop = function() end
 
@@ -8,6 +8,7 @@ describe("UIManager spec", function()
     MockTime = require("mock_time")
     MockTime:install()
     time = require("ui/time")
+    gettext = require("gettext")
     UIManager = require("ui/uimanager")
     Widget = require("ui/widget/widget"):extend({
       dimen = require("ui/geometry"):new({ x = 0, y = 0, w = 100, h = 200 }),
@@ -852,6 +853,11 @@ describe("UIManager spec", function()
 
     it("should show reload dialog if ReaderUI.instance is set", function()
       local ReaderUI = package.loaded["apps/reader/readerui"]
+      local old_show = UIManager.show
+      finally(function()
+        UIManager.show = old_show
+        ReaderUI.instance = nil
+      end)
       local reload_called = false
       ReaderUI.instance = {
         reloadDocument = function()
@@ -860,7 +866,6 @@ describe("UIManager spec", function()
       }
 
       local show_called_with = nil
-      local old_show = UIManager.show
       UIManager.show = function(self, widget)
         show_called_with = widget
       end
@@ -870,19 +875,21 @@ describe("UIManager spec", function()
 
       assert.is_not_nil(show_called_with)
       assert.are.equal("Test message", show_called_with.text)
-      assert.are.equal("Later", show_called_with.cancel_text)
+      assert.are.equal(gettext("Later"), show_called_with.cancel_text)
 
       show_called_with:ok_callback()
       assert.is_true(reload_called)
-
-      UIManager.show = old_show
-      ReaderUI.instance = nil
     end)
 
     it(
       "should show reload dialog if FileManager.instance is set and ReaderUI.instance is nil",
       function()
         local FileManager = package.loaded["apps/filemanager/filemanager"]
+        local old_show = UIManager.show
+        finally(function()
+          UIManager.show = old_show
+          FileManager.instance = nil
+        end)
         local restart_called = false
         FileManager.instance = {
           restart = function()
@@ -891,7 +898,6 @@ describe("UIManager spec", function()
         }
 
         local show_called_with = nil
-        local old_show = UIManager.show
         UIManager.show = function(self, widget)
           show_called_with = widget
         end
@@ -901,13 +907,10 @@ describe("UIManager spec", function()
 
         assert.is_not_nil(show_called_with)
         assert.are.equal("Test message", show_called_with.text)
-        assert.are.equal("Later", show_called_with.cancel_text)
+        assert.are.equal(gettext("Later"), show_called_with.cancel_text)
 
         show_called_with:ok_callback()
         assert.is_true(restart_called)
-
-        UIManager.show = old_show
-        FileManager.instance = nil
       end
     )
   end)
