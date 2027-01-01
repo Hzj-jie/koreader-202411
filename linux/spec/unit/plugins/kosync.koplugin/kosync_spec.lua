@@ -809,7 +809,15 @@ describe("KOSync plugin tests", function()
       local tmp_book = "/tmp/kosync_live_md5_"
         .. require("ffi/util").getpid()
         .. ".epub"
+      local elapsed_stub = stub(
+        UIManager,
+        "getElapsedTimeSinceBoot",
+        function()
+          return require("ui/time").s(100)
+        end
+      )
       finally(function()
+        elapsed_stub:revert()
         os.remove(tmp_book)
         mock_ui.document = {
           file = test_file,
@@ -841,14 +849,42 @@ describe("KOSync plugin tests", function()
       kosync.settings.userkey = "k"
       kosync.push_timestamp = 0
       kosync.pull_timestamp = 0
+
+      UIManager.show:clear()
+      mock_client.update_progress:clear()
       kosync:_updateProgress(true)
-      kosync:_getProgress(true)
-      assert.are.equal(0, kosync.push_timestamp)
-      assert.are.equal(0, kosync.pull_timestamp)
+      assert.stub(UIManager.show).was_called(1)
       assert.are.equal(
         gettext("Failed to compute document checksum for progress sync."),
         lastShownText()
       )
+      assert.spy(mock_client.update_progress).was_not_called()
+      assert.are.equal(0, kosync.push_timestamp)
+
+      UIManager.show:clear()
+      mock_client.get_progress:clear()
+      kosync:_getProgress(true)
+      assert.stub(UIManager.show).was_called(1)
+      assert.are.equal(
+        gettext("Failed to compute document checksum for progress sync."),
+        lastShownText()
+      )
+      assert.spy(mock_client.get_progress).was_not_called()
+      assert.are.equal(0, kosync.pull_timestamp)
+
+      UIManager.show:clear()
+      mock_client.update_progress:clear()
+      kosync:_updateProgress(false)
+      assert.stub(UIManager.show).was_not_called()
+      assert.spy(mock_client.update_progress).was_not_called()
+      assert.are.equal(0, kosync.push_timestamp)
+
+      UIManager.show:clear()
+      mock_client.get_progress:clear()
+      kosync:_getProgress(false)
+      assert.stub(UIManager.show).was_not_called()
+      assert.spy(mock_client.get_progress).was_not_called()
+      assert.are.equal(0, kosync.pull_timestamp)
 
       -- FILENAME checksum method
       mock_ui.document.file = test_file
