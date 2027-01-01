@@ -2580,6 +2580,212 @@ describe("KOSync plugin tests", function()
       end
     )
   end)
+
+  describe("initial last_page_turn_timestamp from ReadHistory", function()
+    local ReadHistory, ffiutil, lfs
+    local orig_hist, orig_scheduleIn, tmp_dir, real_book
+
+    local function makeUi(file_path)
+      return {
+        menu = {
+          registerToMainMenu = spy.new(function() end),
+        },
+        document = {
+          file = file_path,
+          info = {
+            has_pages = true,
+          },
+        },
+        paging = {
+          getLastPercent = function()
+            return 0.5
+          end,
+          getLastProgress = function()
+            return "50"
+          end,
+        },
+        rolling = {
+          getLastPercent = function()
+            return 0.5
+          end,
+          getLastProgress = function()
+            return "/xpointer(1)"
+          end,
+        },
+        doc_settings = require("luasettings"):extend({
+          data = { partial_md5_checksum = "dummy_md5_checksum" },
+        }),
+        view = {
+          document = {
+            file = file_path,
+          },
+        },
+      }
+    end
+
+    before_each(function()
+      ReadHistory = require("readhistory")
+      ffiutil = require("ffi/util")
+      lfs = require("libs/libkoreader-lfs")
+      orig_hist = ReadHistory.hist
+      orig_scheduleIn = UIManager.scheduleIn
+
+      tmp_dir = os.tmpname()
+      os.remove(tmp_dir)
+      assert.is_true(lfs.mkdir(tmp_dir))
+      real_book = tmp_dir .. "/book.epub"
+      local f = assert(io.open(real_book, "wb"))
+      f:write("book")
+      f:close()
+    end)
+
+    after_each(function()
+      ReadHistory.hist = orig_hist
+      UIManager.scheduleIn = orig_scheduleIn
+      ffiutil.purgeDir(tmp_dir)
+    end)
+
+    it(
+      "snapshots ReadHistory time before addItem and restores it in the scheduled auto-sync callback",
+      function()
+        local hist_time = os.time() - 3600
+        local real_path = ffiutil.realpath(real_book)
+        ReadHistory.hist = {
+          { file = real_path, time = hist_time },
+        }
+        G_reader_settings:save("wifi_enable_action", "turn_on")
+        G_reader_settings:save("kosync", {
+          auto_sync = true,
+          sync_forward = 2,
+          sync_backward = 3,
+          checksum_method = 0,
+          username = "user",
+          userkey = "key",
+        })
+
+        local scheduled = {}
+        UIManager.scheduleIn = function(self_arg, delay, callback)
+          local cb = type(self_arg) == "function" and self_arg or callback
+          if cb then
+            table.insert(scheduled, cb)
+          end
+        end
+
+        local plugin = KOSyncClass:new({
+          ui = makeUi(real_book),
+          path = "plugins/kosync.koplugin",
+        })
+        assert.are.equal(hist_time, plugin.initial_last_read_timestamp)
+        assert.are.equal(hist_time, plugin.last_page_turn_timestamp)
+        assert.are.equal(1, #scheduled)
+
+        -- Simulate ReaderUI adding the book to ReadHistory after plugin init
+        -- and an intervening PageUpdate before the 0.1s callback runs.
+        assert.is_true(ReadHistory:addItem(real_book, nil, true))
+        assert.is_true(ReadHistory.hist[1].time > hist_time)
+        plugin:onPageUpdate(5)
+        assert.is_true(plugin.last_page_turn_timestamp > hist_time)
+
+        scheduled[1]()
+        assert.are.equal(hist_time, plugin.last_page_turn_timestamp)
+      end
+    )
+
+    it(
+      "resolves symlink paths via ffiutil.realpath when matching ReadHistory",
+      function()
+        local hist_time = os.time() - 1800
+        local link_book = tmp_dir .. "/book_link.epub"
+        assert.is_true(lfs.link(real_book, link_book, true))
+        ReadHistory.hist = {
+          { file = ffiutil.realpath(real_book), time = hist_time },
+        }
+
+        local plugin = KOSyncClass:new({
+          ui = makeUi(link_book),
+          path = "plugins/kosync.koplugin",
+        })
+        assert.are.equal(hist_time, plugin.initial_last_read_timestamp)
+        assert.are.equal(hist_time, plugin.last_page_turn_timestamp)
+      end
+    )
+
+    it("defaults initial timestamps to 0 when absent from ReadHistory", function()
+      ReadHistory.hist = {}
+
+      local plugin = KOSyncClass:new({
+        ui = makeUi(real_book),
+        path = "plugins/kosync.koplugin",
+      })
+      assert.are.equal(0, plugin.initial_last_read_timestamp)
+      assert.are.equal(0, plugin.last_page_turn_timestamp)
+    end)
+
+    it(
+      "routes auto-pull comparisons against the snapshotted ReadHistory timestamp",
+      function()
+        local hist_time = os.time() - 3600
+        ReadHistory.hist = {
+          { file = ffiutil.realpath(real_book), time = hist_time },
+        }
+        G_reader_settings:save("wifi_enable_action", "turn_on")
+        G_reader_settings:save("kosync", {
+          auto_sync = true,
+          sync_forward = 2, -- SILENT
+          sync_backward = 3, -- DISABLE
+          checksum_method = 0,
+          username = "user",
+          userkey = "key",
+        })
+
+        local remote_ts = hist_time - 10
+        mock_client.get_progress = spy.new(function()
+          return true,
+            {
+              progress = "20",
+              percentage = 0.2,
+              device = "OtherDevice",
+              device_id = "other_id",
+              timestamp = remote_ts,
+            }
+        end)
+
+        -- Capture the init callback so we drive _getProgress explicitly below.
+        UIManager.scheduleIn = function() end
+        local ui = makeUi(real_book)
+        ReaderUI.instance = ui
+        local plugin = KOSyncClass:new({
+          ui = ui,
+          path = "plugins/kosync.koplugin",
+        })
+        local sync_spy = spy.on(plugin, "_syncToProgress")
+        finally(function()
+          sync_spy:revert()
+        end)
+
+        -- Remote older than ReadHistory time -> sync_backward (DISABLE).
+        plugin.pull_timestamp = 0
+        plugin:_getProgress(false)
+        assert.spy(mock_client.get_progress).was_called(1)
+        assert.spy(sync_spy).was_not_called()
+
+        -- Remote equal to ReadHistory time -> sync_backward (DISABLE).
+        remote_ts = hist_time
+        plugin.pull_timestamp = 0
+        plugin:_getProgress(false)
+        assert.spy(mock_client.get_progress).was_called(2)
+        assert.spy(sync_spy).was_not_called()
+
+        -- Remote newer than ReadHistory time -> sync_forward (SILENT).
+        remote_ts = hist_time + 10
+        plugin.pull_timestamp = 0
+        plugin:_getProgress(false)
+        assert.spy(mock_client.get_progress).was_called(3)
+        assert.spy(sync_spy).was_called(1)
+        assert.spy(sync_spy).was_called_with(plugin, "20", 0.2)
+      end
+    )
+  end)
 end)
 
 describe("KOSync end-to-end cross-engine pull", function()
