@@ -1692,7 +1692,7 @@ describe("ReaderBookmark module", function()
     )
 
     it(
-      "saves bookmark notes directly via saveBookmarkNote with PDF write-back and AnnotationsModified counters",
+      "saves bookmark notes directly via saveBookmarkNote with AnnotationsModified counters",
       function()
         local bookmark_mod = readerui.bookmark
         local orig_annotations = bookmark_mod.ui.annotation.annotations
