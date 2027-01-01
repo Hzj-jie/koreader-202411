@@ -1567,5 +1567,44 @@ describe("Statistics plugin", function()
         end)
       end
     )
+
+    it(
+      "skips _initDocState without inserting NULL-md5 rows when the document file is missing",
+      function()
+        cleanup_db()
+        local tmp_book = os.tmpname()
+        os.remove(tmp_book)
+
+        local logger = require("logger")
+        local warn_stub = stub(logger, "warn")
+        finally(function()
+          warn_stub:revert()
+        end)
+
+        local stats = ReaderStatistics:new(helper_create_stats_opts({
+          file = tmp_book,
+          ready = function()
+            return false
+          end,
+        }))
+        stats:onPostReaderReady()
+        stats:onPostReaderReady()
+
+        assert.is_falsy(stats.data_initialized)
+        assert.is_nil(stats.doc_md5)
+        assert.is_nil(stats.id_curr_book)
+        assert.stub(warn_stub).was_called(2)
+
+        local conn = SQ3.open(db_location)
+        local book_count = tonumber(conn:rowexec("SELECT count(*) FROM book;"))
+        conn:close()
+        assert.are.equal(0, book_count)
+
+        assert.has_no.errors(function()
+          stats:insertDB()
+          stats:onPageUpdate(2)
+        end)
+      end
+    )
   end)
 end)

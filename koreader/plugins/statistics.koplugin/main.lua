@@ -213,11 +213,19 @@ function ReaderStatistics:_initDocState(config)
   if self.data_initialized then
     return
   end
+  local doc_md5 = util.partialMD5(self.document.file)
+  if not doc_md5 then
+    logger.warn(
+      "ReaderStatistics: could not compute md5 for:",
+      self.document.file
+    )
+    return
+  end
   self.data_initialized = true
 
   self.data =
     config:readTableRefAndCheck("stats", { performance_in_pages = {} })
-  self.doc_md5 = util.partialMD5(self.document.file)
+  self.doc_md5 = doc_md5
 
   self:_initData()
 end

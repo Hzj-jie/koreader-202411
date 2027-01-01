@@ -55,7 +55,7 @@ describe("ReaderStatistics plugin main spec", function()
 
   local function createMockDoc()
     return {
-      file = "/tmp/test_book.epub",
+      file = "spec/front/unit/data/leaves.epub",
       getPageCount = function()
         return 100
       end,
