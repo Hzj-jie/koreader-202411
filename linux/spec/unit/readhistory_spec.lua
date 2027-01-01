@@ -1041,4 +1041,48 @@ describe("ReadHistory module", function()
       assert.is_false(Util.directoryExists(sdr_dir))
     end)
   end)
+
+  describe("findByFile", function()
+    it(
+      "matches exact entries, symlinks, and missing paths, returning nil when absent",
+      function()
+        local ffiutil = require("ffi/util")
+        local base = joinPath(test_data_dir(), "find_by_file")
+        local real_book = joinPath(base, "book.epub")
+        local link_book = joinPath(base, "book_link.epub")
+        local missing_book = joinPath(base, "missing.epub")
+        local history_path = file("history.lua")
+
+        finally(function()
+          rm(history_path)
+          ffiutil.purgeDir(base)
+          package.loaded["readhistory"] = nil
+        end)
+
+        rm(history_path)
+        assert.is_true(mkdir(base))
+        touch(real_book)
+        assert.is_true(lfs.link(real_book, link_book, true))
+
+        local rh = reload()
+        rh.hist = {
+          { file = realpath(real_book), time = 1000 },
+          { file = missing_book, time = 900 },
+        }
+
+        -- Exact match returns the entry table itself.
+        assert.are.equal(rh.hist[1], rh:findByFile(realpath(real_book)))
+
+        -- Symlink resolves via realpath to match the stored realpath entry.
+        assert.are.equal(rh.hist[1], rh:findByFile(link_book))
+
+        -- Non-existent path falls back to exact string match (post-rename lookup).
+        assert.is_nil(realpath(missing_book))
+        assert.are.equal(rh.hist[2], rh:findByFile(missing_book))
+
+        -- Absent path returns nil.
+        assert.is_nil(rh:findByFile(joinPath(base, "absent.epub")))
+      end
+    )
+  end)
 end)
