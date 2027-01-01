@@ -1746,11 +1746,20 @@ describe("UIManager spec", function()
         local events = {}
         local cleaned_up = false
         top.broadcastEvent = function(_, ev)
-          table.insert(events, ev.name)
+          table.insert(events, ev.handler)
         end
         top.uimanagedCleanUp = function()
           cleaned_up = true
         end
+
+        finally(function()
+          for _, w in ipairs({ top, bottom }) do
+            if UIManager:isWindowWidget(w) then
+              UIManager:close(w)
+            end
+          end
+          UIManager._dirty = {}
+        end)
 
         UIManager:show(bottom)
         UIManager:show(top)
