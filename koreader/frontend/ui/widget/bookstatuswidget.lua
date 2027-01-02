@@ -135,43 +135,34 @@ function BookStatusWidget:getStatReadPages()
 end
 
 function BookStatusWidget:getStatusContent(width)
-  local title_bar = TitleBar:new({
-    width = width,
-    bottom_v_padding = 0,
-    close_callback = not self.readonly and function()
-      self:onExit()
-    end,
-  })
-  local book_info = self:genBookInfoGroup()
-  local stats_header = self:genHeader(gettext("Statistics"))
-  local stats_group = self:genStatisticsGroup(width)
-  local review_header = self:genHeader(gettext("Review"))
-  local status_header = self:genHeader(
-    self.readonly and gettext("Book Status") or gettext("Update Status")
-  )
-  local switch_group, switch = self:generateSwitchGroup(width)
-  local fixed_height = title_bar:getSize().h
-    + book_info:getSize().h
-    + stats_header:getSize().h
-    + stats_group:getSize().h
-    + review_header:getSize().h
-    + status_header:getSize().h
-    + switch_group:getSize().h
-  local summary_group =
-    self:genSummaryGroup(width, Screen:getHeight() - fixed_height)
-  self:mergeLayoutInVertical(switch)
-
-  return VerticalGroup:new({
+  local content = {
     align = "left",
-    title_bar,
-    book_info,
-    stats_header,
-    stats_group,
-    review_header,
-    summary_group,
-    status_header,
-    switch_group,
-  })
+    TitleBar:new({
+      width = width,
+      bottom_v_padding = 0,
+      close_callback = not self.readonly and function()
+        self:onExit()
+      end,
+    }),
+    self:genBookInfoGroup(),
+    self:genHeader(gettext("Statistics")),
+    self:genStatisticsGroup(width),
+    self:genHeader(
+      self.readonly and gettext("Book Status") or gettext("Update Status")
+    ),
+    self:generateSwitchGroup(width),
+    self:genHeader(gettext("Review")),
+  }
+  local used_height = 0
+  for _, widget in ipairs(content) do
+    used_height = used_height + widget:getSize().h
+  end
+  table.insert(
+    content,
+    self:genSummaryGroup(width, Screen:getHeight() - used_height)
+  )
+
+  return VerticalGroup:new(content)
 end
 
 function BookStatusWidget:genHeader(title)
@@ -485,20 +476,14 @@ function BookStatusWidget:genStatisticsGroup(width)
   return statistics_container
 end
 
-function BookStatusWidget:genSummaryGroup(width, max_height)
-  assert(max_height)
-  local default_height = Screen:getScreenMode() == "landscape"
-      and Screen:scaleByDPI(80)
-    or Screen:scaleByDPI(160)
+function BookStatusWidget:genSummaryGroup(width, height)
+  assert(height)
   local top_span = Size.span.vertical_large
-  local container_height = math.min(default_height, max_height - top_span)
+  local container_height = height - top_span - self.padding
   local text_height = math.max(
     0,
-    math.min(
-      math.floor(default_height * 0.75),
-      container_height
-        - 2 * (Size.padding.default + Size.border.default + InputText.margin)
-    )
+    container_height
+      - 2 * (Size.padding.default + Size.border.default + InputText.margin)
   )
 
   local function createInputNote(h)
@@ -538,6 +523,7 @@ function BookStatusWidget:genSummaryGroup(width, max_height)
       }),
       self.input_note,
     }),
+    VerticalSpan:new({ height = self.padding }),
   })
 end
 
@@ -551,8 +537,8 @@ function BookStatusWidget:generateSwitchGroup(width)
     config = self,
     readonly = self.readonly,
   })
-  local position = util.arrayContains(switch.args, self.summary.status) or 1
-  switch:setPosition(position)
+  switch:setPosition(util.arrayContains(switch.args, self.summary.status) or 1)
+  self:mergeLayoutInVertical(switch)
 
   return VerticalGroup:new({
     VerticalSpan:new({ height = Screen:scaleByDPI(10) }),
@@ -560,9 +546,7 @@ function BookStatusWidget:generateSwitchGroup(width)
       dimen = Geom:new({ w = width, h = switch:getSize().h }),
       switch,
     }),
-    VerticalSpan:new({ height = self.padding }),
-  }),
-    switch
+  })
 end
 
 function BookStatusWidget:onConfigChoose(_values, _name, _event, args, position)

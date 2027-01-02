@@ -497,10 +497,11 @@ describe("BookStatusWidget widget module", function()
           assert.are.equal(cfg.w, widget[1]:getSize().w)
           assert.are.equal(cfg.h, widget[1]:getSize().h)
           local content_h = widget[1][1]:getSize().h
-          assert.is_true(
-            content_h <= cfg.h,
+          assert.are.equal(
+            cfg.h,
+            content_h,
             string.format(
-              "%dx%d@%d %s readonly=%s: content_h=%d > screen_h=%d",
+              "%dx%d@%d %s readonly=%s: content_h=%d ~= screen_h=%d",
               cfg.w,
               cfg.h,
               cfg.dpi,
@@ -510,10 +511,13 @@ describe("BookStatusWidget widget module", function()
               cfg.h
             )
           )
+          assert.are.equal(8, #widget[1][1])
+          assert.is_not_nil(widget[1][1][6][2][1].toggle_frame)
+          assert.are.equal(widget.input_note, widget[1][1][8][2][1])
           assert.are.equal(3, #widget.layout)
           assert.are.equal(5, #widget.layout[1])
-          assert.are.equal(widget.input_note, widget.layout[2][1])
-          assert.are.equal(3, #widget.layout[3])
+          assert.are.equal(3, #widget.layout[2])
+          assert.are.equal(widget.input_note, widget.layout[3][1])
         end
       end
     )
