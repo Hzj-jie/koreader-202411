@@ -421,5 +421,105 @@ describe("BookStatusWidget widget module", function()
         assert.are.equal(math.floor(1080 * 0.35), landscape_group:getSize().h)
       end
     )
+
+    it(
+      "fits vertical content within screen height and preserves D-Pad focus order across DPIs",
+      function()
+        local Screen = Device.screen
+        local orig_w = Screen.getWidth
+        local orig_h = Screen.getHeight
+        local orig_size = Screen.getSize
+        local orig_mode = Screen.getScreenMode
+        local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
+        local saved_loaded = {}
+        for k, v in pairs(package.loaded) do
+          saved_loaded[k] = v
+        end
+        finally(function()
+          for k in pairs(package.loaded) do
+            if saved_loaded[k] == nil then
+              package.loaded[k] = nil
+            end
+          end
+          for k, v in pairs(saved_loaded) do
+            package.loaded[k] = v
+          end
+          Screen.getWidth = orig_w
+          Screen.getHeight = orig_h
+          Screen.getSize = orig_size
+          Screen.getScreenMode = orig_mode
+          Screen:setDPI(orig_dpi)
+          require("document/canvascontext"):init(Device)
+        end)
+
+        local configs = {
+          { w = 1072, h = 1448, dpi = 300, mode = "portrait" },
+          { w = 1448, h = 1072, dpi = 300, mode = "landscape" },
+          { w = 1080, h = 1440, dpi = 300, mode = "portrait" },
+          { w = 1440, h = 1080, dpi = 300, mode = "landscape" },
+          { w = 758, h = 1024, dpi = 212, mode = "portrait" },
+          { w = 1024, h = 758, dpi = 212, mode = "landscape", readonly = true },
+          { w = 600, h = 800, dpi = 167, mode = "portrait" },
+          { w = 800, h = 600, dpi = 167, mode = "landscape", readonly = true },
+          { w = 800, h = 600, dpi = 167, mode = "landscape" },
+          { w = 1264, h = 1680, dpi = 300, mode = "portrait" },
+          { w = 1680, h = 1264, dpi = 300, mode = "landscape" },
+          { w = 1080, h = 2400, dpi = 480, mode = "portrait" },
+        }
+
+        for _, cfg in ipairs(configs) do
+          package.unloadAll()
+          local ReloadedDevice = require("device")
+          local ReloadedScreen = ReloadedDevice.screen
+          ReloadedScreen.getWidth = function()
+            return cfg.w
+          end
+          ReloadedScreen.getHeight = function()
+            return cfg.h
+          end
+          ReloadedScreen.getSize = function()
+            return require("ui/geometry"):new({ w = cfg.w, h = cfg.h })
+          end
+          ReloadedScreen.getScreenMode = function()
+            return cfg.mode
+          end
+          ReloadedScreen:setDPI(cfg.dpi)
+
+          require("document/canvascontext"):init(ReloadedDevice)
+          require("apps/filemanager/filemanagerbookinfo").getCoverImage = function()
+            return nil
+          end
+          local ReloadedWidget = require("ui/widget/bookstatuswidget")
+          local widget = ReloadedWidget:new({
+            ui = createMockUI(),
+            readonly = cfg.readonly,
+          })
+          assert.are.equal(cfg.w, widget[1]:getSize().w)
+          assert.are.equal(cfg.h, widget[1]:getSize().h)
+          local content_h = widget[1][1]:getSize().h
+          assert.are.equal(
+            cfg.h,
+            content_h,
+            string.format(
+              "%dx%d@%d %s readonly=%s: content_h=%d ~= screen_h=%d",
+              cfg.w,
+              cfg.h,
+              cfg.dpi,
+              cfg.mode,
+              tostring(cfg.readonly),
+              content_h,
+              cfg.h
+            )
+          )
+          assert.are.equal(8, #widget[1][1])
+          assert.is_not_nil(widget[1][1][6][2][1].toggle_frame)
+          assert.are.equal(widget.input_note, widget[1][1][8][2][1])
+          assert.are.equal(3, #widget.layout)
+          assert.are.equal(5, #widget.layout[1])
+          assert.are.equal(3, #widget.layout[2])
+          assert.are.equal(widget.input_note, widget.layout[3][1])
+        end
+      end
+    )
   end)
 end)
