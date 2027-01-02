@@ -142,20 +142,36 @@ function BookStatusWidget:getStatusContent(width)
       self:onExit()
     end,
   })
-  local content = VerticalGroup:new({
+  local book_info = self:genBookInfoGroup()
+  local stats_header = self:genHeader(gettext("Statistics"))
+  local stats_group = self:genStatisticsGroup(width)
+  local review_header = self:genHeader(gettext("Review"))
+  local status_header = self:genHeader(
+    self.readonly and gettext("Book Status") or gettext("Update Status")
+  )
+  local switch_group, switch = self:generateSwitchGroup(width)
+  local fixed_height = title_bar:getSize().h
+    + book_info:getSize().h
+    + stats_header:getSize().h
+    + stats_group:getSize().h
+    + review_header:getSize().h
+    + status_header:getSize().h
+    + switch_group:getSize().h
+  local summary_group =
+    self:genSummaryGroup(width, Screen:getHeight() - fixed_height)
+  self:mergeLayoutInVertical(switch)
+
+  return VerticalGroup:new({
     align = "left",
     title_bar,
-    self:genBookInfoGroup(),
-    self:genHeader(gettext("Statistics")),
-    self:genStatisticsGroup(width),
-    self:genHeader(gettext("Review")),
-    self:genSummaryGroup(width),
-    self:genHeader(
-      self.readonly and gettext("Book Status") or gettext("Update Status")
-    ),
-    self:generateSwitchGroup(width),
+    book_info,
+    stats_header,
+    stats_group,
+    review_header,
+    summary_group,
+    status_header,
+    switch_group,
   })
-  return content
 end
 
 function BookStatusWidget:genHeader(title)
@@ -469,49 +485,63 @@ function BookStatusWidget:genStatisticsGroup(width)
   return statistics_container
 end
 
-function BookStatusWidget:genSummaryGroup(width)
-  local height
-  if Screen:getScreenMode() == "landscape" then
-    height = Screen:scaleByDPI(80)
-  else
-    height = Screen:scaleByDPI(160)
+function BookStatusWidget:genSummaryGroup(width, max_height)
+  assert(max_height)
+  local default_height = Screen:getScreenMode() == "landscape"
+      and Screen:scaleByDPI(80)
+    or Screen:scaleByDPI(160)
+  local top_span = Size.span.vertical_large
+  local container_height = math.min(default_height, max_height - top_span)
+  local text_height = math.max(
+    0,
+    math.min(
+      math.floor(default_height * 0.75),
+      container_height
+        - 2 * (Size.padding.default + Size.border.default + InputText.margin)
+    )
+  )
+
+  local function createInputNote(h)
+    return InputText:new({
+      text = self.summary.note,
+      face = self.medium_font_face,
+      width = width - self.padding * 3,
+      height = h,
+      scroll = true,
+      bordersize = Size.border.default,
+      focused = false,
+      padding = Size.padding.default,
+      parent = self,
+      readonly = self.readonly,
+      hint = gettext("A few words about the book"),
+    })
   end
 
-  local text_padding = Size.padding.default
-  self.input_note = InputText:new({
-    text = self.summary.note,
-    face = self.medium_font_face,
-    width = width - self.padding * 3,
-    height = math.floor(height * 0.75),
-    scroll = true,
-    bordersize = Size.border.default,
-    focused = false,
-    padding = text_padding,
-    parent = self,
-    readonly = self.readonly,
-    hint = gettext("A few words about the book"),
-  })
+  self.input_note = createInputNote(text_height)
+  local overflow = self.input_note:getSize().h - container_height
+  if overflow > 0 then
+    local line_height = self.input_note.text_widget:getLineHeight()
+    if text_height > line_height then
+      self.input_note:free(true)
+      self.input_note =
+        createInputNote(math.max(line_height, text_height - overflow))
+    end
+  end
   table.insert(self.layout, { self.input_note })
 
   return VerticalGroup:new({
-    VerticalSpan:new({ height = Size.span.vertical_large }),
+    VerticalSpan:new({ height = top_span }),
     CenterContainer:new({
-      dimen = Geom:new({ w = width, h = height }),
+      dimen = Geom:new({
+        w = width,
+        h = math.max(container_height, self.input_note:getSize().h),
+      }),
       self.input_note,
     }),
   })
 end
 
 function BookStatusWidget:generateSwitchGroup(width)
-  local height
-  if Screen:getScreenMode() == "landscape" then
-    -- landscape mode
-    height = Screen:scaleByDPI(60)
-  else
-    -- portrait mode
-    height = Screen:scaleByDPI(105)
-  end
-
   local switch = ToggleSwitch:new({
     width = math.floor(width * 0.6),
     toggle = { gettext("Reading"), gettext("On hold"), gettext("Finished") },
@@ -523,16 +553,16 @@ function BookStatusWidget:generateSwitchGroup(width)
   })
   local position = util.arrayContains(switch.args, self.summary.status) or 1
   switch:setPosition(position)
-  self:mergeLayoutInVertical(switch)
 
-  return VerticalGroup:new({
+  local switch_group = VerticalGroup:new({
     VerticalSpan:new({ height = Screen:scaleByDPI(10) }),
     CenterContainer:new({
-      ignore = "height",
-      dimen = Geom:new({ w = width, h = height }),
+      dimen = Geom:new({ w = width, h = switch:getSize().h }),
       switch,
     }),
+    VerticalSpan:new({ height = self.padding }),
   })
+  return switch_group, switch
 end
 
 function BookStatusWidget:onConfigChoose(_values, _name, _event, args, position)
