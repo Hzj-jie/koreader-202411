@@ -1143,8 +1143,11 @@ describe("ReaderStatistics plugin main spec", function()
       -- ok_callback() must not call _initData() without doc state.
       createCorruptDB()
       local fm_stats = ReaderStatistics:new({
-        ui = createMockUI(),
-        document = nil,
+        ui = {
+          menu = {
+            registerToMainMenu = function() end,
+          },
+        },
       })
       assert.are.equal(3, #captured_boxes)
       local fm_init_spy = spy.on(fm_stats, "_initData")
@@ -1221,8 +1224,11 @@ describe("ReaderStatistics plugin main spec", function()
       -- FileManager startup (document is nil): initializes eagerly in init().
       removeDB()
       ReaderStatistics:new({
-        ui = createMockUI(),
-        document = nil,
+        ui = {
+          menu = {
+            registerToMainMenu = function() end,
+          },
+        },
       })
       f = io.open(db_location, "r")
       assert.is_not_nil(f)
