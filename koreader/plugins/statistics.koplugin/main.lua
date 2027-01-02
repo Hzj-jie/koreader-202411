@@ -196,17 +196,17 @@ function ReaderStatistics:init()
   -- already ready. During standard Reader startup, defer until
   -- onPostReaderReady so _checkInitDatabase()'s UIManager:forceRepaint() does
   -- not run while ReaderView is still half-initialized.
-  local doc_ready = self.document and self:_isDocReady()
-  if not self.document or doc_ready then
+  if not self.document or self:_isDocReady() then
     self:_checkInitDatabase()
   end
-  if doc_ready then
+  if self:_isDocReady() then
     self:_initDocState(self.ui.doc_settings)
   end
 end
 
 function ReaderStatistics:_isDocReady()
-  return self.ui.doc_props
+  return self.document
+    and self.ui.doc_props
     and self.ui.doc_settings
     and self.ui.doc_settings:readStr("partial_md5_checksum") ~= nil
 end
