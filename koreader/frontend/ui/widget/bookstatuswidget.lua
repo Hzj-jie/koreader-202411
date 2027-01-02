@@ -554,15 +554,15 @@ function BookStatusWidget:generateSwitchGroup(width)
   local position = util.arrayContains(switch.args, self.summary.status) or 1
   switch:setPosition(position)
 
-  local switch_group = VerticalGroup:new({
+  return VerticalGroup:new({
     VerticalSpan:new({ height = Screen:scaleByDPI(10) }),
     CenterContainer:new({
       dimen = Geom:new({ w = width, h = switch:getSize().h }),
       switch,
     }),
     VerticalSpan:new({ height = self.padding }),
-  })
-  return switch_group, switch
+  }),
+    switch
 end
 
 function BookStatusWidget:onConfigChoose(_values, _name, _event, args, position)

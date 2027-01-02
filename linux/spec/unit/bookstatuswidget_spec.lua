@@ -428,6 +428,7 @@ describe("BookStatusWidget widget module", function()
         local Screen = Device.screen
         local orig_w = Screen.getWidth
         local orig_h = Screen.getHeight
+        local orig_size = Screen.getSize
         local orig_mode = Screen.getScreenMode
         local orig_dpi = Screen.dpi_override and Screen:getDPI() or nil
         local saved_loaded = {}
@@ -445,6 +446,7 @@ describe("BookStatusWidget widget module", function()
           end
           Screen.getWidth = orig_w
           Screen.getHeight = orig_h
+          Screen.getSize = orig_size
           Screen.getScreenMode = orig_mode
           Screen:setDPI(orig_dpi)
           require("document/canvascontext"):init(Device)
@@ -475,14 +477,16 @@ describe("BookStatusWidget widget module", function()
           ReloadedScreen.getHeight = function()
             return cfg.h
           end
+          ReloadedScreen.getSize = function()
+            return require("ui/geometry"):new({ w = cfg.w, h = cfg.h })
+          end
           ReloadedScreen.getScreenMode = function()
             return cfg.mode
           end
           ReloadedScreen:setDPI(cfg.dpi)
 
           require("document/canvascontext"):init(ReloadedDevice)
-          local ReloadedBookInfo = require("apps/filemanager/filemanagerbookinfo")
-          ReloadedBookInfo.getCoverImage = function()
+          require("apps/filemanager/filemanagerbookinfo").getCoverImage = function()
             return nil
           end
           local ReloadedWidget = require("ui/widget/bookstatuswidget")
@@ -490,8 +494,9 @@ describe("BookStatusWidget widget module", function()
             ui = createMockUI(),
             readonly = cfg.readonly,
           })
-          local content = widget[1][1]
-          local content_h = content:getSize().h
+          assert.are.equal(cfg.w, widget[1]:getSize().w)
+          assert.are.equal(cfg.h, widget[1]:getSize().h)
+          local content_h = widget[1][1]:getSize().h
           assert.is_true(
             content_h <= cfg.h,
             string.format(
