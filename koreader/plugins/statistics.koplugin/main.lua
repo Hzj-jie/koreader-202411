@@ -192,14 +192,15 @@ function ReaderStatistics:init()
     return readingprogress
   end
 
-  -- Initialize the database immediately in FileManager or on late plugin load.
-  -- During standard Reader startup, defer until onPostReaderReady so
-  -- _checkInitDatabase()'s UIManager:forceRepaint() does not run while
-  -- ReaderView is still half-initialized.
-  if not self.document then
+  -- Initialize the database immediately in FileManager or if the document is
+  -- already ready. During standard Reader startup, defer until
+  -- onPostReaderReady so _checkInitDatabase()'s UIManager:forceRepaint() does
+  -- not run while ReaderView is still half-initialized.
+  local doc_ready = self.document and self.ui.ready and self.ui:ready()
+  if not self.document or doc_ready then
     self:_checkInitDatabase()
-  elseif self.ui.ready and self.ui:ready() then
-    self:_checkInitDatabase()
+  end
+  if doc_ready then
     self:_initDocState(self.ui.doc_settings)
   end
 end
